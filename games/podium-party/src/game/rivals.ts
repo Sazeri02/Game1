@@ -189,8 +189,8 @@ export function prepareFieldFor(field: Competitor[], event: EventId, difficulty:
     for (const c of field) {
         const r = c.rival;
         if (!r || c.isPlayer) continue;
-        const s = base(difficulty) + (r.aptitude[event] ?? 0) + (r.growth ?? 0) * eventsPlayed + (Math.random() - 0.5) * 0.06;
-        c.skill = Math.max(0, Math.min(1, s));
+        const s = base(difficulty) + (r.aptitude[event] ?? 0) * 0.8 + (r.growth ?? 0) * eventsPlayed + (Math.random() - 0.5) * 0.06;
+        c.skill = Math.max(0, Math.min(difficulty === "legend" ? 1 : 0.97, s));
     }
 }
 

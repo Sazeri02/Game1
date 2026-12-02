@@ -1,13 +1,14 @@
-# Podium Party! — Summer Games (pre-alpha)
+# Podium Party — Summer Games (pre-alpha)
 
-A bright, toy-like multi-event summer sports game: button-mash sprints, rhythm hurdles,
-long jump, javelin, hammer, swimming and archery, with a full "Summer Games" championship,
-medal table and victory ceremonies.
+A multi-event summer sports game that looks like a 1970s games broadcast printed onto paper:
+sprints, hurdles, long jump, javelin, hammer, swimming and archery, against a cast of named rivals,
+in front of a crowd you have to win over.
 
 * **Engine:** the Babylon.js engine **from this repository** (`packages/dev/*/src`), not an npm build.
 * **Characters:** authored procedurally in **Three.js**, then bridged into Babylon at runtime.
-* **Style:** chunky chibi athletes, cel shading with a soft rim light, saturated colours,
-  bouncy UI — console-cartoon rather than photoreal.
+* **Look:** screen-print rendering (ink outlines, violet shade with halftone dots, paper-stock
+  grade), one print palette shared by the 3D world and the interface, and the five-band
+  *podium stripe* as the single signature motif.
 
 > Pre-alpha: everything is playable end to end, art and balance are still evolving.
 
@@ -39,12 +40,45 @@ Node 20+ is required.
 | Action (jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
-| Pause | `Esc` / `P` | Start | ❚❚ button |
+| Showboat (100 m, when clear late) | hold `Space` | hold `X` | hold ACTION |
+| Pause | `Esc` / `P` | Start | pause button |
 
 **2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
 Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Sprint, hurdles and swimming are
 head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
 *My Athlete → Player 2*.
+
+## Art direction
+
+**Sunday afternoon broadcast.** Everything comes from two period objects: the printed match
+programme and the TV broadcast graphics.
+
+| | |
+|---|---|
+| **Palette** | Ink `#1f1a2e`, paper `#f6eedc`, and the stripe: vermilion `#e4472f`, tangerine `#f2913a`, butter `#f5c54a`, teal `#2a9d8f`, cobalt `#2f58b8`. Defined once in `engine/look.ts` (`PALETTE`) and mirrored as CSS tokens. |
+| **Rendering** | `PrintPass` draws ink lines from a geometry buffer (depth Laplacian for silhouettes, normal creases, near-side only, fading with distance), prints the frame onto paper (whites become stock, blacks become ink), adds grain and an uneven-press vignette. `ToonPlugin` gives a crisp two-tone terminator, a cool violet shade side with 45° halftone dots, and a camera-biased key light for characters so faces stay readable. |
+| **World** | The stands are painted in the five stripe bands with the crowd dressed by section, so the bowl reads as one giant stripe. Fictional period sponsors on the boards, a lamp-matrix finish clock, a modernist skyline with a broadcast tower, lollipop and poplar trees, a banded poster sky with a flat sun. |
+| **Type** | Barlow Condensed heavy italic for display (the slant is speed), Barlow Semi Condensed for text, Doto dot-matrix only for clocks and marks. |
+| **Interface** | Menus are the programme: paper cards, slanted bars, hard ink shadows, the stripe tab marking focus, an accreditation pass, event tickets. In-event graphics are broadcast: scorebug, lamp clock, LED segment meters, lower thirds, results board. Screen changes wipe across in the five stripe bands. |
+| **Pictograms** | Seven event pictograms and the interface icons are drawn for this game on one rule (100-unit grid, solid head, 11-unit round-capped limbs) in `ui/icons.ts`. No emoji anywhere. |
+| **Athletes** | Chibi toy athletes with crisply printed kits (per-triangle colour), race bibs, ink outlines. |
+
+## Game design
+
+* **The Field** — twelve named rivals (The Comet, The Diesel, The Professor, The Mountain, The Showboat,
+  The Prodigy, The Veteran, The Fish, The Metronome, The Flyer, The Iceberg, The Smile). Their persona is
+  mechanical: per-event aptitude plus *start*, *finish* and *nerve* traits feed the AI, so fast starters
+  really do lead early and fade, closers surge, steady throwers foul less, the Prodigy improves over a
+  Games and the Showboat celebrates before the line. They are introduced in lane intros, quoted on the
+  results board, and you keep a head-to-head record against each.
+* **Crowd hype** — the stripe under the scorebug lights up band by band from perfect moments (starts,
+  take-offs, boards, releases, turns, strokes, tens) and cools on fouls and crashes. Five bands is
+  **SHOWTIME**: the crowd roars and for a few seconds every timing window is more forgiving and the bow
+  arm steadies. In a Summer Games, half the hype carries into the next event as momentum.
+* **Showboating** — clear of the field late in the 100 m, hold action to play to the crowd: big hype,
+  but you slow down and the rivals can catch you.
+* **Coach's notes** — three goals per event (a mark, a technique, a style goal) earn stars once each.
+  Stars unlock shades, gold spikes, sweatbands, a laurel wreath and the Legend rivals.
 
 ## Events
 
@@ -58,17 +92,19 @@ head-to-head in neighbouring lanes; field events and archery take turns. Player 
 | **50m Freestyle** | Dive on the horn, stroke in rhythm with the timing ring (mashing too fast splashes), breathe before your oxygen runs out, touch the wall. |
 | **Archery** | 2 ends × 3 arrows at 70 m. Draw, aim through the scope against breathing sway and wind, release; arrow-cam to the target. |
 
-Rivals are AI athletes from other nations with individual skill; field events show one rival's attempt
-live each round and keep a live leaderboard. Difficulty: Easy / Normal / Hard.
+Rivals come from the named cast (see *Game design*); field events show one rival's attempt live each
+round and keep a live leaderboard. Difficulty: Easy / Normal / Hard, and Legend once earned.
 
 ## Modes
 
-* **Summer Games** — the championship: the same 8 athletes contest all 7 events; top 3 earn medals for
-  their nation's medal table; podium ceremony with medals, rising flags and an anthem after each event.
+* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 7
+  events; top 3 earn medals for their nation's medal table; podium ceremony with medals, rising flags and
+  an anthem after each event. Crowd hype carries between events.
 * **Quick Play** — any single event against random rivals, with retry. Solo or **2-player party**.
 * **My Athlete** — name, nation (33 nations with drawn flags), skin, 10 hairstyles, hair colour, lashes,
   shoes, accessory (headband / glasses / wristbands), build and height. Kit colours follow your nation.
-* **Records** — game records (seeded with real-world marks) and personal bests, career medals.
+* **Records** — game records (seeded with real-world marks), personal bests, career medals and the
+  coach's-notes star track.
 * **Settings** — volumes, shadows, post-processing, camera shake, resolution.
 
 Progress (profile, records, PBs, medals, settings) is saved in `localStorage`.
@@ -80,7 +116,8 @@ Progress (profile, records, PBs, medals, settings) is saved in `localStorage`.
 ```
 src/
   engine/       babylon.ts  – the ONLY entry to the engine: deep imports from packages/dev/*/src
-                toon.ts     – cel-shading MaterialPlugin for StandardMaterial (keeps shadows & fog)
+                look.ts     – PALETTE + PrintPass (ink outlines from the G-buffer, paper grade, grain)
+                toon.ts     – cel-shading MaterialPlugin: violet shade, halftone, character key light
   characters/   three/chibiFactory.ts – Three.js character authoring (lathes, capsules, parametric hair…)
                 bridge.ts   – Three.js Object3D/BufferGeometry → Babylon TransformNode/Mesh/VertexData
                 athlete.ts  – runtime athlete: pose application, face expressions, blinking, look-at,
@@ -89,13 +126,16 @@ src/
   anim/         pose.ts (pose buffers + analytic two-bone IK), clips.ts (procedural + Catmull-Rom keyed
                 clips), animator.ts (crossfade stack + masked overlay layers), spring.ts
   world/        stadium.ts, crowd.ts (GPU-animated thin-instanced spectators), pool.ts (aquatics hall,
-                wave shader), sky.ts, props.ts, layout.ts, geo.ts
+                wave shader), sky.ts (banded poster sky), props.ts, layout.ts, geo.ts,
+                paint.ts (fonts, stripe, lamp dot-matrix for in-world canvases)
   events/       base.ts (coroutine-style event scripts), fieldBase.ts, trackRace.ts, longJump.ts,
                 javelin.ts, hammer.ts, swimming.ts, archery.ts, registry.ts
   game/         game.ts (loop, slow-motion, venues, flow), attract.ts, ceremony.ts, championship.ts,
-                nations.ts, save.ts, types.ts
+                rivals.ts (the named cast), hype.ts (crowd hype / SHOWTIME), notes.ts (coach's notes,
+                unlocks), nations.ts, save.ts, types.ts
   core/         renderer.ts, camera.ts, input.ts, audio.ts (fully synthesised WebAudio sfx + music), fx.ts
-  ui/           ui.ts (screen manager, spatial navigation, HUD), screens.ts, styles.css
+  ui/           ui.ts (screen manager, spatial navigation, HUD), screens.ts, styles.css (design system),
+                icons.ts (pictograms + icons), tone.ts (semantic feedback colours)
 ```
 
 ### Babylon.js from source
@@ -125,13 +165,21 @@ ponytails swing on springs; landings squash & stretch.
 
 ## Debug URL flags
 
-`?quality=low` (no shadows/post, half resolution) · `?crowd=0` · `?bot=1` (auto-mash/auto-time, used by
-the automated playtests) · `?maxdt=0.2` (larger frame-time cap for very slow machines).
+* `?quality=low` — no shadows or ink lines, half resolution
+* `?crowd=0` — hide the crowd
+* `?bot=1` — auto-mash / auto-time, used by the automated playtests
+* `?maxdt=0.2` — larger frame-time cap for very slow machines
+* `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
+  take screenshots at exact moments (`__screens` exposes every screen)
+
+Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?n=6&view=close`),
+`icons.html` shows the pictogram and icon sheet.
 
 ## Known pre-alpha limitations
 
 * AI rivals in field events are mostly simulated (one rival per round is shown live).
 * No online play yet (local 2-player only); audio is synthesised placeholders.
+* Limbs are separate capsules per joint (an articulated-toy look); ink creases show at elbows and knees.
 * Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
 
 ## Originality note

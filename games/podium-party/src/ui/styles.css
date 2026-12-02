@@ -1887,6 +1887,38 @@ input[type="range"]::-moz-range-thumb {
     color: var(--lamp);
 }
 
+/* archery wind */
+.wind-chip {
+    position: absolute;
+    left: 18px;
+    top: 100px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 14px 4px 10px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow-sm);
+}
+
+.wind-chip .lbl {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+}
+
+.wind-chip .wind-arrow {
+    display: inline-block;
+}
+
+.wind-chip .v {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t1);
+    color: var(--lamp);
+}
+
 /* lower third */
 .lower-third {
     position: absolute;
@@ -2388,6 +2420,11 @@ input[type="range"]::-moz-range-thumb {
     }
     .main-menu {
         padding: 12px 4vw;
+        flex-direction: column;
+        justify-content: center;
+    }
+    .main-menu .right {
+        display: none;
     }
     .menu {
         display: grid;
@@ -2459,9 +2496,25 @@ input[type="range"]::-moz-range-thumb {
     }
     .intro-card {
         top: 50%;
+        max-height: 94vh;
+        overflow-y: auto;
+        grid-template-columns: 120px 1fr;
+    }
+    .intro-card .body {
+        padding: 10px 16px 12px;
     }
     .intro-card h2 {
         font-size: var(--t3);
+    }
+    .intro-card .tag {
+        margin-bottom: 6px;
+    }
+    .intro-card .notes,
+    .intro-card .rec {
+        margin-top: 6px;
+    }
+    .intro-card .go {
+        margin-top: 8px;
     }
     .intro-card .field .picto {
         width: 80px;

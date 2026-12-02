@@ -1,7 +1,8 @@
 # Babylon.js
 
-> 🎮 **This fork also hosts _Podium Party!_**, a stylized multi-event summer sports game that runs on this
-> repository's engine sources, with characters authored in Three.js. See
+> 🎮 **This fork also hosts _Podium Party_**, a multi-event summer sports game styled as a 1970s games
+> broadcast printed onto paper, running on this repository's engine sources with characters authored in
+> Three.js. See
 > [`games/podium-party`](games/podium-party/README.md) — `cd games/podium-party && npm install && npm run dev`.
 
 Getting started? Play directly with the Babylon.js API using our [playground](https://playground.babylonjs.com/). It also contains a lot of samples to learn how to use it.

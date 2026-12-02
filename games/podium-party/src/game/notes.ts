@@ -37,12 +37,12 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "gold", text: "Win gold", check: (o) => rank(o) === 1 },
     ],
     swim: [
-        { id: "time", text: "Swim under 23.50", check: (o) => mark(o) < 23.5 },
+        { id: "time", text: "Swim under 22.00", check: (o) => mark(o) < 22 },
         { id: "air", text: "Never run out of air", check: (o) => isFinite(mark(o)) && stat(o, "outOfAir") === 0 },
         { id: "streak", text: "Twelve great strokes in a row", check: (o) => stat(o, "bestStreak") >= 12 },
     ],
     hammer: [
-        { id: "dist", text: "Throw past 74 m", check: (o) => mark(o) >= 74 },
+        { id: "dist", text: "Throw past 78 m", check: (o) => mark(o) >= 78 },
         { id: "turns", text: "Four perfect turns in one throw", check: (o) => stat(o, "perfectTurns") >= 4 },
         { id: "release", text: "A perfect release", check: (o) => stat(o, "perfectReleases") >= 1 },
     ],

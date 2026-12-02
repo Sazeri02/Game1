@@ -206,19 +206,15 @@ export class Archery extends SportEvent {
         const speed = Math.hypot(w.x, w.y);
         // +x drift is screen-left, +y drift is up
         const ang = Math.atan2(-w.y, -w.x);
-        const el = h(
-            "div",
-            { class: "panel dark", style: { position: "absolute", left: "18px", top: "96px", padding: "8px 14px", display: "flex", alignItems: "center", gap: "10px", fontSize: "18px" } },
-            h("span", {}, "WIND"),
-            h("span", { style: { display: "inline-block", transform: `rotate(${ang}rad)`, fontSize: "26px" } }, "➜"),
-            h("span", {}, `${speed.toFixed(1)} m/s`)
-        );
+        const arrow = h("span", { class: "wind-arrow", style: { transform: `rotate(${ang}rad)` } });
+        arrow.innerHTML = `<svg viewBox="0 0 40 40" width="30" height="30"><path d="M 6 20 L 30 20 M 22 11 L 32 20 L 22 29" fill="none" stroke="${TONE.lamp}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        const el = h("div", { class: "wind-chip" }, h("span", { class: "lbl" }, "Wind"), arrow, h("span", { class: "v" }, `${speed.toFixed(1)} m/s`));
         this.game.hud.custom("wind", el);
     }
 
     private _aimHud(steady: number): void {
         const el = h("div", { style: { position: "absolute", left: "50%", top: "50%", width: "60px", height: "60px", transform: "translate(-50%,-50%)" } });
-        el.innerHTML = `<svg viewBox="-30 -30 60 60" width="60" height="60"><circle r="20" fill="none" stroke="${steady > 0.5 ? TONE.good : TONE.bad}" stroke-width="3"/><line x1="-28" y1="0" x2="-8" y2="0" stroke="#fff" stroke-width="3"/><line x1="28" y1="0" x2="8" y2="0" stroke="#fff" stroke-width="3"/><line x1="0" y1="-28" x2="0" y2="-8" stroke="#fff" stroke-width="3"/><line x1="0" y1="28" x2="0" y2="8" stroke="#fff" stroke-width="3"/><circle r="2.5" fill="#fff"/></svg>`;
+        el.innerHTML = `<svg viewBox="-30 -30 60 60" width="60" height="60"><circle r="20" fill="none" stroke="${steady > 0.5 ? TONE.good : TONE.bad}" stroke-width="3"/><line x1="-28" y1="0" x2="-8" y2="0" stroke="${TONE.paper}" stroke-width="3"/><line x1="28" y1="0" x2="8" y2="0" stroke="${TONE.paper}" stroke-width="3"/><line x1="0" y1="-28" x2="0" y2="-8" stroke="${TONE.paper}" stroke-width="3"/><line x1="0" y1="28" x2="0" y2="8" stroke="${TONE.paper}" stroke-width="3"/><circle r="2.5" fill="${TONE.paper}"/></svg>`;
         this.game.hud.custom("aim", el);
     }
 
