@@ -9,7 +9,7 @@
 Sprint, hurdle, jump, throw, swim and shoot against a cast of twelve named rivals,<br>
 in front of a crowd you have to win over.
 
-![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-e4472f?style=flat-square)
+![Status: alpha](https://img.shields.io/badge/status-alpha-e4472f?style=flat-square)
 ![Platform: web](https://img.shields.io/badge/platform-web%20browser-2f58b8?style=flat-square)
 ![Players: 1-2](https://img.shields.io/badge/players-1%E2%80%932%20local-2a9d8f?style=flat-square)
 ![Engine: Babylon.js](https://img.shields.io/badge/engine-Babylon.js%20(from%20source)-f2913a?style=flat-square)
@@ -45,10 +45,11 @@ Around those events sit four systems that make each run play out differently:
 | **The Field** | Twelve named rivals (The Comet, The Diesel, The Showboat, The Prodigy…) with event aptitudes and traits that drive the AI. Fast starters lead early and fade, closers surge late, steady throwers rarely foul. You keep a head-to-head record against each one. |
 | **Crowd hype** | Perfect moments light the five-band stripe under the scorebug. Light all five for **SHOWTIME**: the crowd roars and timing windows get more forgiving for a few seconds. In a Summer Games, half your hype carries into the next event. |
 | **Showboating** | Clear of the field late in the 100 m, hold action to play to the crowd. Big hype, but you slow down, and the rivals can catch you. |
+| **Something to beat** | Every field attempt is laid out against lines painted on the ground for the game record, the leader and your best. Races carry record-pace bands and a running-order chip with your place and the gap that matters. Rivals passing you get called. |
 | **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
 
-A live commentary caption reacts to what actually happens in each event, and medal ceremonies and
-the Games finale play out at dusk.
+A live commentary caption reacts to what actually happens in each event, field events end on a
+staged champion shot, and medal ceremonies and the Games finale play out at dusk.
 
 ## Screenshots
 
@@ -62,43 +63,51 @@ the Games finale play out at dusk.
     <td><b>Quick Play.</b> Seven events, each with its own pictogram and three coach's notes.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: three athletes with race bibs and a broadcast lower third naming Marguerite Duval, The Veteran"></td>
-    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race in progress with commentary caption and showboat prompt"></td>
+    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: four athletes with race bibs and a broadcast lower third naming Adaeze Okafor, The Diesel"></td>
+    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race late on: the running-order chip reads 1st, leads by 0.68, with the speed meter and a showboat prompt"></td>
   </tr>
   <tr>
-    <td><b>Lane introductions.</b> Every rival has a name, a nickname and a persona.</td>
-    <td><b>Showboating.</b> Clear late, you can play to the crowd, at a risk.</td>
+    <td><b>Lane introductions.</b> Every rival has a name, a nickname and a way of racing.</td>
+    <td><b>Showboating.</b> Clear late, you can play to the crowd, at a risk. The chip shows your place and the gap.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results-board.jpg" alt="Results board for the 100 m final with times, coach's notes and a rival's quote"></td>
-    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin final: athletes with race bibs and a live leaderboard"></td>
+    <td><img src="docs/screenshots/results-board.jpg" alt="Results board for the 100 m final with times, a new record tag, coach's notes and a rival's quote"></td>
+    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Medal ceremony at dusk with the winner on the podium and three flags raised"></td>
   </tr>
   <tr>
-    <td><b>Results board.</b> Coach's notes earned and a word from a rival.</td>
-    <td><b>Javelin.</b> Field events keep a live round-by-round leaderboard.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle finish with the placing shown in large type"></td>
-    <td><img src="docs/screenshots/hammer.jpg" alt="Hammer throw inside the cage with the turn rhythm ring"></td>
-  </tr>
-  <tr>
-    <td><b>50 m Freestyle.</b> Stroke in rhythm and breathe before your air runs out.</td>
-    <td><b>Hammer.</b> Four turns in rhythm, then release down the sector.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/archery.jpg" alt="Archery at 70 m with a wind indicator and live end-by-end scores"></td>
-    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games hub showing seven event tickets and the nations' medal table"></td>
-  </tr>
-  <tr>
-    <td><b>Archery.</b> Aim against breathing sway and wind.</td>
-    <td><b>Summer Games.</b> Seven events and a medal table, against the same field.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Medal ceremony at dusk with the winner on the podium and flags raised"></td>
-    <td><img src="docs/screenshots/records.jpg" alt="Records page with game records, personal bests and the coach's notes star track"></td>
-  </tr>
-  <tr>
+    <td><b>Results board.</b> Times, records, coach's notes earned and a word from a rival.</td>
     <td><b>Medal ceremony.</b> Podium, flags and anthem, at dusk.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin in flight from a side-on tracking camera, passing the leader's line painted on the grass, with the round leaderboard"></td>
+    <td><img src="docs/screenshots/long-jump.jpg" alt="Long jump landing close-up: a lamp-digit mark plate reading 8.43 m, personal improvement, with distance boards and leader and record lines in the sand"></td>
+  </tr>
+  <tr>
+    <td><b>Javelin.</b> A side-on tracking shot follows the flight over the lines for the leader and the game record.</td>
+    <td><b>Long Jump.</b> Mark plates, distance boards and the lines to beat, painted in the sand.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/hammer.jpg" alt="Hammer thrower spinning inside the cage with the turn rhythm ring at 2 of 4 and the round leaderboard"></td>
+    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle touch: a place plate reading 2nd in 20.69 and the order at the wall"></td>
+  </tr>
+  <tr>
+    <td><b>Hammer.</b> Four turns in rhythm, then release down the sector. Rivals' throws can be fast-forwarded.</td>
+    <td><b>50 m Freestyle.</b> Stroke in rhythm, breathe, and race the record-pace band to the wall.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/hurdles.jpg" alt="110 m hurdles: the athlete clearing a barrier mid-race with the running-order chip and speed meter"></td>
+    <td><img src="docs/screenshots/archery.jpg" alt="Archery at 70 m with the wind indicator, the scope reticle on the target and live end-by-end scores"></td>
+  </tr>
+  <tr>
+    <td><b>110 m Hurdles.</b> Time each take-off: perfect ones give a boost, late ones clip the barrier.</td>
+    <td><b>Archery.</b> Aim against breathing sway and wind; the end is scored live.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games hub showing seven event tickets and the nations' medal table"></td>
+    <td><img src="docs/screenshots/records.jpg" alt="Records page with game records, personal bests, career medals and the coach's notes star track"></td>
+  </tr>
+  <tr>
+    <td><b>Summer Games.</b> Seven events and a medal table, against the same field.</td>
     <td><b>Records.</b> Game records, personal bests and the star track.</td>
   </tr>
 </table>
@@ -146,6 +155,7 @@ whole monorepo.
 | Jump, throw, release, dive, breathe | `Space` | `X` / `Y` | On-screen ACTION |
 | Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
 | Showboat (100 m, when clear late) | Hold `Space` | Hold `X` | Hold ACTION |
+| Fast-forward a rival's attempt | `Space` or `Enter` | `X` / `A` | ACTION |
 | Menus | Arrows and `Enter`, `Esc` to go back | D-pad and `A`, `B` to go back | Tap |
 | Pause | `Esc` or `P` | Start | Pause button |
 
@@ -174,7 +184,7 @@ the browser's local storage.
 |---|---|
 | 100 m Dash | Lane introductions, false-start rule, reaction time, mash to sprint, dip at the line, photo finish. |
 | 110 m Hurdles | Mash to run, time each take-off. Perfect take-offs give a boost; late ones clip the barrier. |
-| Long Jump | Three rounds. Take off on the board without overstepping, hold for the angle. |
+| Long Jump | Three rounds against lines for the record, the leader and your best. Take off on the board without overstepping, hold for the angle. |
 | Javelin | Run up, hold to set the release angle, release before the foul line. |
 | Hammer | Tap in rhythm through four turns, then release down the sector. |
 | 50 m Freestyle | Dive on the horn, stroke in rhythm, breathe before your air runs out. |
@@ -190,8 +200,17 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   the one signature motif: it runs through the logo, the stands, the crowd's shirts, the hype meter
   and the screen transitions.
 - **Rendering.** A custom print pass draws ink outlines from depth and normals and grades the frame
-  onto paper stock with grain and vignette. A toon material gives a crisp light/shade split, violet
-  shadows with halftone dots, and a dedicated key light that keeps faces readable.
+  onto paper stock with fibre, grain and uneven press inking. On a big moment the colour plate slips
+  off the ink plate for a beat, like a misregistered print. A toon material gives a crisp light/shade
+  split, violet shadows with halftone dots, and a dedicated key light that keeps faces readable.
+- **Broadcast layer.** What a TV director paints over the picture: target lines on the sand and the
+  grass, record-pace bands sweeping down the track and the pool, and a running-order chip. They are
+  flat, unlit and never inked, so they read as graphics laid over the field, not objects in it.
+- **Callouts.** One voice at a time: starter's lamps, rubber stamps (*Foul*, *Photo finish*), lamp-digit
+  mark plates, place plates and programme slates. The rainbow banner is kept for SHOWTIME alone.
+- **Cameras.** Directed shots per event: lane intros, low tracking shots, a finish-line long lens,
+  side-on flight shots for the javelin and the hammer, landing close-ups and a champion shot with the
+  field applauding behind.
 - **Type.** Barlow Condensed heavy italic for display, Barlow Semi Condensed for text, Doto
   dot-matrix for clocks and marks.
 - **Interface.** Slanted bars, hard ink shadows, event tickets and an accreditation pass in menus;
@@ -232,14 +251,15 @@ Characters are authored with Three.js and converted to Babylon.js meshes at runt
 
 ## Roadmap and known limitations
 
-Podium Party is pre-alpha: every mode is playable end to end; art and balance are still evolving.
+Podium Party is alpha: every mode is feature-complete and playable end to end; balance, audio and
+performance are still being tuned.
 
 - Audio is synthesised placeholder sound effects and music.
 - Difficulty and coach's-note thresholds have been tuned with an automated player and need human
   playtesting.
-- Limbs are separate segments (an articulated-toy look), so small ink creases show at elbows and
-  knees.
-- In field events, rivals' attempts are mostly simulated; one rival per round is shown live.
+- Athletes are rigid segments per joint (an articulated-toy look), not a skinned mesh.
+- In field events, rivals' attempts are mostly simulated; one rival per round is shown live, and it
+  can be fast-forwarded.
 - Local play only; there is no online multiplayer.
 - On weaker GPUs, lower *Settings → Resolution* or turn off shadows and ink outlines.
 

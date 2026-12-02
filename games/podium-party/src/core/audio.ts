@@ -1,6 +1,6 @@
 /**
  * Procedural audio. No sound files: every effect and the music are synthesised with WebAudio,
- * which keeps the pre-alpha self-contained.
+ * which keeps the game self-contained.
  */
 type SongName = "menu" | "results" | "ceremony" | "finale";
 
