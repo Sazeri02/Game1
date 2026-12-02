@@ -110,8 +110,10 @@ export class UI {
         this._focus = el;
         if (el) {
             el.classList.add("focus");
-            el.scrollIntoView?.({ block: "nearest" });
-            if (sound) this._audio.blip(1.2);
+            if (sound) {
+                el.scrollIntoView?.({ block: "nearest" });
+                this._audio.blip(1.2);
+            }
         }
     }
 

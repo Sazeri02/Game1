@@ -61,6 +61,7 @@ export class Swimming extends SportEvent {
             const a = this.ath(c);
             const lane = lanes[i];
             a.setVisible(true);
+            a.groundY = POOL.deckY;
             a.teleport(new Vector3(POOL.startX - 2.2, POOL.deckY, poolLaneZ(lane)), Math.PI / 2);
             a.play(i % 2 ? "ready" : "idle", { fade: 0, time: Math.random() * 2 });
             a.setExpression("determined");
@@ -90,6 +91,7 @@ export class Swimming extends SportEvent {
     }
 
     public dispose(): void {
+        for (const sw of this._swimmers) sw.a.groundY = 0;
         this.game.hud.hideOxygen();
         this.game.hud.hideRing();
     }
@@ -128,6 +130,7 @@ export class Swimming extends SportEvent {
         const g = this.game;
         for (const s of this._swimmers) {
             s.a.lookAt(null);
+            s.a.groundY = 0.78;
             s.a.teleport(new Vector3(POOL.startX - 0.45, 0.78, poolLaneZ(s.lane)), Math.PI / 2);
             s.a.anim.params.amount = 0;
             s.a.play("dive", { fade: 0.5 });
@@ -158,6 +161,7 @@ export class Swimming extends SportEvent {
                 g.hud.banner("FALSE START", { color: "#ff4d6d", sub: "Disqualified!", ms: 2200 });
                 me!.phase = "done";
                 me!.time = NaN;
+                me!.a.groundY = POOL.deckY;
                 me!.a.teleport(new Vector3(POOL.startX - 2.5, POOL.deckY, poolLaneZ(me!.lane)), Math.PI / 2);
                 me!.a.play("sadHands", { fade: 0.3 });
                 me!.a.setExpression("sad");
@@ -230,6 +234,7 @@ export class Swimming extends SportEvent {
                 break;
             }
             case "dive": {
+                a.groundY = null;
                 const T = 0.75;
                 const u = clamp(s.t / T, 0, 1);
                 s.x = POOL.startX - 0.45 + 4.6 * u;

@@ -303,6 +303,8 @@ export class Pool {
     private _buildScoreboard(): DynamicTexture {
         const s = this._scene;
         const tex = new DynamicTexture("poolBoard", { width: 1024, height: 512 }, s, true);
+        tex.wrapU = 1;
+        tex.uScale = -1;
         const mat = new StandardMaterial("poolBoardMat", s);
         mat.diffuseTexture = tex;
         mat.emissiveTexture = tex;

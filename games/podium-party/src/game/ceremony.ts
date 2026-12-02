@@ -93,6 +93,7 @@ export class Ceremony {
                 await new Promise((r) => setTimeout(r, 16));
             }
             a.position.copyFrom(to);
+            a.groundY = to.y;
             a.squash(-0.25);
             a.play("podium", { fade: 0.3 });
             a.anim.params.amount = i === 0 ? 1 : 0.4;
@@ -138,6 +139,7 @@ export class Ceremony {
     }
 
     public dispose(): void {
+        for (const c of this._top) this._game.athleteFor(c).groundY = 0;
         for (const n of this._nodes) n.dispose(false, true);
         this._game.stadium.crowd.waving = false;
     }

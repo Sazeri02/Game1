@@ -1,4 +1,4 @@
-import { Mesh, Quaternion, TransformNode, Vector3, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Color3, CreateDisc, DynamicTexture, Mesh, Quaternion, StandardMaterial, TransformNode, Vector3, type Scene, type ShadowGenerator } from "../engine/babylon";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver } from "../anim/pose";
@@ -29,6 +29,30 @@ const EXPRESSIONS: Record<Expression, ExpressionDef> = {
     determined: { eyes: "open", eyeScale: [1.05, 0.72], brow: 0.38, browY: -0.008, mouth: "flat", mouthScale: [0.9, 1] },
     wince: { eyes: "closed", eyeScale: [1.1, 1], brow: 0.35, browY: -0.006, mouth: "flat", mouthScale: [1.1, 1] },
 };
+
+let blobMaterial: StandardMaterial | null = null;
+function getBlobMaterial(scene: Scene): StandardMaterial {
+    if (blobMaterial && blobMaterial.getScene() === scene) return blobMaterial;
+    const tex = new DynamicTexture("blobShadow", { width: 64, height: 64 }, scene, true);
+    const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+    const g = c.createRadialGradient(32, 32, 4, 32, 32, 31);
+    g.addColorStop(0, "rgba(20,20,50,0.55)");
+    g.addColorStop(0.6, "rgba(20,20,50,0.3)");
+    g.addColorStop(1, "rgba(20,20,50,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    tex.hasAlpha = true;
+    tex.update(true);
+    const m = new StandardMaterial("blobMat", scene);
+    m.diffuseTexture = tex;
+    m.useAlphaFromDiffuseTexture = true;
+    m.disableLighting = true;
+    m.emissiveColor = new Color3(1, 1, 1);
+    m.zOffset = -4;
+    m.backFaceCulling = false;
+    blobMaterial = m;
+    return m;
+}
 
 /**
  * A runtime athlete: the Three.js-authored character converted to Babylon nodes, driven by
@@ -78,6 +102,9 @@ export class Athlete {
     private readonly _tailRest: Quaternion;
     private readonly _browRest: Quaternion[] = [];
     private _visible = true;
+    private readonly _blob: Mesh;
+    /** Height of the surface under the athlete for the blob shadow (null hides it). */
+    public groundY: number | null = 0;
 
     constructor(
         scene: Scene,
@@ -122,6 +149,10 @@ export class Athlete {
             this._browRest.push(mesh?.rotationQuaternion?.clone() ?? Quaternion.Identity());
         }
         this.setExpression("neutral");
+        this._blob = CreateDisc(`${name}-blob`, { radius: 0.42, tessellation: 16 }, scene);
+        this._blob.rotation.x = Math.PI / 2;
+        this._blob.material = getBlobMaterial(scene);
+        this._blob.isPickable = false;
     }
 
     public get position(): Vector3 {
@@ -207,6 +238,7 @@ export class Athlete {
         if (this._visible === v) return;
         this._visible = v;
         this.root.setEnabled(v);
+        this._blob.setEnabled(v);
     }
 
     public get visible(): boolean {
@@ -255,6 +287,25 @@ export class Athlete {
 
         this._updateFace(dt);
         this._updateHair(dt, pose.rot);
+        this._updateBlob();
+    }
+
+    private _updateBlob(): void {
+        const b = this._blob;
+        const gy = this.groundY;
+        const hips = this.joints[J.hips];
+        if (gy === null || this.root.position.y < gy - 0.25) {
+            b.setEnabled(false);
+            return;
+        }
+        b.setEnabled(true);
+        // follow the hips (in world space), shrink & fade as the athlete leaves the ground
+        const hp = hips.getAbsolutePosition();
+        const air = Math.max(0, this.root.position.y - gy);
+        const k = Math.max(0.35, 1 - air * 0.45);
+        b.position.set(hp.x, gy + 0.015, hp.z);
+        b.scaling.set(k, k, 1);
+        b.visibility = k;
     }
 
     private _updateLook(dt: number): void {
@@ -343,6 +394,7 @@ export class Athlete {
     }
 
     public dispose(): void {
+        this._blob.dispose();
         this.root.dispose(false, true);
     }
 }

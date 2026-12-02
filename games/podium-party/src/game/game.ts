@@ -12,7 +12,7 @@ import { Hud, UI } from "../ui/ui";
 import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
-import type { Pool } from "../world/pool";
+import { Pool } from "../world/pool";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
 import { Championship } from "./championship";
@@ -229,8 +229,8 @@ export class Game {
     // ------------------------------------------------------------------ venues
     public async setVenue(v: Venue): Promise<void> {
         if (v === "pool" && !this.pool) {
-            const { Pool } = await import("../world/pool");
             this.pool = new Pool(this.scene);
+            await this.scene.whenReadyAsync();
         }
         this.venue = v;
         this.pool?.root.setEnabled(v === "pool");

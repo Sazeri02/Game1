@@ -134,7 +134,7 @@ function orientOutward(geo: THREE.BufferGeometry, center: THREE.Vector3): THREE.
  * Parametric hair shell around the head. `thetaMax(phi)` gives how far down (from the crown)
  * the hair reaches for each azimuth (phi = 0 is the face), `radius(theta, phi)` its radius.
  */
-function hairShell(thetaMax: (phi: number) => number, radius: (theta: number, phi: number) => number, segU = 40, segV = 16): THREE.BufferGeometry {
+function hairShell(thetaMax: (phi: number) => number, radius: (theta: number, phi: number) => number, segU = 40, segV = 16, rimRadius?: number): THREE.BufferGeometry {
     const positions: number[] = [];
     const indices: number[] = [];
     for (let v = 0; v <= segV; v++) {
@@ -143,7 +143,10 @@ function hairShell(thetaMax: (phi: number) => number, radius: (theta: number, ph
             const tMax = thetaMax(phi);
             const theta = (v / segV) * tMax;
             let r = radius(theta, phi);
-            if (v === segV) {
+            if (rimRadius !== undefined && v >= segV - 2) {
+                // big volumes (afro) curl back in so the rim meets the scalp
+                r = v === segV ? rimRadius : (r + rimRadius) / 2;
+            } else if (v === segV) {
                 r *= 0.93; // tuck the edge into the scalp
             }
             positions.push(r * Math.sin(theta) * Math.sin(phi), r * Math.cos(theta), r * Math.sin(theta) * Math.cos(phi));
@@ -428,9 +431,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             cap(1.0, 2.15, 2.1, (t) => hr * (1 + 0.1 * THREE.MathUtils.smoothstep(t, 1.3, 2.1)));
             break;
         case "afro": {
-            const bump = (t: number, p: number) => R * 1.38 * (1 + 0.04 * Math.sin(p * 9) * Math.sin(t * 7));
-            const g = hairShell((phi) => 1.0 + 0.85 * backness(phi), bump, 48, 18);
-            place(g, HC.clone().add(new THREE.Vector3(0, 0.07, -0.05)));
+            const bump = (t: number, p: number) => R * 1.36 * (1 + 0.045 * Math.sin(p * 9) * Math.sin(t * 7));
+            const g = hairShell((phi) => 1.45 + 0.75 * backness(phi), bump, 48, 20, R * 0.98);
+            place(g, HC.clone().add(new THREE.Vector3(0, 0.05, -0.04)));
             addHair(g);
             break;
         }

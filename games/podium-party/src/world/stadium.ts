@@ -682,6 +682,9 @@ export class Stadium {
         const back = TRACK.radius + STAND.front + 36;
         for (const side of [1, -1]) {
             const tex = new DynamicTexture(`screenTex${side}`, { width: 1024, height: 512 }, s, true);
+            // planes are mirrored in a right-handed scene: flip U so text reads correctly
+            tex.wrapU = 1;
+            tex.uScale = -1;
             const mat = new StandardMaterial(`screenMat${side}`, s);
             mat.diffuseTexture = tex;
             mat.emissiveTexture = tex;
@@ -690,11 +693,12 @@ export class Stadium {
             const scr = CreatePlane(`screen${side}`, { width: 26, height: 13 }, s);
             scr.material = mat;
             scr.position.set(side * (LS + back), 30, 0);
-            scr.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+            // plane fronts face local -Z: turn them toward the field
+            scr.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
             this._add(scr);
             const frame = new GeoBuilder();
-            frame.box(0, 0, -0.4, 27.5, 14.5, 0.6, hex("#2b2d42"));
-            frame.box(0, -10, -0.6, 2, 8, 1, COLORS.steel);
+            frame.box(0, 0, 0.4, 27.5, 14.5, 0.6, hex("#2b2d42"));
+            frame.box(0, -10, 0.6, 2, 8, 1, COLORS.steel);
             const fm = frame.build("screenFrame", s, toonMaterial(s, "screenFrame", {}));
             fm.parent = scr;
             const screen: StadiumScreen = { mesh: scr, texture: tex };
@@ -706,6 +710,8 @@ export class Stadium {
     private _buildFinishClock(): StadiumScreen {
         const s = this._scene;
         const tex = new DynamicTexture("clockTex", { width: 512, height: 160 }, s, true);
+        tex.wrapU = 1;
+        tex.uScale = -1;
         const mat = new StandardMaterial("clockMat", s);
         mat.diffuseTexture = tex;
         mat.emissiveTexture = tex;

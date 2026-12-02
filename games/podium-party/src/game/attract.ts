@@ -30,8 +30,13 @@ export class Attract {
     }
 
     public enter(): void {
+        const first = !this._active;
         this._active = true;
         this._layout();
+        if (first) {
+            this.update(0, 0);
+            this._game.cam.snap();
+        }
     }
 
     public exit(): void {
@@ -94,7 +99,7 @@ export class Attract {
         if (this._mode === "editor") {
             const player = g.athleteFor(g.playerCompetitor());
             this._spin += dt * 0.35;
-            player.heading = 0.5 + Math.sin(this._spin) * 0.6;
+            player.heading = 0.2 + Math.sin(this._spin) * 0.45;
             const p = player.position;
             g.cam.shot({ position: new Vector3(p.x - 0.35, 1.3, p.z + 3.4), target: new Vector3(p.x - 0.95, 0.95, p.z), fov: 0.62 });
         } else if (this._mode === "events") {

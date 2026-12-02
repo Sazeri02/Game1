@@ -203,7 +203,7 @@ export function athleteEditor(game: Game, onDone?: () => void): void {
             h("div", { class: "row", style: { marginTop: "20px" } }, h("button", { class: "primary", "data-nav": true, onclick: done }, "✔ Done"))
         )
     );
-    game.ui.show(el, { onBack: done, focus: el.querySelector("button.primary") as HTMLElement });
+    game.ui.show(el, { onBack: done, focus: flags.querySelector("img.selected") as HTMLElement });
 }
 
 // ---------------------------------------------------------------------------------------

@@ -144,7 +144,7 @@ export class TrackRace extends SportEvent {
         const hud = g.hud;
         const sx = this._startX;
         const midZ = laneZ(4.5);
-        g.cam.shot({ position: new Vector3(sx + 14, 3.2, laneZ(8) + 9), target: new Vector3(sx, 0.9, midZ), fov: 0.75 }, true);
+        g.cam.shot({ position: new Vector3(sx + 13, 2.6, laneZ(8) + 3.6), target: new Vector3(sx - 1, 0.9, midZ), fov: 0.75 }, true);
         hud.badge(this.info, "Final");
         await this.showIntro();
 
@@ -224,6 +224,7 @@ export class TrackRace extends SportEvent {
         const focusZ = me && !me.dq ? laneZ(me.lane) : laneZ(4.5);
         g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.5, focusZ - 0.6), fov: 0.72 });
         hud.banner("On your marks", { small: true, ms: 1500 });
+        g.audio.beep(false);
         g.audio.setCrowd(0.2);
         g.stadium.crowd.excitement = 0.05;
         this._phase = "marks";
@@ -231,6 +232,7 @@ export class TrackRace extends SportEvent {
         await this.wait(2.0);
         this._phase = "set";
         hud.banner("Set...", { small: true, ms: 1100 });
+        g.audio.beep(false);
         hud.prompt(["←", "→"], "Get ready to mash!");
         hud.touch(["l", "r", "a"], "DIP");
         g.input.consumeMash();
