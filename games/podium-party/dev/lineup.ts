@@ -31,6 +31,7 @@ for (let i = 0; i < n; i++) {
     a.anim.params.speed = parseFloat(params.get("speed") ?? "1");
     a.play(clip, { fade: 0 });
     a.setExpression((params.get("expr") as any) ?? "neutral");
+    a.setBib(String(100 + i * 37));
     athletes.push(a);
 }
 const view = params.get("view") ?? "front";

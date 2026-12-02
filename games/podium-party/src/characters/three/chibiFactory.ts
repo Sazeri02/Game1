@@ -61,6 +61,39 @@ function finish(geo: THREE.BufferGeometry, paint: Paint, smooth = true): THREE.B
     return g;
 }
 
+/**
+ * Like finish(), but each TRIANGLE takes one colour (sampled at its centroid) while normals stay
+ * smooth. Kit stripes then snap to the mesh rows and print crisply instead of smearing between
+ * vertices.
+ */
+function finishCrisp(geo: THREE.BufferGeometry, paint: ColorFn): THREE.BufferGeometry {
+    let g = geo.index ? geo.toNonIndexed() : geo;
+    for (const name of Object.keys(g.attributes)) {
+        if (name !== "position") g.deleteAttribute(name);
+    }
+    g = mergeVertices(g, 1e-4);
+    g.computeVertexNormals();
+    g = g.toNonIndexed();
+    const pos = g.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1);
+        c.fromBufferAttribute(pos, i + 2);
+        const col = paint(a.add(b).add(c).divideScalar(3));
+        for (let k = 0; k < 3; k++) {
+            colors[(i + k) * 3] = col.r;
+            colors[(i + k) * 3 + 1] = col.g;
+            colors[(i + k) * 3 + 2] = col.b;
+        }
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+}
+
 function place(geo: THREE.BufferGeometry, pos: THREE.Vector3 | [number, number, number], rot?: THREE.Euler | [number, number, number], scale?: [number, number, number]): THREE.BufferGeometry {
     const m = new THREE.Matrix4();
     const p = Array.isArray(pos) ? new THREE.Vector3(...pos) : pos;
@@ -279,7 +312,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const g = flatten(smoothLathe(torsoProfile(-0.125, 0.11, () => 1, h), 36, 48));
         add(
             "hips",
-            finish(g, (p) => (p.y > 0.085 * h ? col(accent) : col(app.shorts)))
+            finishCrisp(g, (p) => (p.y > 0.085 * h ? col(accent) : col(app.shorts)))
         );
     }
     // belly (singlet hem flares slightly over the shorts)
@@ -288,7 +321,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         g.translate(0, -spineY * h, 0);
         add(
             "spine",
-            finish(g, (p) => (Math.abs(p.x) > 0.128 * w ? col(accent) : col(top)))
+            finishCrisp(g, () => col(top))
         );
     }
     // chest
@@ -297,12 +330,12 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         g.translate(0, -chestY * h, 0);
         add(
             "chest",
-            finish(g, (p) => {
+            finishCrisp(g, (p) => {
                 const yy = p.y / h + chestY;
+                // a period singlet: collar trim and one chest band, all the way round
                 if (yy > 0.43) return col(skin);
-                if (yy > 0.395) return col(accent);
-                if (Math.abs(p.x) > 0.135 * w) return col(accent);
-                if (yy > 0.29 && yy < 0.33 && p.z > 0) return col(accent);
+                if (yy > 0.4) return col(accent);
+                if (yy > 0.275 && yy < 0.335) return col(accent);
                 return col(top);
             })
         );
@@ -330,10 +363,10 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const dir = new THREE.Vector3(side * 0.55, -0.35, 0.76).normalize();
         const p = dir.clone().multiplyScalar(R * 0.99).add(HC);
         const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-        const g = ellipsoid(0.042, 0.026, 0.012, 12, 8);
+        const g = ellipsoid(0.032, 0.019, 0.01, 12, 8);
         g.applyQuaternion(q);
         g.translate(p.x, p.y, p.z);
-        headParts.push(finish(g, mix(skin, "#ff7a8a", 0.45)));
+        headParts.push(finish(g, mix(skin, "#e8695a", 0.38)));
     }
 
     // ---------------- hair ----------------
@@ -448,7 +481,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             cap(0.85, 1.6, 1.9, () => R * 1.012);
             for (let i = 0; i < 6; i++) {
                 const a = -0.35 + i * 0.38;
-                spike(new THREE.Vector3(0, Math.cos(a), Math.sin(a)), 0.13 + Math.sin((i / 5) * Math.PI) * 0.06, 0.06);
+                spike(new THREE.Vector3(0, Math.cos(a), -Math.sin(a)), 0.13 + Math.sin((i / 5) * Math.PI) * 0.06, 0.06);
             }
             break;
         case "long": {
@@ -518,16 +551,16 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         m.userData.flat = true;
         return m;
     };
-    const glintMat = new THREE.MeshBasicMaterial({ color: col("#ffffff") });
-    const mouthDark = "#5a1f24";
+    const glintMat = new THREE.MeshBasicMaterial({ color: col("#fbf5e6") });
+    const mouthDark = "#3a1a24";
 
     for (const side of [1, -1] as const) {
         const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), R * 0.985);
         const open = new THREE.Group();
         open.name = "open";
-        const iris = new THREE.Mesh(ellipsoid(0.033, 0.052, 0.016, 16, 12), faceMat(app.eyes));
+        const iris = new THREE.Mesh(ellipsoid(0.036, 0.056, 0.016, 16, 12), faceMat(app.eyes));
         open.add(iris);
-        const g1 = new THREE.Mesh(ellipsoid(0.012, 0.014, 0.006, 8, 6), glintMat);
+        const g1 = new THREE.Mesh(ellipsoid(0.014, 0.017, 0.006, 8, 6), glintMat);
         g1.position.set(side * 0.009, 0.02, 0.013);
         open.add(g1);
         const g2 = new THREE.Mesh(ellipsoid(0.006, 0.006, 0.004, 6, 4), glintMat);
@@ -693,13 +726,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             14
         );
         place(leg, [s * 0.006, 0, 0], [0, 0, s * 0.06]);
-        add(`thigh${side}`, finish(leg, (p) => (p.y < -0.112 * h ? col(accent) : col(app.shorts))));
+        add(`thigh${side}`, finishCrisp(leg, (p) => (p.y < -0.112 * h ? col(accent) : col(app.shorts))));
         const shinLen = BODY.shin * h;
         const shin = place(capsule(0.058 * limbW, shinLen - 0.05, 12, 5), [0, -shinLen / 2, 0]);
         add(
             `knee${side}`,
-            finish(shin, (p) => {
-                if (p.y < -shinLen + 0.075) return p.y > -shinLen + 0.055 ? col(accent) : col("#fbfbfb");
+            finishCrisp(shin, (p) => {
+                if (p.y < -shinLen + 0.075) return p.y > -shinLen + 0.055 ? col(accent) : col("#f6eedc");
                 return col(skin);
             })
         );
@@ -708,13 +741,23 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         place(shoe, [0, -0.052, 0.045]);
         add(
             `foot${side}`,
-            finish(shoe, (p) => {
-                if (p.y < -0.082) return col("#f4f4f4");
+            finishCrisp(shoe, (p) => {
+                if (p.y < -0.082) return col("#f6eedc");
                 if (Math.abs(p.x) > 0.045 && p.y < -0.03 && p.y > -0.07 && p.z < 0.1 && p.z > -0.03) return col(app.shoeAccent);
                 if (p.y > -0.02 && p.z > 0.0 && p.z < 0.1 && Math.abs(p.x) < 0.03) return col("#ffffff");
                 return col(app.shoes);
             })
         );
+    }
+
+    // race bib anchor, sitting on the front of the singlet
+    {
+        const o = new THREE.Object3D();
+        o.name = "bib";
+        const yy = 0.29; // height above the hips joint (unscaled), mid chest
+        o.position.set(0, (yy - chestY) * h, torsoRadius(yy) * w * 0.8 + 0.012);
+        joints.chest.add(o);
+        face.bib = o;
     }
 
     // medal anchor (in front of the chest)
@@ -731,7 +774,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     for (const name of JOINT_NAMES) {
         const list = parts[name];
         if (!list || !list.length) continue;
-        const merged = list.length === 1 ? list[0] : mergeGeometries(list)!;
+        const mixed = list.some((g: THREE.BufferGeometry) => !g.index);
+        const geos = mixed ? list.map((g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g)) : list;
+        const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos)!;
         const mesh = new THREE.Mesh(merged, bodyMat);
         mesh.name = `${name}Mesh`;
         mesh.userData.outline = name === "head";

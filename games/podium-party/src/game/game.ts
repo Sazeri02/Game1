@@ -25,6 +25,13 @@ import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from ".
 
 export type Venue = "stadium" | "pool";
 
+/** A stable three-digit bib number for a competitor. */
+export function bibNumber(c: Competitor): string {
+    let h = 7;
+    for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return String(100 + (h % 800));
+}
+
 export class Game {
     public readonly renderer: Renderer;
     public readonly input = new Input();
@@ -352,6 +359,7 @@ export class Game {
         await this.setVenue(EVENT_INFOS[id].venue);
         this.audio.setCrowd(0.45);
         prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
+        for (const c of field) this.athleteFor(c).setBib(bibNumber(c));
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this._event = ev;

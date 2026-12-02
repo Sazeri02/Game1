@@ -72,6 +72,7 @@ export class Swimming extends SportEvent {
     }
 
     protected setup(): void {
+        for (const c of this.field) this.ath(c).setBib(null);
         const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(this.game);

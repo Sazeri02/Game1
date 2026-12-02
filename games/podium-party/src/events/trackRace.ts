@@ -89,6 +89,7 @@ export class TrackRace extends SportEvent {
             const a = this.ath(c);
             const lane = lanes[i];
             a.setVisible(true);
+            a.setBib(String(lane));
             a.teleport(new Vector3(this._startX - 1.6, 0, laneZ(lane)), Math.PI / 2);
             a.play("ready", { fade: 0, time: Math.random() * 3 });
             a.setExpression("determined");
