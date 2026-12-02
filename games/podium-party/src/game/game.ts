@@ -21,6 +21,7 @@ import { NATIONS, nationByCode, randomName } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save } from "./save";
 import { Hype } from "./hype";
+import { Commentary } from "./commentary";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export type Venue = "stadium" | "pool";
@@ -41,6 +42,7 @@ export class Game {
     public readonly cam: CameraDirector;
     public readonly fx: FX;
     public readonly hype: Hype;
+    public readonly commentary: Commentary;
     public sky!: Sky;
     public stadium!: Stadium;
     public pool: Pool | null = null;
@@ -80,6 +82,7 @@ export class Game {
         this.cam = new CameraDirector(this.renderer.camera);
         this.fx = new FX(this.renderer.scene);
         this.hype = new Hype(this);
+        this.commentary = new Commentary(this);
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
         this.input.bot = this.debug.get("bot") === "1";
@@ -195,6 +198,7 @@ export class Game {
         for (const a of this._athletes.values()) a.update(dt);
         this.stadium.update(dt);
         if (this._event) this.hype.update(dt);
+        this.commentary.update(realDt);
         this.pool?.update(dt);
         this.sky.update(dt);
         this.cam.update(this._paused ? 0 : realDt);
@@ -383,6 +387,7 @@ export class Game {
             this._event = null;
         }
         this.hud.clear();
+        this.commentary.clear();
         this.setTimeScale(1);
         this.cam.stiffness = 5;
     }

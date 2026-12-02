@@ -281,6 +281,20 @@ export class Hud {
         (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : "Crowd";
     }
 
+    /** Commentary caption (null hides it). */
+    public caption(text: string | null): void {
+        if (!text) {
+            const el = this._parts.get("caption");
+            if (el) {
+                el.classList.add("out");
+                setTimeout(() => this._parts.get("caption") === el && this._remove("caption"), 220);
+            }
+            return;
+        }
+        this._remove("caption");
+        this._part("caption", () => h("div", { class: "caption" }, h("span", { class: "air" }), h("span", { class: "txt" }, text)));
+    }
+
     public hideClock(): void {
         this._remove("clock");
     }

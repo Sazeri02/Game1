@@ -88,9 +88,15 @@ export abstract class FieldEvent extends SportEvent {
             }
             this.showBoard();
             this.game.hud.banner(`Round ${this.round}`, { small: true, ms: 1400 });
+            if (this.round > 1) {
+                const top = this.standings()[0];
+                const cm = this.game.commentary;
+                if (top && isFinite(this.best(top))) cm.say(top.isPlayer ? `${cm.name(top)} leads with ${this.formatMark(this.best(top))}.` : `${cm.call(top)} leads with ${this.formatMark(this.best(top))}.`, 1, 2.4);
+            }
             await this.wait(1.2);
             if (showcase) {
                 const v = await this.attempt(showcase, true);
+                this._callMark(showcase, v);
                 this.addMark(showcase, v);
                 this.showBoard();
                 this.returnToBench(showcase);
@@ -98,11 +104,27 @@ export abstract class FieldEvent extends SportEvent {
             for (const me of humans) {
                 if (this.game.party) this.game.hud.banner(`Player ${me.playerIndex}`, { small: true, ms: 1100 });
                 const v = await this.attempt(me, false);
+                this._callMark(me, v);
                 this.addMark(me, v);
                 this.showBoard();
                 this.returnToBench(me);
             }
         }
+    }
+
+    /** The commentator's call on a live attempt (before it is added to the board). */
+    private _callMark(c: Competitor, v: number): void {
+        const cm = this.game.commentary;
+        if (!isFinite(v)) {
+            cm.say(cm.pick([`No mark for ${cm.name(c)}.`, `A foul from ${cm.name(c)}. That'll hurt.`, `Red flag. ${cm.name(c)} has fouled.`]), 3);
+            return;
+        }
+        const lead = Math.max(-Infinity, ...this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)));
+        const mine = this.best(c);
+        const m = this.formatMark(v);
+        if (!isFinite(lead) || v > lead) cm.say(cm.pick([`${cm.call(c)} goes top with ${m}!`, `${m}! That's the best of the day from ${cm.name(c)}.`]), 3);
+        else if (isFinite(mine) && v > mine) cm.say(`${m}, an improvement from ${cm.name(c)}.`, 2);
+        else cm.say(cm.pick([`${m} for ${cm.name(c)}.`, `${cm.name(c)} with ${m}.`]), 1);
     }
 
     protected finishField(): void {

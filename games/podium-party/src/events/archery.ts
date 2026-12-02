@@ -367,6 +367,8 @@ export class Archery extends SportEvent {
             if (s.score >= 10) this.bump("tens");
             g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         }
+        const cm = g.commentary;
+        cm.say(x ? cm.pick(["Dead centre!", "Right through the middle. An inner ten!"]) : s.score >= 10 ? cm.pick(["A ten!", "Perfect. Ten."]) : s.score >= 9 ? "A nine, nicely done." : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? `Only ${s.score} for that one.` : "Oh, it's missed the face altogether!", 2);
         if (s.score === 0) {
             g.hud.banner("MISS", { color: TONE.bad, ms: 1500 });
             g.audio.aww();

@@ -1887,6 +1887,62 @@ input[type="range"]::-moz-range-thumb {
     color: var(--lamp);
 }
 
+/* commentary caption */
+.caption {
+    position: absolute;
+    left: 24px;
+    bottom: 150px;
+    max-width: min(520px, 60vw);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 16px 7px 12px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow-sm);
+    transform: skewX(var(--slant));
+    animation: caption-in 0.22s ease-out both;
+}
+
+.caption > * {
+    transform: skewX(var(--unslant));
+}
+
+.caption .air {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--vermilion);
+    box-shadow: 0 0 0 3px rgba(228, 71, 47, 0.3);
+}
+
+.caption .txt {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 700;
+    font-size: var(--t1);
+    line-height: 1.15;
+}
+
+.caption.out {
+    animation: caption-out 0.2s ease-in both;
+}
+
+@keyframes caption-in {
+    from {
+        opacity: 0;
+        transform: skewX(var(--slant)) translateY(10px);
+    }
+}
+
+@keyframes caption-out {
+    to {
+        opacity: 0;
+        transform: skewX(var(--slant)) translateY(10px);
+    }
+}
+
 /* archery wind */
 .wind-chip {
     position: absolute;

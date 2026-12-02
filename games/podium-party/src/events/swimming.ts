@@ -38,6 +38,7 @@ interface Swimmer {
 }
 
 export class Swimming extends SportEvent {
+    private _halfCalled = false;
     private readonly _swimmers: Swimmer[] = [];
     private _horn = -1;
     private _state: "pre" | "marks" | "race" | "post" = "pre";
@@ -231,6 +232,14 @@ export class Swimming extends SportEvent {
         if (this._state !== "race" && this._state !== "post") return;
         const raceT = this.time - this._horn;
         for (const s of this._swimmers) this._update(s, dt, raceT);
+        if (this._state === "race" && !this._halfCalled) {
+            const order = this._swimmers.filter((s) => s.phase === "swim").sort((a, b) => b.x - a.x);
+            if (order.length && order[0].x > (POOL.startX + POOL.endX) / 2) {
+                this._halfCalled = true;
+                const cm = g.commentary;
+                cm.say(order[0].c.isPlayer ? `${cm.name(order[0].c)} leads at halfway!` : `${cm.call(order[0].c)} leads at halfway.`, 2);
+            }
+        }
         const me = this._me;
         if (me && this._state === "race") {
             g.hud.clock((!g.party && me.phase === "done" && isFinite(me.time) ? me.time : raceT).toFixed(2), "TIME");
@@ -426,6 +435,8 @@ export class Swimming extends SportEvent {
             g.audio.cheer(1.1, 3.5);
             g.audio.applause(4, 1);
             this.pool.crowd.cheer(1.2, 0.5);
+            const cm = g.commentary;
+            cm.say(s.c.isPlayer ? `${cm.name(s.c)} touches first! ${s.time.toFixed(2)}!` : `${cm.call(s.c)} gets the touch, ${s.time.toFixed(2)}.`, 5, 3.2);
         }
         if (s.c.isPlayer) {
             const slot = this._slot(s);

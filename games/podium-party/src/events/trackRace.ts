@@ -285,6 +285,7 @@ export class TrackRace extends SportEvent {
         });
         if (falseStart) {
             const fs = falseStart as Runner;
+            g.commentary.say(g.commentary.pick([`${g.commentary.name(fs.c)} has gone early!`, `False start! That's ${g.commentary.name(fs.c)}.`]), 4);
             this._falseStarts++;
             g.audio.whistle();
             g.audio.aww();
@@ -325,6 +326,61 @@ export class TrackRace extends SportEvent {
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
         return true;
+    }
+
+    // ------------------------------------------------------------------ commentary
+    private readonly _said = new Set<string>();
+    private _leader: Runner | null = null;
+    private _leaderSince = 0;
+    private readonly _rankAt50 = new Map<Runner, number>();
+
+    private _commentate(): void {
+        const cm = this.game.commentary;
+        const raceT = this.time - this._gun;
+        const live = this._runners.filter((r) => !r.dq);
+        if (!live.length) return;
+        const order = live.slice().sort((a, b) => b.dist - a.dist);
+        const lead = order[0];
+        const once = (key: string, fn: () => void) => {
+            if (this._said.has(key)) return;
+            this._said.add(key);
+            fn();
+        };
+        if (raceT > 0.9) {
+            once("start", () => {
+                if (lead.c.isPlayer) cm.say(cm.pick([`A flier from ${cm.name(lead.c)}!`, `${cm.name(lead.c)} is away beautifully!`]), 2);
+                else if (trait(lead.c, "start") > 0.5) cm.say(cm.pick([`${cm.call(lead.c)} is out like a shot!`, `What a start from ${cm.name(lead.c)}!`]), 2);
+                else cm.say(`${cm.name(lead.c)} gets the best of the start.`, 1);
+            });
+        }
+        // lead changes (debounced, after the first 25 metres)
+        if (lead !== this._leader) {
+            if (this._leader && lead.dist > 25 && this.time - this._leaderSince > 0.8 && lead.dist < this._length - 4) {
+                cm.say(cm.pick([`${cm.call(lead.c)} hits the front!`, `${cm.name(lead.c)} takes the lead!`, `And now it's ${cm.name(lead.c)}!`]), 2);
+            }
+            this._leader = lead;
+            this._leaderSince = this.time;
+        }
+        // remember the order at halfway, then call the closers and the faders
+        if (lead.dist > this._length * 0.5 && !this._rankAt50.size) order.forEach((r, i) => this._rankAt50.set(r, i));
+        if (this._rankAt50.size && lead.dist > this._length * 0.75) {
+            order.forEach((r, i) => {
+                const was = this._rankAt50.get(r) ?? i;
+                if (trait(r.c, "finish") > 0.4 && was - i >= 2) once(`closer-${r.c.id}`, () => cm.say(cm.pick([`Here comes ${cm.call(r.c)}!`, `Look at ${cm.name(r.c)} finishing!`]), 3));
+                if (trait(r.c, "start") > 0.5 && was === 0 && i >= 2) once(`fade-${r.c.id}`, () => cm.say(`${cm.name(r.c)} is tying up!`, 2));
+            });
+        }
+        // showboating
+        for (const r of live) {
+            if (!r.showing) continue;
+            if (r.c.isPlayer) once(`show-${r.c.id}`, () => cm.say(cm.pick([`${cm.name(r.c)} is playing to the crowd! Brave, or foolish?`, `${cm.name(r.c)} is waving to the stands already!`]), 3));
+            else once(`show-${r.c.id}`, () => cm.say(`${cm.name(r.c)} is celebrating already!`, 3));
+        }
+        const me = this._me;
+        if (me && this._said.has(`show-${me.c.id}`) && !me.finished) {
+            const passer = order.find((r) => r !== me && r.dist > me.dist);
+            if (passer && order.indexOf(me) > 0) once("caught", () => cm.say(`And ${cm.call(passer.c)} catches the showboat!`, 4));
+        }
     }
 
     private _racePrompt(text: string): void {
@@ -404,6 +460,7 @@ export class TrackRace extends SportEvent {
                 g.hud.duoMeter(1, -1, "");
                 g.hud.duoMeter(2, -1, "");
             }
+            if (this._phase === "race") this._commentate();
             // photo finish slow motion
             if (!this._slowDone && this._phase === "race") {
                 const active = this._runners.filter((r) => !r.dq && !r.finished).sort((a, b) => b.dist - a.dist);
@@ -413,6 +470,7 @@ export class TrackRace extends SportEvent {
                     if (remain < 3.5 && close) {
                         this._slowDone = true;
                         g.slowMo(0.25, 0.55);
+                        g.commentary.say(g.commentary.pick(["It's too close to call!", "Neck and neck at the line!", "Photo finish coming up!"]), 4);
                     }
                 }
             }
@@ -665,6 +723,7 @@ export class TrackRace extends SportEvent {
         if (r.c.isPlayer) {
             r.mash!.speed = r.speed;
             g.audio.clank();
+            g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
             g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
             if (g.save.data.settings.cameraShake) g.cam.shake(0.05, 0.25);
@@ -675,6 +734,10 @@ export class TrackRace extends SportEvent {
     private _onFinish(r: Runner): void {
         const g = this.game;
         const place = this._finishOrder.length;
+        if (place === 1) {
+            const cm = g.commentary;
+            cm.say(r.c.isPlayer ? cm.pick([`${cm.name(r.c)} wins it in ${r.time.toFixed(2)}!`, `It's ${cm.name(r.c)}! ${r.time.toFixed(2)}!`]) : cm.pick([`${cm.call(r.c)} takes it in ${r.time.toFixed(2)}.`, `${cm.name(r.c)} gets there first, ${r.time.toFixed(2)}.`]), 5, 3.4);
+        }
         if (place === 2 && r.time - this._finishOrder[0].time < 0.03) {
             g.hud.banner("PHOTO FINISH!", { small: true, ms: 1600, color: TONE.info });
             g.audio.cheer(1.2, 2.5);
