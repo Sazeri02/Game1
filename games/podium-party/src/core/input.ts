@@ -54,7 +54,7 @@ export class Input {
     public aimX = 0;
     public aimY = 0;
     public pointerAim = false;
-    public lastDevice: "keyboard" | "gamepad" | "touch" = "keyboard";
+    public lastDevice: "keyboard" | "gamepad" | "touch" = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
     /** Debug: simulate an expert masher (used by automated playtests, ?bot=1). */
     public bot = false;
     /** Called on any press (for UI navigation sounds etc.). */
