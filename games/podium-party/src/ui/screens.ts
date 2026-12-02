@@ -601,13 +601,14 @@ export function championshipFinal(game: Game): void {
         game.save.write();
     }
     game.audio.playMusic("finale");
+    game.mood.set("dusk", 2.5);
     game.audio.cheer(1, 4);
     game.stadium.crowd.cheer(1.2, 0.6);
     game.stadium.crowd.waving = true;
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
     game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
     game.cameraFlashes(120, 3);
-    const finish = bar("Finish", () => ((game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
+    const finish = bar("Finish", () => ((game.stadium.crowd.waving = false), (game.championship = null), game.mood.set("day", 1.2), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         {},

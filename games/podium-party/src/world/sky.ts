@@ -21,11 +21,12 @@ uniform vec3 horizonColor;
 uniform vec3 bottomColor;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
+uniform float curve;
 void main(void) {
     vec3 d = normalize(vDir);
     float h = clamp(d.y, 0.0, 1.0);
     // poster sky: the gradient is printed in flat bands with a hair of softness between them
-    float g = pow(h, 0.36);
+    float g = pow(h, curve);
     float bands = 7.0;
     float b = floor(g * bands);
     float f = fract(g * bands);
@@ -69,7 +70,7 @@ export class Sky {
         this.dome.metadata = { noInk: true };
         const mat = new ShaderMaterial("skyMat", _scene, "ppSky", {
             attributes: ["position"],
-            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor"],
+            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor", "curve"],
         });
         mat.backFaceCulling = false;
         mat.disableDepthWrite = true;
@@ -77,9 +78,15 @@ export class Sky {
         this.dome.material = mat;
         this.dome.renderingGroupId = 0;
         this.setPalette(SKY_DAY);
+        this.setCurve(0.36);
         mat.setVector3("sunDir", sunDir.scale(-1));
         mat.setColor3("sunColor", Color3.FromHexString("#fff6dc"));
         this._buildClouds();
+    }
+
+    /** How far up the horizon colour climbs (lower = more sky colour, higher = more glow). */
+    public setCurve(c: number): void {
+        this.material.setFloat("curve", c);
     }
 
     public setPalette(p: SkyPalette): void {

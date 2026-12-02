@@ -13,6 +13,7 @@ import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
 import { loadFonts } from "../world/paint";
+import { MoodDirector } from "../world/mood";
 import { Pool } from "../world/pool";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
@@ -44,6 +45,7 @@ export class Game {
     public readonly hype: Hype;
     public readonly commentary: Commentary;
     public sky!: Sky;
+    public mood!: MoodDirector;
     public stadium!: Stadium;
     public pool: Pool | null = null;
     public venue: Venue = "stadium";
@@ -110,6 +112,7 @@ export class Game {
         progress(0.1, "Rolling out the track");
         await step();
         this.sky = new Sky(this.scene, this.renderer.sunDir);
+        this.mood = new MoodDirector(this.scene, this.sky, () => this.renderer.print);
         progress(0.25, "Raising the stands");
         await step();
         this.stadium = new Stadium(this.scene);
@@ -199,6 +202,7 @@ export class Game {
         this.stadium.update(dt);
         if (this._event) this.hype.update(dt);
         this.commentary.update(realDt);
+        this.mood?.update(realDt);
         this.pool?.update(dt);
         this.sky.update(dt);
         this.cam.update(this._paused ? 0 : realDt);
@@ -401,10 +405,13 @@ export class Game {
         this.hideAllAthletes();
         await this.setVenue("stadium");
         this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
+        // medals are presented at dusk
+        this.mood.set("dusk", 0);
         this.ui.fadeIn();
         await this._ceremony.run();
         this._ceremony.dispose();
         this._ceremony = null;
+        this.mood.set("day", 0);
     }
 
     public get eventActive(): boolean {
