@@ -1,16 +1,6 @@
-import {
-    Color3,
-    Color4,
-    DefaultRenderingPipeline,
-    DirectionalLight,
-    Engine,
-    FreeCamera,
-    ImageProcessingConfiguration,
-    Scene,
-    ShadowGenerator,
-    Vector3,
-    type AbstractMesh,
-} from "../engine/babylon";
+import { Color3, Color4, DirectionalLight, Engine, FreeCamera, Scene, ShadowGenerator, Vector3, type AbstractMesh } from "../engine/babylon";
+import { PALETTE, PrintPass } from "../engine/look";
+import { ToonLighting } from "../engine/toon";
 
 export interface QualitySettings {
     shadows: boolean;
@@ -30,7 +20,7 @@ export class Renderer {
     public readonly camera: FreeCamera;
     public readonly sun: DirectionalLight;
     public readonly shadows: ShadowGenerator;
-    public pipeline: DefaultRenderingPipeline | null = null;
+    public print: PrintPass | null = null;
     public readonly sunDir = new Vector3(-0.45, -1, -0.62).normalize();
     /** Point the shadow map is centred on (usually the camera target). */
     public readonly focus = new Vector3();
@@ -43,11 +33,12 @@ export class Renderer {
         this.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
         const scene = new Scene(this.engine);
         scene.useRightHandedSystem = true;
-        scene.clearColor = new Color4(0.75, 0.9, 1, 1);
+        scene.clearColor = Color4.FromHexString(PALETTE.paper + "ff");
         scene.ambientColor = new Color3(0, 0, 0);
         scene.fogMode = Scene.FOGMODE_EXP2;
         scene.fogDensity = 0.0016;
-        scene.fogColor = Color3.FromHexString("#c4e6fb");
+        // haze is the sky's horizon cream: distant things fade into the paper like a print
+        scene.fogColor = Color3.FromHexString("#f2e2c0");
         scene.skipPointerMovePicking = true;
         this.scene = scene;
 
@@ -57,6 +48,7 @@ export class Renderer {
         this.camera.fov = 0.8;
         this.camera.inputs.clear();
 
+        ToonLighting.sunDir.copyFrom(this.sunDir).scaleInPlace(-1);
         this.sun = new DirectionalLight("sun", this.sunDir.clone(), scene);
         this.sun.intensity = 1;
         this.sun.diffuse = new Color3(1, 1, 1);
@@ -81,38 +73,18 @@ export class Renderer {
     }
 
     public setPostProcessing(on: boolean): void {
-        if (this.pipeline) {
-            this.pipeline.dispose();
-            this.pipeline = null;
+        if (this.print) {
+            this.print.dispose(this.camera);
+            this.print = null;
         }
         const ip = this.scene.imageProcessingConfiguration;
-        ip.contrast = 1.12;
-        ip.exposure = 1.04;
+        ip.contrast = 1.0;
+        ip.exposure = 1.0;
         ip.toneMappingEnabled = false;
-        if (!on) {
-            ip.vignetteEnabled = false;
-            return;
-        }
-        const p = new DefaultRenderingPipeline("pp", false, this.scene, [this.camera]);
-        p.samples = this.engine.webGLVersion >= 2 ? 4 : 1;
-        p.fxaaEnabled = this.engine.webGLVersion < 2;
-        p.bloomEnabled = true;
-        p.bloomThreshold = 0.82;
-        p.bloomWeight = 0.28;
-        p.bloomKernel = 48;
-        p.bloomScale = 0.5;
-        p.sharpenEnabled = true;
-        p.sharpen.edgeAmount = 0.18;
-        p.imageProcessingEnabled = true;
-        p.imageProcessing.contrast = 1.12;
-        p.imageProcessing.exposure = 1.04;
-        p.imageProcessing.vignetteEnabled = true;
-        p.imageProcessing.vignetteWeight = 1.4;
-        p.imageProcessing.vignetteStretch = 0.4;
-        p.imageProcessing.vignetteColor = new Color4(0.1, 0.12, 0.3, 0);
-        p.imageProcessing.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
-        p.imageProcessing.colorCurvesEnabled = false;
-        this.pipeline = p;
+        ip.vignetteEnabled = false;
+        // The print pass is the whole look (ink lines + paper grade). "Post-processing off" keeps
+        // the paper grade and MSAA but drops the geometry buffer the ink lines need.
+        this.print = new PrintPass(this.scene, this.camera, { ink: on, samples: this.engine.webGLVersion >= 2 ? 4 : 1 });
     }
 
     public addShadowCaster(m: AbstractMesh): void {

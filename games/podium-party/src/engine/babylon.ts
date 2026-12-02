@@ -52,6 +52,7 @@ export { ImageProcessingConfiguration } from "core/Materials/imageProcessingConf
 
 export { ParticleSystem } from "core/Particles/particleSystem";
 export { DefaultRenderingPipeline } from "core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
+export { PostProcess } from "core/PostProcesses/postProcess";
 
 export type { SubMesh } from "core/Meshes/subMesh";
 export type { Observer } from "core/Misc/observable";
@@ -63,3 +64,4 @@ import "core/Rendering/outlineRenderer";
 import "core/Particles/particleSystemComponent";
 import "core/Rendering/depthRendererSceneComponent";
 import "core/Meshes/thinInstanceMesh";
+import "core/Rendering/geometryBufferRendererSceneComponent";

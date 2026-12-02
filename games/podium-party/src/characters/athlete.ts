@@ -153,6 +153,7 @@ export class Athlete {
         this._blob.rotation.x = Math.PI / 2;
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
+        this._blob.metadata = { noInk: true };
     }
 
     public get position(): Vector3 {

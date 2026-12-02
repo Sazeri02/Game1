@@ -109,6 +109,51 @@ export class GeoBuilder {
         }
     }
 
+    /** Appends a low-poly ellipsoid (lat/long), coloured by `c` or by a function of height 0..1. */
+    public ellipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number, c: Color3 | ((t: number) => Color3), seg = 8, rings = 6): void {
+        const start = this.vertexCount;
+        for (let i = 0; i <= rings; i++) {
+            const th = (i / rings) * Math.PI;
+            for (let j = 0; j <= seg; j++) {
+                const ph = (j / seg) * Math.PI * 2;
+                const py = Math.cos(th);
+                const col = typeof c === "function" ? c((py + 1) / 2) : c;
+                this.vertex(x + rx * Math.sin(th) * Math.cos(ph), y + ry * py, z + rz * Math.sin(th) * Math.sin(ph), col);
+            }
+        }
+        const from = this.indices.length;
+        for (let i = 0; i < rings; i++) {
+            for (let j = 0; j < seg; j++) {
+                const a = start + i * (seg + 1) + j;
+                this.quad(a, a + 1, a + seg + 2, a + seg + 1);
+            }
+        }
+        this.orient((px, py, pz) => [(px - x) / rx, (py - y) / ry, (pz - z) / rz], from);
+    }
+
+    /** Appends a capped cylinder/cone along +Y from y0 to y1. */
+    public cylinder(x: number, y0: number, z: number, rBottom: number, rTop: number, y1: number, c: Color3, seg = 8): void {
+        const from = this.indices.length;
+        const b: number[] = [];
+        const t: number[] = [];
+        for (let j = 0; j < seg; j++) {
+            const ph = (j / seg) * Math.PI * 2;
+            b.push(this.vertex(x + Math.cos(ph) * rBottom, y0, z + Math.sin(ph) * rBottom, c));
+            t.push(this.vertex(x + Math.cos(ph) * rTop, y1, z + Math.sin(ph) * rTop, c));
+        }
+        for (let j = 0; j < seg; j++) {
+            const n = (j + 1) % seg;
+            this.quad(b[j], b[n], t[n], t[j]);
+        }
+        this.orient((px, _py, pz) => [px - x, 0, pz - z], from);
+        if (rTop > 0.001) {
+            const top = this.vertex(x, y1, z, c);
+            const f2 = this.indices.length;
+            for (let j = 0; j < seg; j++) this.tri(top, t[j], t[(j + 1) % seg]);
+            this.orient(() => [0, 1, 0], f2);
+        }
+    }
+
     public build(name: string, scene: Scene, material: Material | null, opts: { flat?: boolean } = {}): Mesh {
         const mesh = new Mesh(name, scene);
         const vd = new VertexData();

@@ -276,7 +276,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // pelvis / shorts
     {
-        const g = flatten(smoothLathe(torsoProfile(-0.125, 0.11, () => 1, h), 20, 22));
+        const g = flatten(smoothLathe(torsoProfile(-0.125, 0.11, () => 1, h), 36, 48));
         add(
             "hips",
             finish(g, (p) => (p.y > 0.085 * h ? col(accent) : col(app.shorts)))
@@ -284,7 +284,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     }
     // belly (singlet hem flares slightly over the shorts)
     {
-        const g = flatten(smoothLathe(torsoProfile(0.03, 0.24, (y) => (y < 0.08 ? 1.06 : 1.0), h), 14, 22));
+        const g = flatten(smoothLathe(torsoProfile(0.03, 0.24, (y) => (y < 0.08 ? 1.06 : 1.0), h), 30, 48));
         g.translate(0, -spineY * h, 0);
         add(
             "spine",
@@ -293,7 +293,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     }
     // chest
     {
-        const g = flatten(smoothLathe(torsoProfile(0.19, 0.445, (y) => (y < 0.25 ? 0.97 : 1.0), h), 16, 22));
+        const g = flatten(smoothLathe(torsoProfile(0.19, 0.445, (y) => (y < 0.25 ? 0.97 : 1.0), h), 40, 48));
         g.translate(0, -chestY * h, 0);
         add(
             "chest",

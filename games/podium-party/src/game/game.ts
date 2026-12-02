@@ -12,6 +12,7 @@ import { Hud, UI } from "../ui/ui";
 import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
+import { loadFonts } from "../world/paint";
 import { Pool } from "../world/pool";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
@@ -90,6 +91,8 @@ export class Game {
     // ------------------------------------------------------------------ boot
     public async boot(progress: (p: number, tip: string) => void): Promise<void> {
         const step = () => new Promise((r) => setTimeout(r, 16));
+        progress(0.05, "Setting the type...");
+        await loadFonts();
         progress(0.1, "Rolling out the track...");
         await step();
         this.sky = new Sky(this.scene, this.renderer.sunDir);
@@ -116,6 +119,35 @@ export class Game {
         const now = performance.now();
         const realDt = Math.min(this._maxDt, (now - this._last) / 1000);
         this._last = now;
+        if (this.manualTime) return;
+        this._simulate(realDt);
+        this.scene.render();
+        this.input.endFrame();
+    }
+
+    /**
+     * Debug/testing (?manual=1): the render loop stops advancing time and tests step the
+     * simulation deterministically with `advance(seconds)` before taking a screenshot.
+     */
+    public manualTime = this.debug.get("manual") === "1";
+
+    /**
+     * Steps the simulation by `seconds` in fixed `step`s, yielding between steps so async event
+     * scripts keep running, then renders one frame.
+     */
+    public async advance(seconds: number, step = 1 / 30): Promise<void> {
+        let t = 0;
+        while (t < seconds - 1e-6) {
+            const dt = Math.min(step, seconds - t);
+            this._simulate(dt);
+            this.input.endFrame();
+            t += dt;
+            await new Promise((r) => setTimeout(r, 0));
+        }
+        this.scene.render();
+    }
+
+    private _simulate(realDt: number): void {
         this.realDt = realDt;
         this._clock += realDt;
         this.input.poll(this._clock);
@@ -156,8 +188,6 @@ export class Game {
         this.cam.update(this._paused ? 0 : realDt);
         this.renderer.focus.copyFrom(this.cam.target);
         this.renderer.updateShadows();
-        this.scene.render();
-        this.input.endFrame();
     }
 
     /** Camera flashes popping in the stands. */
