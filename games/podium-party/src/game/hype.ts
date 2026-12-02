@@ -37,6 +37,12 @@ export class Hype {
         this.value = Math.max(0, Math.min(Hype.MAX, this.value + amount));
         this.peak = Math.max(this.peak, this.value);
         if (Math.floor(this.value) > Math.floor(before)) this._flash = 0.5;
+        const save = this._game.save;
+        if (amount > 0 && !save.data.hints.includes("crowd")) {
+            save.data.hints.push("crowd");
+            save.write();
+            this._game.ui.toast("The crowd liked that. Light all five bands for SHOWTIME", 3600);
+        }
         if (this.value >= Hype.MAX && before < Hype.MAX) this._startShowtime();
         this._render();
     }

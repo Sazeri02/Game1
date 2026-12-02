@@ -24,6 +24,8 @@ export interface SaveData {
     notes: Partial<Record<EventId, string[]>>;
     /** Head-to-head against each rival: player 1 finished ahead (w) or behind (l). */
     rivalry: Record<string, { w: number; l: number }>;
+    /** One-time hints already shown. */
+    hints: string[];
 }
 
 const KEY = "podium-party-save-v1";
@@ -46,6 +48,7 @@ function defaults(): SaveData {
         championships: { played: 0, won: 0 },
         notes: {},
         rivalry: {},
+        hints: [],
     };
 }
 
@@ -69,6 +72,7 @@ export class Save {
                     championships: { ...d.championships, ...parsed.championships },
                     notes: { ...parsed.notes },
                     rivalry: { ...parsed.rivalry },
+                    hints: Array.isArray(parsed.hints) ? parsed.hints : [],
                 };
             }
         } catch {

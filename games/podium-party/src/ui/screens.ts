@@ -668,6 +668,14 @@ export function howToPlay(game: Game): void {
             "div",
             { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "70vh" } },
             h("p", { style: { marginTop: 0, fontSize: "var(--t1)", lineHeight: "1.5" } }, "Keyboard: ", keycaps(["←", "→"]), " or ", keycaps(["A", "D"]), " are the two run buttons, ", keycaps(["SPACE"]), " is the action button and ", keycaps(["ESC"]), " pauses. Gamepad: ", keycaps(["A", "B"]), " or the triggers run, ", keycaps(["X"]), " is action. On touch screens the buttons appear when you need them."),
+            h(
+                "div",
+                { class: "how-systems" },
+                h("div", {}, h("strong", {}, "The crowd"), h("p", {}, "The stripe under the event name is the crowd. Perfect starts, take-offs, boards, releases and strokes light it up; fouls cool it down. Light all five bands for SHOWTIME: for a few seconds every timing window is kinder.")),
+                h("div", {}, h("strong", {}, "Showboating"), h("p", {}, "Clear of the field late in the 100m? Hold ", keycaps(["SPACE"]), " to play to the crowd. They love it, but you slow down, and the rivals know it.")),
+                h("div", {}, h("strong", {}, "Your rivals"), h("p", {}, "The same faces turn up everywhere, and they compete the way they talk. The Comet starts fast and fades; The Diesel finishes like a train. Records shows your head-to-head.")),
+                h("div", {}, h("strong", {}, "Coach's notes"), h("p", {}, "Every event has three goals. Each one earns a star, and stars unlock kit and, eventually, the Legend rivals."))
+            ),
             ...EVENT_ORDER.map((id) => {
                 const info = EVENT_INFOS[id];
                 return h("div", { class: "how-row" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto")), h("strong", {}, info.name), h("span", { class: "hint", style: { fontSize: "var(--t0)" } }, info.tagline), h("div", {}, ...info.controls.map((c) => h("div", { class: "row", style: { marginTop: "6px" } }, keycaps(c.keys), h("span", {}, c.text)))));

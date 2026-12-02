@@ -2367,6 +2367,27 @@ input[type="range"]::-moz-range-thumb {
     overflow-y: auto;
 }
 
+.how-systems {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 24px;
+    padding: 10px 0 6px;
+    border-top: var(--rule);
+}
+
+.how-systems strong {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t2);
+}
+
+.how-systems p {
+    margin: 2px 0 10px;
+    font-size: var(--t0);
+    line-height: 1.45;
+}
+
 .how-row {
     display: grid;
     grid-template-columns: 56px 1fr;
