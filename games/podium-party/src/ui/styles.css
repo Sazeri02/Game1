@@ -1635,12 +1635,385 @@ input[type="range"]::-moz-range-thumb {
     text-align: right;
 }
 
-/* banners: big italic words over a stripe that wipes in */
-.banner {
+/* lamp-board decimal point: one lamp, not the face's cross */
+.lampnum .dp {
+    display: inline-block;
+    width: 0.15em;
+    height: 0.15em;
+    margin: 0 0.06em 0 0.04em;
+    background: currentColor;
+    border-radius: 0.03em;
+    vertical-align: baseline;
+}
+
+/* ---------------------------------------------------------------- callouts
+   One centre slot (see Hud._showCallout). Each kind borrows from a different period object:
+   the starter's signal lamps, a rubber stamp with a misregistered second plate, the broadcast
+   result plate, a programme slate. The five-band stripe is kept for the hero kind only. */
+.callout {
     position: absolute;
     left: 50%;
-    top: 34%;
-    transform: translate(-50%, -50%);
+    top: 30%;
+    translate: -50% -50%;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.callout.out {
+    animation: callout-out 0.24s ease-in both !important;
+}
+
+@keyframes callout-out {
+    to {
+        opacity: 0;
+        translate: -50% calc(-50% - 16px);
+    }
+}
+
+/* starter's call */
+.callout.cue {
+    top: 25%;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.16em 0.6em 0.2em 0.42em;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 0.12em 0.12em 0 var(--vermilion);
+    transform: skewX(var(--slant));
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: clamp(28px, 3.8vw, 52px);
+    text-transform: uppercase;
+    animation: cue-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.callout.cue > * {
+    transform: skewX(var(--unslant));
+}
+
+.callout.cue .lamps {
+    display: flex;
+    gap: 0.14em;
+}
+
+.callout.cue .lamps i {
+    width: 0.4em;
+    height: 0.4em;
+    border-radius: 50%;
+    background: var(--lamp-off);
+    box-shadow: inset 0 0 0 0.06em #120e1c;
+}
+
+.callout.cue .lamps i.on {
+    background: var(--vermilion);
+    box-shadow:
+        0 0 0 0.07em rgba(228, 71, 47, 0.35),
+        0 0 0.35em rgba(228, 71, 47, 0.9);
+}
+
+.callout.cue.go {
+    font-size: clamp(48px, 7vw, 100px);
+    box-shadow: 0.1em 0.1em 0 var(--teal);
+    animation: go-in 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.callout.cue.go .t {
+    color: var(--butter);
+}
+
+.callout.cue.go .lamps i.on {
+    background: #49d17d;
+    box-shadow:
+        0 0 0 0.07em rgba(73, 209, 125, 0.35),
+        0 0 0.35em rgba(73, 209, 125, 0.95);
+}
+
+@keyframes cue-in {
+    from {
+        opacity: 0;
+        transform: skewX(var(--slant)) translateX(-40px);
+    }
+}
+
+@keyframes go-in {
+    from {
+        opacity: 0;
+        transform: skewX(var(--slant)) scale(1.8);
+    }
+}
+
+/* rubber stamp with a misregistered second plate */
+.callout.stamp {
+    text-align: center;
+    transform: rotate(var(--tilt, -3deg));
+    animation: stamp-in 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.callout.stamp .t {
+    display: block;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: clamp(52px, 8vw, 112px);
+    line-height: 0.92;
+    text-transform: uppercase;
+    color: var(--tone, var(--paper));
+    -webkit-text-stroke: 0.045em var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 0.075em 0.065em 0 var(--plate, var(--vermilion));
+}
+
+.callout.stamp.sz-md .t {
+    font-size: clamp(34px, 5vw, 70px);
+}
+
+.callout.stamp.sz-xl .t {
+    font-size: clamp(70px, 11vw, 150px);
+}
+
+.callout.stamp .sub {
+    display: inline-block;
+    margin-top: 0.5em;
+    padding: 3px 14px 5px;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 700;
+    font-size: var(--t2);
+    transform: skewX(var(--slant));
+}
+
+@keyframes stamp-in {
+    0% {
+        opacity: 0;
+        transform: rotate(var(--tilt, -3deg)) scale(1.9);
+    }
+    55% {
+        opacity: 1;
+        transform: rotate(var(--tilt, -3deg)) scale(0.93);
+    }
+}
+
+/* the broadcast result plate */
+.callout.mark {
+    top: 27%;
+    display: grid;
+    justify-items: start;
+    min-width: 270px;
+    background: var(--ink);
+    color: var(--paper);
+    border-top: 6px solid var(--tone, var(--paper));
+    box-shadow: 8px 8px 0 var(--tone, var(--paper));
+    transform: skewX(var(--slant));
+    animation: plate-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.callout.mark > * {
+    transform: skewX(var(--unslant));
+}
+
+.callout.mark .mp-name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 20px 0 18px;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+    text-transform: uppercase;
+    color: var(--paper-2);
+}
+
+.callout.mark .mp-name img {
+    width: 30px;
+    height: 20px;
+    border: 2px solid var(--paper);
+}
+
+.callout.mark .mp-val {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 0 26px 8px 18px;
+}
+
+.callout.mark .mp-val b {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: clamp(54px, 6.8vw, 94px);
+    line-height: 1;
+    color: var(--lamp);
+    font-variant-numeric: tabular-nums;
+}
+
+.callout.mark .mp-val small {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t3);
+}
+
+.callout.mark .mp-tag {
+    margin: 0 0 -16px 18px;
+    padding: 3px 14px 5px;
+    background: var(--tone, var(--paper));
+    color: var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t1);
+    text-transform: uppercase;
+}
+
+@keyframes plate-in {
+    from {
+        opacity: 0;
+        transform: skewX(var(--slant)) translateY(26px);
+        clip-path: inset(0 0 100% 0);
+    }
+    to {
+        clip-path: inset(-20px -20px -30px -20px);
+    }
+}
+
+/* finishing place */
+.callout.place {
+    top: 27%;
+    display: flex;
+    align-items: stretch;
+    transform: skewX(var(--slant));
+    box-shadow: 8px 8px 0 var(--ink);
+    animation: plate-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.callout.place .pp-ord {
+    display: flex;
+    align-items: center;
+    padding: 0.04em 0.24em 0.02em 0.18em;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: clamp(68px, 8.6vw, 124px);
+    line-height: 0.9;
+}
+
+.callout.place .pp-ord > span {
+    transform: skewX(var(--unslant));
+}
+
+.callout.place .pp-ord sup {
+    font-size: 0.36em;
+    vertical-align: top;
+    position: relative;
+    top: 0.18em;
+    margin-left: 0.04em;
+}
+
+.callout.place.r1 .pp-ord {
+    background: var(--gold);
+}
+
+.callout.place.r2 .pp-ord {
+    background: var(--silver);
+}
+
+.callout.place.r3 .pp-ord {
+    background: var(--bronze);
+}
+
+.callout.place.r4 .pp-ord {
+    background: var(--paper-3);
+}
+
+.callout.place .pp-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 10px 28px 12px 20px;
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.callout.place .pp-body > * {
+    transform: skewX(var(--unslant));
+}
+
+.callout.place .pp-who {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+    text-transform: uppercase;
+    color: var(--paper-2);
+}
+
+.callout.place .pp-time {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: clamp(44px, 5.2vw, 74px);
+    line-height: 1;
+    color: var(--lamp);
+}
+
+.callout.place .pp-tag {
+    align-self: flex-start;
+    margin-top: 6px;
+    padding: 2px 10px 3px;
+    background: var(--teal);
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t0);
+    text-transform: uppercase;
+}
+
+/* programme slate */
+.callout.slate {
+    top: 21%;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 4px 22px 7px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: 5px 5px 0 var(--ink);
+    transform: skewX(var(--slant));
+    animation: plate-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.callout.slate > * {
+    transform: skewX(var(--unslant));
+}
+
+.callout.slate .t {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t4);
+    text-transform: uppercase;
+    line-height: 1;
+}
+
+.callout.slate .sub {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 700;
+    font-size: var(--t1);
+    color: var(--ink-3);
+}
+
+/* hero: the five-band stripe, only for the big moments */
+.callout.hero {
+    top: 32%;
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
@@ -1650,12 +2023,16 @@ input[type="range"]::-moz-range-thumb {
     -webkit-text-stroke: 0.05em var(--ink);
     paint-order: stroke fill;
     text-shadow: 0.05em 0.05em 0 var(--ink);
-    white-space: nowrap;
     text-align: center;
-    animation: banner-in 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    animation: hero-in 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
-.banner::before {
+.callout.hero .t {
+    position: relative;
+    display: inline-block;
+}
+
+.callout.hero .t::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -1670,16 +2047,7 @@ input[type="range"]::-moz-range-thumb {
     animation: banner-stripe 0.32s cubic-bezier(0.6, 0, 0.3, 1) both;
 }
 
-.banner.small {
-    font-size: clamp(34px, 5.2vw, 72px);
-    top: 24%;
-}
-
-.banner.out {
-    animation: banner-out 0.26s ease-in both;
-}
-
-.banner .sub {
+.callout.hero .sub {
     display: block;
     margin-top: 0.14em;
     font-size: 0.34em;
@@ -1687,9 +2055,9 @@ input[type="range"]::-moz-range-thumb {
     -webkit-text-stroke: 0.1em var(--ink);
 }
 
-@keyframes banner-in {
+@keyframes hero-in {
     from {
-        transform: translate(-42%, -50%);
+        transform: translateX(8%);
         opacity: 0;
     }
 }
@@ -1700,43 +2068,46 @@ input[type="range"]::-moz-range-thumb {
     }
 }
 
-@keyframes banner-out {
-    to {
-        transform: translate(-58%, -50%);
-        opacity: 0;
-    }
-}
-
-/* score popups */
+/* in-world feedback chips: ink tag, tone text, tone offset plate */
 .popup {
     position: absolute;
+    translate: -50% -50%;
+    white-space: nowrap;
+    animation: popup 0.95s ease-out both;
+}
+
+.popup span {
+    display: inline-block;
+    padding: 1px 12px 4px;
+    background: var(--ink);
+    color: var(--tone, var(--butter));
+    box-shadow: 4px 4px 0 var(--tone, var(--butter));
+    transform: skewX(var(--slant));
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
-    font-size: 36px;
-    color: var(--butter);
-    -webkit-text-stroke: 0.16em var(--ink);
-    paint-order: stroke fill;
-    animation: popup 1s ease-out both;
-    white-space: nowrap;
-    transform: translate(-50%, -50%);
+    font-size: 30px;
+    text-transform: uppercase;
 }
 
 @keyframes popup {
     0% {
         opacity: 0;
-        transform: translate(-50%, -20%) scale(0.6);
+        transform: translateY(14px) scale(0.6);
     }
     14% {
         opacity: 1;
-        transform: translate(-50%, -50%) scale(1.12);
+        transform: translateY(0) scale(1.12);
     }
-    24% {
-        transform: translate(-50%, -55%) scale(1);
+    26% {
+        transform: scale(1);
+    }
+    75% {
+        opacity: 1;
     }
     100% {
         opacity: 0;
-        transform: translate(-50%, -150%);
+        transform: translateY(-60px);
     }
 }
 
@@ -1851,8 +2222,7 @@ input[type="range"]::-moz-range-thumb {
     font-weight: 800;
     font-size: var(--t0);
     text-transform: uppercase;
-    border-bottom: 5px solid transparent;
-    border-image: var(--stripe-h) 1;
+    border-bottom: 5px solid var(--event, var(--vermilion));
 }
 
 .leaderboard .lb-row {
@@ -2042,7 +2412,7 @@ input[type="range"]::-moz-range-thumb {
     right: 0;
     bottom: -8px;
     height: 8px;
-    background: var(--stripe-h);
+    background: var(--event, var(--vermilion));
 }
 
 @keyframes lt-in {
@@ -2535,8 +2905,14 @@ input[type="range"]::-moz-range-thumb {
     .panel {
         padding: 14px;
     }
-    .banner {
-        font-size: 56px;
+    .callout.mark .mp-val b {
+        font-size: 44px;
+    }
+    .callout.place .pp-ord {
+        font-size: 60px;
+    }
+    .callout.place .pp-time {
+        font-size: 36px;
     }
     .leaderboard {
         top: 70px;

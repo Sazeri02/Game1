@@ -5,6 +5,8 @@ import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
+import { RacePace } from "../world/broadcast";
+import { PALETTE } from "../engine/look";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
@@ -41,6 +43,7 @@ export class Swimming extends SportEvent {
     private _halfCalled = false;
     private readonly _swimmers: Swimmer[] = [];
     private _horn = -1;
+    private _pace: RacePace | null = null;
     private _state: "pre" | "marks" | "race" | "post" = "pre";
     private _finishOrder: Swimmer[] = [];
     private _falseStart = false;
@@ -74,6 +77,17 @@ export class Swimming extends SportEvent {
 
     protected setup(): void {
         for (const c of this.field) this.ath(c).setBib(null);
+        const rec = this.game.save.record(this.info.id).value;
+        const pb = this.game.party ? undefined : this.game.save.data.personalBests[this.info.id];
+        this._pace = new RacePace(
+            this.game.scene,
+            [
+                { spec: { id: "record", label: "Record pace", value: rec.toFixed(2), at: 0, color: PALETTE.butter }, total: rec },
+                ...(pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
+            ],
+            { z0: poolLaneZ(1) - POOL.laneWidth / 2, z1: poolLaneZ(POOL.lanes) + POOL.laneWidth / 2, y: POOL.waterY + 0.06, tagScale: 0.9 },
+            { startX: POOL.startX, length: POOL.length, tau: 0.9, react: 0.2 }
+        );
         const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(this.game);
@@ -113,6 +127,7 @@ export class Swimming extends SportEvent {
     }
 
     public dispose(): void {
+        this._pace?.dispose();
         for (const sw of this._swimmers) sw.a.groundY = 0;
         for (const k of ["", "1", "2"]) {
             this.game.hud.hideOxygen(k);
@@ -164,7 +179,7 @@ export class Swimming extends SportEvent {
         const humans = this._humans.filter((h) => h.phase === "block");
         const z = humans.length ? humans.reduce((a, h) => a + poolLaneZ(h.lane), 0) / humans.length : 0;
         g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
-        g.hud.banner("Take your marks", { small: true, ms: 1600 });
+        g.hud.cue("Take your marks", 1, 0);
         if (g.party) g.hud.prompt([g.controls(humans[0]?.c ?? this.field[0]).keys.action, g.controls(humans[1]?.c ?? this.field[1]).keys.action], "P1 / P2: dive on the horn!");
         else g.hud.prompt(["SPACE"], "Dive on the horn");
         g.hud.touch(["l", "r", "a"], "DIVE");
@@ -188,7 +203,7 @@ export class Swimming extends SportEvent {
             g.audio.whistle();
             g.audio.aww();
             if (this._falseStart) {
-                g.hud.banner("FALSE START", { color: TONE.bad, sub: `${this._tag(e)}Disqualified!`, ms: 2200 });
+                g.hud.stamp("Disqualified", { tone: TONE.bad, sub: `${this._tag(e)}Second false start`, ms: 2200 });
                 e.phase = "done";
                 e.time = NaN;
                 e.a.groundY = POOL.deckY;
@@ -201,7 +216,7 @@ export class Swimming extends SportEvent {
                 }
             } else {
                 this._falseStart = true;
-                g.hud.banner("FALSE START!", { color: TONE.bad, sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
+                g.hud.stamp("False start", { tone: TONE.bad, sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
                 await this.wait(2.2);
                 return false;
             }
@@ -212,7 +227,7 @@ export class Swimming extends SportEvent {
         g.audio.cheer(0.8, 2.5);
         this.pool.crowd.cheer(0.9, 0.55);
         g.audio.setCrowd(0.65);
-        g.hud.banner("GO!", { ms: 700 });
+        g.hud.cue("GO!", 3, 800, true);
         g.cam.follow(() => this._shot(), false, 3, 5);
         return true;
     }
@@ -223,7 +238,8 @@ export class Swimming extends SportEvent {
         const f = live.length ? live.reduce((a, b) => (b.x > a.x ? b : a)) : lead;
         const z = live.length ? live.reduce((a, h) => a + poolLaneZ(h.lane), 0) / live.length : poolLaneZ(f.lane);
         if (f.phase === "block" || f.phase === "dive") return { position: new Vector3(f.x + 3, 2.2, z + 5), target: new Vector3(f.x + 2, 0, z), fov: 0.75 };
-        if (POOL.endX - f.x < 7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.endX + 2.5, 1.8, z + 2.6), target: new Vector3(f.x, 0, z), fov: 0.65 };
+        // the touch: high on the deck above the pennant line, the wall and the lanes side by side
+        if (POOL.endX - f.x < 7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.endX - 0.8, 3.8, z + 6.8), target: new Vector3(POOL.endX - 2.4, 0, z), fov: 0.62 };
         return { position: new Vector3(f.x + 2.5, 3.2, z + 7.5), target: new Vector3(f.x + 1.5, -0.2, z), fov: 0.72 };
     }
 
@@ -231,6 +247,7 @@ export class Swimming extends SportEvent {
         const g = this.game;
         if (this._state !== "race" && this._state !== "post") return;
         const raceT = this.time - this._horn;
+        this._pace?.update(raceT);
         for (const s of this._swimmers) this._update(s, dt, raceT);
         if (this._state === "race" && !this._halfCalled) {
             const order = this._swimmers.filter((s) => s.phase === "swim").sort((a, b) => b.x - a.x);
@@ -446,8 +463,8 @@ export class Swimming extends SportEvent {
                 g.hud.hidePrompt();
                 g.hud.touch(null);
             }
-            const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-            g.hud.banner(`${this._tag(s)}${ord}`, { sub: s.time.toFixed(2), ms: 2600, color: place === 1 ? TONE.great : undefined, small: g.party && s.c.playerIndex === 2 });
+            g.hud.place(place, s.time.toFixed(2), { who: g.party ? `Player ${s.c.playerIndex}` : undefined });
+            if (place === 1) g.impact("heavy", { flash: true, stop: false });
             if (!g.party) g.hud.clock(s.time.toFixed(2), "FINAL");
         }
         if (!this._slowDone && place === 1) {

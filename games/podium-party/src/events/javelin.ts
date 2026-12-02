@@ -1,4 +1,4 @@
-import { CreateCylinder, CreatePlane, Mesh, Quaternion, Vector3 } from "../engine/babylon";
+import { CreateCylinder, CreatePlane, Mesh, Quaternion, TrailMesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
@@ -8,6 +8,7 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { buildJavelin } from "../world/props";
 import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { FieldEvent } from "./fieldBase";
+import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
@@ -41,6 +42,7 @@ export class Javelin extends FieldEvent {
     private readonly _javelin: Mesh;
     private readonly _props: Mesh[] = [];
     private _slow = false;
+    private _trail: TrailMesh | null = null;
 
     constructor(...args: ConstructorParameters<typeof FieldEvent>) {
         super(...args);
@@ -48,6 +50,13 @@ export class Javelin extends FieldEvent {
         this._javelin.rotationQuaternion = Quaternion.Identity();
         this.game.renderer.addShadowCaster(this._javelin);
         this._javelin.setEnabled(false);
+        const SECTOR = ((28.96 / 2) * Math.PI) / 180;
+        const arc = (r: number, a: number) => new Vector3(ARC_CX + Math.cos(a) * r, 0.05, JV.z + Math.sin(a) * r);
+        this.lines = new FieldLines(this.game.scene, {
+            width: 0.45,
+            points: (d) => Array.from({ length: 25 }, (_, i) => arc(JV.arcRadius + d, -SECTOR + (2 * SECTOR * i) / 24)),
+            label: (d) => ({ pos: arc(JV.arcRadius + d, -SECTOR - 0.035).add(new Vector3(0, 1.7, 0)), size: 1.5 }),
+        });
     }
 
     protected setup(): void {
@@ -62,6 +71,8 @@ export class Javelin extends FieldEvent {
     public dispose(): void {
         this.game.renderer.removeShadowCaster(this._javelin);
         this._javelin.dispose();
+        this._trail?.dispose();
+        this.lines?.dispose();
         for (const p of this._props) p.dispose();
         this.game.hud.speedlines(0);
         for (const c of this.field) this.ath(c).anim.overlay("carry", null, { fade: 0 });
@@ -80,14 +91,7 @@ export class Javelin extends FieldEvent {
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);
-        const winner = this.standings()[0];
-        const wa = this.ath(winner);
-        wa.play("celebrateAirplane", { fade: 0.3 });
-        wa.setExpression("joy");
-        g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
-        g.audio.cheer(1, 3);
-        g.stadium.drawScreensList("JAVELIN RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
-        await this.wait(2.5);
+        await this.celebrateWinner("celebrateAirplane", "JAVELIN RESULTS");
         this.finishField();
     }
 
@@ -147,12 +151,19 @@ export class Javelin extends FieldEvent {
         if (t.phase === "flight" || t.phase === "stuck") {
             const p = t.pos;
             if (t.phase === "stuck") return { position: new Vector3(p.x - 3.5, 1.6, p.z + 4.5), target: new Vector3(p.x, 0.6, p.z), fov: 0.65 };
-            return { position: new Vector3(p.x - 9, Math.max(2, p.y + 2.5), p.z + 7), target: new Vector3(p.x + 3, p.y * 0.8, p.z), fov: 0.85 };
+            // hold on the follow-through for a beat, then cut to a rigid side-on tracking shot:
+            // the spear on the left third, the landing area (and target lines) opening up ahead
+            if (t.phase === "flight" && t.t < 0.3) return this._releaseShot(t.a.position.x);
+            return { position: new Vector3(p.x - 4, Math.max(2, p.y * 0.85 + 1.2), p.z + 9), target: new Vector3(p.x + 3, Math.max(0.6, p.y * 0.95), p.z), fov: 0.6 };
         }
         const x = t.a.position.x;
         const k = clamp(t.speed / 10, 0, 1);
-        if (t.phase === "windup" || t.phase === "release") return { position: new Vector3(x + 1.5, 1.6, JV.z + 6), target: new Vector3(x + 2.5, 1.3, JV.z), fov: 0.72 };
+        if (t.phase === "windup" || t.phase === "release") return this._releaseShot(x);
         return { position: new Vector3(x + 3 + k, 1.6 + k * 0.3, JV.z + 5.4), target: new Vector3(x + 1.8, 1.1, JV.z), fov: 0.72 + k * 0.12 };
+    }
+
+    private _releaseShot(x: number): { position: Vector3; target: Vector3; fov: number } {
+        return { position: new Vector3(x + 1.5, 1.6, JV.z + 6), target: new Vector3(x + 2.5, 1.3, JV.z), fov: 0.72 };
     }
 
     protected tick(dt: number): void {
@@ -251,6 +262,7 @@ export class Javelin extends FieldEvent {
                     this._slow = true;
                     g.slowMo(0.3, 0.6);
                 }
+                if (!t.foul) this.trackLines(Math.hypot(t.pos.x - ARC_CX, t.pos.z - JV.z) - JV.arcRadius);
                 if (t.pos.y <= 0.35 && t.vel.y < 0) this._land(t, pitch);
                 break;
             }
@@ -307,8 +319,15 @@ export class Javelin extends FieldEvent {
             } else if (inZone) g.hype.add(0.3);
         }
         g.audio.whoosh(1.6, 0.5);
+        // rigid tracking in flight (it is fast-forwarded), soften again on landing
+        g.cam.follow(() => this._shot(t), false, 40, 50);
+        this._trail?.dispose();
+        this._trail = new TrailMesh("javelinTrail", this._javelin, g.scene, 0.1, 30, true);
+        this._trail.material = toonMaterial(g.scene, "javTrail", { color: hex("#f6eedc"), alpha: 0.55, unlit: true, backFaceCulling: false });
+        this._trail.metadata = { noInk: true };
+        if (t.c.isPlayer && !t.foul) g.impact(Math.abs(t.angle - 40) <= 1.5 * g.hype.window ? "medium" : "light");
         if (t.foul) {
-            g.hud.banner("FOUL", { color: TONE.bad, sub: "over the line!", ms: 1800 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: "Over the line", ms: 1800 });
             g.audio.bad();
         }
     }
@@ -322,15 +341,18 @@ export class Javelin extends FieldEvent {
         t.wobble = 0.18;
         this._javelin.position.copyFrom(t.pos);
         g.fx.burst("grass", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 40, 0.3);
+        g.cam.follow(() => this._shot(t), false, 3, 5);
+        this._trail?.dispose();
+        this._trail = null;
         g.audio.thunk();
-        if (g.save.data.settings.cameraShake) g.cam.shake(0.04, 0.2);
+        g.impact(t.foul ? "light" : "medium", { stop: false });
         const tip = t.pos.x + Math.cos(t.pitch) * 1.3;
         t.mark = t.foul ? NaN : Math.hypot(tip - ARC_CX, t.pos.z - JV.z) - JV.arcRadius;
         this._pin(tip, t.c.isPlayer);
+        if (!t.foul) this.trackLines(t.mark);
         if (!t.foul) {
             const great = t.mark >= 88;
-            const pb = this.best(t.c);
-            g.hud.banner(`${t.mark.toFixed(2)} m`, { sub: t.c.isPlayer ? (!isFinite(pb) || t.mark > pb ? "new best!" : "") : t.c.name, ms: 2300, color: great ? TONE.great : undefined });
+            this.showMark(t.c, t.mark);
             g.audio.cheer(great ? 1.1 : 0.6, 2.5);
             g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
             if (great) g.audio.applause(3, 1);

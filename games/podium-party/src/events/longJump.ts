@@ -7,6 +7,7 @@ import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
 import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { FieldEvent } from "./fieldBase";
+import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
@@ -39,6 +40,12 @@ export class LongJump extends FieldEvent {
     private _slowmoDone = false;
 
     protected setup(): void {
+        const half = LJ.pitWidth / 2 + 0.15;
+        this.lines = new FieldLines(this.game.scene, {
+            width: 0.1,
+            points: (d) => [new Vector3(LJ.boardX + d, 0.07, LJ.z - half), new Vector3(LJ.boardX + d, 0.07, LJ.z + half)],
+            label: (d) => ({ pos: new Vector3(LJ.boardX + d, 0.3, LJ.z + half + 0.55), size: 0.4 }),
+        });
         this.placeBench();
         for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "LONG JUMP", "FINAL", this.info.color);
         this.game.stadium.crowd.excitement = 0.3;
@@ -50,6 +57,7 @@ export class LongJump extends FieldEvent {
 
     public dispose(): void {
         for (const p of this._props) p.dispose();
+        this.lines?.dispose();
         this.game.hud.speedlines(0);
     }
 
@@ -69,14 +77,7 @@ export class LongJump extends FieldEvent {
         await this.runRounds();
         g.hud.hidePrompt();
         await this.wait(0.8);
-        const winner = this.standings()[0];
-        const wa = this.ath(winner);
-        wa.play("celebrateJump", { fade: 0.3 });
-        wa.setExpression("joy");
-        g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
-        g.audio.cheer(1, 3);
-        g.stadium.drawScreensList("LONG JUMP RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
-        await this.wait(2.5);
+        await this.celebrateWinner("celebrateJump", "LONG JUMP RESULTS");
         this.finishField();
     }
 
@@ -202,6 +203,7 @@ export class LongJump extends FieldEvent {
                 j.x = j.takeoffX + (j.landX - 0.35 - j.takeoffX) * u;
                 a.position.x = j.x;
                 a.position.y = 4 * j.height * u * (1 - u);
+                if (!j.foul) this.trackLines(j.x + 0.35 - LJ.boardX);
                 a.anim.params.amount = u;
                 if (u > 0.72 && !this._slowmoDone) {
                     this._slowmoDone = true;
@@ -215,7 +217,7 @@ export class LongJump extends FieldEvent {
                     a.squash(-0.3);
                     g.audio.sand();
                     g.fx.burst("sand", new Vector3(j.landX, 0.1, LJ.z), 90, 0.35, 1);
-                    if (g.save.data.settings.cameraShake) g.cam.shake(0.06, 0.3);
+                    g.impact(j.foul ? "light" : j.mark >= 8.2 ? "heavy" : "medium", { stop: false });
                     this._pin(j);
                     this._result(j);
                 }
@@ -256,6 +258,7 @@ export class LongJump extends FieldEvent {
             const off = LJ.boardX - (j.x + 0.15);
             const perfect = off < 0.08 * g.hype.window;
             if (!j.foul) g.hud.popup(perfect ? "PERFECT BOARD!" : `-${off.toFixed(2)} m`, 50, 60, perfect ? TONE.great : TONE.paper);
+            g.impact(perfect && !j.foul ? "medium" : "light");
             if (this.isP1(j.c)) {
                 if (j.foul) {
                     this.bump("fouls");
@@ -305,15 +308,14 @@ export class LongJump extends FieldEvent {
         const g = this.game;
         const isP = j.c.isPlayer;
         if (j.foul || !isFinite(j.mark)) {
-            g.hud.banner("FOUL", { color: TONE.bad, sub: "red flag!", ms: 1800 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: "Red flag", ms: 1800 });
             g.audio.aww();
             g.audio.bad();
             j.a.setExpression("sad", 2.5);
             return;
         }
-        const pb = this.best(j.c);
         const great = j.mark >= 8.2;
-        g.hud.banner(`${j.mark.toFixed(2)} m`, { sub: !isFinite(pb) || j.mark > pb ? (isP ? "new best!" : j.c.name) : isP ? "" : j.c.name, ms: 2200, color: great ? TONE.great : undefined });
+        this.showMark(j.c, j.mark);
         g.audio.cheer(great ? 1 : 0.6, 2.5);
         g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
         if (great) g.audio.applause(3, 1);

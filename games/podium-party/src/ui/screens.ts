@@ -7,7 +7,7 @@ import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine } from "../game/rivals";
 import { ICONS, icon, pictogram } from "./icons";
-import { h, keycaps } from "./ui";
+import { h, keycaps, lampDigits } from "./ui";
 
 // ======================================================================================
 // Building blocks of the printed programme
@@ -387,7 +387,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             h("td", { style: { width: "44px" } }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? h("span", { class: "stamp you" }, game.party ? `P${r.competitor.playerIndex}` : "You") : null),
             h("td", { class: "nt" }, plain, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
-            h("td", { class: "mk" }, r.display)
+            h("td", { class: "mk" }, lampDigits(r.display))
         );
     });
     const me = o.playerRow;

@@ -25,6 +25,19 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
     return el;
 }
 
+/**
+ * Lamp-board digits. The dot-matrix face draws its full stop as a cross of lamps, which reads as
+ * "+", so the decimal point is a single drawn lamp instead.
+ */
+export function lampDigits(text: string): HTMLElement {
+    const span = h("span", { class: "lampnum" });
+    for (const part of text.split(/(\.)/)) {
+        if (part === ".") span.append(h("i", { class: "dp" }));
+        else if (part) span.append(part);
+    }
+    return span;
+}
+
 export function keycaps(keys: string[]): HTMLElement {
     return h("span", {}, ...keys.map((k) => h("span", { class: "keycap" }, k)));
 }
@@ -199,6 +212,29 @@ export class UI {
     }
 }
 
+type CalloutKind = "cue" | "stamp" | "mark" | "place" | "slate" | "hero";
+const CALLOUT_PRIORITY: Record<CalloutKind, number> = { slate: 1, mark: 2, place: 2, stamp: 4, cue: 4, hero: 5 };
+/** Kinds that wait for each other instead of replacing (two players finishing together). */
+const CALLOUT_QUEUE_SAME = new Set<CalloutKind>(["place", "mark"]);
+
+/** The second, misregistered plate printed behind a stamp in a given tone. */
+function plateFor(tone: string): string {
+    switch (tone) {
+        case TONE.great:
+            return TONE.bad;
+        case TONE.good:
+            return "#2f58b8";
+        case TONE.bad:
+            return TONE.ink;
+        case TONE.info:
+            return "#2f58b8";
+        case TONE.warn:
+            return TONE.ink;
+        default:
+            return TONE.bad;
+    }
+}
+
 /** Event HUD widgets. */
 export class Hud {
     public readonly el: HTMLElement;
@@ -250,13 +286,16 @@ export class Hud {
 
     public clear(): void {
         for (const k of Array.from(this._parts.keys())) this._remove(k);
-        this.el.querySelectorAll(".banner, .popup").forEach((e) => e.remove());
+        this.clearBanners();
+        this.el.querySelectorAll(".popup").forEach((e) => e.remove());
         this.touch(null);
     }
 
     public badge(info: EventInfo, sub = ""): void {
         const b = this._part("badge", () => h("div", { class: "hud-badge" }));
         b.innerHTML = "";
+        // the event's colour carries through the broadcast graphics (rules, lower thirds)
+        this.el.style.setProperty("--event", info.color);
         const chip = h("div", { class: "chip-ev", style: { background: info.color } }, pictogram(info.id));
         b.append(chip, h("div", { class: "txt" }, h("div", { class: "ev" }, info.name), sub ? h("div", { class: "sub" }, sub) : null));
     }
@@ -264,7 +303,7 @@ export class Hud {
     public clock(text: string, label = ""): void {
         const c = this._part("clock", () => h("div", { class: "hud-clock" }));
         c.innerHTML = "";
-        c.append(text);
+        c.append(lampDigits(text));
         if (label) c.append(h("span", { class: "label" }, label[0] + label.slice(1).toLowerCase()));
     }
 
@@ -299,25 +338,152 @@ export class Hud {
         this._remove("clock");
     }
 
-    public banner(text: string, opts: { sub?: string; small?: boolean; ms?: number; color?: string } = {}): void {
-        this.el.querySelectorAll(`.banner${opts.small ? ".small" : ":not(.small)"}`).forEach((e) => e.remove());
-        const b = h("div", { class: `banner${opts.small ? " small" : ""}` }, text, opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
-        if (opts.color) b.style.color = opts.color;
-        this.el.append(b);
-        const ms = opts.ms ?? 1200;
-        if (ms > 0) {
-            setTimeout(() => b.classList.add("out"), ms);
-            setTimeout(() => b.remove(), ms + 320);
+    // ------------------------------------------------------------------ callouts
+    //
+    // Every big in-event announcement goes through one centre slot, so two never sit on top of
+    // each other. Each kind has its own look, borrowed from a period broadcast:
+    //   cue    - starter's call with signal lamps ("On your marks", "Set", "GO")
+    //   stamp  - a moment, printed like a rubber stamp with a misregistered second plate
+    //   mark   - the result plate for a distance / score (lamp digits on an ink slab)
+    //   place  - a finishing place with the time
+    //   slate  - a small programme slate ("Round 2 of 3"); waits its turn
+    //   hero   - the five-band stripe, kept for the rare big moments (SHOWTIME, records)
+    // A higher-priority callout replaces the current one; a lower one queues behind it.
+
+    private _callout: { el: HTMLElement; kind: CalloutKind; priority: number; until: number; timer: number } | null = null;
+    private _calloutQueue: { kind: CalloutKind; build: () => HTMLElement; ms: number; priority: number }[] = [];
+
+    private _showCallout(kind: CalloutKind, build: () => HTMLElement, ms: number): void {
+        const priority = CALLOUT_PRIORITY[kind];
+        const cur = this._callout;
+        const busy = cur && performance.now() < cur.until - 250;
+        if (cur && busy && (priority < cur.priority || (cur.kind === kind && CALLOUT_QUEUE_SAME.has(kind)))) {
+            // keep only the latest of each kind waiting
+            this._calloutQueue = this._calloutQueue.filter((q) => q.kind !== kind);
+            this._calloutQueue.push({ kind, build, ms, priority });
+            return;
         }
+        if (cur && cur.kind !== kind && cur.priority < priority && cur.until - performance.now() > 700 && (cur.kind === "mark" || cur.kind === "place")) {
+            // a big moment interrupted a result: bring the result back afterwards, briefly
+            const el = cur.el;
+            this._calloutQueue.unshift({ kind: cur.kind, build: () => el.cloneNode(true) as HTMLElement, ms: Math.min(1600, cur.until - performance.now()), priority: cur.priority });
+        }
+        this._dropCallout();
+        const el = build();
+        el.classList.add("callout", kind);
+        this.el.append(el);
+        const until = ms > 0 ? performance.now() + ms : Infinity;
+        const timer = ms > 0 ? window.setTimeout(() => this._expireCallout(el), ms) : 0;
+        this._callout = { el, kind, priority, until, timer };
     }
 
+    private _dropCallout(): void {
+        const cur = this._callout;
+        if (!cur) return;
+        clearTimeout(cur.timer);
+        const el = cur.el;
+        el.classList.add("out");
+        setTimeout(() => el.remove(), 260);
+        this._callout = null;
+    }
+
+    private _expireCallout(el: HTMLElement): void {
+        if (this._callout?.el !== el) return;
+        this._dropCallout();
+        const next = this._calloutQueue.shift();
+        if (next) setTimeout(() => !this._callout && this._showCallout(next.kind, next.build, next.ms), 120);
+    }
+
+    /** Clears every callout (current and queued). */
     public clearBanners(): void {
-        this.el.querySelectorAll(".banner").forEach((e) => e.remove());
+        this._calloutQueue.length = 0;
+        if (this._callout) clearTimeout(this._callout.timer);
+        this._callout = null;
+        this.el.querySelectorAll(".callout").forEach((e) => e.remove());
+    }
+
+    /** Starter's call. `lamps` lights 1-3 signal lamps; `go` turns them green. */
+    public cue(text: string, lamps = 1, ms = 1400, go = false): void {
+        this._showCallout(
+            "cue",
+            () => h("div", { class: go ? "go" : "" }, h("span", { class: "lamps" }, ...[0, 1, 2].map((i) => h("i", { class: i < lamps ? "on" : "" }))), h("span", { class: "t" }, text)),
+            ms
+        );
+    }
+
+    /** A moment, rubber-stamped: PERFECT, FOUL, PHOTO FINISH... */
+    public stamp(text: string, opts: { tone?: string; sub?: string; ms?: number; size?: "md" | "lg" | "xl" } = {}): void {
+        const tone = opts.tone ?? TONE.paper;
+        this._showCallout(
+            "stamp",
+            () => {
+                const el = h("div", { class: `sz-${opts.size ?? "lg"}`, style: { "--tone": tone, "--plate": plateFor(tone) } as any }, h("span", { class: "t", "data-t": text }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
+                el.style.setProperty("--tone", tone);
+                el.style.setProperty("--plate", plateFor(tone));
+                el.style.setProperty("--tilt", `${(Math.random() * 2 - 1) * 2.5 - 2}deg`);
+                return el;
+            },
+            opts.ms ?? 1300
+        );
+    }
+
+    /** The result plate for a mark: name strip, lamp digits, an optional tag. */
+    public mark(value: string, opts: { unit?: string; name?: string; flag?: string; tag?: string; tone?: string; ms?: number } = {}): void {
+        const tone = opts.tone ?? TONE.paper;
+        this._showCallout(
+            "mark",
+            () => {
+                const el = h(
+                    "div",
+                    {},
+                    opts.name ? h("div", { class: "mp-name" }, opts.flag ? h("img", { src: opts.flag, alt: "" }) : null, h("span", {}, opts.name)) : null,
+                    h("div", { class: "mp-val" }, h("b", {}, lampDigits(value)), opts.unit ? h("small", {}, opts.unit) : null),
+                    opts.tag ? h("div", { class: "mp-tag" }, opts.tag) : null
+                );
+                el.style.setProperty("--tone", tone);
+                return el;
+            },
+            opts.ms ?? 2300
+        );
+    }
+
+    /** A finishing place: big ordinal block and the time. */
+    public place(place: number, time: string, opts: { tag?: string; ms?: number; who?: string } = {}): void {
+        const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
+        this._showCallout(
+            "place",
+            () =>
+                h(
+                    "div",
+                    { class: `r${Math.min(place, 4)}` },
+                    h("div", { class: "pp-ord" }, h("span", {}, String(place), h("sup", {}, suffix))),
+                    h("div", { class: "pp-body" }, opts.who ? h("div", { class: "pp-who" }, opts.who) : null, h("div", { class: "pp-time" }, lampDigits(time)), opts.tag ? h("div", { class: "pp-tag" }, opts.tag) : null)
+                ),
+            opts.ms ?? 2600
+        );
+    }
+
+    /** A small programme slate ("Round 2 of 3"). Never interrupts anything. */
+    public slate(text: string, sub = "", ms = 1300): void {
+        this._showCallout("slate", () => h("div", {}, h("span", { class: "t" }, text), sub ? h("span", { class: "sub" }, sub) : null), ms);
+    }
+
+    /** The five-band stripe banner: only for SHOWTIME, records and other rare big moments. */
+    public banner(text: string, opts: { sub?: string; ms?: number; color?: string } = {}): void {
+        this._showCallout(
+            "hero",
+            () => {
+                const b = h("div", {}, h("span", { class: "t" }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
+                if (opts.color) b.style.color = opts.color;
+                return b;
+            },
+            opts.ms ?? 1600
+        );
     }
 
     public popup(text: string, xPct = 50, yPct = 45, color?: string): void {
-        const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `${yPct}%` } }, text);
-        if (color) p.style.color = color;
+        const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `${yPct}%` } }, h("span", {}, text));
+        if (color) p.style.setProperty("--tone", color);
         this.el.append(p);
         setTimeout(() => p.remove(), 1000);
     }
@@ -424,7 +590,7 @@ export class Hud {
         const lb = this._part("lb", () => h("div", { class: "leaderboard" }));
         lb.innerHTML = "";
         lb.append(h("h4", {}, title));
-        rows.forEach((r, i) => lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${i + 1}`), h("img", { src: r.flag }), h("span", {}, r.name), h("span", { class: "v" }, r.value))));
+        rows.forEach((r, i) => lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${i + 1}`), h("img", { src: r.flag }), h("span", {}, r.name), h("span", { class: "v" }, lampDigits(r.value)))));
     }
 
     public hideLeaderboard(): void {

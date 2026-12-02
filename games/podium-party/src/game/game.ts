@@ -176,7 +176,12 @@ export class Game {
         }
         this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
         if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
-        const dt = this._paused ? 0 : realDt * this.timeScale;
+        let dt = this._paused ? 0 : realDt * this.timeScale;
+        if (this._hitStop > 0 && !this._paused) {
+            // hit-stop: the world holds for a few frames, the camera and UI keep living
+            this._hitStop -= realDt;
+            dt = 0;
+        }
         this.fx.setTimeScale(this._paused ? 0 : this.timeScale);
 
         if (this._event && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
@@ -206,6 +211,7 @@ export class Game {
         this.pool?.update(dt);
         this.sky.update(dt);
         this.cam.update(this._paused ? 0 : realDt);
+        this.renderer.print?.tick(realDt);
         this.renderer.focus.copyFrom(this.cam.target);
         this.renderer.updateShadows();
     }
@@ -216,6 +222,26 @@ export class Game {
         if (!seats.length) return;
         for (let i = 0; i < count; i++) {
             setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
+        }
+    }
+
+    private _hitStop = 0;
+
+    /**
+     * Game feel for a decisive moment: a few frames of hit-stop, a punch-in of the lens, a jolt
+     * of the print plates out of register and (optionally) the sheet flashing to paper.
+     * "light" for good timing, "medium" for perfect timing, "heavy" for the big moments.
+     */
+    public impact(strength: "light" | "medium" | "heavy", opts: { flash?: boolean; stop?: boolean } = {}): void {
+        const s = strength === "light" ? 0.35 : strength === "medium" ? 0.65 : 1;
+        if (opts.stop !== false) this._hitStop = Math.max(this._hitStop, 0.03 + 0.07 * s);
+        this.cam.kickFov(-0.06 * s);
+        if (!this.save.data.settings.cameraShake) return;
+        this.cam.shake(0.025 + 0.04 * s, 0.12 + 0.12 * s);
+        const print = this.renderer.print;
+        if (print) {
+            print.slip = Math.max(print.slip, 1 + 3.5 * s);
+            if (opts.flash) print.flash = Math.max(print.flash, 0.35 + 0.3 * s);
         }
     }
 
