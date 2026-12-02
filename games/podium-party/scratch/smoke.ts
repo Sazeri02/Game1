@@ -1,0 +1,25 @@
+import { Engine } from "core/Engines/engine";
+import { Scene } from "core/scene";
+import { ArcRotateCamera } from "core/Cameras/arcRotateCamera";
+import { HemisphericLight } from "core/Lights/hemisphericLight";
+import { Vector3 } from "core/Maths/math.vector";
+import { CreateSphere } from "core/Meshes/Builders/sphereBuilder";
+import { StandardMaterial } from "core/Materials/standardMaterial";
+import { Color3 } from "core/Maths/math.color";
+import * as THREE from "three";
+
+const canvas = document.getElementById("c") as HTMLCanvasElement;
+const engine = new Engine(canvas, true);
+const scene = new Scene(engine);
+scene.useRightHandedSystem = true;
+const cam = new ArcRotateCamera("cam", 1, 1.2, 5, Vector3.Zero(), scene);
+new HemisphericLight("h", new Vector3(0, 1, 0), scene);
+const s = CreateSphere("s", { diameter: 2 }, scene);
+const m = new StandardMaterial("m", scene);
+m.diffuseColor = new Color3(1, 0.4, 0.2);
+s.material = m;
+const g = new THREE.CapsuleGeometry(0.5, 1, 8, 16);
+console.log("three verts", g.attributes.position.count);
+engine.runRenderLoop(() => scene.render());
+(window as any).__ready = true;
+console.log("SMOKE OK", cam.name);

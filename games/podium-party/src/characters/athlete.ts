@@ -1,0 +1,348 @@
+import { Mesh, Quaternion, TransformNode, Vector3, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Animator } from "../anim/animator";
+import type { BodyDims, ClipName } from "../anim/clips";
+import { PoseSolver } from "../anim/pose";
+import { Spring, damp } from "../anim/spring";
+import type { Appearance } from "./appearance";
+import { threeToBabylon } from "./bridge";
+import { J, JOINT_COUNT, JOINT_NAMES, MOUTH_VARIANTS, type MouthVariant } from "./rig";
+import { buildChibi } from "./three/chibiFactory";
+
+export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince";
+
+interface ExpressionDef {
+    eyes: "open" | "happy" | "closed";
+    eyeScale: [number, number];
+    brow: number;
+    browY: number;
+    mouth: MouthVariant;
+    mouthScale: [number, number];
+}
+
+const EXPRESSIONS: Record<Expression, ExpressionDef> = {
+    neutral: { eyes: "open", eyeScale: [1, 1], brow: 0, browY: 0, mouth: "smile", mouthScale: [0.85, 0.85] },
+    happy: { eyes: "open", eyeScale: [1, 1.06], brow: -0.12, browY: 0.008, mouth: "grin", mouthScale: [0.8, 0.75] },
+    joy: { eyes: "happy", eyeScale: [1.1, 1.1], brow: -0.2, browY: 0.016, mouth: "grin", mouthScale: [1.1, 1.15] },
+    effort: { eyes: "open", eyeScale: [1.12, 0.5], brow: 0.5, browY: -0.012, mouth: "open", mouthScale: [1.1, 0.9] },
+    surprised: { eyes: "open", eyeScale: [1.25, 1.32], brow: -0.18, browY: 0.026, mouth: "o", mouthScale: [1.2, 1.3] },
+    sad: { eyes: "open", eyeScale: [1, 0.78], brow: -0.45, browY: 0.004, mouth: "frown", mouthScale: [1, 1] },
+    determined: { eyes: "open", eyeScale: [1.05, 0.72], brow: 0.38, browY: -0.008, mouth: "flat", mouthScale: [0.9, 1] },
+    wince: { eyes: "closed", eyeScale: [1.1, 1], brow: 0.35, browY: -0.006, mouth: "flat", mouthScale: [1.1, 1] },
+};
+
+/**
+ * A runtime athlete: the Three.js-authored character converted to Babylon nodes, driven by
+ * the procedural animator. Gameplay code moves `position`/`heading` and picks clips; this
+ * class takes care of pose solving, facial expressions, blinking, look-at, spring hair and
+ * squash & stretch.
+ */
+export class Athlete {
+    public readonly root: TransformNode;
+    public readonly body: TransformNode;
+    public readonly joints: TransformNode[] = [];
+    public readonly meshes: Mesh[];
+    public readonly anim: Animator;
+    public readonly dims: BodyDims;
+    public readonly appearance: Appearance;
+
+    /** Yaw in radians (0 faces +Z, PI/2 faces +X). */
+    public heading = 0;
+    /** 0..1, drives how wide the mouth opens when straining. */
+    public effort = 0;
+    /** Extra whole-body lean (radians) e.g. into a curve. */
+    public bank = 0;
+
+    private readonly _solver: PoseSolver;
+    private readonly _nodes: Map<string, TransformNode>;
+    private _expression: Expression = "neutral";
+    private _expressionTimer = 0;
+    private _expressionReturn: Expression = "neutral";
+    private _blinkTimer = 2 + Math.random() * 3;
+    private _blink = 0;
+    private readonly _eyeX = new Spring(1, 22, 0.55);
+    private readonly _eyeY = new Spring(1, 22, 0.55);
+    private readonly _browA = new Spring(0, 18, 0.7);
+    private readonly _browY = new Spring(0, 18, 0.7);
+    private readonly _mouthX = new Spring(1, 20, 0.5);
+    private readonly _mouthY = new Spring(1, 20, 0.5);
+    private readonly _squash = new Spring(0, 15, 0.38);
+    private readonly _tailX = new Spring(0, 9, 0.22);
+    private readonly _tailZ = new Spring(0, 9, 0.22);
+    private readonly _headSmooth = new Float32Array(6);
+    private _lookTarget: Vector3 | null = null;
+    private _lookWeight = 0;
+    private _lookYaw = 0;
+    private _lookPitch = 0;
+    private readonly _prevHead = new Vector3();
+    private _hasPrevHead = false;
+    private readonly _tailRest: Quaternion;
+    private readonly _browRest: Quaternion[] = [];
+    private _visible = true;
+
+    constructor(
+        scene: Scene,
+        appearance: Appearance,
+        public name = "athlete"
+    ) {
+        this.appearance = appearance;
+        // 1) author the character with Three.js
+        const built = buildChibi(appearance);
+        // 2) bridge it into Babylon
+        this.root = new TransformNode(`${name}-root`, scene);
+        this.root.rotationQuaternion = Quaternion.Identity();
+        this.body = new TransformNode(`${name}-body`, scene);
+        this.body.parent = this.root;
+        const converted = threeToBabylon(built.root, scene, { prefix: `${name}-` }, this.body);
+        this._nodes = converted.nodes;
+        this.meshes = converted.meshes;
+        for (const n of JOINT_NAMES) {
+            const node = this._nodes.get(n)!;
+            node.rotationQuaternion ??= Quaternion.Identity();
+            this.joints.push(node);
+        }
+        const rest = JOINT_NAMES.map((n) => {
+            const p = built.joints[n].position;
+            return new Vector3(p.x, p.y, p.z);
+        });
+        this._solver = new PoseSolver(rest);
+        const shoulderY = rest[J.hips].y + rest[J.spine].y + rest[J.chest].y + rest[J.shoulderL].y;
+        this.dims = {
+            legLength: built.dims.legLength,
+            hipX: rest[J.thighL].x,
+            shoulderX: rest[J.shoulderL].x,
+            shoulderY,
+            armLength: rest[J.elbowL].length() + rest[J.handL].length() + 0.06,
+            height: built.dims.height,
+        };
+        this.anim = new Animator(this.dims);
+        this.anim.play("idle", { fade: 0 });
+        this._tailRest = this._nodes.get("hairTail")?.rotationQuaternion?.clone() ?? Quaternion.Identity();
+        for (const b of ["browL", "browR"]) {
+            const mesh = this._nodes.get(b)?.getChildren()[0] as TransformNode | undefined;
+            this._browRest.push(mesh?.rotationQuaternion?.clone() ?? Quaternion.Identity());
+        }
+        this.setExpression("neutral");
+    }
+
+    public get position(): Vector3 {
+        return this.root.position;
+    }
+
+    public play(clip: ClipName, opts?: { fade?: number; speed?: number; restart?: boolean; time?: number }): void {
+        this.anim.play(clip, opts);
+    }
+
+    /** Joint node by name (e.g. "handR") or face/attachment node ("gripR", "medal", "head"...). */
+    public node(name: string): TransformNode {
+        return this._nodes.get(name)!;
+    }
+
+    /** World position of a joint/attachment node (uses last computed world matrices). */
+    public worldPos(name: string, out = new Vector3()): Vector3 {
+        const n = this._nodes.get(name)!;
+        n.computeWorldMatrix(true);
+        return out.copyFrom(n.getAbsolutePosition());
+    }
+
+    public attach(node: TransformNode, slot: string): void {
+        node.parent = this._nodes.get(slot)!;
+    }
+
+    public setExpression(e: Expression, holdSeconds = 0, thenReturnTo: Expression = "neutral"): void {
+        this._expression = e;
+        this._expressionTimer = holdSeconds;
+        this._expressionReturn = thenReturnTo;
+        const def = EXPRESSIONS[e];
+        for (const eye of ["eyeL", "eyeR"]) {
+            const n = this._nodes.get(eye);
+            if (!n) continue;
+            for (const c of n.getChildren() as TransformNode[]) {
+                const name = c.name.replace(`${this.name}-`, "");
+                if (name === "open" || name === "happy" || name === "closed") {
+                    c.setEnabled(name === def.eyes);
+                }
+            }
+        }
+        const mouth = this._nodes.get("mouth");
+        if (mouth) {
+            for (const c of mouth.getChildren() as TransformNode[]) {
+                const name = c.name.replace(`${this.name}-`, "");
+                if ((MOUTH_VARIANTS as readonly string[]).includes(name)) {
+                    c.setEnabled(name === def.mouth);
+                }
+            }
+        }
+        this._eyeX.target = def.eyeScale[0];
+        this._eyeY.target = def.eyeScale[1];
+        this._browA.target = def.brow;
+        this._browY.target = def.browY;
+        this._mouthX.target = def.mouthScale[0];
+        this._mouthY.target = def.mouthScale[1];
+        // little pop when the face changes
+        this._eyeY.kick(1.5);
+        this._mouthY.kick(2);
+    }
+
+    public get expression(): Expression {
+        return this._expression;
+    }
+
+    /** Squash (negative) / stretch (positive) impulse, e.g. -0.25 on landing. */
+    public squash(amount: number): void {
+        this._squash.kick(amount * 14);
+    }
+
+    public lookAt(target: Vector3 | null): void {
+        this._lookTarget = target ? target.clone() : null;
+    }
+
+    public setShadows(gen: ShadowGenerator | null, receive = false): void {
+        for (const m of this.meshes) {
+            if (gen && m.metadata?.body) gen.addShadowCaster(m, false);
+            m.receiveShadows = receive;
+        }
+    }
+
+    public setVisible(v: boolean): void {
+        if (this._visible === v) return;
+        this._visible = v;
+        this.root.setEnabled(v);
+    }
+
+    public get visible(): boolean {
+        return this._visible;
+    }
+
+    /** Places the athlete and resets transient motion (springs, hair...). */
+    public teleport(pos: Vector3, heading: number): void {
+        this.root.position.copyFrom(pos);
+        this.heading = heading;
+        this._hasPrevHead = false;
+        this._tailX.snap(0);
+        this._tailZ.snap(0);
+    }
+
+    public update(dt: number): void {
+        if (!this._visible) return;
+        dt = Math.min(dt, 1 / 20);
+        Quaternion.RotationYawPitchRollToRef(this.heading, 0, this.bank, this.root.rotationQuaternion!);
+
+        const pose = this.anim.update(dt);
+
+        // smooth head/neck a touch for follow-through, plus look-at
+        this._updateLook(dt);
+        for (let k = 0; k < 2; k++) {
+            const j = k === 0 ? J.neck : J.head;
+            for (let a = 0; a < 3; a++) {
+                const idx = k * 3 + a;
+                let target = pose.rot[j * 3 + a];
+                if (a === 1) target += this._lookYaw * (k === 0 ? 0.4 : 0.6) * this._lookWeight;
+                if (a === 0) target += this._lookPitch * (k === 0 ? 0.3 : 0.7) * this._lookWeight;
+                this._headSmooth[idx] = damp(this._headSmooth[idx], target, 16, dt);
+                pose.rot[j * 3 + a] = this._headSmooth[idx];
+            }
+        }
+
+        this._solver.solve(pose);
+        for (let j = 0; j < JOINT_COUNT; j++) {
+            this.joints[j].rotationQuaternion!.copyFrom(this._solver.local[j]);
+        }
+        this.joints[J.hips].position.copyFrom(this._solver.hipsPos);
+
+        // squash & stretch around the feet
+        const s = this._squash.update(dt);
+        this.body.scaling.set(1 - s * 0.5, 1 + s, 1 - s * 0.5);
+
+        this._updateFace(dt);
+        this._updateHair(dt, pose.rot);
+    }
+
+    private _updateLook(dt: number): void {
+        const want = this._lookTarget ? 1 : 0;
+        this._lookWeight = damp(this._lookWeight, want, 5, dt);
+        if (!this._lookTarget) return;
+        // direction to the target in root space
+        const head = this.root.position.add(new Vector3(0, this.dims.height * 0.82, 0));
+        const d = this._lookTarget.subtract(head);
+        const c = Math.cos(-this.heading);
+        const sn = Math.sin(-this.heading);
+        const lx = d.x * c + d.z * sn;
+        const lz = -d.x * sn + d.z * c;
+        let yaw = Math.atan2(lx, lz);
+        yaw = Math.max(-1.2, Math.min(1.2, yaw));
+        let pitch = -Math.atan2(d.y, Math.hypot(lx, lz));
+        pitch = Math.max(-0.6, Math.min(0.5, pitch));
+        this._lookYaw = damp(this._lookYaw, yaw, 8, dt);
+        this._lookPitch = damp(this._lookPitch, pitch, 8, dt);
+    }
+
+    private _updateFace(dt: number): void {
+        if (this._expressionTimer > 0) {
+            this._expressionTimer -= dt;
+            if (this._expressionTimer <= 0) {
+                this.setExpression(this._expressionReturn);
+            }
+        }
+        // blinking
+        this._blinkTimer -= dt;
+        if (this._blinkTimer <= 0) {
+            this._blink = 0.13;
+            this._blinkTimer = 1.8 + Math.random() * 3.5;
+        }
+        let blinkScale = 1;
+        if (this._blink > 0) {
+            this._blink -= dt;
+            const u = 1 - Math.max(0, this._blink) / 0.13;
+            blinkScale = Math.abs(u * 2 - 1) * 0.9 + 0.1;
+        }
+        const ex = this._eyeX.update(dt);
+        const ey = this._eyeY.update(dt) * (EXPRESSIONS[this._expression].eyes === "open" ? blinkScale : 1);
+        for (const e of ["eyeL", "eyeR"]) {
+            this._nodes.get(e)?.scaling.set(ex, ey, 1);
+        }
+        const ba = this._browA.update(dt);
+        const by = this._browY.update(dt);
+        const browL = this._nodes.get("browL")?.getChildren()[0] as TransformNode | undefined;
+        const browR = this._nodes.get("browR")?.getChildren()[0] as TransformNode | undefined;
+        if (browL && browR) {
+            browL.position.y = by;
+            browR.position.y = by;
+            Quaternion.RotationYawPitchRollToRef(0, 0, ba, browL.rotationQuaternion!);
+            Quaternion.RotationYawPitchRollToRef(0, 0, -ba, browR.rotationQuaternion!);
+        }
+        const mx = this._mouthX.update(dt);
+        let my = this._mouthY.update(dt);
+        if (this._expression === "effort") {
+            my *= 0.7 + this.effort * 0.6 + Math.sin(performance.now() * 0.03) * 0.05 * this.effort;
+        }
+        this._nodes.get("mouth")?.scaling.set(mx, my, 1);
+    }
+
+    private _updateHair(dt: number, rot: Float32Array): void {
+        const tail = this._nodes.get("hairTail");
+        if (!tail || !tail.getChildren().length) return;
+        const head = this._nodes.get("head")!;
+        const p = head.getAbsolutePosition();
+        if (this._hasPrevHead && dt > 0) {
+            const v = p.subtract(this._prevHead).scaleInPlace(1 / dt);
+            const c = Math.cos(-this.heading);
+            const sn = Math.sin(-this.heading);
+            const lx = v.x * c + v.z * sn;
+            const lz = -v.x * sn + v.z * c;
+            // gravity: counter the accumulated pitch of the torso/head so the tail hangs down
+            const pitch = rot[J.hips * 3] + rot[J.spine * 3] + rot[J.chest * 3] + rot[J.neck * 3] + rot[J.head * 3];
+            this._tailX.target = Math.max(-0.5, Math.min(1.1, lz * 0.09 - v.y * 0.05 - pitch * 0.8));
+            this._tailZ.target = Math.max(-0.7, Math.min(0.7, -lx * 0.09));
+        }
+        this._prevHead.copyFrom(p);
+        this._hasPrevHead = true;
+        const x = this._tailX.update(dt);
+        const z = this._tailZ.update(dt);
+        const q = Quaternion.RotationYawPitchRoll(0, x, z);
+        this._tailRest.multiplyToRef(q, tail.rotationQuaternion!);
+    }
+
+    public dispose(): void {
+        this.root.dispose(false, true);
+    }
+}

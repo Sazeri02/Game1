@@ -1,0 +1,354 @@
+import { Matrix, Vector3 } from "../engine/babylon";
+import { Athlete } from "../characters/athlete";
+import { randomAppearance, rng } from "../characters/appearance";
+import { AudioSystem } from "../core/audio";
+import { CameraDirector } from "../core/camera";
+import { FX } from "../core/fx";
+import { Input } from "../core/input";
+import { Renderer } from "../core/renderer";
+import { createEvent } from "../events/registry";
+import type { SportEvent } from "../events/base";
+import { Hud, UI } from "../ui/ui";
+import * as Screens from "../ui/screens";
+import { Sky } from "../world/sky";
+import { Stadium } from "../world/stadium";
+import type { Pool } from "../world/pool";
+import { Attract } from "./attract";
+import { Ceremony } from "./ceremony";
+import { Championship } from "./championship";
+import { NATIONS, randomName } from "./nations";
+import { Save } from "./save";
+import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
+
+export type Venue = "stadium" | "pool";
+
+export class Game {
+    public readonly renderer: Renderer;
+    public readonly input = new Input();
+    public readonly audio = new AudioSystem();
+    public readonly save = new Save();
+    public readonly ui: UI;
+    public readonly cam: CameraDirector;
+    public readonly fx: FX;
+    public sky!: Sky;
+    public stadium!: Stadium;
+    public pool: Pool | null = null;
+    public venue: Venue = "stadium";
+    public championship: Championship | null = null;
+
+    /** Real (unscaled) duration of the current frame. */
+    public realDt = 0;
+    /** Current simulation time scale (slow motion < 1). */
+    public timeScale = 1;
+    private _timeTarget = 1;
+    private _slowTimer = 0;
+    private readonly _athletes = new Map<string, Athlete>();
+    private _event: SportEvent | null = null;
+    private _ceremony: Ceremony | null = null;
+    private _attract: Attract | null = null;
+    private _paused = false;
+    private _menuActive = true;
+    private _last = performance.now();
+    private _clock = 0;
+    /** Callbacks run every frame inside the loop (before input flags are cleared). */
+    public readonly frameHooks = new Set<(dt: number) => void>();
+
+    /** Debug/testing overrides from the URL (?quality=low&maxdt=0.25&crowd=0). */
+    public readonly debug = new URLSearchParams(location.search);
+    private readonly _maxDt = parseFloat(this.debug.get("maxdt") ?? "0.1");
+
+    constructor(canvas: HTMLCanvasElement) {
+        const s = this.save.data.settings;
+        if (this.debug.get("quality") === "low") {
+            s.post = false;
+            s.shadows = false;
+            s.resolution = 0.5;
+        }
+        this.renderer = new Renderer(canvas, { shadows: s.shadows, post: s.post, resolution: s.resolution });
+        this.ui = new UI(this.input, this.audio);
+        this.cam = new CameraDirector(this.renderer.camera);
+        this.fx = new FX(this.renderer.scene);
+        this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
+        this.input.onAnyPress = () => this.audio.unlock();
+        this.input.bot = this.debug.get("bot") === "1";
+        window.addEventListener("pointerdown", () => this.audio.unlock());
+    }
+
+    public get hud(): Hud {
+        return this.ui.hud;
+    }
+
+    public get scene() {
+        return this.renderer.scene;
+    }
+
+    // ------------------------------------------------------------------ boot
+    public async boot(progress: (p: number, tip: string) => void): Promise<void> {
+        const step = () => new Promise((r) => setTimeout(r, 16));
+        progress(0.1, "Rolling out the track...");
+        await step();
+        this.sky = new Sky(this.scene, this.renderer.sunDir);
+        progress(0.25, "Building the stadium...");
+        await step();
+        this.stadium = new Stadium(this.scene);
+        if (this.debug.get("crowd") === "0") for (const m of this.stadium.crowd.meshes) m.setEnabled(false);
+        for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
+        progress(0.55, "Filling the stands...");
+        await step();
+        progress(0.7, "Warming up the athletes...");
+        await step();
+        this._attract = new Attract(this);
+        this._attract.enter();
+        progress(0.9, "Compiling shaders...");
+        await this.scene.whenReadyAsync();
+        progress(1, "Ready!");
+        this.renderer.engine.runRenderLoop(() => this._frame());
+        Screens.title(this);
+    }
+
+    // ------------------------------------------------------------------ main loop
+    private _frame(): void {
+        const now = performance.now();
+        const realDt = Math.min(this._maxDt, (now - this._last) / 1000);
+        this._last = now;
+        this.realDt = realDt;
+        this._clock += realDt;
+        this.input.poll(this._clock);
+
+        // slow motion easing
+        if (this._slowTimer > 0) {
+            this._slowTimer -= realDt;
+            if (this._slowTimer <= 0) this._timeTarget = 1;
+        }
+        this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
+        if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
+        const dt = this._paused ? 0 : realDt * this.timeScale;
+        this.fx.setTimeScale(this._paused ? 0 : this.timeScale);
+
+        if (this._event && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
+            this.pause();
+        } else {
+            this.ui.update();
+        }
+        for (const hook of Array.from(this.frameHooks)) hook(realDt);
+        if (!this._paused) {
+            this._event?.update(dt, realDt);
+            this._ceremony?.update(dt, realDt);
+            this._attract?.update(dt, realDt);
+        }
+        for (const a of this._athletes.values()) a.update(dt);
+        this.stadium.update(dt);
+        this.pool?.update(dt);
+        this.sky.update(dt);
+        this.cam.update(this._paused ? 0 : realDt);
+        this.renderer.focus.copyFrom(this.cam.target);
+        this.renderer.updateShadows();
+        this.scene.render();
+        this.input.endFrame();
+    }
+
+    /** Briefly slow time (e.g. photo finishes, big landings). */
+    public slowMo(scale: number, seconds: number): void {
+        this._timeTarget = scale;
+        this._slowTimer = seconds;
+    }
+
+    public setTimeScale(scale: number): void {
+        this._timeTarget = scale;
+        this._slowTimer = 0;
+    }
+
+    // ------------------------------------------------------------------ athletes
+    public athleteFor(c: Competitor): Athlete {
+        let a = this._athletes.get(c.id);
+        if (!a) {
+            a = new Athlete(this.scene, c.appearance, `ath-${c.id}`);
+            for (const m of a.meshes) if (m.metadata?.body) this.renderer.addShadowCaster(m);
+            this._athletes.set(c.id, a);
+        }
+        return a;
+    }
+
+    public disposeAthlete(id: string): void {
+        const a = this._athletes.get(id);
+        if (!a) return;
+        for (const m of a.meshes) this.renderer.removeShadowCaster(m);
+        a.dispose();
+        this._athletes.delete(id);
+    }
+
+    public hideAllAthletes(): void {
+        for (const a of this._athletes.values()) {
+            a.setVisible(false);
+            a.lookAt(null);
+        }
+    }
+
+    /** Disposes athletes that aren't in `keep`. */
+    public pruneAthletes(keep: Set<string>): void {
+        for (const id of Array.from(this._athletes.keys())) if (!keep.has(id)) this.disposeAthlete(id);
+    }
+
+    public playerCompetitor(): Competitor {
+        const p = this.save.data.profile;
+        const nation = this.save.nation;
+        return { id: "player", name: p.name || "Player", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts, accessoryColor: p.appearance.accessoryColor }, isPlayer: true, skill: 1 };
+    }
+
+    /** Rebuilds the player's athlete (after customising). */
+    public refreshPlayer(): void {
+        this.disposeAthlete("player");
+    }
+
+    public makeOpponents(count: number, seed = Math.floor(Math.random() * 1e9)): Competitor[] {
+        const r = rng(seed);
+        const playerNation = this.save.data.profile.nation;
+        const pool = NATIONS.filter((n) => n.code !== playerNation);
+        const picks: Competitor[] = [];
+        const used = new Set<number>();
+        const diff = this.save.data.settings.difficulty;
+        const base = diff === "easy" ? 0.2 : diff === "hard" ? 0.62 : 0.42;
+        while (picks.length < count) {
+            const i = Math.floor(r() * pool.length);
+            if (used.has(i)) continue;
+            used.add(i);
+            const nation = pool[i];
+            const app = randomAppearance(r, nation.kit);
+            picks.push({
+                id: `ai-${seed}-${picks.length}`,
+                name: randomName(nation, r),
+                nation,
+                appearance: app,
+                isPlayer: false,
+                skill: Math.min(1, base + r() * 0.38),
+            });
+        }
+        return picks;
+    }
+
+    // ------------------------------------------------------------------ venues
+    public async setVenue(v: Venue): Promise<void> {
+        if (v === "pool" && !this.pool) {
+            const { Pool } = await import("../world/pool");
+            this.pool = new Pool(this.scene);
+        }
+        this.venue = v;
+        this.pool?.root.setEnabled(v === "pool");
+        this.stadium.root.setEnabled(v === "stadium");
+        this.sky.dome.setEnabled(v === "stadium");
+        for (const c of this.sky.clouds) c.setEnabled(v === "stadium");
+        this.scene.fogEnabled = v === "stadium";
+        this.renderer.shadowRadius = v === "pool" ? 30 : 22;
+    }
+
+    // ------------------------------------------------------------------ flow
+    public enterMenus(): void {
+        this._menuActive = true;
+        if (this._attract) this._attract.enter();
+        this.audio.playMusic("menu");
+        this.audio.setCrowd(0.15);
+    }
+
+    public setAttractMode(mode: "orbit" | "editor" | "events"): void {
+        this._attract?.setMode(mode);
+    }
+
+    public async runEvent(id: EventId, field: Competitor[]): Promise<EventOutcome | null> {
+        await this.ui.fadeOut();
+        this._attract?.exit();
+        this._menuActive = false;
+        this.ui.show(null);
+        this.audio.playMusic(null);
+        this.hideAllAthletes();
+        await this.setVenue(EVENT_INFOS[id].venue);
+        this.audio.setCrowd(0.45);
+        const ev = createEvent(id, this, field);
+        this._event = ev;
+        ev.start();
+        this.ui.fadeIn();
+        let outcome: EventOutcome | null = null;
+        try {
+            outcome = await ev.done;
+        } catch {
+            outcome = null;
+        }
+        return outcome;
+    }
+
+    /** Called after results to clean up the event scene. */
+    public endEvent(): void {
+        if (this._event) {
+            this._event.abort();
+            this._event.dispose();
+            this._event = null;
+        }
+        this.hud.clear();
+        this.setTimeScale(1);
+        this.cam.stiffness = 5;
+    }
+
+    public async runCeremony(outcome: EventOutcome): Promise<void> {
+        const top = outcome.rows.filter((r) => isFinite(r.value)).slice(0, 3);
+        if (top.length < 3) return;
+        await this.ui.fadeOut();
+        this.ui.show(null);
+        this.hud.clear();
+        this.hideAllAthletes();
+        await this.setVenue("stadium");
+        this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
+        this.ui.fadeIn();
+        await this._ceremony.run();
+        this._ceremony.dispose();
+        this._ceremony = null;
+    }
+
+    public get eventActive(): boolean {
+        return !!this._event;
+    }
+
+    // ------------------------------------------------------------------ pause
+    public pause(): void {
+        if (this._paused || !this._event) return;
+        this._paused = true;
+        this.audio.back();
+        Screens.pause(this);
+    }
+
+    public resume(): void {
+        this._paused = false;
+        this.ui.overlay(null);
+    }
+
+    public async quitEvent(): Promise<void> {
+        this._paused = false;
+        this.ui.overlay(null);
+        await this.ui.fadeOut();
+        this.endEvent();
+        this.hideAllAthletes();
+        await this.setVenue("stadium");
+        this.enterMenus();
+        if (this.championship) Screens.championshipHub(this);
+        else Screens.eventSelect(this);
+        this.ui.fadeIn();
+    }
+
+    public applySettings(): void {
+        const s = this.save.data.settings;
+        this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
+        this.audio.applyVolumes();
+        this.renderer.setPostProcessing(s.post);
+        this.renderer.shadows.getShadowMap()!.refreshRate = s.shadows ? 1 : 0;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolution;
+        this.renderer.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
+        this.save.write();
+    }
+
+    /** Small helper for screen-space popups at a world position. */
+    public toScreen(p: Vector3): { x: number; y: number } {
+        const engine = this.renderer.engine;
+        const w = engine.getRenderWidth();
+        const hh = engine.getRenderHeight();
+        const v = Vector3.Project(p, Matrix.Identity(), this.scene.getTransformMatrix(), this.renderer.camera.viewport.toGlobal(w, hh));
+        return { x: (v.x / engine.getRenderWidth()) * 100, y: (v.y / engine.getRenderHeight()) * 100 };
+    }
+}

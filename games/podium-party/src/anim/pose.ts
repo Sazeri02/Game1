@@ -1,0 +1,309 @@
+import { Quaternion, Vector3 } from "../engine/babylon";
+import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT } from "../characters/rig";
+
+/** Limbs that can be driven by two-bone IK. */
+export const LIMBS = ["legL", "legR", "armL", "armR"] as const;
+export type Limb = (typeof LIMBS)[number];
+export const LIMB_INDEX: Record<Limb, number> = { legL: 0, legR: 1, armL: 2, armR: 3 };
+const LIMB_JOINTS: Record<Limb, [number, number, number]> = {
+    legL: [J.thighL, J.kneeL, J.footL],
+    legR: [J.thighR, J.kneeR, J.footR],
+    armL: [J.shoulderL, J.elbowL, J.handL],
+    armR: [J.shoulderR, J.elbowR, J.handR],
+};
+
+/**
+ * A full-body pose:
+ *  - per-joint Euler rotations (x = pitch, y = yaw, z = roll; applied roll -> pitch -> yaw)
+ *  - an offset for the hips from their rest position
+ *  - optional IK targets for each limb (root space) with blend weights.
+ * Poses are plain float buffers so they can be blended cheaply every frame.
+ */
+export class Pose {
+    public readonly rot = new Float32Array(JOINT_COUNT * 3);
+    public readonly hips = new Float32Array(3);
+    /** Per limb: weight, x, y, z (root space), pole hint z. */
+    public readonly ik = new Float32Array(LIMBS.length * 5);
+
+    public reset(): this {
+        this.rot.fill(0);
+        this.hips.fill(0);
+        this.ik.fill(0);
+        return this;
+    }
+
+    public copyFrom(o: Pose): this {
+        this.rot.set(o.rot);
+        this.hips.set(o.hips);
+        this.ik.set(o.ik);
+        return this;
+    }
+
+    public set(j: number, x: number, y = 0, z = 0): this {
+        const i = j * 3;
+        this.rot[i] = x;
+        this.rot[i + 1] = y;
+        this.rot[i + 2] = z;
+        return this;
+    }
+
+    public add(j: number, x: number, y = 0, z = 0): this {
+        const i = j * 3;
+        this.rot[i] += x;
+        this.rot[i + 1] += y;
+        this.rot[i + 2] += z;
+        return this;
+    }
+
+    public setHips(x: number, y: number, z: number): this {
+        this.hips[0] = x;
+        this.hips[1] = y;
+        this.hips[2] = z;
+        return this;
+    }
+
+    /** Plant a limb end (ankle / wrist) at a root-space position. */
+    public setIK(limb: Limb, weight: number, x: number, y: number, z: number, pole = 1): this {
+        const i = LIMB_INDEX[limb] * 5;
+        this.ik[i] = weight;
+        this.ik[i + 1] = x;
+        this.ik[i + 2] = y;
+        this.ik[i + 3] = z;
+        this.ik[i + 4] = pole;
+        return this;
+    }
+
+    /** this = lerp(this, o, t) */
+    public lerp(o: Pose, t: number): this {
+        if (t <= 0) return this;
+        if (t >= 1) return this.copyFrom(o);
+        const a = this.rot;
+        const b = o.rot;
+        for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * t;
+        for (let i = 0; i < 3; i++) this.hips[i] += (o.hips[i] - this.hips[i]) * t;
+        // IK targets: blend positions weighted by which side actually uses them
+        for (let l = 0; l < LIMBS.length; l++) {
+            const i = l * 5;
+            const wa = this.ik[i];
+            const wb = o.ik[i];
+            const w = wa + (wb - wa) * t;
+            if (wa <= 0 && wb > 0) {
+                this.ik.set(o.ik.subarray(i + 1, i + 5), i + 1);
+            } else if (wb > 0) {
+                for (let k = 1; k < 5; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * t;
+            }
+            this.ik[i] = w;
+        }
+        return this;
+    }
+
+    /** Lerp only the joints flagged in `mask` (weights 0..1 per joint). */
+    public lerpMasked(o: Pose, t: number, mask: Float32Array, includeHips: boolean, limbMask?: Float32Array): this {
+        for (let j = 0; j < JOINT_COUNT; j++) {
+            const w = mask[j] * t;
+            if (w <= 0) continue;
+            const i = j * 3;
+            this.rot[i] += (o.rot[i] - this.rot[i]) * w;
+            this.rot[i + 1] += (o.rot[i + 1] - this.rot[i + 1]) * w;
+            this.rot[i + 2] += (o.rot[i + 2] - this.rot[i + 2]) * w;
+        }
+        if (includeHips) {
+            for (let i = 0; i < 3; i++) this.hips[i] += (o.hips[i] - this.hips[i]) * t;
+        }
+        if (limbMask) {
+            for (let l = 0; l < LIMBS.length; l++) {
+                const w = limbMask[l] * t;
+                if (w <= 0) continue;
+                const i = l * 5;
+                if (this.ik[i] <= 0 && o.ik[i] > 0) this.ik.set(o.ik.subarray(i + 1, i + 5), i + 1);
+                else for (let k = 1; k < 5; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * w;
+                this.ik[i] += (o.ik[i] - this.ik[i]) * w;
+            }
+        }
+        return this;
+    }
+}
+
+export function makeMask(joints: number[], weight = 1): Float32Array {
+    const m = new Float32Array(JOINT_COUNT);
+    for (const j of joints) m[j] = weight;
+    return m;
+}
+
+export const MASKS = {
+    upper: makeMask([J.spine, J.chest, J.neck, J.head, J.shoulderL, J.elbowL, J.handL, J.shoulderR, J.elbowR, J.handR]),
+    arms: makeMask([J.shoulderL, J.elbowL, J.handL, J.shoulderR, J.elbowR, J.handR]),
+    armR: makeMask([J.shoulderR, J.elbowR, J.handR]),
+    armL: makeMask([J.shoulderL, J.elbowL, J.handL]),
+    head: makeMask([J.neck, J.head]),
+    legs: makeMask([J.thighL, J.kneeL, J.footL, J.thighR, J.kneeR, J.footR]),
+};
+export const LIMB_MASKS = {
+    none: new Float32Array([0, 0, 0, 0]),
+    arms: new Float32Array([0, 0, 1, 1]),
+    armR: new Float32Array([0, 0, 0, 1]),
+    armL: new Float32Array([0, 0, 1, 0]),
+    legs: new Float32Array([1, 1, 0, 0]),
+    all: new Float32Array([1, 1, 1, 1]),
+};
+
+// ------------------------------------------------------------------------------------------
+// Pose -> joint rotations (with IK)
+// ------------------------------------------------------------------------------------------
+
+/** Rest-pose offsets of each joint relative to its parent (root space for hips). */
+export interface RestPose {
+    offsets: Vector3[];
+}
+
+const PARENT_INDEX = JOINT_NAMES.map((n) => {
+    const p = JOINT_PARENT[n];
+    return p ? J[p] : -1;
+});
+
+const tmpQ = new Quaternion();
+const tmpV1 = new Vector3();
+const tmpV2 = new Vector3();
+const tmpV3 = new Vector3();
+const xAxis = new Vector3();
+const yAxis = new Vector3();
+const zAxis = new Vector3();
+const FORWARD = new Vector3(0, 0, 1);
+
+function quatFromBasis(x: Vector3, y: Vector3, z: Vector3, out: Quaternion): Quaternion {
+    // columns are the basis vectors (standard rotation matrix -> quaternion)
+    const m00 = x.x,
+        m01 = y.x,
+        m02 = z.x;
+    const m10 = x.y,
+        m11 = y.y,
+        m12 = z.y;
+    const m20 = x.z,
+        m21 = y.z,
+        m22 = z.z;
+    const trace = m00 + m11 + m22;
+    if (trace > 0) {
+        const s = 0.5 / Math.sqrt(trace + 1);
+        out.set((m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s);
+    } else if (m00 > m11 && m00 > m22) {
+        const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+        out.set(0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s);
+    } else if (m11 > m22) {
+        const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+        out.set((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s);
+    } else {
+        const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+        out.set((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s);
+    }
+    return out.normalize();
+}
+
+/**
+ * Turns a pose into local joint quaternions + hips position. IK limbs are solved
+ * analytically (two-bone, law of cosines) in root space and blended over the FK result.
+ */
+export class PoseSolver {
+    public readonly local: Quaternion[] = [];
+    public readonly world: Quaternion[] = [];
+    public readonly worldPos: Vector3[] = [];
+    public readonly hipsPos = new Vector3();
+    private readonly _ikQ = new Quaternion();
+
+    constructor(private readonly _rest: Vector3[]) {
+        for (let j = 0; j < JOINT_COUNT; j++) {
+            this.local.push(new Quaternion());
+            this.world.push(new Quaternion());
+            this.worldPos.push(new Vector3());
+        }
+    }
+
+    public solve(pose: Pose): void {
+        const rot = pose.rot;
+        this.hipsPos.set(this._rest[J.hips].x + pose.hips[0], this._rest[J.hips].y + pose.hips[1], this._rest[J.hips].z + pose.hips[2]);
+        for (let j = 0; j < JOINT_COUNT; j++) {
+            Quaternion.RotationYawPitchRollToRef(rot[j * 3 + 1], rot[j * 3], rot[j * 3 + 2], this.local[j]);
+        }
+        this._forward(0);
+        for (let l = 0; l < LIMBS.length; l++) {
+            const w = pose.ik[l * 5];
+            if (w > 0.001) {
+                this._solveLimb(l, Math.min(1, w), pose.ik[l * 5 + 1], pose.ik[l * 5 + 2], pose.ik[l * 5 + 3], pose.ik[l * 5 + 4]);
+            }
+        }
+    }
+
+    /** Recomputes root-space transforms from joint `from` onwards (joints are parent-first). */
+    private _forward(from: number): void {
+        for (let j = from; j < JOINT_COUNT; j++) {
+            const p = PARENT_INDEX[j];
+            if (p < 0) {
+                this.world[j].copyFrom(this.local[j]);
+                this.worldPos[j].copyFrom(this.hipsPos);
+            } else {
+                this.world[p].multiplyToRef(this.local[j], this.world[j]);
+                this._rest[j].applyRotationQuaternionToRef(this.world[p], tmpV1);
+                this.worldPos[p].addToRef(tmpV1, this.worldPos[j]);
+            }
+        }
+    }
+
+    private _solveLimb(limbIndex: number, weight: number, tx: number, ty: number, tz: number, poleSign: number): void {
+        const limb = LIMBS[limbIndex];
+        const [j0, j1, j2] = LIMB_JOINTS[limb];
+        const isLeg = limbIndex < 2;
+        const a = this._rest[j1].length();
+        const b = this._rest[j2].length();
+        const S = this.worldPos[j0];
+        const T = tmpV2.set(tx, ty, tz);
+        const toT = T.subtract(S);
+        let c = toT.length();
+        c = Math.min(Math.max(c, Math.abs(a - b) + 1e-4), a + b - 1e-4);
+        const u = toT.normalize();
+        // bend plane: legs bend toward the body's forward (knee forward), arms elbows go back
+        const parentQ = this.world[PARENT_INDEX[j0]];
+        const fwd = FORWARD.applyRotationQuaternionToRef(parentQ, tmpV3);
+        if (!isLeg) {
+            // arms: blend in some downward hint so elbows hang naturally
+            fwd.y -= 0.35;
+        }
+        fwd.scaleInPlace(poleSign);
+        let p = fwd.subtract(u.scale(Vector3.Dot(fwd, u)));
+        if (p.lengthSquared() < 1e-8) {
+            p = new Vector3(0, 0, 1);
+        }
+        p.normalize();
+        const cosA = (a * a + c * c - b * b) / (2 * a * c);
+        const alpha = Math.acos(Math.min(1, Math.max(-1, cosA)));
+        const sign = isLeg ? 1 : -1;
+        const d1 = u.scale(Math.cos(alpha)).add(p.scale(Math.sin(alpha) * sign)).normalize();
+        // upper bone basis: local -Y along the bone, local X = hinge axis
+        yAxis.copyFrom(d1).scaleInPlace(-1);
+        Vector3.CrossToRef(yAxis, p, xAxis);
+        if (xAxis.lengthSquared() < 1e-8) xAxis.set(1, 0, 0);
+        xAxis.normalize();
+        Vector3.CrossToRef(xAxis, yAxis, zAxis);
+        zAxis.normalize();
+        quatFromBasis(xAxis, yAxis, zAxis, this._ikQ);
+        // local = inverse(parentWorld) * desiredWorld
+        Quaternion.InverseToRef(parentQ, tmpQ);
+        tmpQ.multiplyToRef(this._ikQ, tmpQ);
+        Quaternion.SlerpToRef(this.local[j0], tmpQ, weight, this.local[j0]);
+        // hinge
+        const cosB = (a * a + b * b - c * c) / (2 * a * b);
+        const bend = Math.PI - Math.acos(Math.min(1, Math.max(-1, cosB)));
+        Quaternion.RotationYawPitchRollToRef(0, bend * sign, 0, tmpQ);
+        Quaternion.SlerpToRef(this.local[j1], tmpQ, weight, this.local[j1]);
+        if (isLeg) {
+            // keep the sole flat: foot world rotation = parent hips yaw only
+            this._forward(j0);
+            const hipsYaw = this.world[J.hips];
+            // extract yaw of the hips
+            const yaw = Math.atan2(2 * (hipsYaw.w * hipsYaw.y + hipsYaw.x * hipsYaw.z), 1 - 2 * (hipsYaw.y * hipsYaw.y + hipsYaw.x * hipsYaw.x));
+            Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, this._ikQ);
+            Quaternion.InverseToRef(this.world[j1], tmpQ);
+            tmpQ.multiplyToRef(this._ikQ, tmpQ);
+            Quaternion.SlerpToRef(this.local[j2], tmpQ, weight, this.local[j2]);
+        }
+        this._forward(j0);
+    }
+}

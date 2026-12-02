@@ -1,0 +1,578 @@
+import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
+import type { Athlete } from "../characters/athlete";
+import { CELEBRATIONS, DISAPPOINTMENTS } from "../anim/clips";
+import type { Game } from "../game/game";
+import { flagDataUrl } from "../game/nations";
+import type { Competitor, EventInfo } from "../game/types";
+import { EVENTS_LAYOUT, TRACK, laneZ } from "../world/layout";
+import { buildHurdle, buildStartingBlock } from "../world/props";
+import { MashRunner, SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+
+interface Runner {
+    c: Competitor;
+    a: Athlete;
+    lane: number;
+    dist: number;
+    speed: number;
+    started: boolean;
+    reaction: number;
+    finished: boolean;
+    time: number;
+    dq: boolean;
+    // AI
+    vmax: number;
+    tau: number;
+    // hurdles
+    next: number;
+    jumping: boolean;
+    jumpFrom: number;
+    jumpLen: number;
+    stumble: number;
+    dip: number;
+    celebrated: boolean;
+    lastFoot: number;
+}
+
+const HURDLE_VIS_HEIGHT = 0.84;
+
+export class TrackRace extends SportEvent {
+    private readonly _hurdles: boolean;
+    private readonly _length: number;
+    private readonly _startX: number;
+    private readonly _runners: Runner[] = [];
+    private readonly _props: Mesh[] = [];
+    private readonly _hurdleMeshes: InstancedMesh[][] = [];
+    private readonly _knocked = new Map<InstancedMesh, number>();
+    private readonly _mash = new MashRunner(12.4);
+    private _gun = -1;
+    private _phase: "pre" | "marks" | "set" | "race" | "post" = "pre";
+    private _falseStarts = 0;
+    private _clockText = "";
+    private _raceTime = 0;
+    private _finishOrder: Runner[] = [];
+    private _slowDone = false;
+
+    constructor(game: Game, info: EventInfo, field: Competitor[], hurdles: boolean) {
+        super(game, info, field);
+        this._hurdles = hurdles;
+        this._length = hurdles ? 110 : 100;
+        this._startX = hurdles ? EVENTS_LAYOUT.hurdles.startX : EVENTS_LAYOUT.sprint.startX;
+        if (hurdles) this._mash.maxSpeed = 11.2;
+    }
+
+    private get _me(): Runner | undefined {
+        return this._runners.find((r) => r.c.isPlayer);
+    }
+
+    protected setup(): void {
+        const game = this.game;
+        const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
+        const order = this.field.slice().sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : b.skill - a.skill));
+        const diff = difficultyFactor(game);
+        order.forEach((c, i) => {
+            const a = this.ath(c);
+            const lane = lanes[i];
+            a.setVisible(true);
+            a.teleport(new Vector3(this._startX - 1.6, 0, laneZ(lane)), Math.PI / 2);
+            a.play("ready", { fade: 0, time: Math.random() * 3 });
+            a.setExpression("determined");
+            const skill = c.skill;
+            const base = this._hurdles ? 8.7 + diff * 0.45 : 9.95 + diff * 0.55;
+            this._runners.push({
+                c,
+                a,
+                lane,
+                dist: 0,
+                speed: 0,
+                started: false,
+                reaction: 0.12 + (1 - skill) * 0.09 + Math.random() * 0.04,
+                finished: false,
+                time: 0,
+                dq: false,
+                vmax: base + skill * (this._hurdles ? 1.55 : 1.55) + noise() * 0.12,
+                tau: 1.05 + (1 - skill) * 0.35,
+                next: 0,
+                jumping: false,
+                jumpFrom: 0,
+                jumpLen: 3.4,
+                stumble: 0,
+                dip: 0,
+                celebrated: false,
+                lastFoot: 0,
+            });
+        });
+        // starting blocks
+        for (let l = 1; l <= 8; l++) {
+            const b = buildStartingBlock(game.scene);
+            b.position.set(this._startX, 0, laneZ(l));
+            this._props.push(b);
+        }
+        // hurdles
+        if (this._hurdles) {
+            const H = EVENTS_LAYOUT.hurdles;
+            const src = buildHurdle(game.scene, HURDLE_VIS_HEIGHT);
+            src.isVisible = false;
+            this._props.push(src);
+            game.renderer.addShadowCaster(src);
+            for (let l = 1; l <= 8; l++) {
+                const row: InstancedMesh[] = [];
+                for (let i = 0; i < H.count; i++) {
+                    const inst = src.createInstance(`h${l}-${i}`);
+                    inst.position.set(this._startX + H.first + i * H.spacing, 0, laneZ(l));
+                    row.push(inst);
+                }
+                this._hurdleMeshes[l] = row;
+            }
+        }
+        game.stadium.drawClock(game.stadium.finishClock, "0.00");
+        for (const s of game.stadium.screens) game.stadium.drawScreen(s, this.info.name.toUpperCase(), "FINAL", this.info.color);
+        game.stadium.crowd.excitement = 0.35;
+    }
+
+    public dispose(): void {
+        for (const row of this._hurdleMeshes) row?.forEach((h) => h.dispose());
+        for (const p of this._props) {
+            this.game.renderer.removeShadowCaster(p);
+            p.dispose();
+        }
+        this.game.hud.speedlines(0);
+    }
+
+    // ------------------------------------------------------------------ script
+    protected async script(): Promise<void> {
+        const g = this.game;
+        const hud = g.hud;
+        const sx = this._startX;
+        const midZ = laneZ(4.5);
+        g.cam.shot({ position: new Vector3(sx + 14, 3.2, laneZ(8) + 9), target: new Vector3(sx, 0.9, midZ), fov: 0.75 }, true);
+        hud.badge(this.info, "Final");
+        await this.showIntro();
+
+        // ---- lane introductions
+        let skip = false;
+        for (const r of this._runners.slice().sort((a, b) => a.lane - b.lane)) {
+            const p = r.a.position;
+            g.cam.shot({ position: new Vector3(p.x + 3.2, 1.45, p.z + 1.3), target: new Vector3(p.x, 1.25, p.z), fov: 0.7 });
+            r.a.play(r.c.isPlayer ? "wave" : Math.random() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
+            r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
+            r.a.lookAt(g.cam.position.clone());
+            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, `${r.c.nation.name}${r.c.isPlayer ? " · YOU" : ""}`);
+            g.audio.blip(0.8);
+            let t = 0;
+            await this.until(() => {
+                t += g.realDt;
+                if (g.input.pressed("action") || g.input.pressed("confirm")) skip = true;
+                return skip || t > 1.0;
+            });
+            r.a.play("ready", { fade: 0.4 });
+            r.a.setExpression("determined");
+            r.a.lookAt(null);
+            if (skip) break;
+        }
+        hud.hideLowerThird();
+        for (const r of this._runners) {
+            r.a.play("ready", { fade: 0.3 });
+            r.a.setExpression("determined");
+            r.a.lookAt(null);
+        }
+
+        // ---- start procedure (repeats after a false start)
+        for (;;) {
+            const ok = await this._startProcedure();
+            if (ok) break;
+        }
+
+        // ---- the race runs in tick(); wait for everyone to finish
+        await this.until(() => this._runners.every((r) => r.finished || r.dq));
+        await this.wait(1.2);
+        this._phase = "post";
+        // celebrate & show results
+        const winner = this._finishOrder[0];
+        g.cam.follow(
+            () => {
+                const p = winner.a.position;
+                return { position: new Vector3(p.x - 4.5, 1.6, p.z + 3.5), target: new Vector3(p.x, 1.1, p.z), fov: 0.7 };
+            },
+            false,
+            2.2,
+            4
+        );
+        const board = this._finishOrder.map((r) => ({ name: this.short(r.c), value: r.time.toFixed(2), color: r.c.isPlayer ? "#ffd166" : undefined }));
+        g.stadium.drawScreensList(`${this.info.name} · RESULTS`, board);
+        await this.wait(3.2);
+        const rows = this._runners.map((r) => ({
+            competitor: r.c,
+            value: r.dq ? NaN : r.time,
+            note: r.dq ? "DQ" : r.c.isPlayer ? `Reaction ${r.reaction.toFixed(3)}s` : undefined,
+        }));
+        this.finish(rows);
+    }
+
+    private async _startProcedure(): Promise<boolean> {
+        const g = this.game;
+        const hud = g.hud;
+        const sx = this._startX;
+        // place in blocks
+        for (const r of this._runners) {
+            if (r.dq) continue;
+            r.a.teleport(new Vector3(sx - 0.05, 0, laneZ(r.lane)), Math.PI / 2);
+            r.a.anim.params.amount = 0;
+            r.a.play("blocks", { fade: 0.6 });
+            r.a.setExpression("determined");
+        }
+        const me = this._me;
+        const focusZ = me && !me.dq ? laneZ(me.lane) : laneZ(4.5);
+        g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.5, focusZ - 0.6), fov: 0.72 });
+        hud.banner("On your marks", { small: true, ms: 1500 });
+        g.audio.setCrowd(0.2);
+        g.stadium.crowd.excitement = 0.05;
+        this._phase = "marks";
+        g.input.resetMash();
+        await this.wait(2.0);
+        this._phase = "set";
+        hud.banner("Set...", { small: true, ms: 1100 });
+        hud.prompt(["←", "→"], "Get ready to mash!");
+        hud.touch(["l", "r", "a"], "DIP");
+        g.input.consumeMash();
+        // rise into "set"
+        const riseStart = this.time;
+        const hold = 1.1 + Math.random() * 1.3;
+        let falseStart: Runner | null = null;
+        const aiFalse = Math.random() < 0.05 && this._falseStarts === 0 ? this._runners.filter((r) => !r.c.isPlayer && !r.dq)[0] : null;
+        const aiFalseAt = 0.4 + Math.random() * hold * 0.8;
+        await this.until(() => {
+            const k = clamp((this.time - riseStart) / 0.5, 0, 1);
+            for (const r of this._runners) r.a.anim.params.amount = k;
+            g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.55 + 0.1 * k, focusZ - 0.6), fov: 0.68 });
+            const m = g.input.consumeMash();
+            if (me && !me.dq && !g.input.bot && (m.good > 0 || m.bad > 0)) {
+                falseStart = me;
+                return true;
+            }
+            if (aiFalse && this.time - riseStart > aiFalseAt) {
+                falseStart = aiFalse;
+                return true;
+            }
+            return this.time - riseStart >= hold + 0.5;
+        });
+        if (falseStart) {
+            const fs = falseStart as Runner;
+            this._falseStarts++;
+            g.audio.whistle();
+            g.audio.aww();
+            fs.a.play("run", { fade: 0.15 });
+            fs.a.anim.params.speed = 0.5;
+            await this.wait(0.35);
+            fs.a.play("sadHands", { fade: 0.3 });
+            fs.a.setExpression("surprised");
+            const isMe = fs.c.isPlayer;
+            if (isMe && this._falseStarts >= 2) {
+                fs.dq = true;
+                fs.finished = true;
+                hud.banner("DISQUALIFIED", { color: "#ff4d6d", sub: "Two false starts", ms: 2200 });
+                fs.a.setExpression("sad");
+                fs.a.teleport(new Vector3(sx - 3, 0, TRACK.radius + 8 * TRACK.laneWidth + 1.5), Math.PI);
+            } else {
+                hud.banner("FALSE START!", { color: "#ff4d6d", sub: isMe ? "Next one and you're out!" : `${fs.c.name} jumped the gun`, ms: 2000 });
+            }
+            await this.wait(2.4);
+            hud.hidePrompt();
+            return false;
+        }
+        // BANG
+        this._gun = this.time;
+        this._phase = "race";
+        g.audio.gun();
+        g.audio.cheer(0.8, 3);
+        g.stadium.crowd.cheer(0.9, 0.55);
+        g.audio.setCrowd(0.7);
+        hud.flash();
+        hud.banner("GO!", { ms: 700 });
+        g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
+        if (g.save.data.settings.cameraShake) g.cam.shake(0.08, 0.3);
+        hud.prompt(["←", "→"], this._hurdles ? "Mash to run · SPACE to jump" : "Mash! · SPACE to dip at the line");
+        if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
+        // race camera
+        g.cam.follow(() => this._raceShot(), false, 3.5, 6);
+        return true;
+    }
+
+    private _raceShot(): { position: Vector3; target: Vector3; fov: number } {
+        const me = this._me;
+        const active = this._runners.filter((r) => !r.dq);
+        const lead = active.reduce((a, b) => (b.dist > a.dist ? b : a), active[0]);
+        const playerLive = !!me && !me.dq && !me.finished;
+        const focus = playerLive ? me! : lead;
+        const fx = this._startX + focus.dist;
+        const remain = this._length - focus.dist;
+        const speedK = clamp((focus.speed - 3) / 8, 0, 1);
+        const laneFocus = laneZ(focus.lane);
+        if (remain < 14 && remain > -4 && this._finishOrder.length < 2) {
+            // head-on finish line shot looking back down the lanes
+            return { position: new Vector3(TRACK.finishX + 7.5, 1.3, laneFocus + 2.6), target: new Vector3(fx, 0.95, laneFocus - 0.3), fov: 0.6 };
+        }
+        return {
+            position: new Vector3(fx + 2.2 + speedK * 1.6, 1.55 + speedK * 0.35, laneFocus + 5.6 - speedK * 0.6),
+            target: new Vector3(fx + 0.6 + speedK * 0.8, 0.95, laneFocus - 0.4),
+            fov: 0.74 + speedK * 0.2,
+        };
+    }
+
+    // ------------------------------------------------------------------ tick
+    protected tick(dt: number): void {
+        const g = this.game;
+        if (this._phase === "race" || this._phase === "post") {
+            if (this._phase === "race") this._raceTime = this.time - this._gun;
+            for (const r of this._runners) this._updateRunner(r, dt);
+            const me = this._me;
+            const t = me && me.finished && !me.dq ? me.time : this._raceTime;
+            const text = t.toFixed(2);
+            if (text !== this._clockText && this._phase === "race") {
+                this._clockText = text;
+                g.hud.clock(text, "TIME");
+                if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) g.stadium.drawClock(g.stadium.finishClock, t.toFixed(1));
+            }
+            // speed meter & lines
+            if (me && !me.dq && !me.finished && this._phase === "race") {
+                g.hud.meter(me.speed / this._mash.maxSpeed, `${(me.speed * 3.6).toFixed(0)} km/h`);
+                g.hud.speedlines((me.speed - 9) / 3);
+                me.a.effort = clamp(this._mash.rate / 12, 0, 1);
+            } else {
+                g.hud.speedlines(0);
+            }
+            // photo finish slow motion
+            if (!this._slowDone && this._phase === "race") {
+                const active = this._runners.filter((r) => !r.dq && !r.finished).sort((a, b) => b.dist - a.dist);
+                if (active.length >= 2 && this._finishOrder.length === 0) {
+                    const remain = this._length - active[0].dist;
+                    const close = active[0].dist - active[1].dist < 1.2 || (me && !me.dq && Math.abs(active[0].dist - me.dist) < 1.5);
+                    if (remain < 3.5 && close) {
+                        this._slowDone = true;
+                        g.slowMo(0.25, 0.55);
+                    }
+                }
+            }
+        }
+        // knocked hurdles topple
+        for (const [h, t0] of this._knocked) {
+            const k = clamp((this.time - t0) / 0.35, 0, 1);
+            h.rotation.z = -(Math.PI / 2) * (k * k);
+            if (k >= 1) this._knocked.delete(h);
+        }
+    }
+
+    private _updateRunner(r: Runner, dt: number): void {
+        const g = this.game;
+        const a = r.a;
+        if (r.dq) {
+            if (a.anim.current !== "sadHands") a.play("sadHands", { fade: 0.4 });
+            return;
+        }
+        const raceT = this.time - this._gun;
+        // ----- speed
+        if (!r.finished && this._phase === "race") {
+            if (r.c.isPlayer) {
+                const mash = g.input.consumeMash();
+                if (!r.started && (mash.good > 0 || mash.bad > 0)) {
+                    r.started = true;
+                    r.reaction = raceT;
+                    g.hud.popup(`Reaction ${raceT.toFixed(3)}`, 50, 62, raceT < 0.16 ? "#06d6a0" : "#ffd166");
+                }
+                const othersDone = this._runners.every((o) => o === r || o.finished || o.dq);
+                if (othersDone && !r.started && raceT > 2) r.started = true;
+                if (r.started) {
+                    const rate = g.input.mashRate(0.55);
+                    this._mash.update(dt, mash, rate, r.stumble > 0 ? 0.6 : 1);
+                    // nobody left on the track: jog it home rather than stalling the race
+                    if (othersDone && this._mash.speed < 4.5) this._mash.speed = Math.min(4.5, this._mash.speed + dt * 4);
+                    r.speed = this._mash.speed;
+                    g.hud.litKey("←", g.input.down("left"));
+                    g.hud.litKey("→", g.input.down("right"));
+                }
+                // dip / jump
+                if (g.input.pressed("action")) {
+                    if (this._hurdles && !r.jumping && r.started) this._jump(r);
+                    else if (!this._hurdles && this._length - r.dist < 5 && r.dip <= 0) r.dip = 0.6;
+                }
+            } else {
+                if (!r.started && raceT >= r.reaction) r.started = true;
+                if (r.started) {
+                    const t = raceT - r.reaction;
+                    let v = r.vmax * (1 - Math.exp(-t / r.tau));
+                    if (r.dist > 70) v *= 1 - (r.dist - 70) * 0.0007 * (1.2 - r.c.skill);
+                    v *= r.stumble > 0 ? 0.6 : 1;
+                    r.speed += (v - r.speed) * (1 - Math.exp(-dt * 6));
+                    if (this._hurdles && !r.jumping) {
+                        const H = EVENTS_LAYOUT.hurdles;
+                        if (r.next < H.count) {
+                            const hd = H.first + r.next * H.spacing;
+                            const err = noise() * (0.55 * (1 - r.c.skill) + 0.14);
+                            if (r.dist >= hd - 2.0 + err - r.speed * dt) this._jump(r);
+                        }
+                    }
+                    if (!this._hurdles && this._length - r.dist < 1.6 && r.dip <= 0) r.dip = 0.5;
+                }
+            }
+        } else if (r.finished) {
+            r.speed *= Math.exp(-dt * 0.75);
+            if (r.speed < 0.6) r.speed = 0;
+        }
+        r.stumble = Math.max(0, r.stumble - dt);
+        r.dip = Math.max(0, r.dip - dt);
+
+        // ----- hurdles: crash if we reach one without jumping
+        if (this._hurdles && !r.finished) {
+            const H = EVENTS_LAYOUT.hurdles;
+            if (r.next < H.count) {
+                const hd = H.first + r.next * H.spacing;
+                if (!r.jumping && r.dist >= hd - 0.25) {
+                    this._knock(r, true);
+                    r.next++;
+                } else if (r.jumping && r.dist > hd + 0.3) {
+                    r.next++;
+                }
+            }
+        }
+
+        // ----- integrate
+        const prev = r.dist;
+        r.dist += r.speed * dt;
+        if (!r.finished && r.dist >= this._length && this._phase === "race") {
+            const frac = r.speed > 0 ? (this._length - prev) / (r.speed * dt) : 1;
+            r.time = this.time - dt + dt * frac - this._gun - (r.dip > 0 ? 0.03 : 0);
+            r.finished = true;
+            this._finishOrder.push(r);
+            this._onFinish(r);
+        }
+        a.position.x = this._startX + r.dist;
+        a.position.z = laneZ(r.lane);
+
+        // ----- animation
+        if (!r.started) return;
+        const stride = runStrideLength(r.speed);
+        a.anim.params.phase += (r.speed * dt) / stride;
+        const drive = clamp(1 - r.dist / 18, 0, 1);
+        a.anim.params.speed = clamp(r.speed / 10.5, 0, 1) * (1 - drive * 0.2) + drive * 0.35;
+        if (r.jumping) {
+            const p = clamp((r.dist - r.jumpFrom) / r.jumpLen, 0, 1);
+            a.anim.params.amount = p;
+            a.position.y = Math.sin(p * Math.PI) * 0.42;
+            if (p >= 1) {
+                r.jumping = false;
+                a.position.y = 0;
+                a.play("run", { fade: 0.12 });
+                a.squash(-0.08);
+                if (r.c.isPlayer) g.audio.step(1.2);
+            }
+        } else if (r.speed > 0.3) {
+            if (r.stumble > 0.25) a.play("stumble", { fade: 0.1 });
+            else a.play("run", { fade: r.finished ? 0.5 : 0.2 });
+        } else if (r.finished && !r.celebrated) {
+            r.celebrated = true;
+            const rank = this._finishOrder.indexOf(r);
+            if (rank === 0) {
+                a.play(CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)], { fade: 0.4 });
+                a.setExpression("joy");
+            } else if (rank < 3) {
+                a.play(Math.random() < 0.5 ? "celebrateJump" : "celebrateFlex", { fade: 0.4 });
+                a.setExpression("happy");
+            } else {
+                a.play(DISAPPOINTMENTS[Math.floor(Math.random() * DISAPPOINTMENTS.length)], { fade: 0.5 });
+                a.setExpression(Math.random() < 0.5 ? "sad" : "wince");
+            }
+        }
+        if (r.dip > 0) {
+            a.anim.overlay("dip", "stumble", { mask: "upper", fade: 0.08, weight: 0.6 });
+        } else {
+            a.anim.overlay("dip", null, { fade: 0.2 });
+        }
+        if (r.c.isPlayer && !r.finished && r.started) {
+            if (a.expression !== "effort" && r.speed > 2) a.setExpression("effort");
+            // footsteps
+            const step = Math.floor(a.anim.params.phase * 2);
+            if (step !== r.lastFoot && !r.jumping) {
+                r.lastFoot = step;
+                g.audio.step(0.6 + (r.speed / 12) * 0.6);
+                if (r.dist < 12) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
+            }
+        }
+    }
+
+    private _jump(r: Runner): void {
+        const H = EVENTS_LAYOUT.hurdles;
+        r.jumping = true;
+        r.jumpFrom = r.dist;
+        r.jumpLen = 3.5;
+        r.a.anim.params.side = r.lane % 2 ? 1 : -1;
+        r.a.anim.params.amount = 0;
+        r.a.play("hurdle", { fade: 0.08 });
+        r.a.squash(0.1);
+        if (r.next >= H.count) return;
+        const hd = H.first + r.next * H.spacing;
+        const err = r.dist - (hd - 2.0);
+        const g = this.game;
+        if (Math.abs(err) <= 0.38) {
+            if (r.c.isPlayer) {
+                g.hud.popup("PERFECT!", 50, 55, "#ffd166");
+                g.audio.perfect();
+                g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
+                this._mash.speed *= 1.03;
+            }
+            r.speed *= 1.01;
+        } else if (hd < r.dist + 0.7 || hd > r.dist + 2.9) {
+            // the barrier is inside the take-off/landing zone: clip it
+            if (hd >= r.dist - 0.25 && hd <= r.dist + 3.6) {
+                this._knock(r, false);
+                r.next++;
+            } else if (r.c.isPlayer) {
+                g.hud.popup("TOO EARLY", 50, 55, "#ff9f1c");
+                this._mash.speed *= 0.93;
+            }
+        } else if (r.c.isPlayer) {
+            g.hud.popup("GOOD", 50, 55, "#06d6a0");
+        }
+    }
+
+    private _knock(r: Runner, crash: boolean): void {
+        const g = this.game;
+        const h = this._hurdleMeshes[r.lane]?.[r.next];
+        if (h && !this._knocked.has(h) && h.rotation.z === 0) this._knocked.set(h, this.time);
+        r.stumble = crash ? 0.7 : 0.35;
+        r.speed *= crash ? 0.55 : 0.8;
+        if (r.c.isPlayer) {
+            this._mash.speed = r.speed;
+            g.audio.clank();
+            g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, "#ff4d6d");
+            r.a.setExpression("wince", 0.8, "effort");
+            if (g.save.data.settings.cameraShake) g.cam.shake(0.05, 0.25);
+        }
+        g.fx.burst("dust", new Vector3(r.a.position.x + 0.6, 0.3, r.a.position.z), 8, 0.2);
+    }
+
+    private _onFinish(r: Runner): void {
+        const g = this.game;
+        const place = this._finishOrder.length;
+        if (place === 1) {
+            g.audio.cheer(1.1, 3.5);
+            g.audio.applause(4, 1);
+            g.stadium.crowd.cheer(1.2, 0.5);
+            g.stadium.drawClock(g.stadium.finishClock, r.time.toFixed(2));
+        }
+        if (r.c.isPlayer) {
+            g.hud.hidePrompt();
+            g.hud.hideMeter();
+            g.hud.touch(null);
+            const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
+            g.hud.banner(ord, { sub: r.time.toFixed(2), ms: 2600, color: place === 1 ? "#ffd166" : place <= 3 ? "#ffffff" : "#cfd8e3" });
+            g.hud.clock(r.time.toFixed(2), "FINAL");
+            if (place === 1) g.audio.fanfare("short");
+        }
+        if (this._finishOrder.length === 1) {
+            g.hud.leaderboard("FINISH", []);
+        }
+        g.hud.leaderboard(
+            "FINISH",
+            this._finishOrder.map((x) => ({ flag: this.flag(x.c), name: this.short(x.c), value: x.time.toFixed(2), me: x.c.isPlayer }))
+        );
+    }
+}

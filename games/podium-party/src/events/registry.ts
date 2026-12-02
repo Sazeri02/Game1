@@ -1,0 +1,29 @@
+import type { Game } from "../game/game";
+import { EVENT_INFOS, type Competitor, type EventId } from "../game/types";
+import type { SportEvent } from "./base";
+import { TrackRace } from "./trackRace";
+import { LongJump } from "./longJump";
+import { Javelin } from "./javelin";
+import { Hammer } from "./hammer";
+import { Swimming } from "./swimming";
+import { Archery } from "./archery";
+
+export function createEvent(id: EventId, game: Game, field: Competitor[]): SportEvent {
+    const info = EVENT_INFOS[id];
+    switch (id) {
+        case "sprint":
+            return new TrackRace(game, info, field, false);
+        case "hurdles":
+            return new TrackRace(game, info, field, true);
+        case "longJump":
+            return new LongJump(game, info, field);
+        case "javelin":
+            return new Javelin(game, info, field);
+        case "hammer":
+            return new Hammer(game, info, field);
+        case "swim":
+            return new Swimming(game, info, field);
+        case "archery":
+            return new Archery(game, info, field);
+    }
+}

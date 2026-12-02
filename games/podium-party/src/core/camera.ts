@@ -1,0 +1,99 @@
+import { Vector3, type FreeCamera } from "../engine/babylon";
+
+export interface Shot {
+    position: Vector3;
+    target: Vector3;
+    fov?: number;
+}
+
+/**
+ * Cinematic camera: critically damped follow of a desired position/target, screen shake and
+ * FOV kicks. Gameplay code either sets static shots or provides a shot function every frame.
+ */
+export class CameraDirector {
+    public readonly position = new Vector3(0, 10, 60);
+    public readonly target = new Vector3(0, 0, 0);
+    public fov = 0.8;
+    /** Follow stiffness (higher = snappier). */
+    public stiffness = 5;
+    public targetStiffness = 7;
+    private readonly _desiredPos = new Vector3();
+    private readonly _desiredTarget = new Vector3();
+    private _desiredFov = 0.8;
+    private _shake = 0;
+    private _shakeTime = 0;
+    private _fovKick = 0;
+    private _shotFn: ((dt: number) => Shot) | null = null;
+    private _t = 0;
+
+    constructor(private readonly _camera: FreeCamera) {
+        this._desiredPos.copyFrom(this.position);
+        this._desiredTarget.copyFrom(this.target);
+    }
+
+    /** Cut (snap) or move (smooth) to a static shot. */
+    public shot(s: Shot, cut = false): void {
+        this._shotFn = null;
+        this._desiredPos.copyFrom(s.position);
+        this._desiredTarget.copyFrom(s.target);
+        if (s.fov) this._desiredFov = s.fov;
+        if (cut) this.snap();
+    }
+
+    /** Follow a dynamic shot computed every frame. */
+    public follow(fn: (dt: number) => Shot, cut = false, stiffness = 5, targetStiffness = 7): void {
+        this._shotFn = fn;
+        this.stiffness = stiffness;
+        this.targetStiffness = targetStiffness;
+        const s = fn(0);
+        this._desiredPos.copyFrom(s.position);
+        this._desiredTarget.copyFrom(s.target);
+        if (s.fov) this._desiredFov = s.fov;
+        if (cut) this.snap();
+    }
+
+    public snap(): void {
+        this.position.copyFrom(this._desiredPos);
+        this.target.copyFrom(this._desiredTarget);
+        this.fov = this._desiredFov;
+    }
+
+    public shake(amount: number, time = 0.35): void {
+        this._shake = Math.max(this._shake, amount);
+        this._shakeTime = Math.max(this._shakeTime, time);
+    }
+
+    public kickFov(amount: number): void {
+        this._fovKick += amount;
+    }
+
+    /** dt here is real (unscaled) time so camera motion stays smooth in slow motion. */
+    public update(dt: number): void {
+        this._t += dt;
+        if (this._shotFn) {
+            const s = this._shotFn(dt);
+            this._desiredPos.copyFrom(s.position);
+            this._desiredTarget.copyFrom(s.target);
+            if (s.fov) this._desiredFov = s.fov;
+        }
+        const kp = 1 - Math.exp(-dt * this.stiffness);
+        const kt = 1 - Math.exp(-dt * this.targetStiffness);
+        Vector3.LerpToRef(this.position, this._desiredPos, kp, this.position);
+        Vector3.LerpToRef(this.target, this._desiredTarget, kt, this.target);
+        this.fov += (this._desiredFov - this.fov) * (1 - Math.exp(-dt * 4));
+        this._fovKick *= Math.exp(-dt * 5);
+
+        const cam = this._camera;
+        cam.position.copyFrom(this.position);
+        if (this._shakeTime > 0) {
+            this._shakeTime -= dt;
+            const k = this._shake * Math.max(0, this._shakeTime) * 3;
+            cam.position.x += Math.sin(this._t * 61) * k;
+            cam.position.y += Math.sin(this._t * 73 + 1) * k;
+            cam.position.z += Math.sin(this._t * 67 + 2) * k;
+            if (this._shakeTime <= 0) this._shake = 0;
+        }
+        cam.fov = this.fov + this._fovKick;
+        cam.setTarget(this.target);
+    }
+}

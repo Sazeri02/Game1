@@ -1,0 +1,24 @@
+{
+    "compilerOptions": {
+        "target": "es2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "useDefineForClassFields": false,
+        "strictPropertyInitialization": false,
+        "useUnknownInCatchVariables": false,
+        "noImplicitOverride": true,
+        "skipLibCheck": true,
+        "isolatedModules": true,
+        "noEmit": true,
+        "importHelpers": false,
+        "lib": ["es2022", "dom", "dom.iterable", "esnext.decorators", "es2022.object"],
+        "types": ["vite/client"],
+                "paths": {
+            "core/*": ["./../../packages/dev/core/src/*"],
+            "materials/*": ["./../../packages/dev/materials/src/*"],
+            "loaders/*": ["./../../packages/dev/loaders/src/*"]
+        }
+    },
+    "include": ["src/**/*.ts"]
+}

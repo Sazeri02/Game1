@@ -1,0 +1,212 @@
+import type { Athlete } from "../characters/athlete";
+import type { Game } from "../game/game";
+import { flagDataUrl, shortName } from "../game/nations";
+import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
+
+export class EventAborted extends Error {}
+
+interface Waiter {
+    remaining: number;
+    cond?: () => boolean;
+    resolve: () => void;
+    reject: (e: Error) => void;
+    real: boolean;
+}
+
+/**
+ * Base for every sport. Events are written as async "scripts" (intro -> competition ->
+ * finish) using `await this.wait(seconds)` / `await this.until(cond)`, which advance with
+ * game time (so pausing or slow motion just work), plus a per-frame `tick` for gameplay.
+ */
+export abstract class SportEvent {
+    protected time = 0;
+    private readonly _waiters: Waiter[] = [];
+    private _aborted = false;
+    private _resolve!: (o: EventOutcome) => void;
+    private _reject!: (e: Error) => void;
+    public readonly done: Promise<EventOutcome>;
+
+    constructor(
+        protected readonly game: Game,
+        public readonly info: EventInfo,
+        public readonly field: Competitor[]
+    ) {
+        this.done = new Promise((res, rej) => {
+            this._resolve = res;
+            this._reject = rej;
+        });
+    }
+
+    public get player(): Competitor | undefined {
+        return this.field.find((c) => c.isPlayer);
+    }
+
+    protected ath(c: Competitor): Athlete {
+        return this.game.athleteFor(c);
+    }
+
+    protected flag(c: Competitor): string {
+        return flagDataUrl(c.nation, 48, 32);
+    }
+
+    protected short(c: Competitor): string {
+        return shortName(c.name);
+    }
+
+    /** Called by the game: set up and run the script. */
+    public start(): void {
+        this.setup();
+        this.script()
+            .then(() => undefined)
+            .catch((e) => {
+                if (!(e instanceof EventAborted)) {
+                    console.error(e);
+                    this._reject(e);
+                }
+            });
+    }
+
+    /** Build props, place athletes. */
+    protected abstract setup(): void;
+    /** The event flow. Must end by calling `this.finish(...)`. */
+    protected abstract script(): Promise<void>;
+    /** Per-frame gameplay update (game time). */
+    protected abstract tick(dt: number): void;
+    /** Remove props etc. */
+    public abstract dispose(): void;
+
+    public update(dt: number, realDt: number): void {
+        if (this._aborted) return;
+        this.time += dt;
+        this.tick(dt);
+        for (let i = this._waiters.length - 1; i >= 0; i--) {
+            const w = this._waiters[i];
+            w.remaining -= w.real ? realDt : dt;
+            if ((w.cond && w.cond()) || (!w.cond && w.remaining <= 0)) {
+                this._waiters.splice(i, 1);
+                w.resolve();
+            }
+        }
+    }
+
+    protected wait(seconds: number, real = false): Promise<void> {
+        if (this._aborted) return Promise.reject(new EventAborted());
+        return new Promise((resolve, reject) => this._waiters.push({ remaining: seconds, resolve, reject, real }));
+    }
+
+    protected until(cond: () => boolean): Promise<void> {
+        if (this._aborted) return Promise.reject(new EventAborted());
+        return new Promise((resolve, reject) => this._waiters.push({ remaining: Infinity, cond, resolve, reject, real: false }));
+    }
+
+    /** Waits for the player to press action/confirm (or the timeout). */
+    protected async waitPress(timeout = Infinity): Promise<void> {
+        let t = 0;
+        await this.until(() => {
+            t += this.game.realDt;
+            return this.game.input.pressed("action") || this.game.input.pressed("confirm") || t > timeout;
+        });
+    }
+
+    public abort(): void {
+        this._aborted = true;
+        for (const w of this._waiters) w.reject(new EventAborted());
+        this._waiters.length = 0;
+    }
+
+    /** Shows the intro card and resolves when the player is ready. */
+    protected async showIntro(): Promise<void> {
+        const rec = this.game.save.record(this.info.id);
+        const pb = this.game.save.data.personalBests[this.info.id];
+        let go = false;
+        this.game.ui.hud.intro(
+            this.info,
+            `Record: ${formatValue(this.info, rec.value)}${rec.name ? ` · ${rec.name}` : ""}`,
+            pb !== undefined ? `Your best: ${formatValue(this.info, pb)}` : "",
+            () => (go = true)
+        );
+        await this.wait(0.3, true);
+        await this.until(() => go || this.game.input.pressed("action") || this.game.input.pressed("confirm"));
+        this.game.audio.select();
+        this.game.ui.hud.hideIntro();
+    }
+
+    /** Ranks the rows, checks records/PBs and completes the event. */
+    protected finish(rows: { competitor: Competitor; value: number; note?: string }[]): void {
+        const info = this.info;
+        const sorted = rows.slice().sort((a, b) => {
+            if (!isFinite(a.value) && !isFinite(b.value)) return 0;
+            if (!isFinite(a.value)) return 1;
+            if (!isFinite(b.value)) return -1;
+            return info.better === "low" ? a.value - b.value : b.value - a.value;
+        });
+        const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1 }));
+        // shared ranks for ties
+        for (let i = 1; i < out.length; i++) if (out[i].value === out[i - 1].value && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
+        const playerRow = out.find((r) => r.competitor.isPlayer);
+        let newRecord = false;
+        let personalBest = false;
+        const best = out[0];
+        if (best && isFinite(best.value) && isBetter(info, best.value, this.game.save.record(info.id).value)) {
+            newRecord = this.game.save.submitRecord(info.id, best.value, best.competitor.name, best.competitor.nation.code);
+            if (newRecord) best.note = best.note ? `${best.note} · WR` : "WR";
+        }
+        if (playerRow && isFinite(playerRow.value)) {
+            personalBest = this.game.save.submitPB(info.id, playerRow.value);
+            if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note} · PB` : "PB";
+        }
+        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest });
+    }
+}
+
+// ------------------------------------------------------------------------------------------
+// Shared mechanics
+// ------------------------------------------------------------------------------------------
+
+/** Converts alternating-button mashing into running speed. */
+export class MashRunner {
+    public speed = 0;
+    public maxSpeed: number;
+    public rate = 0;
+    private _penalty = 0;
+
+    constructor(maxSpeed = 12.4) {
+        this.maxSpeed = maxSpeed;
+    }
+
+    /** Returns the target fraction of max speed for the current mash rate. */
+    public update(dt: number, mash: { good: number; bad: number }, rate: number, effort = 1): number {
+        this.rate = rate;
+        if (mash.bad > 0) this._penalty = Math.min(0.6, this._penalty + 0.06 * mash.bad);
+        this._penalty = Math.max(0, this._penalty - dt * 0.8);
+        const f = 1 - Math.exp(-rate / 5.4);
+        const target = this.maxSpeed * Math.min(1, f) * effort * (1 - this._penalty * 0.4);
+        const k = target > this.speed ? 1.55 : 2.3;
+        this.speed += (target - this.speed) * (1 - Math.exp(-dt * k));
+        if (mash.good > 0 && this.speed < 2.5) this.speed += 0.35 * mash.good; // snappy first steps
+        return this.speed / this.maxSpeed;
+    }
+}
+
+/** Gaussian-ish random in [-1, 1]. */
+export function noise(r = Math.random): number {
+    return (r() + r() + r() - 1.5) / 1.5;
+}
+
+export function clamp(x: number, a: number, b: number): number {
+    return x < a ? a : x > b ? b : x;
+}
+
+export function lerp(a: number, b: number, t: number): number {
+    return a + (b - a) * t;
+}
+
+/** Difficulty scaling for AI marks (0 = easy .. 1 = hard). */
+export function difficultyFactor(game: Game): number {
+    const d = game.save.data.settings.difficulty;
+    return d === "easy" ? 0 : d === "hard" ? 1 : 0.5;
+}
+
+export function runStrideLength(speed: number): number {
+    return 1.5 + speed * 0.22;
+}
