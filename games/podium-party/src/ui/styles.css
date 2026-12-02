@@ -2137,6 +2137,123 @@ input[type="range"]::-moz-range-thumb {
     box-shadow: 0 -5px 0 var(--cobalt), var(--shadow-sm);
 }
 
+/* live running order chip, docked to the left of the speed meter */
+.racepos {
+    position: absolute;
+    bottom: 96px;
+    left: calc(50% - min(235px, 35vw) - 18px);
+    display: flex;
+    align-items: stretch;
+    height: 62px;
+    transform: translateX(-100%) skewX(var(--slant));
+    box-shadow: 5px 5px 0 var(--ink);
+    pointer-events: none;
+}
+
+.racepos .rp-ord {
+    display: flex;
+    align-items: center;
+    padding: 0 12px 0 10px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: 50px;
+    line-height: 0.9;
+}
+
+.racepos .rp-ord > span {
+    transform: skewX(var(--unslant));
+}
+
+.racepos .rp-ord sup {
+    font-size: 0.4em;
+    vertical-align: top;
+    position: relative;
+    top: 0.16em;
+}
+
+.racepos.r1 .rp-ord {
+    background: var(--gold);
+}
+
+.racepos.r2 .rp-ord {
+    background: var(--silver);
+}
+
+.racepos.r3 .rp-ord {
+    background: var(--bronze);
+}
+
+.racepos .rp-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 112px;
+    padding: 2px 14px 4px 12px;
+    background: var(--ink);
+}
+
+.racepos .rp-body > * {
+    transform: skewX(var(--unslant));
+}
+
+.racepos .rp-label {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t-1);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--paper-2);
+    white-space: nowrap;
+}
+
+.racepos .rp-gap {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--lamp);
+}
+
+.racepos.r1 .rp-gap {
+    color: var(--butter);
+}
+
+.racepos.up {
+    animation: rp-up 0.55s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.racepos.down {
+    animation: rp-down 0.5s ease-out;
+}
+
+@keyframes rp-up {
+    0% {
+        transform: translateX(-100%) skewX(var(--slant)) translateY(-14px) scale(1.18);
+        filter: brightness(1.6);
+    }
+    100% {
+        transform: translateX(-100%) skewX(var(--slant));
+    }
+}
+
+@keyframes rp-down {
+    0%,
+    40% {
+        box-shadow: 5px 5px 0 var(--vermilion);
+    }
+    20% {
+        transform: translateX(calc(-100% - 6px)) skewX(var(--slant));
+    }
+    100% {
+        transform: translateX(-100%) skewX(var(--slant));
+    }
+}
+
 /* LED segment meter */
 .meter {
     position: absolute;
@@ -2800,6 +2917,22 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 760px) {
+    .racepos {
+        left: 15vw;
+        bottom: 268px;
+        height: 48px;
+        transform: skewX(var(--slant));
+    }
+    .racepos .rp-ord {
+        font-size: 36px;
+    }
+    .racepos .rp-gap {
+        font-size: 20px;
+    }
+    .racepos.up,
+    .racepos.down {
+        animation: none;
+    }
     .main-menu {
         flex-direction: column;
         justify-content: center;
@@ -2926,6 +3059,13 @@ input[type="range"]::-moz-range-thumb {
         font-size: 26px;
         min-width: 100px;
         padding: 4px 10px;
+    }
+    .racepos {
+        bottom: 150px;
+        height: 50px;
+    }
+    .racepos .rp-ord {
+        font-size: 38px;
     }
     .meter {
         bottom: 150px;

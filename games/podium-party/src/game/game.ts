@@ -55,6 +55,11 @@ export class Game {
     public realDt = 0;
     /** Current simulation time scale (slow motion < 1). */
     public timeScale = 1;
+    /**
+     * Whole simulation steps per frame (1 = normal). Field events raise it while the player
+     * fast-forwards a rival's attempt; slow motion and physics stay exactly as they would be.
+     */
+    public fastForward = 1;
     private _timeTarget = 1;
     private _slowTimer = 0;
     private readonly _athletes = new Map<string, Athlete>();
@@ -190,27 +195,30 @@ export class Game {
             this.ui.update();
         }
         for (const hook of Array.from(this.frameHooks)) hook(realDt);
-        if (!this._paused) {
-            try {
-                this._event?.update(dt, realDt);
-            } catch (e) {
-                // never leave the player stuck in a broken event: report and go back to the menus
-                console.error("Event crashed", e);
-                this._event?.abort();
-                this.ui.toast("Oops! Something went wrong in that event.");
-                void this.quitEvent();
+        const steps = this._event && !this._paused ? Math.max(1, Math.round(this.fastForward)) : 1;
+        for (let k = 0; k < steps; k++) {
+            if (!this._paused) {
+                try {
+                    this._event?.update(dt, realDt);
+                } catch (e) {
+                    // never leave the player stuck in a broken event: report and go back to the menus
+                    console.error("Event crashed", e);
+                    this._event?.abort();
+                    this.ui.toast("Oops! Something went wrong in that event.");
+                    void this.quitEvent();
+                }
+                this._ceremony?.update(dt, realDt);
+                this._attract?.update(dt, realDt);
             }
-            this._ceremony?.update(dt, realDt);
-            this._attract?.update(dt, realDt);
+            for (const a of this._athletes.values()) a.update(dt);
+            this.stadium.update(dt);
+            if (this._event) this.hype.update(dt);
+            this.pool?.update(dt);
+            this.sky.update(dt);
         }
-        for (const a of this._athletes.values()) a.update(dt);
-        this.stadium.update(dt);
-        if (this._event) this.hype.update(dt);
         this.commentary.update(realDt);
         this.mood?.update(realDt);
-        this.pool?.update(dt);
-        this.sky.update(dt);
-        this.cam.update(this._paused ? 0 : realDt);
+        this.cam.update(this._paused ? 0 : realDt * steps);
         this.renderer.print?.tick(realDt);
         this.renderer.focus.copyFrom(this.cam.target);
         this.renderer.updateShadows();

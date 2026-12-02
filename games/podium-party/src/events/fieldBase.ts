@@ -148,7 +148,7 @@ export abstract class FieldEvent extends SportEvent {
             await this.wait(1.2);
             if (showcase) {
                 this.prepareLines(showcase);
-                const v = await this.attempt(showcase, true);
+                const v = await this._watchRival(() => this.attempt(showcase, true));
                 this._callMark(showcase, v);
                 this.addMark(showcase, v);
                 this.showBoard();
@@ -167,6 +167,34 @@ export abstract class FieldEvent extends SportEvent {
     }
 
     /**
+     * Runs a rival's live attempt. The player can fast-forward it (Space / Enter / tap): the
+     * attempt still plays out in full, just at four times the pace, so the result still lands.
+     */
+    private async _watchRival(run: () => Promise<number>): Promise<number> {
+        const g = this.game;
+        let ff = false;
+        const hook = () => {
+            if (ff) return;
+            if (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p2a")) {
+                ff = true;
+                g.fastForward = 4;
+                g.hud.prompt(["4×"], "Fast forward");
+            }
+        };
+        g.hud.prompt(["SPACE"], "Fast-forward the rival");
+        g.hud.touch(["a"], "SKIP");
+        g.frameHooks.add(hook);
+        try {
+            return await run();
+        } finally {
+            g.frameHooks.delete(hook);
+            g.fastForward = 1;
+            g.hud.hidePrompt();
+            g.hud.touch(null);
+        }
+    }
+
+    /**
      * The broadcast result plate for a live attempt (call before the mark is added): the tag says
      * what the mark means - a new game record, the lead, or a personal improvement.
      */
@@ -175,7 +203,8 @@ export abstract class FieldEvent extends SportEvent {
         const lead = others.length ? Math.max(...others) : -Infinity;
         const prev = this.best(c);
         const rec = this.game.save.record(this.info.id).value;
-        const record = isFinite(rec) && v > rec;
+        // a record only once: the save's record isn't updated until the event ends
+        const record = isFinite(rec) && v > Math.max(rec, lead, isFinite(prev) ? prev : -Infinity);
         const leads = v > lead;
         const better = !isFinite(prev) || v > prev;
         const tag = record ? "New game record" : leads ? (this.round === 1 && !others.length ? "First mark" : "Takes the lead") : c.isPlayer && better ? "Personal improvement" : undefined;

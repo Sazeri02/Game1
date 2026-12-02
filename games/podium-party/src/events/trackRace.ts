@@ -62,6 +62,9 @@ export class TrackRace extends SportEvent {
     private _showHinted = false;
     private _dipHinted = false;
     private _pace: RacePace | null = null;
+    /** running-order chip refresh timer and the last place shown */
+    private _posT = 0;
+    private _lastPlace = 0;
 
     constructor(game: Game, info: EventInfo, field: Competitor[], hurdles: boolean) {
         super(game, info, field);
@@ -398,6 +401,56 @@ export class TrackRace extends SportEvent {
         }
     }
 
+    /**
+     * A little drama for the solo player: mid-race the pack is drawn gently towards you (runners
+     * ahead ease up a touch, runners behind find a little more), so races arrive at the line as
+     * races. The last 12 metres are left untouched: the finish is always earned.
+     */
+    private _packDrama(r: Runner): number {
+        const me = this._me;
+        if (this.game.party || !me || me.dq || me.finished || !me.started) return 1;
+        const k = clamp((r.dist - 15) / 20, 0, 1) * clamp((this._length - 12 - r.dist) / 10, 0, 1);
+        return 1 + k * clamp((me.dist - r.dist) * 0.006, -0.012, 0.018);
+    }
+
+    /** Live place + gap chip, and the calls when you pass (or are passed by) someone. */
+    private _runningOrder(dt: number): void {
+        const g = this.game;
+        const me = this._me;
+        if (g.party || !me || me.dq || !me.started || me.finished) {
+            if (this._lastPlace) g.hud.hideRacePos();
+            this._lastPlace = 0;
+            return;
+        }
+        this._posT -= dt;
+        if (this._posT > 0) return;
+        this._posT = 0.12;
+        const order = this._runners.filter((r) => !r.dq).sort((a, b) => (a.finished !== b.finished ? (a.finished ? -1 : 1) : b.dist - a.dist));
+        const place = order.indexOf(me) + 1;
+        const v = Math.max(5, me.speed);
+        const last = (r: Runner) => r.c.name.split(" ").slice(-1)[0];
+        if (place === 1) {
+            const second = order[1];
+            g.hud.racePos(1, "Leads by", second ? ((me.dist - second.dist) / v).toFixed(2) : "0.00");
+        } else {
+            const lead = order[0];
+            g.hud.racePos(place, `Behind ${last(lead)}`, `+${(Math.max(0, lead.dist - me.dist) / v).toFixed(2)}`);
+        }
+        if (this._lastPlace && place !== this._lastPlace && me.dist > 8 && me.dist < this._length - 2) {
+            const cm = g.commentary;
+            if (place < this._lastPlace) {
+                const passed = order[place];
+                g.audio.blip(place === 1 ? 1.5 : 1.25);
+                if (place === 1) g.stadium.crowd.cheer(0.9, 0.4);
+                if (passed?.c.rival) cm.say(cm.pick([`${cm.name(me.c)} goes past ${cm.call(passed.c)}!`, `And ${cm.call(passed.c)} has been passed!`]), 3);
+            } else {
+                const passer = order[place - 2];
+                if (passer?.c.rival) cm.say(cm.pick([`${cm.call(passer.c)} comes through!`, `${cm.name(passer.c)} is past ${cm.name(me.c)}!`]), 3);
+            }
+        }
+        this._lastPlace = place;
+    }
+
     private _racePrompt(text: string): void {
         const g = this.game;
         if (g.party) {
@@ -476,13 +529,17 @@ export class TrackRace extends SportEvent {
                 g.hud.duoMeter(1, -1, "");
                 g.hud.duoMeter(2, -1, "");
             }
-            if (this._phase === "race") this._commentate();
+            if (this._phase === "race") {
+                this._commentate();
+                this._runningOrder(dt);
+            }
             // photo finish slow motion
             if (!this._slowDone && this._phase === "race") {
                 const active = this._runners.filter((r) => !r.dq && !r.finished).sort((a, b) => b.dist - a.dist);
                 if (active.length >= 2 && this._finishOrder.length === 0) {
                     const remain = this._length - active[0].dist;
-                    const close = active[0].dist - active[1].dist < 1.2 || this._humans.some((h) => !h.dq && Math.abs(active[0].dist - h.dist) < 1.5);
+                    // a real blanket finish, or a human right on the leader's shoulder
+                    const close = active[0].dist - active[1].dist < 1.2 || this._humans.some((h) => !h.dq && !h.finished && h !== active[0] && active[0].dist - h.dist < 1.5);
                     if (remain < 3.5 && close) {
                         this._slowDone = true;
                         g.slowMo(0.25, 0.55);
@@ -577,6 +634,7 @@ export class TrackRace extends SportEvent {
                     if (r.dist > 70) v *= 1 - (r.dist - 70) * 0.0007 * (1.2 - r.c.skill) * (1 - fin * 0.85);
                     if (r.dist > 60) v *= 1 + fin * 0.014;
                     v *= r.stumble > 0 ? 0.6 : 1;
+                    v *= this._packDrama(r);
                     // the Showboat celebrates before the line whenever she's clear
                     if (r.c.rival?.showboat && !this._hurdles) {
                         const rest = this._runners.filter((o) => o !== r && !o.dq);
@@ -775,6 +833,7 @@ export class TrackRace extends SportEvent {
                 g.hud.hideMeter();
                 g.hud.touch(null);
             }
+            g.hud.hideRacePos();
             g.hud.place(place, r.time.toFixed(2), { who: g.party ? `Player ${r.c.playerIndex}` : undefined });
             if (!g.party) g.hud.clock(r.time.toFixed(2), "FINAL");
             if (place === 1) {

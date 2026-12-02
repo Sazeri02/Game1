@@ -536,6 +536,37 @@ export class Hud {
         this._remove("meter");
     }
 
+    /**
+     * Live running order beside the speed meter: your place, and the gap that matters (to the
+     * leader when chasing, over second when leading). Flashes when you gain or lose a place.
+     */
+    public racePos(place: number, label: string, gap: string): void {
+        const el = this._part("racepos", () => h("div", { class: "racepos" }, h("div", { class: "rp-ord" }), h("div", { class: "rp-body" }, h("div", { class: "rp-label" }), h("div", { class: "rp-gap" }))));
+        const prev = Number(el.dataset.place || 0);
+        if (prev !== place) {
+            const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
+            (el.querySelector(".rp-ord") as HTMLElement).replaceChildren(h("span", {}, String(place), h("sup", {}, suffix)));
+            el.className = `racepos r${Math.min(place, 4)}`;
+            if (prev) {
+                // restart the flash animation
+                void el.offsetWidth;
+                el.classList.add(place < prev ? "up" : "down");
+            }
+            el.dataset.place = String(place);
+        }
+        const lb = el.querySelector(".rp-label") as HTMLElement;
+        if (lb.textContent !== label) lb.textContent = label;
+        const gp = el.querySelector(".rp-gap") as HTMLElement;
+        if (gp.dataset.v !== gap) {
+            gp.dataset.v = gap;
+            gp.replaceChildren(lampDigits(gap));
+        }
+    }
+
+    public hideRacePos(): void {
+        this._remove("racepos");
+    }
+
     /** Party mode: one compact speed meter per player (value < 0 hides it). */
     public duoMeter(player: number, v: number, label: string): void {
         const key = `duo${player}`;
