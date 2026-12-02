@@ -1,9 +1,10 @@
 import type { Appearance } from "../characters/appearance";
 import type { Nation } from "./nations";
+import type { Rival } from "./rivals";
 import { PALETTE } from "../engine/look";
 
 export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "swim" | "archery";
-export type Difficulty = "easy" | "normal" | "hard";
+export type Difficulty = "easy" | "normal" | "hard" | "legend";
 
 export interface Competitor {
     id: string;
@@ -15,6 +16,8 @@ export interface Competitor {
     skill: number;
     /** Party mode: which human player (1 or 2) controls this athlete. */
     playerIndex?: 1 | 2;
+    /** Named rival from the cast (AI only). */
+    rival?: Rival;
 }
 
 export interface ResultRow {
@@ -32,6 +35,8 @@ export interface EventOutcome {
     playerRow?: ResultRow;
     newRecord: boolean;
     personalBest: boolean;
+    /** Player-1 performance stats (reaction, perfect take-offs, peak hype...) for coach's notes. */
+    stats: Record<string, number>;
 }
 
 export interface EventInfo {

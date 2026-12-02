@@ -18,7 +18,9 @@ import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
 import { Championship } from "./championship";
 import { NATIONS, nationByCode, randomName } from "./nations";
+import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save } from "./save";
+import { Hype } from "./hype";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export type Venue = "stadium" | "pool";
@@ -31,6 +33,7 @@ export class Game {
     public readonly ui: UI;
     public readonly cam: CameraDirector;
     public readonly fx: FX;
+    public readonly hype: Hype;
     public sky!: Sky;
     public stadium!: Stadium;
     public pool: Pool | null = null;
@@ -69,6 +72,7 @@ export class Game {
         this.ui = new UI(this.input, this.audio);
         this.cam = new CameraDirector(this.renderer.camera);
         this.fx = new FX(this.renderer.scene);
+        this.hype = new Hype(this);
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
         this.input.bot = this.debug.get("bot") === "1";
@@ -183,6 +187,7 @@ export class Game {
         }
         for (const a of this._athletes.values()) a.update(dt);
         this.stadium.update(dt);
+        if (this._event) this.hype.update(dt);
         this.pool?.update(dt);
         this.sky.update(dt);
         this.cam.update(this._paused ? 0 : realDt);
@@ -275,14 +280,22 @@ export class Game {
     }
 
     public makeOpponents(count: number, seed = Math.floor(Math.random() * 1e9)): Competitor[] {
+        // the named cast first; anonymous athletes only fill gaps
+        const avoid = [this.save.data.profile.nation, ...(this.party ? [this.save.data.profile2.nation] : [])];
+        const cast = pickRivals(count, seed, avoid).map((rv) => rivalCompetitor(rv, this.save.data.settings.difficulty));
+        if (cast.length >= count) return cast;
+        return [...cast, ...this._anonymous(count - cast.length, seed, cast.map((c) => c.nation.code))];
+    }
+
+    private _anonymous(count: number, seed: number, taken: string[]): Competitor[] {
         const r = rng(seed);
         const playerNation = this.save.data.profile.nation;
         const p2Nation = this.party ? this.save.data.profile2.nation : "";
-        const pool = NATIONS.filter((n) => n.code !== playerNation && n.code !== p2Nation);
+        const pool = NATIONS.filter((n) => n.code !== playerNation && n.code !== p2Nation && !taken.includes(n.code));
         const picks: Competitor[] = [];
         const used = new Set<number>();
         const diff = this.save.data.settings.difficulty;
-        const base = diff === "easy" ? 0.2 : diff === "hard" ? 0.62 : 0.42;
+        const base = diff === "easy" ? 0.2 : diff === "hard" ? 0.62 : diff === "legend" ? 0.76 : 0.42;
         while (picks.length < count) {
             const i = Math.floor(r() * pool.length);
             if (used.has(i)) continue;
@@ -338,7 +351,9 @@ export class Game {
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
         this.audio.setCrowd(0.45);
+        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
         const ev = createEvent(id, this, field);
+        this.hype.beginEvent(!!this.championship);
         this._event = ev;
         ev.start();
         if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);

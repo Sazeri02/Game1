@@ -6,6 +6,7 @@ import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
 import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 const IDEAL = 0.44; // seconds between strokes for a perfect rhythm
 /** Root (hips) x at which the outstretched hand touches the wall. */
@@ -31,6 +32,8 @@ interface Swimmer {
     strokePhase: number;
     celebrated: boolean;
     splashT: number;
+    streak: number;
+    gasped: boolean;
     strokeRate: number;
 }
 
@@ -88,7 +91,7 @@ export class Swimming extends SportEvent {
                 v: 0,
                 phase: "block",
                 t: 0,
-                reaction: 0.15 + (1 - c.skill) * 0.12 + Math.random() * 0.05,
+                reaction: Math.max(0.12, 0.15 + (1 - c.skill) * 0.12 + Math.random() * 0.05 - trait(c, "start") * 0.03),
                 time: 0,
                 o2: 1,
                 breathing: 0,
@@ -99,6 +102,8 @@ export class Swimming extends SportEvent {
                 celebrated: false,
                 splashT: 0,
                 strokeRate: 1 / IDEAL,
+                streak: 0,
+                gasped: false,
             });
         });
         this.pool.drawBoard("50m FREESTYLE", "FINAL", this._swimmers.slice().sort((a, b) => a.lane - b.lane).map((s) => ({ name: `L${s.lane} ${this.short(s.c)}`, value: s.c.nation.code })));
@@ -299,7 +304,9 @@ export class Swimming extends SportEvent {
             case "swim": {
                 if (isP) this._playerStroke(s, dt);
                 else {
-                    s.v += (s.vTarget - s.v) * (1 - Math.exp(-dt * 1.5));
+                    // closers find more in the second half of the length
+                    const late = s.x > (POOL.startX + POOL.endX) / 2 ? 1 + trait(s.c, "finish") * 0.02 : 1;
+                    s.v += (s.vTarget * late - s.v) * (1 - Math.exp(-dt * 1.5));
                     s.strokePhase += dt / (IDEAL * 2);
                     a.anim.params.aux = Math.max(0, Math.sin(s.strokePhase * Math.PI * 2 / 3)) > 0.97 ? 1 : 0;
                 }
@@ -361,6 +368,11 @@ export class Swimming extends SportEvent {
         const outOfAir = s.o2 <= 0;
         if (outOfAir) {
             s.o2 = 0;
+            if (!s.gasped && this.isP1(s.c)) {
+                s.gasped = true;
+                this.bump("outOfAir");
+                g.hype.add(-0.4);
+            }
             if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup(`${this._tag(s)}NEED AIR!`, slot.x, 52, TONE.bad);
         }
         g.hud.oxygen(s.o2, s.o2 < 0.4 && Math.floor(this.time * 6) % 2 === 0, slot.key);
@@ -370,11 +382,17 @@ export class Swimming extends SportEvent {
             const ratio = since / IDEAL;
             let q: number;
             const sameSide = mash.side !== "x" && mash.side === s.lastSide;
+            const w = g.hype.window;
             if (sameSide) q = 0.2;
             else if (ratio < 0.7) q = 0.12;
-            else if (ratio < 0.86) q = 0.7;
-            else if (ratio <= 1.18) q = 1.08;
+            else if (ratio < 1 - 0.14 * w) q = 0.7;
+            else if (ratio <= 1 + 0.18 * w) q = 1.08;
             else q = 0.85;
+            if (this.isP1(s.c)) {
+                s.streak = q >= 1 ? s.streak + 1 : 0;
+                this.stats.bestStreak = Math.max(this.stats.bestStreak ?? 0, s.streak);
+                if (q >= 1 && s.streak % 4 === 0) g.hype.add(0.5);
+            }
             if (outOfAir) q *= 0.45;
             if (ratio < 0.7) s.v *= 0.97;
             s.v += STROKE_GAIN * q;

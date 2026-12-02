@@ -477,7 +477,23 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     }
 
     // ---------------- accessories on the head ----------------
-    if (app.accessory === "headband") {
+    if (app.accessory === "laurel") {
+        // a gold laurel wreath: pairs of leaves round the crown, open at the front
+        const r = (app.hairStyle === "afro" ? R * 1.3 : hr) * 0.98;
+        const gold = "#e8b23a";
+        for (let i = 0; i < 16; i++) {
+            const a = Math.PI * 0.18 + (i / 15) * Math.PI * 1.64;
+            const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+            for (const tilt of [-0.55, 0.55]) {
+                const leaf = ellipsoid(0.042, 0.016, 0.012, 8, 6);
+                leaf.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a + Math.PI / 2, tilt)));
+                const p = dir.clone().multiplyScalar(r).add(new THREE.Vector3(0, HC.y + 0.06 + tilt * 0.02, HC.z - 0.01));
+                leaf.translate(p.x, p.y, p.z);
+                headParts.push(finish(leaf, gold));
+            }
+        }
+    }
+    if (app.accessory === "headband" || app.accessory === "sweatbands") {
         const r = app.hairStyle === "afro" ? R * 1.32 : hr * 0.99;
         const g = new THREE.TorusGeometry(r, 0.024, 8, 36);
         place(g, [0, HC.y + 0.07, HC.z - 0.01], [Math.PI / 2 + 0.18, 0, 0]);
@@ -535,6 +551,16 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         closed.visible = false;
         eye.add(closed);
 
+        // shades: dark lenses over each eye (the face behind them stays expressive via brows/mouth)
+        if (app.accessory === "shades") {
+            const lens = new THREE.Mesh(ellipsoid(0.07, 0.056, 0.008, 18, 8), faceMat("#1f1a2e"));
+            lens.position.set(side * 0.004, 0.002, 0.024);
+            eye.add(lens);
+            const glint = new THREE.Mesh(ellipsoid(0.018, 0.008, 0.003, 8, 4), glintMat);
+            glint.position.set(side * 0.022, 0.026, 0.032);
+            glint.rotation.z = -0.5;
+            eye.add(glint);
+        }
         // glasses frame around each eye
         if (app.accessory === "glasses") {
             const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.011, 6, 20), faceMat(app.accessoryColor));
@@ -547,8 +573,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         bm.position.z = 0.006;
         brow.add(bm);
     }
-    if (app.accessory === "glasses") {
-        const bridge = new THREE.Mesh(capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessoryColor));
+    if (app.accessory === "glasses" || app.accessory === "shades") {
+        const bridge = new THREE.Mesh(capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessory === "shades" ? "#1f1a2e" : app.accessoryColor));
         bridge.position.copy(new THREE.Vector3(0, 0.0, 1).normalize().multiplyScalar(R * 1.07).add(HC));
         joints.head.add(bridge);
     }
@@ -635,7 +661,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         add(`shoulder${side}`, finish(upper, skin));
         const fore = place(capsule(0.046 * limbW, BODY.foreArm * h - 0.04, 12, 5), [0, (-BODY.foreArm * h) / 2, 0]);
         add(`elbow${side}`, finish(fore, skin));
-        if (app.accessory === "wristbands") {
+        if (app.accessory === "wristbands" || app.accessory === "sweatbands") {
             add(`elbow${side}`, finish(place(new THREE.TorusGeometry(0.05 * limbW, 0.02, 8, 16), [0, -BODY.foreArm * h + 0.035, 0], [Math.PI / 2, 0, 0]), app.accessoryColor));
         }
         // chunky mitten hand + thumb

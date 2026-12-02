@@ -1,9 +1,11 @@
 import { Vector3 } from "../engine/babylon";
-import { ACCESSORIES, HAIR_COLORS, HAIR_STYLES, SHOE_COLORS, SKIN_TONES, type Accessory, type HairStyle } from "../characters/appearance";
+import { ACCESSORIES, GOLD_SPIKES, HAIR_COLORS, HAIR_STYLES, LOCKED_ACCESSORIES, SHOE_COLORS, SKIN_TONES, type Accessory, type HairStyle } from "../characters/appearance";
+import { NOTES, TOTAL_STARS, UNLOCKS, type Unlock } from "../game/notes";
 import type { Game } from "../game/game";
 import { Championship } from "../game/championship";
 import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
-import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome } from "../game/types";
+import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
+import { pickLine } from "../game/rivals";
 import { ICONS, icon, pictogram } from "./icons";
 import { h, keycaps } from "./ui";
 
@@ -145,18 +147,24 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
         render();
         return row;
     };
-    const chipRow = <T extends string>(items: readonly T[], current: () => T, set: (v: T) => void, label: (v: T) => string = (v) => v) => {
+    const chipRow = <T extends string>(items: readonly T[], current: () => T, set: (v: T) => void, label: (v: T) => string = (v) => v, lock: (v: T) => number = () => 0) => {
         const row = h("div", { class: "option-row" });
         const render = () => {
             row.innerHTML = "";
             for (const it of items) {
-                row.append(
-                    chip(label(it), current() === it, () => {
-                        set(it);
-                        render();
-                        rebuild();
-                    })
-                );
+                const stars = lock(it);
+                const c = chip(label(it), current() === it, () => {
+                    if (stars) return locked(stars);
+                    set(it);
+                    render();
+                    rebuild();
+                });
+                if (stars) {
+                    c.classList.add("locked");
+                    c.innerHTML = "";
+                    c.append(h("span", {}, label(it)), icon(ICONS.star, "ico star"), h("span", {}, String(stars)));
+                }
+                row.append(c);
             }
         };
         render();
@@ -193,7 +201,17 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
     const buildSlider = h("input", { type: "range", min: 0, max: 100, value: Math.round(app.build * 100), "aria-label": "Build", onchange: (e: Event) => ((app.build = +(e.target as HTMLInputElement).value / 100), rebuild()) });
     const heightSlider = h("input", { type: "range", min: 0, max: 100, value: Math.round(((app.height - 0.92) / 0.16) * 100), "aria-label": "Height", onchange: (e: Event) => ((app.height = 0.92 + (+(e.target as HTMLInputElement).value / 100) * 0.16), rebuild()) });
     const hairLabel: Record<HairStyle, string> = { crop: "Crop", spiky: "Spiky", ponytail: "Ponytail", bob: "Bob", afro: "Afro", buns: "Buns", mohawk: "Mohawk", long: "Long", curly: "Curly", bald: "Bald" };
-    const accLabel: Record<Accessory, string> = { none: "None", headband: "Headband", glasses: "Glasses", wristbands: "Wristbands" };
+    const accLabel: Record<Accessory, string> = { none: "None", headband: "Headband", glasses: "Glasses", wristbands: "Wristbands", shades: "Shades", sweatbands: "Sweatbands", laurel: "Laurel" };
+    // earned kit: locked items show how many stars they need
+    const need = (id: Unlock["id"]) => UNLOCKS.find((u) => u.id === id)!.stars;
+    const lockedAcc = (a: Accessory) => {
+        const id = LOCKED_ACCESSORIES[a];
+        return id && !save.unlocked(id) ? need(id) : 0;
+    };
+    const locked = (stars: number) => {
+        game.audio.bad();
+        game.ui.toast(`Earn ${stars} stars from the coach's notes to unlock this`);
+    };
     const done = () => {
         nameInput.blur();
         save.write();
@@ -222,9 +240,9 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
             h("h3", {}, "Eyelashes"),
             chipRow(["yes", "no"] as const, () => (app.lashes ? "yes" : "no"), (v) => (app.lashes = v === "yes"), (v) => (v === "yes" ? "On" : "Off")),
             h("h3", {}, "Spikes"),
-            swatchRow(SHOE_COLORS, () => app.shoes, (c) => (app.shoes = c)),
+            swatchRow(save.unlocked("goldSpikes") ? [...SHOE_COLORS, GOLD_SPIKES] : SHOE_COLORS, () => app.shoes, (c) => (app.shoes = c)),
             h("h3", {}, "Accessory"),
-            chipRow(ACCESSORIES, () => app.accessory, (v) => (app.accessory = v), (v) => accLabel[v]),
+            chipRow(ACCESSORIES, () => app.accessory, (v) => (app.accessory = v), (v) => accLabel[v], lockedAcc),
             h("h3", {}, "Build"),
             buildSlider,
             h("h3", {}, "Height"),
@@ -242,10 +260,12 @@ function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTM
     const info = EVENT_INFOS[id];
     const pb = game.save.data.personalBests[id];
     const meta = opts.meta ?? (pb !== undefined ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
+    const got = NOTES[id].filter((n) => game.save.hasNote(id, n.id)).length;
+    const stars = h("div", { class: "stars", "aria-label": `${got} of 3 coach's notes` }, ...[0, 1, 2].map((i) => icon(ICONS.star, `ico star${i < got ? " got" : ""}`)));
     return h(
         "div",
         { class: `ticket${opts.done ? " done" : ""}`, "data-nav": true, role: "button", "aria-label": info.name, onclick: onPick },
-        h("div", { class: "field", style: { background: info.color } }, opts.no ? h("span", { class: "no" }, String(opts.no)) : null, pictogram(id)),
+        h("div", { class: "field", style: { background: info.color } }, opts.no ? h("span", { class: "no" }, String(opts.no)) : null, pictogram(id), stars),
         opts.badge ?? null,
         h("div", { class: "name" }, info.name),
         h("div", { class: "meta" }, meta)
@@ -276,7 +296,8 @@ function difficultyGroup(game: Game): HTMLElement {
     const render = () => {
         row.innerHTML = "";
         row.append(h("span", { class: "label" }, "Rivals"));
-        for (const d of ["easy", "normal", "hard"] as const) {
+        const levels: Difficulty[] = game.save.unlocked("legend") ? ["easy", "normal", "hard", "legend"] : ["easy", "normal", "hard"];
+        for (const d of levels) {
             row.append(
                 chip(d[0].toUpperCase() + d.slice(1), game.save.data.settings.difficulty === d, () => {
                     game.save.data.settings.difficulty = d;
@@ -331,6 +352,7 @@ async function playQuick(game: Game, id: EventId, field?: Competitor[]): Promise
 }
 
 function tallyMedals(game: Game, o: EventOutcome): void {
+    game.save.recordRivalry(o);
     const r = o.playerRow;
     if (!r || !isFinite(r.value)) return;
     const m = game.save.data.medals;
@@ -376,6 +398,22 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
         headline = isFinite(a.value) && a.value !== b.value ? `${shortName(a.competitor.name)} takes the duel` : "Dead heat";
     }
     const medalColor = me && isFinite(me.value) && me.rank <= 3 && !game.party ? ["var(--gold)", "var(--silver)", "var(--bronze)"][me.rank - 1] : "var(--paper)";
+    // coach's notes: what was earned today, what is still to do
+    const earned = game.save.earnNotes(o);
+    const notesEl = h(
+        "div",
+        { class: "res-notes" },
+        h("div", { class: "nh" }, "Coach's notes"),
+        ...NOTES[o.eventId].map((n) => {
+            const fresh = earned.notes.includes(n);
+            const done = game.save.hasNote(o.eventId, n.id);
+            return h("div", { class: `note-row${done ? " done" : ""}${fresh ? " fresh" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text), fresh ? h("span", { class: "stamp pb" }, "New") : null);
+        }),
+        ...earned.unlocks.map((u) => h("div", { class: "unlock" }, icon(ICONS.star, "ico star"), h("span", {}, `${u.name} unlocked (${u.what})`)))
+    );
+    if (earned.notes.length) game.audio.perfect();
+    // a word from the rival who matters most in this result
+    const quote = rivalQuote(game, o);
     const cont = bar("Continue", once(() => actions.onContinue()), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
@@ -391,11 +429,36 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
                 h("div", { class: "flags" }, o.newRecord ? h("span", { class: "stamp" }, "New record") : o.personalBest ? h("span", { class: "stamp pb" }, "Personal best") : null)
             ),
             h("table", { class: "standings" }, ...rows),
+            h("div", { class: "res-extra" }, notesEl, quote),
             h("div", { class: "foot" }, actions.onRetry ? bar("Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     if (o.newRecord) game.audio.record();
     game.ui.show(el, { focus: cont });
+}
+
+function rivalQuote(game: Game, o: EventOutcome): HTMLElement | null {
+    if (game.party) return null;
+    const me = o.playerRow;
+    const winner = o.rows[0];
+    let speaker: ResultRow | undefined;
+    let line = "";
+    if (me && me.rank === 1 && isFinite(me.value)) {
+        speaker = o.rows.find((r) => r.competitor.rival && r !== me);
+        if (speaker) line = pickLine(speaker.competitor.rival!.lines.beaten);
+    } else if (winner?.competitor.rival) {
+        speaker = winner;
+        line = pickLine(winner.competitor.rival.lines.win);
+    }
+    if (!speaker || !line) return null;
+    const rv = speaker.competitor.rival!;
+    const rec = game.save.data.rivalry[rv.id] ?? { w: 0, l: 0 };
+    return h(
+        "div",
+        { class: "res-quote" },
+        h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: "" }),
+        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, `You ${rec.w}, ${shortName(rv.name)} ${rec.l} head to head`))
+    );
 }
 
 // ======================================================================================
@@ -404,12 +467,31 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
 export function championshipStart(game: Game): void {
     game.party = false;
     game.setAttractMode("events");
+    // the field is drawn now, so you meet your rivals before the Games begin
+    const ch = new Championship(game);
     const begin = () => {
-        game.championship = new Championship(game);
+        game.championship = ch;
         game.save.data.championships.played++;
         game.save.write();
         championshipHub(game);
     };
+    const field = h(
+        "div",
+        { class: "field-list" },
+        ...ch.field
+            .filter((c) => c.rival)
+            .map((c) => {
+                const rv = c.rival!;
+                const rec = game.save.data.rivalry[rv.id];
+                return h(
+                    "div",
+                    { class: "rival" },
+                    h("img", { class: "flag", src: flagDataUrl(c.nation), alt: c.nation.name }),
+                    h("div", {}, h("div", { class: "nm" }, c.name), h("div", { class: "nick" }, rv.nickname), h("div", { class: "persona" }, rv.persona)),
+                    rec ? h("div", { class: "rec" }, `${rec.w}–${rec.l}`) : null
+                );
+            })
+    );
     const go = bar("Begin the Games", begin, { icon: ICONS.next, primary: true });
     const el = h(
         "div",
@@ -417,8 +499,9 @@ export function championshipStart(game: Game): void {
         pageTitle("Summer Games", "Seven events, one medal table"),
         h(
             "div",
-            { class: "panel", style: { width: "min(640px, 92vw)" } },
-            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 18px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all seven events against the same seven rivals. The top three in each event take medals for their nation. Finish top of the table to win the Games.`),
+            { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "78vh" } },
+            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all seven events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`),
+            field,
             h("div", { class: "options-bar", style: { justifyContent: "flex-start", marginTop: "0" } }, difficultyGroup(game)),
             h("div", { class: "row", style: { marginTop: "24px", justifyContent: "space-between", paddingLeft: "10px" } }, backBar(() => mainMenu(game)), go)
         )
@@ -563,6 +646,12 @@ export function records(game: Game): void {
             { class: "panel", style: { width: "min(720px, 94vw)" } },
             h("table", { class: "ledger" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
             h("div", { class: "row", style: { marginTop: "16px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
+            h(
+                "div",
+                { class: "star-track" },
+                h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach's notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${game.save.stars} of ${TOTAL_STARS}`)),
+                h("div", { class: "track" }, ...UNLOCKS.map((u) => h("div", { class: `step${game.save.stars >= u.stars ? " got" : ""}` }, h("div", { class: "n" }, String(u.stars)), h("div", { class: "t" }, u.name))))
+            ),
             h("div", { class: "row", style: { marginTop: "18px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
         )
     );

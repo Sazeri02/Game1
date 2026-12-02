@@ -268,6 +268,19 @@ export class Hud {
         if (label) c.append(h("span", { class: "label" }, label[0] + label.slice(1).toLowerCase()));
     }
 
+    /** Crowd hype: the stripe under the scorebug, lit band by band (0..1). */
+    public hype(v: number, showtime: boolean, flash: boolean): void {
+        const el = this._part("hype", () => {
+            const bands = ["var(--vermilion)", "var(--tangerine)", "var(--butter)", "var(--teal)", "var(--cobalt)"];
+            return h("div", { class: "hud-hype", "aria-label": "Crowd" }, ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))), h("span", { class: "lbl" }, "Crowd"));
+        });
+        const segs = el.querySelectorAll(".seg .fill");
+        segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, v * 5 - i)) * 100}%`));
+        el.classList.toggle("showtime", showtime);
+        el.classList.toggle("flash", flash);
+        (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : "Crowd";
+    }
+
     public hideClock(): void {
         this._remove("clock");
     }
@@ -413,7 +426,7 @@ export class Hud {
         this._remove("lt");
     }
 
-    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void): void {
+    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = []): void {
         this._remove("intro");
         const card = h(
             "div",
@@ -425,6 +438,7 @@ export class Hud {
                 h("h2", {}, info.name),
                 h("div", { class: "tag" }, info.tagline),
                 ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
+                notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
                 h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, "Your best", h("b", {}, pbText)) : null),
                 h("div", { class: "go" }, h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next)))
             )

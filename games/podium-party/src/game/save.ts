@@ -1,6 +1,7 @@
 import { randomAppearance, rng, type Appearance } from "../characters/appearance";
 import { NATIONS, nationByCode } from "./nations";
-import { EVENT_INFOS, isBetter, type Difficulty, type EventId } from "./types";
+import { EVENT_INFOS, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
+import { NOTES, UNLOCKS, type Note, type Unlock } from "./notes";
 
 export interface RecordEntry {
     value: number;
@@ -19,6 +20,10 @@ export interface SaveData {
     personalBests: Partial<Record<EventId, number>>;
     medals: { gold: number; silver: number; bronze: number };
     championships: { played: number; won: number };
+    /** Coach's notes earned, by event (note ids). */
+    notes: Partial<Record<EventId, string[]>>;
+    /** Head-to-head against each rival: player 1 finished ahead (w) or behind (l). */
+    rivalry: Record<string, { w: number; l: number }>;
 }
 
 const KEY = "podium-party-save-v1";
@@ -39,6 +44,8 @@ function defaults(): SaveData {
         personalBests: {},
         medals: { gold: 0, silver: 0, bronze: 0 },
         championships: { played: 0, won: 0 },
+        notes: {},
+        rivalry: {},
     };
 }
 
@@ -60,6 +67,8 @@ export class Save {
                     settings: { ...d.settings, ...parsed.settings },
                     medals: { ...d.medals, ...parsed.medals },
                     championships: { ...d.championships, ...parsed.championships },
+                    notes: { ...parsed.notes },
+                    rivalry: { ...parsed.rivalry },
                 };
             }
         } catch {
@@ -91,6 +100,60 @@ export class Save {
         this.data.records[id] = { value, name, nation, date: Date.now() };
         this.write();
         return true;
+    }
+
+    // ---------------------------------------------------------------- coach's notes & stars
+    public hasNote(id: EventId, note: string): boolean {
+        return !!this.data.notes[id]?.includes(note);
+    }
+
+    public get stars(): number {
+        return Object.values(this.data.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
+    }
+
+    public unlocked(id: Unlock["id"]): boolean {
+        const u = UNLOCKS.find((x) => x.id === id);
+        return !!u && this.stars >= u.stars;
+    }
+
+    /** Checks an outcome against the event's notes; returns the notes earned for the first time. */
+    public earnNotes(o: EventOutcome): { notes: Note[]; unlocks: Unlock[] } {
+        const before = this.stars;
+        const earned: Note[] = [];
+        for (const n of NOTES[o.eventId]) {
+            if (this.hasNote(o.eventId, n.id)) continue;
+            let ok = false;
+            try {
+                ok = n.check(o);
+            } catch {
+                ok = false;
+            }
+            if (ok) {
+                (this.data.notes[o.eventId] ??= []).push(n.id);
+                earned.push(n);
+            }
+        }
+        const after = this.stars;
+        const unlocks = UNLOCKS.filter((u) => u.stars > before && u.stars <= after);
+        if (earned.length) this.write();
+        return { notes: earned, unlocks };
+    }
+
+    /** Updates head-to-head records against the named rivals in an outcome (player 1 only). */
+    public recordRivalry(o: EventOutcome): void {
+        const me = o.playerRow;
+        if (!me) return;
+        const mine = isFinite(me.value) ? me.rank : 99;
+        for (const r of o.rows) {
+            const rv = r.competitor.rival;
+            if (!rv) continue;
+            const theirs = isFinite(r.value) ? r.rank : 99;
+            if (mine === theirs) continue;
+            const rec = (this.data.rivalry[rv.id] ??= { w: 0, l: 0 });
+            if (mine < theirs) rec.w++;
+            else rec.l++;
+        }
+        this.write();
     }
 
     public submitPB(id: EventId, value: number): boolean {

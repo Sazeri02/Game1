@@ -8,6 +8,7 @@ import { EVENTS_LAYOUT, TRACK, laneZ } from "../world/layout";
 import { buildHurdle, buildStartingBlock } from "../world/props";
 import { MashRunner, SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 interface Runner {
     c: Competitor;
@@ -35,6 +36,8 @@ interface Runner {
     /** humans only: mash -> speed */
     mash: MashRunner | null;
     falseStarts: number;
+    /** playing to the crowd (player hold-to-showboat, or the Showboat rival) */
+    showing: boolean;
 }
 
 const HURDLE_VIS_HEIGHT = 0.84;
@@ -54,6 +57,8 @@ export class TrackRace extends SportEvent {
     private _raceTime = 0;
     private _finishOrder: Runner[] = [];
     private _slowDone = false;
+    private _showHinted = false;
+    private _dipHinted = false;
 
     constructor(game: Game, info: EventInfo, field: Competitor[], hurdles: boolean) {
         super(game, info, field);
@@ -89,6 +94,9 @@ export class TrackRace extends SportEvent {
             a.setExpression("determined");
             const skill = c.skill;
             const base = this._hurdles ? 7.95 + diff * 0.35 : 9.95 + diff * 0.55;
+            // rival personas shape the race: fast starters get away but fade, closers surge late
+            const start = trait(c, "start");
+            const fin = trait(c, "finish");
             this._runners.push({
                 c,
                 a,
@@ -96,12 +104,12 @@ export class TrackRace extends SportEvent {
                 dist: 0,
                 speed: 0,
                 started: false,
-                reaction: 0.12 + (1 - skill) * 0.09 + Math.random() * 0.04,
+                reaction: Math.max(0.105, 0.12 + (1 - skill) * 0.09 + Math.random() * 0.04 - start * 0.022),
                 finished: false,
                 time: 0,
                 dq: false,
-                vmax: base + skill * (this._hurdles ? 1.3 : 1.55) + noise() * 0.12,
-                tau: 1.05 + (1 - skill) * 0.35,
+                vmax: base + skill * (this._hurdles ? 1.3 : 1.55) + noise() * 0.12 - start * 0.08 + fin * 0.04,
+                tau: Math.max(0.78, 1.05 + (1 - skill) * 0.35 - start * 0.12),
                 next: 0,
                 jumping: false,
                 jumpFrom: 0,
@@ -112,6 +120,7 @@ export class TrackRace extends SportEvent {
                 lastFoot: 0,
                 mash: c.isPlayer ? new MashRunner(this._hurdles ? 10.6 : 12.4) : null,
                 falseStarts: 0,
+                showing: false,
             });
         });
         // starting blocks
@@ -169,7 +178,7 @@ export class TrackRace extends SportEvent {
             r.a.play(r.c.isPlayer ? "wave" : Math.random() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
             r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
             r.a.lookAt(g.cam.position.clone());
-            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, `${r.c.nation.name}${r.c.isPlayer ? (this.game.party ? ` (player ${r.c.playerIndex})` : " (you)") : ""}`);
+            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, this.introNote(r.c));
             g.audio.blip(0.8);
             let t = 0;
             await this.until(() => {
@@ -433,13 +442,36 @@ export class TrackRace extends SportEvent {
                     r.started = true;
                     r.reaction = raceT;
                     if (raceT < 0.14 && !g.party) g.hud.banner("WHAT A START!", { small: true, ms: 1100, color: TONE.good });
+                    if (this.isP1(r.c)) {
+                        this.stats.reaction = raceT;
+                        g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0);
+                    }
                     g.hud.popup(`${this._tag(r)}Reaction ${raceT.toFixed(3)}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 ? TONE.good : TONE.great);
                 }
                 const othersDone = this._runners.every((o) => o === r || o.finished || o.dq);
                 if (othersDone && !r.started && raceT > 2) r.started = true;
+                // Showboating: leading late in the sprint, hold action to play to the crowd. It costs
+                // speed (the rivals can catch you) and wins the crowd (hype -> SHOWTIME).
+                const others = this._runners.filter((o) => o !== r && !o.dq);
+                const lead = others.length ? r.dist - Math.max(...others.map((o) => o.dist)) : 0;
+                const remain = this._length - r.dist;
+                const canShow = !this._hurdles && !g.party && r.started && remain < 32 && remain > 5 && lead > 0.6;
+                if (canShow && !this._showHinted) {
+                    this._showHinted = true;
+                    g.hud.prompt(["HOLD SPACE"], "You're clear. Play to the crowd?");
+                } else if (!canShow && this._showHinted && remain <= 5 && !this._dipHinted) {
+                    this._dipHinted = true;
+                    this._racePrompt("Dip at the line");
+                }
+                r.showing = canShow && ctl.down("action");
+                if (r.showing && this.isP1(r.c)) {
+                    g.hype.add(1.6 * dt);
+                    this.bump("showboat", dt);
+                    g.stadium.crowd.cheer(0.9, 0.55);
+                }
                 if (r.started) {
                     const rate = ctl.mashRate(0.55);
-                    runner.update(dt, mash, rate, r.stumble > 0 ? 0.6 : 1);
+                    runner.update(dt, mash, rate, (r.stumble > 0 ? 0.6 : 1) * (r.showing ? 0.9 : 1));
                     // nobody left on the track: jog it home rather than stalling the race
                     if (othersDone && runner.speed < 4.5) runner.speed = Math.min(4.5, runner.speed + dt * 4);
                     r.speed = runner.speed;
@@ -466,8 +498,17 @@ export class TrackRace extends SportEvent {
                 if (r.started) {
                     const t = raceT - r.reaction;
                     let v = r.vmax * (1 - Math.exp(-t / r.tau));
-                    if (r.dist > 70) v *= 1 - (r.dist - 70) * 0.0007 * (1.2 - r.c.skill);
+                    const fin = trait(r.c, "finish");
+                    if (r.dist > 70) v *= 1 - (r.dist - 70) * 0.0007 * (1.2 - r.c.skill) * (1 - fin * 0.85);
+                    if (r.dist > 60) v *= 1 + fin * 0.014;
                     v *= r.stumble > 0 ? 0.6 : 1;
+                    // the Showboat celebrates before the line whenever she's clear
+                    if (r.c.rival?.showboat && !this._hurdles) {
+                        const rest = this._runners.filter((o) => o !== r && !o.dq);
+                        const lead = rest.length ? r.dist - Math.max(...rest.map((o) => o.dist)) : 0;
+                        r.showing = lead > 1.0 && this._length - r.dist < 18 && this._length - r.dist > 2;
+                        if (r.showing) v *= 0.9;
+                    }
                     r.speed += (v - r.speed) * (1 - Math.exp(-dt * 6));
                     if (this._hurdles && !r.jumping) {
                         const H = EVENTS_LAYOUT.hurdles;
@@ -553,8 +594,14 @@ export class TrackRace extends SportEvent {
         } else {
             a.anim.overlay("dip", null, { fade: 0.2 });
         }
+        if (r.showing && !r.finished) {
+            a.anim.overlay("show", "celebrateAirplane", { mask: "upper", fade: 0.15 });
+            if (a.expression !== "joy") a.setExpression("joy");
+        } else {
+            a.anim.overlay("show", null, { fade: 0.2 });
+        }
         if (r.c.isPlayer && !r.finished && r.started) {
-            if (a.expression !== "effort" && r.speed > 2) a.setExpression("effort");
+            if (a.expression !== "effort" && r.speed > 2 && !r.showing) a.setExpression("effort");
             // footsteps
             const step = Math.floor(a.anim.params.phase * 2);
             if (step !== r.lastFoot && !r.jumping) {
@@ -578,7 +625,11 @@ export class TrackRace extends SportEvent {
         const hd = H.first + r.next * H.spacing;
         const err = r.dist - (hd - 2.0);
         const g = this.game;
-        if (Math.abs(err) <= 0.38) {
+        if (Math.abs(err) <= 0.38 * (r.c.isPlayer ? g.hype.window : 1)) {
+            if (this.isP1(r.c)) {
+                this.bump("perfectHurdles");
+                g.hype.add(0.7);
+            }
             if (r.c.isPlayer) {
                 g.hud.popup("PERFECT!", 50, 55, TONE.great);
                 g.audio.perfect();
@@ -606,6 +657,10 @@ export class TrackRace extends SportEvent {
         if (h && !this._knocked.has(h) && h.rotation.z === 0) this._knocked.set(h, this.time);
         r.stumble = crash ? 0.7 : 0.35;
         r.speed *= crash ? 0.55 : 0.8;
+        if (this.isP1(r.c)) {
+            this.bump("knocks");
+            g.hype.add(crash ? -1 : -0.5);
+        }
         if (r.c.isPlayer) {
             r.mash!.speed = r.speed;
             g.audio.clank();

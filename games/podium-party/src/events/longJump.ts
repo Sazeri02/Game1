@@ -8,6 +8,7 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { FieldEvent } from "./fieldBase";
 import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 const LJ = EVENTS_LAYOUT.longJump;
 
@@ -53,10 +54,11 @@ export class LongJump extends FieldEvent {
     }
 
     protected simulate(c: Competitor): number {
-        const foul = Math.random() < 0.08 + 0.1 * (1 - c.skill);
+        const nerve = trait(c, "nerve");
+        const foul = Math.random() < (0.08 + 0.1 * (1 - c.skill)) * (1 - 0.5 * nerve);
         if (foul) return NaN;
         const base = 7.05 + 1.3 * c.skill + difficultyFactor(this.game) * 0.3;
-        return Math.max(5.5, base + noise() * 0.25);
+        return Math.max(5.5, base + noise() * 0.25 * (1 - 0.35 * nerve));
     }
 
     protected async script(): Promise<void> {
@@ -105,11 +107,11 @@ export class LongJump extends FieldEvent {
             mark: NaN,
             foul: false,
             vmax: 9.7 + 1.55 * c.skill + difficultyFactor(g) * 0.25 + noise() * 0.15,
-            err: Math.abs(noise()) * (0.12 + 0.35 * (1 - c.skill)),
+            err: Math.abs(noise()) * (0.12 + 0.35 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             lastFoot: 0,
         };
         this._jump = j;
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, attempt ${this.round}${c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(j), true, 4, 6);
         if (c.isPlayer) {
             g.hud.prompt(["←", "→"], "Mash to sprint down the runway");
@@ -188,7 +190,7 @@ export class LongJump extends FieldEvent {
             case "angle": {
                 const holding = isP ? g.input.down("action") || g.input.bot : j.angle < j.targetAngle;
                 if (holding) j.angle = Math.min(80, j.angle + g.realDt * 100);
-                g.hud.gauge(j.angle, 45, 6);
+                g.hud.gauge(j.angle, 45, 6 * g.hype.window);
                 j.x += j.speed * 0.15 * dt;
                 a.position.x = j.x;
                 if (isP && g.input.bot && j.angle >= 44) this._launch(j);
@@ -252,7 +254,17 @@ export class LongJump extends FieldEvent {
             g.hud.prompt(["HOLD SPACE"], "Release inside the marked angle");
             g.hud.speedlines(0);
             const off = LJ.boardX - (j.x + 0.15);
-            if (!j.foul) g.hud.popup(off < 0.08 ? "PERFECT BOARD!" : `-${off.toFixed(2)} m`, 50, 60, off < 0.08 ? TONE.great : TONE.paper);
+            const perfect = off < 0.08 * g.hype.window;
+            if (!j.foul) g.hud.popup(perfect ? "PERFECT BOARD!" : `-${off.toFixed(2)} m`, 50, 60, perfect ? TONE.great : TONE.paper);
+            if (this.isP1(j.c)) {
+                if (j.foul) {
+                    this.bump("fouls");
+                    g.hype.add(-0.6);
+                } else if (perfect) {
+                    this.bump("perfectBoards");
+                    g.hype.add(1.2);
+                }
+            }
         }
     }
 
@@ -278,7 +290,14 @@ export class LongJump extends FieldEvent {
         g.hud.hideGauge();
         g.hud.hidePrompt();
         g.hud.hideMeter();
-        g.hud.popup(`${Math.round(j.angle)}°`, 50, 62, Math.abs(j.angle - 45) <= 6 ? TONE.good : TONE.warn);
+        const inZone = Math.abs(j.angle - 45) <= 6 * g.hype.window;
+        g.hud.popup(`${Math.round(j.angle)}°`, 50, 62, inZone ? TONE.good : TONE.warn);
+        if (this.isP1(j.c) && !j.foul) {
+            if (Math.abs(j.angle - 45) <= 2 * g.hype.window) {
+                this.bump("perfectAngles");
+                g.hype.add(0.6);
+            } else if (inZone) g.hype.add(0.2);
+        }
         g.fx.burst("dust", new Vector3(j.takeoffX + 0.2, 0.05, LJ.z), 10, 0.2);
     }
 

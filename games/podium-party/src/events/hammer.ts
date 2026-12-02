@@ -9,6 +9,7 @@ import { buildHammer } from "../world/props";
 import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
 import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 const HM = EVENTS_LAYOUT.hammer;
 const SECTOR_HALF = (34.92 / 2) * (Math.PI / 180);
@@ -40,6 +41,8 @@ interface Spin {
     accuracy: number;
     releaseErr: number;
     releaseLoops: number;
+    /** perfect turns this attempt (player) */
+    perfects: number;
 }
 
 function wrap(a: number): number {
@@ -84,8 +87,9 @@ export class Hammer extends FieldEvent {
     }
 
     protected simulate(c: Competitor): number {
-        if (Math.random() < 0.1 + 0.08 * (1 - c.skill)) return NaN;
-        return Math.max(52, 66 + 17 * c.skill + difficultyFactor(this.game) * 3 + noise() * 3);
+        const nerve = trait(c, "nerve");
+        if (Math.random() < (0.1 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
+        return Math.max(52, 66 + 17 * c.skill + difficultyFactor(this.game) * 3 + noise() * 3 * (1 - 0.35 * nerve));
     }
 
     protected async script(): Promise<void> {
@@ -130,13 +134,14 @@ export class Hammer extends FieldEvent {
             vel: new Vector3(),
             mark: NaN,
             foul: false,
-            accuracy: 0.5 + 0.5 * c.skill,
-            releaseErr: noise() * (0.08 + 0.3 * (1 - c.skill)),
+            accuracy: Math.min(0.97, 0.5 + 0.5 * c.skill + 0.08 * trait(c, "nerve")),
+            releaseErr: noise() * (0.08 + 0.3 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             releaseLoops: 0,
+            perfects: 0,
         };
         this._spin = s;
         this._placeHammer(s);
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, attempt ${this.round}${c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(s), true, 3, 5);
         if (c.isPlayer) {
             g.hud.prompt(["SPACE"], "Press to start the swings");
@@ -219,16 +224,21 @@ export class Hammer extends FieldEvent {
                 s.angle += s.omega * dt;
                 // crossed the low point -> a new turn
                 const dLow = wrap(s.angle - LOW_ANGLE);
-                const inWindow = Math.abs(dLow) < WINDOW;
+                const inWindow = Math.abs(dLow) < WINDOW * (isP ? g.hype.window : 1);
                 if (s.phase === "spin") {
                     if (isP) {
                         const pressed = g.input.pressed("action");
                         if (pressed && !s.pressedThisTurn) {
                             s.pressedThisTurn = true;
-                            if (Math.abs(dLow) < PERFECT) {
+                            if (Math.abs(dLow) < PERFECT * g.hype.window) {
                                 s.omega += 3.2;
                                 g.hud.popup("PERFECT!", 50, 50, TONE.great);
                                 g.audio.perfect();
+                                if (this.isP1(s.c)) {
+                                    s.perfects++;
+                                    this.stats.perfectTurns = Math.max(this.stats.perfectTurns ?? 0, s.perfects);
+                                    g.hype.add(0.35);
+                                }
                             } else if (inWindow) {
                                 s.omega += 2.4;
                                 g.hud.popup("GOOD", 50, 50, TONE.good);
@@ -347,6 +357,15 @@ export class Hammer extends FieldEvent {
         if (s.c.isPlayer) {
             const q = Math.abs(dev);
             g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 55, q < SECTOR_HALF ? TONE.good : TONE.bad);
+            if (this.isP1(s.c)) {
+                if (q >= SECTOR_HALF) {
+                    this.bump("fouls");
+                    g.hype.add(-0.6);
+                } else if (q < 0.06) {
+                    this.bump("perfectReleases");
+                    g.hype.add(1);
+                }
+            }
         }
         if (s.foul) {
             // into the cage netting

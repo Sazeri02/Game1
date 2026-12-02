@@ -1,6 +1,7 @@
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl, shortName } from "../game/nations";
+import { NOTES } from "../game/notes";
 import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 
 export class EventAborted extends Error {}
@@ -20,6 +21,8 @@ interface Waiter {
  */
 export abstract class SportEvent {
     protected time = 0;
+    /** Player-1 stats collected during the event (read by the coach's notes). */
+    public readonly stats: Record<string, number> = {};
     private readonly _waiters: Waiter[] = [];
     private _aborted = false;
     private _resolve!: (o: EventOutcome) => void;
@@ -51,6 +54,30 @@ export abstract class SportEvent {
 
     protected short(c: Competitor): string {
         return shortName(c.name);
+    }
+
+    /** Counts a player-1 stat. */
+    protected bump(key: string, n = 1): void {
+        this.stats[key] = (this.stats[key] ?? 0) + n;
+    }
+
+    /** Is this competitor player 1 (whose stats and notes count)? */
+    protected isP1(c: Competitor): boolean {
+        return c.isPlayer && (c.playerIndex ?? 1) === 1;
+    }
+
+    /** Lower-third note for a field-event attempt: a rival's persona on their first, then the count. */
+    protected attemptNote(c: Competitor, round: number): string {
+        if (c.rival && round === 1) return this.introNote(c);
+        const you = c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : "";
+        return `${c.nation.name}, attempt ${round}${you}`;
+    }
+
+    /** Lower-third note for a competitor: rivals get their persona, players their tag. */
+    protected introNote(c: Competitor, extra = ""): string {
+        const you = c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : "";
+        if (c.rival) return `${c.rival.nickname}. ${c.rival.persona}`;
+        return `${c.nation.name}${extra ? `, ${extra}` : ""}${you}`;
     }
 
     /** Called by the game: set up and run the script. */
@@ -120,7 +147,8 @@ export abstract class SportEvent {
         const pb = this.game.save.data.personalBests[this.info.id];
         let go = false;
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
-        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pb !== undefined ? formatValue(this.info, pb) : "", () => (go = true));
+        const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
+        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pb !== undefined ? formatValue(this.info, pb) : "", () => (go = true), notes);
         await this.wait(0.3, true);
         await this.until(() => go || this.game.input.pressed("action") || this.game.input.pressed("confirm"));
         this.game.audio.select();
@@ -152,7 +180,10 @@ export abstract class SportEvent {
             personalBest = this.game.save.submitPB(info.id, playerRow.value);
             if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note}, PB` : "PB";
         }
-        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest });
+        const hype = this.game.hype;
+        if (playerRow && playerRow.rank === 1 && isFinite(playerRow.value)) hype.add(1);
+        const stats = { ...this.stats, peakHype: hype.peak, showtimes: hype.showtimes };
+        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats });
     }
 }
 
@@ -201,7 +232,7 @@ export function lerp(a: number, b: number, t: number): number {
 /** Difficulty scaling for AI marks (0 = easy .. 1 = hard). */
 export function difficultyFactor(game: Game): number {
     const d = game.save.data.settings.difficulty;
-    return d === "easy" ? 0 : d === "hard" ? 1 : 0.5;
+    return d === "easy" ? 0 : d === "hard" ? 1 : d === "legend" ? 1.25 : 0.5;
 }
 
 export function runStrideLength(speed: number): number {

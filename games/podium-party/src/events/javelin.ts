@@ -9,6 +9,7 @@ import { buildJavelin } from "../world/props";
 import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { FieldEvent } from "./fieldBase";
 import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
@@ -67,8 +68,9 @@ export class Javelin extends FieldEvent {
     }
 
     protected simulate(c: Competitor): number {
-        if (Math.random() < 0.07 + 0.08 * (1 - c.skill)) return NaN;
-        return Math.max(55, 74 + 19 * c.skill + difficultyFactor(this.game) * 4 + noise() * 3.5);
+        const nerve = trait(c, "nerve");
+        if (Math.random() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
+        return Math.max(55, 74 + 19 * c.skill + difficultyFactor(this.game) * 4 + noise() * 3.5 * (1 - 0.35 * nerve));
     }
 
     protected async script(): Promise<void> {
@@ -110,7 +112,7 @@ export class Javelin extends FieldEvent {
             speed: 0,
             t: 0,
             angle: 0,
-            targetAngle: 39 + noise() * (3 + 7 * (1 - c.skill)),
+            targetAngle: 39 + noise() * (3 + 7 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             foul: false,
             vmax: 8.4 + 1.5 * c.skill + difficultyFactor(g) * 0.2,
             throwAt: JV.lineX - 4.2 - Math.random() * 1.5,
@@ -122,7 +124,7 @@ export class Javelin extends FieldEvent {
             pitch: 0.15,
         };
         this._throw = t;
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, attempt ${this.round}${c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(t), true, 4, 6);
         if (c.isPlayer) {
             g.hud.prompt(["←", "→"], "Mash to run up");
@@ -209,7 +211,7 @@ export class Javelin extends FieldEvent {
                 // crossover steps decelerating; hold to raise the angle
                 const holding = isP ? g.input.down("action") || (g.input.bot && t.angle < 39) : t.angle < t.targetAngle;
                 if (holding) t.angle = Math.min(75, t.angle + g.realDt * 80);
-                g.hud.gauge(t.angle, 40, 5);
+                g.hud.gauge(t.angle, 40, 5 * g.hype.window);
                 t.speed *= Math.exp(-dt * 0.6);
                 t.x += t.speed * 0.5 * dt;
                 a.position.x = t.x;
@@ -293,7 +295,17 @@ export class Javelin extends FieldEvent {
         g.hud.hideGauge();
         g.hud.hidePrompt();
         g.hud.hideMeter();
-        g.hud.popup(`${Math.round(t.angle)}°`, 50, 62, Math.abs(t.angle - 40) <= 5 ? TONE.good : TONE.warn);
+        const inZone = Math.abs(t.angle - 40) <= 5 * g.hype.window;
+        g.hud.popup(`${Math.round(t.angle)}°`, 50, 62, inZone ? TONE.good : TONE.warn);
+        if (this.isP1(t.c)) {
+            if (t.foul) {
+                this.bump("fouls");
+                g.hype.add(-0.6);
+            } else if (Math.abs(t.angle - 40) <= 1.5 * g.hype.window) {
+                this.bump("perfectReleases");
+                g.hype.add(1);
+            } else if (inZone) g.hype.add(0.3);
+        }
         g.audio.whoosh(1.6, 0.5);
         if (t.foul) {
             g.hud.banner("FOUL", { color: TONE.bad, sub: "over the line!", ms: 1800 });

@@ -8,6 +8,7 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { buildArrow, buildBow, buildTarget } from "../world/props";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
 import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 const AR = EVENTS_LAYOUT.archery;
 const ENDS = 2;
@@ -32,6 +33,7 @@ interface Shot {
     arrow: Mesh | null;
     from: Vector3;
     to: Vector3;
+    p1: boolean;
 }
 
 export class Archery extends SportEvent {
@@ -124,7 +126,7 @@ export class Archery extends SportEvent {
 
     private _aiArrow(c: Competitor): number {
         // Rayleigh-distributed miss distance around the centre
-        const sigma = 0.045 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012;
+        const sigma = (0.045 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012) * (1 - 0.2 * trait(c, "nerve"));
         const r = sigma * Math.sqrt(-2 * Math.log(Math.max(1e-6, Math.random())));
         return ringScore(r);
     }
@@ -187,7 +189,7 @@ export class Archery extends SportEvent {
         bow.bow.rotation.set(0, Math.PI, 0);
         bow.bow.setEnabled(true);
         const wind = { x: (Math.random() - 0.5) * 7, y: (Math.random() - 0.5) * 2.5 };
-        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3() };
+        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3(), p1: this.isP1(c) };
         this._shot = shot;
         this._windHud(wind);
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `Arrow ${(this._end - 1) * ARROWS + n} of ${ENDS * ARROWS}`);
@@ -222,7 +224,8 @@ export class Archery extends SportEvent {
 
     private _sway(s: Shot): { x: number; y: number } {
         const t = this.time;
-        const tired = 1 + Math.max(0, s.hold - 3.5) * 0.7;
+        // SHOWTIME steadies the bow arm
+        const tired = (1 + Math.max(0, s.hold - 3.5) * 0.7) * (this.game.hype.active ? 0.55 : 1);
         return { x: (Math.sin(t * 1.3) * 0.05 + Math.sin(t * 3.1 + 1) * 0.025) * tired, y: (Math.sin(t * 1.05 + 2) * 0.045 + Math.sin(t * 3.7) * 0.02) * tired };
     }
 
@@ -362,11 +365,16 @@ export class Archery extends SportEvent {
         g.audio.thunk();
         const tp = this._targetPos;
         g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
+        const x = s.score > 0 && r < FACE_R / 20;
+        if (s.p1) {
+            if (x) this.bump("innerTens");
+            if (s.score >= 10) this.bump("tens");
+            g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
+        }
         if (s.score === 0) {
             g.hud.banner("MISS", { color: TONE.bad, ms: 1500 });
             g.audio.aww();
         } else {
-            const x = r < FACE_R / 20;
             g.hud.banner(x ? "Inner 10" : String(s.score), { ms: 1700, color: s.score >= 9 ? TONE.great : s.score >= 7 ? TONE.bad : TONE.info });
             if (s.score >= 9) {
                 g.audio.cheer(0.9, 2.2);
