@@ -137,7 +137,15 @@ export class Game {
         }
         for (const hook of Array.from(this.frameHooks)) hook(realDt);
         if (!this._paused) {
-            this._event?.update(dt, realDt);
+            try {
+                this._event?.update(dt, realDt);
+            } catch (e) {
+                // never leave the player stuck in a broken event: report and go back to the menus
+                console.error("Event crashed", e);
+                this._event?.abort();
+                this.ui.toast("Oops! Something went wrong in that event.");
+                void this.quitEvent();
+            }
             this._ceremony?.update(dt, realDt);
             this._attract?.update(dt, realDt);
         }
