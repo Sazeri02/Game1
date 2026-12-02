@@ -416,9 +416,13 @@ export class Stadium {
             },
             true
         );
+        netTex.wrapU = 1;
+        netTex.wrapV = 1;
         const netMat = new StandardMaterial("netMat", s);
         netMat.diffuseTexture = netTex;
         netMat.useAlphaFromDiffuseTexture = true;
+        netMat.transparencyMode = 1; // alpha test
+        netMat.alphaCutOff = 0.35;
         netMat.backFaceCulling = false;
         netMat.specularColor = new Color3(0, 0, 0);
         netMat.emissiveColor = new Color3(0.3, 0.3, 0.35);
@@ -470,14 +474,14 @@ export class Stadium {
         };
         for (const r of [50, 60, 70, 80, 90]) {
             const a = (28.96 / 2 + 3) * (Math.PI / 180);
-            marker(acx + Math.cos(a) * r, jv.z + Math.sin(a) * r, `${r}m`, -Math.PI / 2);
+            marker(acx + Math.cos(a) * r, jv.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
         for (const r of [50, 60, 70, 80]) {
             const a = -(34.92 / 2 + 3) * (Math.PI / 180);
-            marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, -Math.PI / 2);
+            marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
         for (const d of [6, 7, 8, 9]) {
-            marker(lj.boardX + d, lj.z - lj.pitWidth / 2 - 0.9, `${d}m`, Math.PI);
+            marker(lj.boardX + d, lj.z + lj.pitWidth / 2 + 0.9, `${d}m`, 0);
         }
     }
 

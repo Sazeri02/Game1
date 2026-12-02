@@ -780,6 +780,16 @@ export const CLIPS = {
         ]),
     },
 
+    /** Finish-line dip: chest thrown forward, arms swept back. */
+    dip: {
+        loop: true,
+        fn: (o) => {
+            torso(o, 0.55, 0.35, -0.35, -0.3);
+            arm(o, "L", -0.9, 0.35, 0.3);
+            arm(o, "R", -0.9, 0.35, 0.3);
+        },
+    },
+
     /** Watching a throw fly, hand shading the eyes. */
     watch: {
         loop: true,

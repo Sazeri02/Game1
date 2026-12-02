@@ -1,11 +1,344 @@
-import { SportEvent } from "./base";
+import { CreateCylinder, CreatePlane, Mesh, Quaternion, Vector3 } from "../engine/babylon";
+import { toonMaterial } from "../engine/toon";
+import type { Athlete } from "../characters/athlete";
+import { flagDataUrl } from "../game/nations";
+import type { Competitor } from "../game/types";
+import { hex } from "../world/geo";
+import { EVENTS_LAYOUT } from "../world/layout";
+import { buildJavelin } from "../world/props";
+import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { FieldEvent } from "./fieldBase";
 
-export class Javelin extends SportEvent {
-    protected setup(): void {}
-    protected async script(): Promise<void> {
-        await this.showIntro();
-        this.finish(this.field.map((c) => ({ competitor: c, value: Math.random() * 10 })));
+const JV = EVENTS_LAYOUT.javelin;
+const ARC_CX = JV.lineX - JV.arcRadius;
+const TIME_SQUEEZE = 2.2; // flight plays faster than real physics (same range)
+
+interface Throw {
+    c: Competitor;
+    a: Athlete;
+    phase: "wait" | "run" | "windup" | "release" | "flight" | "stuck" | "done";
+    x: number;
+    speed: number;
+    t: number;
+    angle: number;
+    targetAngle: number;
+    foul: boolean;
+    vmax: number;
+    throwAt: number;
+    pos: Vector3;
+    vel: Vector3;
+    mark: number;
+    wobble: number;
+    lastFoot: number;
+    pitch: number;
+}
+
+export class Javelin extends FieldEvent {
+    private _throw: Throw | null = null;
+    private readonly _runner = new MashRunner(10);
+    private readonly _javelin: Mesh;
+    private readonly _props: Mesh[] = [];
+    private _slow = false;
+
+    constructor(...args: ConstructorParameters<typeof FieldEvent>) {
+        super(...args);
+        this._javelin = buildJavelin(this.game.scene);
+        this._javelin.rotationQuaternion = Quaternion.Identity();
+        this.game.renderer.addShadowCaster(this._javelin);
+        this._javelin.setEnabled(false);
     }
-    protected tick(): void {}
-    public dispose(): void {}
+
+    protected setup(): void {
+        this.placeBench();
+        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "JAVELIN", "FINAL", this.info.color);
+    }
+
+    protected benchPosition(i: number): { pos: Vector3; heading: number } {
+        return { pos: new Vector3(JV.runwayStartX + 2 + (i % 4) * 1.1, 0, JV.z - 4.5 - Math.floor(i / 4) * 1.2), heading: 0.4 };
+    }
+
+    public dispose(): void {
+        this.game.renderer.removeShadowCaster(this._javelin);
+        this._javelin.dispose();
+        for (const p of this._props) p.dispose();
+        this.game.hud.speedlines(0);
+        for (const c of this.field) this.ath(c).anim.overlay("carry", null, { fade: 0 });
+    }
+
+    protected simulate(c: Competitor): number {
+        if (Math.random() < 0.07 + 0.08 * (1 - c.skill)) return NaN;
+        return Math.max(55, 74 + 19 * c.skill + difficultyFactor(this.game) * 4 + noise() * 3.5);
+    }
+
+    protected async script(): Promise<void> {
+        const g = this.game;
+        g.cam.shot({ position: new Vector3(JV.lineX - 6, 4, JV.z + 12), target: new Vector3(JV.lineX + 20, 0, JV.z), fov: 0.85 }, true);
+        g.hud.badge(this.info, "Final · 3 attempts");
+        await this.showIntro();
+        await this.runRounds();
+        await this.wait(0.6);
+        const winner = this.standings()[0];
+        const wa = this.ath(winner);
+        wa.play("celebrateAirplane", { fade: 0.3 });
+        wa.setExpression("joy");
+        g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
+        g.audio.cheer(1, 3);
+        g.stadium.drawScreensList("JAVELIN · RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
+        await this.wait(2.5);
+        this.finishField();
+    }
+
+    protected async attempt(c: Competitor, _showcase: boolean): Promise<number> {
+        const g = this.game;
+        const a = this.ath(c);
+        const startX = JV.lineX - 24;
+        a.teleport(new Vector3(startX, 0, JV.z), Math.PI / 2);
+        a.play("ready", { fade: 0.2 });
+        a.anim.overlay("carry", "javelinCarry", { mask: "upper", ik: "armR", fade: 0.3 });
+        a.setExpression("determined");
+        this._runner.speed = 0;
+        g.input.resetMash();
+        g.input.consumeMash();
+        this._slow = false;
+        this._javelin.setEnabled(true);
+        const t: Throw = {
+            c,
+            a,
+            phase: "wait",
+            x: startX,
+            speed: 0,
+            t: 0,
+            angle: 0,
+            targetAngle: 39 + noise() * (3 + 7 * (1 - c.skill)),
+            foul: false,
+            vmax: 8.4 + 1.5 * c.skill + difficultyFactor(g) * 0.2,
+            throwAt: JV.lineX - 4.2 - Math.random() * 1.5,
+            pos: new Vector3(),
+            vel: new Vector3(),
+            mark: NaN,
+            wobble: 0,
+            lastFoot: 0,
+            pitch: 0.15,
+        };
+        this._throw = t;
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? " · YOU" : ""}`);
+        g.cam.follow(() => this._shot(t), true, 4, 6);
+        if (c.isPlayer) {
+            g.hud.prompt(["←", "→"], "Mash to run up!");
+            g.hud.touch(["l", "r", "a"], "THROW");
+            await this.until(() => g.input.consumeMash().good > 0 || g.input.bot);
+        } else {
+            await this.wait(1.2);
+        }
+        g.hud.hideLowerThird();
+        t.phase = "run";
+        await this.until(() => t.phase === "done");
+        a.anim.overlay("carry", null, { fade: 0.2 });
+        g.hud.hideGauge();
+        g.hud.hideMeter();
+        g.hud.touch(null);
+        return t.mark;
+    }
+
+    private _shot(t: Throw): { position: Vector3; target: Vector3; fov: number } {
+        if (t.phase === "flight" || t.phase === "stuck") {
+            const p = t.pos;
+            if (t.phase === "stuck") return { position: new Vector3(p.x - 3.5, 1.6, p.z + 4.5), target: new Vector3(p.x, 0.6, p.z), fov: 0.65 };
+            return { position: new Vector3(p.x - 9, Math.max(2, p.y + 2.5), p.z + 7), target: new Vector3(p.x + 3, p.y * 0.8, p.z), fov: 0.85 };
+        }
+        const x = t.a.position.x;
+        const k = clamp(t.speed / 10, 0, 1);
+        if (t.phase === "windup" || t.phase === "release") return { position: new Vector3(x + 1.5, 1.6, JV.z + 6), target: new Vector3(x + 2.5, 1.3, JV.z), fov: 0.72 };
+        return { position: new Vector3(x + 3 + k, 1.6 + k * 0.3, JV.z + 5.4), target: new Vector3(x + 1.8, 1.1, JV.z), fov: 0.72 + k * 0.12 };
+    }
+
+    protected tick(dt: number): void {
+        const t = this._throw;
+        if (!t) return;
+        const g = this.game;
+        const a = t.a;
+        const isP = t.c.isPlayer;
+        t.t += dt;
+        // the javelin follows the hand until it is released
+        if (t.phase === "wait" || t.phase === "run" || t.phase === "windup") {
+            const hand = a.worldPos("gripR");
+            const pitch = t.phase === "windup" ? (Math.max(t.angle, 15) * Math.PI) / 180 : 0.12;
+            t.pitch = pitch;
+            this._javelin.position.copyFrom(hand);
+            Quaternion.RotationYawPitchRollToRef(0, 0, pitch, this._javelin.rotationQuaternion!);
+        }
+        switch (t.phase) {
+            case "run": {
+                if (isP) {
+                    this._runner.update(dt, g.input.consumeMash(), g.input.mashRate(0.55));
+                    t.speed = this._runner.speed;
+                    g.hud.meter(t.speed / this._runner.maxSpeed, `${(t.speed * 3.6).toFixed(0)} km/h`);
+                    g.hud.speedlines((t.speed - 8) / 2.5);
+                    a.effort = clamp(this._runner.rate / 12, 0, 1);
+                    if (a.expression !== "effort") a.setExpression("effort");
+                    const toLine = JV.lineX - t.x;
+                    if (toLine < 10) g.hud.prompt(["HOLD SPACE"], `Throw before the line! ${toLine.toFixed(1)} m`);
+                    if (g.input.pressed("action") || (g.input.bot && t.x + t.speed * dt > JV.lineX - 4.5)) this._windup(t);
+                } else {
+                    t.speed = t.vmax * (1 - Math.exp(-t.t / 1.1));
+                    if (t.x + t.speed * dt >= t.throwAt) {
+                        t.x = t.throwAt;
+                        this._windup(t);
+                    }
+                }
+                t.x += t.speed * dt;
+                a.position.x = t.x;
+                a.anim.params.phase += (t.speed * dt) / runStrideLength(t.speed);
+                a.anim.params.speed = clamp(t.speed / 11, 0, 0.85);
+                a.play("run", { fade: 0.2 });
+                if (isP) {
+                    const step = Math.floor(a.anim.params.phase * 2);
+                    if (step !== t.lastFoot) {
+                        t.lastFoot = step;
+                        g.audio.step(0.7);
+                    }
+                }
+                if (t.phase === "run" && t.x > JV.lineX + 0.3) {
+                    t.foul = true;
+                    this._windup(t);
+                }
+                break;
+            }
+            case "windup": {
+                // crossover steps decelerating; hold to raise the angle
+                const holding = isP ? g.input.down("action") || (g.input.bot && t.angle < 39) : t.angle < t.targetAngle;
+                if (holding) t.angle = Math.min(75, t.angle + g.realDt * 80);
+                g.hud.gauge(t.angle, 40, 5);
+                t.speed *= Math.exp(-dt * 0.6);
+                t.x += t.speed * 0.5 * dt;
+                a.position.x = t.x;
+                // freeze the clip in the withdrawal pose while aiming
+                if (a.anim.time > 0.22) a.play("javelinThrow", { speed: 0 });
+                if (!holding || t.angle >= 75) {
+                    t.phase = "release";
+                    t.t = 0;
+                    g.setTimeScale(1);
+                    a.play("javelinThrow", { speed: 1.25 });
+                    a.anim.overlay("carry", null, { fade: 0.05 });
+                    g.audio.whoosh(1.3, 0.4);
+                    a.setExpression("effort");
+                    a.effort = 1;
+                }
+                break;
+            }
+            case "release": {
+                t.x += t.speed * 0.4 * dt;
+                a.position.x = t.x;
+                const hand = a.worldPos("gripR");
+                this._javelin.position.copyFrom(hand);
+                if (a.anim.time >= 0.42) this._release(t, hand);
+                break;
+            }
+            case "flight": {
+                const steps = Math.max(2, Math.ceil((dt * TIME_SQUEEZE) / 0.01));
+                const h = (dt * TIME_SQUEEZE) / steps;
+                for (let i = 0; i < steps; i++) {
+                    t.vel.y -= 9.81 * h;
+                    t.pos.addInPlace(t.vel.scale(h));
+                }
+                const pitch = Math.atan2(t.vel.y, t.vel.x);
+                this._javelin.position.copyFrom(t.pos);
+                Quaternion.RotationYawPitchRollToRef(0, 0, pitch, this._javelin.rotationQuaternion!);
+                if (!this._slow && t.pos.y < 6 && t.vel.y < 0) {
+                    this._slow = true;
+                    g.slowMo(0.3, 0.6);
+                }
+                if (t.pos.y <= 0.35 && t.vel.y < 0) this._land(t, pitch);
+                break;
+            }
+            case "stuck": {
+                t.wobble *= Math.exp(-dt * 3);
+                const pitch = t.pitch + Math.sin(t.t * 40) * t.wobble;
+                Quaternion.RotationYawPitchRollToRef(0, 0, pitch, this._javelin.rotationQuaternion!);
+                if (t.t > 2.8) t.phase = "done";
+                break;
+            }
+        }
+        // the thrower watches the flight
+        if ((t.phase === "flight" || t.phase === "stuck") && a.anim.done) {
+            a.play("watch", { fade: 0.4 });
+        }
+    }
+
+    private _windup(t: Throw): void {
+        const g = this.game;
+        t.phase = "windup";
+        t.t = 0;
+        t.angle = 10;
+        t.a.play("javelinThrow", { fade: 0.15, restart: true });
+        g.setTimeScale(0.35);
+        g.hud.speedlines(0);
+        if (t.c.isPlayer) g.hud.prompt(["HOLD SPACE"], "Release at the green angle!");
+    }
+
+    private _release(t: Throw, hand: Vector3): void {
+        const g = this.game;
+        t.phase = "flight";
+        t.t = 0;
+        // foul if the thrower is over the line
+        if (t.a.position.x + 0.25 > JV.lineX) t.foul = true;
+        const vr = 15.5 + t.speed * 1.75;
+        const th = (t.angle * Math.PI) / 180;
+        const eff = 1 - 0.3 * Math.pow((t.angle - 40) / 30, 2);
+        // real release velocity; the flight is fast-forwarded by TIME_SQUEEZE (same range)
+        const v = vr * Math.sqrt(Math.max(0.3, eff));
+        t.pos.copyFrom(hand);
+        t.vel.set(Math.cos(th) * v, Math.sin(th) * v, 0);
+        g.hud.hideGauge();
+        g.hud.hidePrompt();
+        g.hud.hideMeter();
+        g.hud.popup(`${Math.round(t.angle)}°`, 50, 62, Math.abs(t.angle - 40) <= 5 ? "#06d6a0" : "#ff9f1c");
+        g.audio.whoosh(1.6, 0.5);
+        if (t.foul) {
+            g.hud.banner("FOUL", { color: "#ff4d6d", sub: "over the line!", ms: 1800 });
+            g.audio.bad();
+        }
+    }
+
+    private _land(t: Throw, pitch: number): void {
+        const g = this.game;
+        t.phase = "stuck";
+        t.t = 0;
+        t.pos.y = 0.3;
+        t.pitch = Math.min(-0.5, pitch);
+        t.wobble = 0.18;
+        this._javelin.position.copyFrom(t.pos);
+        g.fx.burst("grass", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 40, 0.3);
+        g.audio.thunk();
+        if (g.save.data.settings.cameraShake) g.cam.shake(0.04, 0.2);
+        const tip = t.pos.x + Math.cos(t.pitch) * 1.3;
+        t.mark = t.foul ? NaN : Math.hypot(tip - ARC_CX, t.pos.z - JV.z) - JV.arcRadius;
+        this._pin(tip, t.c.isPlayer);
+        if (!t.foul) {
+            const great = t.mark >= 88;
+            const pb = this.best(t.c);
+            g.hud.banner(`${t.mark.toFixed(2)} m`, { sub: t.c.isPlayer ? (!isFinite(pb) || t.mark > pb ? "new best!" : "") : t.c.name, ms: 2300, color: great ? "#ffd166" : undefined });
+            g.audio.cheer(great ? 1.1 : 0.6, 2.5);
+            g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
+            if (great) g.audio.applause(3, 1);
+            t.a.setExpression(great ? "joy" : "happy", 2.6);
+            if (great) t.a.play("celebrateJump", { fade: 0.3 });
+        } else {
+            g.audio.aww();
+            t.a.setExpression("sad", 2.5);
+            t.a.play("sadHands", { fade: 0.3 });
+        }
+    }
+
+    private _pin(x: number, player: boolean): void {
+        const s = this.game.scene;
+        const pole = CreateCylinder("jpin", { diameter: 0.05, height: 0.9, tessellation: 5 }, s);
+        pole.position.set(x, 0.45, JV.z + 0.8);
+        pole.material = toonMaterial(s, "steel", { color: hex("#9aa3b5") });
+        const flag = CreatePlane("jpinFlag", { width: 0.4, height: 0.26, sideOrientation: Mesh.DOUBLESIDE }, s);
+        flag.parent = pole;
+        flag.position.set(0.2, 0.3, 0);
+        flag.material = toonMaterial(s, player ? "pinPlayer" : "pinAI", { color: hex(player ? "#ffd166" : "#ff4d6d"), backFaceCulling: false });
+        this._props.push(pole);
+    }
 }

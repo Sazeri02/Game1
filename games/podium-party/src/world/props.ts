@@ -148,6 +148,7 @@ export function buildTarget(scene: Scene): TransformNode {
     face.material = mat;
     face.parent = root;
     face.position.z = 0.12;
+    face.rotation.y = Math.PI; // plane front faces local +Z (out of the boss)
     // straw boss + stand
     const g = new GeoBuilder();
     g.box(0, 0, 0, 1.3, 1.3, 0.22, hex("#d9b66a"));

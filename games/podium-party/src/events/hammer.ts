@@ -1,11 +1,388 @@
-import { SportEvent } from "./base";
+import { CreateCylinder, Mesh, Quaternion, TrailMesh, Vector3, type TransformNode } from "../engine/babylon";
+import { toonMaterial } from "../engine/toon";
+import type { Athlete } from "../characters/athlete";
+import { flagDataUrl } from "../game/nations";
+import type { Competitor } from "../game/types";
+import { hex } from "../world/geo";
+import { EVENTS_LAYOUT } from "../world/layout";
+import { buildHammer } from "../world/props";
+import { clamp, difficultyFactor, noise } from "./base";
+import { FieldEvent } from "./fieldBase";
 
-export class Hammer extends SportEvent {
-    protected setup(): void {}
-    protected async script(): Promise<void> {
-        await this.showIntro();
-        this.finish(this.field.map((c) => ({ competitor: c, value: Math.random() * 10 })));
-    }
-    protected tick(): void {}
-    public dispose(): void {}
+const HM = EVENTS_LAYOUT.hammer;
+const SECTOR_HALF = (34.92 / 2) * (Math.PI / 180);
+const RADIUS = 1.65;
+/** Hammer angle (around the thrower) at which its velocity points straight down the sector (+X). */
+const RELEASE_ANGLE = -Math.PI / 2;
+/** Low point of the orbit where the rhythm presses are judged. */
+const LOW_ANGLE = Math.PI / 2;
+const WINDOW = 0.42;
+const PERFECT = 0.16;
+const TURNS = 4;
+const TIME_SQUEEZE = 2.0;
+
+interface Spin {
+    c: Competitor;
+    a: Athlete;
+    phase: "wait" | "spin" | "release" | "flight" | "landed" | "done";
+    angle: number;
+    omega: number;
+    turns: number;
+    judged: boolean;
+    pressedThisTurn: boolean;
+    t: number;
+    pos: Vector3;
+    vel: Vector3;
+    mark: number;
+    foul: boolean;
+    // AI
+    accuracy: number;
+    releaseErr: number;
+    releaseLoops: number;
 }
+
+function wrap(a: number): number {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+}
+
+export class Hammer extends FieldEvent {
+    private _spin: Spin | null = null;
+    private readonly _ball: Mesh;
+    private readonly _wire: Mesh;
+    private readonly _handle: Mesh;
+    private _trail: TrailMesh | null = null;
+    private readonly _props: Mesh[] = [];
+    private _slow = false;
+
+    constructor(...args: ConstructorParameters<typeof FieldEvent>) {
+        super(...args);
+        const h = buildHammer(this.game.scene);
+        this._ball = h.ball;
+        this._wire = h.wire;
+        this._handle = h.handle;
+        this.game.renderer.addShadowCaster(this._ball);
+        for (const m of [this._ball, this._wire, this._handle]) m.setEnabled(false);
+    }
+
+    protected setup(): void {
+        this.placeBench();
+        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "HAMMER", "FINAL", this.info.color);
+    }
+
+    protected benchPosition(i: number): { pos: Vector3; heading: number } {
+        return { pos: new Vector3(HM.x - 7 + (i % 4) * 1.1, 0, HM.z - 6 - Math.floor(i / 4) * 1.2), heading: 0.8 };
+    }
+
+    public dispose(): void {
+        this.game.renderer.removeShadowCaster(this._ball);
+        this._trail?.dispose();
+        for (const m of [this._ball, this._wire, this._handle, ...this._props]) m.dispose();
+        this.game.hud.hideRing();
+    }
+
+    protected simulate(c: Competitor): number {
+        if (Math.random() < 0.1 + 0.08 * (1 - c.skill)) return NaN;
+        return Math.max(52, 66 + 17 * c.skill + difficultyFactor(this.game) * 3 + noise() * 3);
+    }
+
+    protected async script(): Promise<void> {
+        const g = this.game;
+        g.cam.shot({ position: new Vector3(HM.x - 7, 4.5, HM.z + 9), target: new Vector3(HM.x + 4, 0.8, HM.z), fov: 0.85 }, true);
+        g.hud.badge(this.info, "Final · 3 attempts");
+        await this.showIntro();
+        await this.runRounds();
+        await this.wait(0.6);
+        const winner = this.standings()[0];
+        const wa = this.ath(winner);
+        wa.play("roar", { fade: 0.3 });
+        wa.setExpression("joy");
+        g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
+        g.audio.cheer(1, 3);
+        g.stadium.drawScreensList("HAMMER · RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
+        await this.wait(2.5);
+        this.finishField();
+    }
+
+    protected async attempt(c: Competitor, _showcase: boolean): Promise<number> {
+        const g = this.game;
+        const a = this.ath(c);
+        a.teleport(new Vector3(HM.x, 0, HM.z), 0);
+        a.anim.params.aux = 0;
+        a.anim.params.speed = 0;
+        a.play("hammerSpin", { fade: 0.3 });
+        a.setExpression("determined");
+        for (const m of [this._ball, this._wire, this._handle]) m.setEnabled(true);
+        this._slow = false;
+        const s: Spin = {
+            c,
+            a,
+            phase: "wait",
+            angle: LOW_ANGLE + 0.6,
+            omega: 0,
+            turns: 0,
+            judged: false,
+            pressedThisTurn: false,
+            t: 0,
+            pos: new Vector3(),
+            vel: new Vector3(),
+            mark: NaN,
+            foul: false,
+            accuracy: 0.5 + 0.5 * c.skill,
+            releaseErr: noise() * (0.08 + 0.3 * (1 - c.skill)),
+            releaseLoops: 0,
+        };
+        this._spin = s;
+        this._placeHammer(s);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? " · YOU" : ""}`);
+        g.cam.follow(() => this._shot(s), true, 3, 5);
+        if (c.isPlayer) {
+            g.hud.prompt(["SPACE"], "Press to start the swings");
+            g.hud.touch(["a"], "SPIN");
+            await this.until(() => g.input.pressed("action") || g.input.bot);
+            g.hud.prompt(["SPACE"], "Tap when the dot hits the green zone!");
+        } else {
+            await this.wait(1.0);
+        }
+        g.hud.hideLowerThird();
+        s.phase = "spin";
+        s.omega = 4.5;
+        this._trail?.dispose();
+        this._trail = new TrailMesh("hammerTrail", this._ball, g.scene, 0.12, 40, true);
+        this._trail.material = toonMaterial(g.scene, "trail", { color: hex("#bfefff"), alpha: 0.45, unlit: true, backFaceCulling: false });
+        await this.until(() => s.phase === "done");
+        g.hud.hideRing();
+        g.hud.touch(null);
+        g.hud.hidePrompt();
+        this._trail?.dispose();
+        this._trail = null;
+        for (const m of [this._ball, this._wire, this._handle]) m.setEnabled(false);
+        return s.mark;
+    }
+
+    private _shot(s: Spin): { position: Vector3; target: Vector3; fov: number } {
+        if (s.phase === "flight" || s.phase === "landed") {
+            const p = s.pos;
+            if (s.phase === "landed") return { position: new Vector3(p.x - 4, 2, p.z + 5), target: new Vector3(p.x, 0.3, p.z), fov: 0.7 };
+            return { position: new Vector3(p.x - 10, Math.max(2.5, p.y + 3), p.z + 8), target: new Vector3(p.x + 3, p.y * 0.7, p.z), fov: 0.85 };
+        }
+        const k = clamp(s.omega / 16, 0, 1);
+        // look back into the cage through its open side
+        return { position: new Vector3(HM.x + 6.5 + k, 2.3 + k * 0.5, HM.z + 2.2), target: new Vector3(HM.x - 0.2, 1.0, HM.z - 0.2), fov: 0.74 + k * 0.08 };
+    }
+
+    private _placeHammer(s: Spin): void {
+        const a = s.a;
+        // face the hammer: forward (sin h, cos h) == (cos angle, sin angle)
+        a.heading = Math.PI / 2 - s.angle;
+        a.anim.params.aux = Math.sin(s.t * 3) * 0.08;
+        a.anim.params.speed = clamp(s.omega / 16, 0, 1);
+        const center = a.position;
+        const tilt = Math.sin(s.angle - LOW_ANGLE + Math.PI / 2); // +1 high at release side
+        const ballPos = new Vector3(center.x + Math.cos(s.angle) * RADIUS, 1.0 + 0.55 * tilt * (0.4 + 0.6 * clamp(s.omega / 14, 0, 1)), center.z + Math.sin(s.angle) * RADIUS);
+        this._ball.position.copyFrom(ballPos);
+        const hands = a.worldPos("gripR").add(a.worldPos("gripL")).scale(0.5);
+        this._handle.position.copyFrom(hands);
+        this._orientWire(hands, ballPos);
+    }
+
+    private _orientWire(from: Vector3, to: Vector3): void {
+        const d = to.subtract(from);
+        const len = d.length();
+        this._wire.position.copyFrom(from.add(to).scale(0.5));
+        this._wire.scaling.set(1, len, 1);
+        const up = new Vector3(0, 1, 0);
+        const dir = d.normalize();
+        const axis = Vector3.Cross(up, dir);
+        const angle = Math.acos(clamp(Vector3.Dot(up, dir), -1, 1));
+        this._wire.rotationQuaternion = axis.lengthSquared() < 1e-6 ? Quaternion.Identity() : Quaternion.RotationAxis(axis.normalize(), angle);
+    }
+
+    protected tick(dt: number): void {
+        const s = this._spin;
+        if (!s) return;
+        const g = this.game;
+        const isP = s.c.isPlayer;
+        s.t += dt;
+        switch (s.phase) {
+            case "wait": {
+                // gentle pre-swings
+                s.angle = LOW_ANGLE + Math.sin(s.t * 2.5) * 0.8;
+                this._placeHammer(s);
+                break;
+            }
+            case "spin":
+            case "release": {
+                const prev = s.angle;
+                s.angle += s.omega * dt;
+                // crossed the low point -> a new turn
+                const dLow = wrap(s.angle - LOW_ANGLE);
+                const inWindow = Math.abs(dLow) < WINDOW;
+                if (s.phase === "spin") {
+                    if (isP) {
+                        const pressed = g.input.pressed("action");
+                        if (pressed && !s.pressedThisTurn) {
+                            s.pressedThisTurn = true;
+                            if (Math.abs(dLow) < PERFECT) {
+                                s.omega += 3.2;
+                                g.hud.popup("PERFECT!", 50, 50, "#ffd166");
+                                g.audio.perfect();
+                            } else if (inWindow) {
+                                s.omega += 2.4;
+                                g.hud.popup("GOOD", 50, 50, "#06d6a0");
+                                g.audio.blip(1.4);
+                            } else {
+                                s.omega = Math.max(4, s.omega - 0.6);
+                                g.hud.popup("OFF BEAT", 50, 50, "#ff9f1c");
+                                g.audio.bad();
+                            }
+                        }
+                    }
+                }
+                if (wrap(prev - LOW_ANGLE) < WINDOW && dLow >= WINDOW) {
+                    // window passed: count the turn
+                    if (s.phase === "spin") {
+                        // AI timing is resolved per turn so it doesn't depend on frame rate
+                        if (!isP) s.omega += Math.random() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
+                        else if (g.input.bot) s.omega += 3.2;
+                        else if (!s.pressedThisTurn) s.omega += 0.6;
+                        s.turns++;
+                        s.pressedThisTurn = false;
+                        g.audio.swish(clamp(s.omega / 16, 0, 1));
+                        if (s.turns >= TURNS) {
+                            s.phase = "release";
+                            if (isP) {
+                                g.hud.banner("RELEASE!", { small: true, ms: 900 });
+                                g.hud.prompt(["SPACE"], "Let go when the dot is in the zone!");
+                                g.hud.touch(["a"], "RELEASE");
+                            }
+                        }
+                    } else {
+                        s.releaseLoops++;
+                        g.audio.swish(1);
+                    }
+                }
+                s.omega = Math.min(s.omega, 17.5);
+                this._placeHammer(s);
+                // HUD ring: dot = hammer angle, zone = timing window
+                if (isP) {
+                    const prog = (((s.angle - LOW_ANGLE) / (Math.PI * 2)) % 1 + 1) % 1;
+                    if (s.phase === "spin") g.hud.ring(prog, 1 - WINDOW / (Math.PI * 2), 1 + WINDOW / (Math.PI * 2), `${s.turns}/${TURNS}`);
+                    else {
+                        const relProg = (RELEASE_ANGLE - LOW_ANGLE) / (Math.PI * 2);
+                        const r0 = ((relProg - SECTOR_HALF / (Math.PI * 2)) % 1 + 1) % 1;
+                        g.hud.ring(prog, r0, r0 + (2 * SECTOR_HALF) / (Math.PI * 2), "GO!", true);
+                    }
+                }
+                if (s.phase === "release") {
+                    const dRel = wrap(s.angle - RELEASE_ANGLE);
+                    const aim = isP ? 0 : s.releaseErr;
+                    // did the hammer sweep through the chosen release angle this frame?
+                    const before = wrap(prev - RELEASE_ANGLE - aim);
+                    const after = wrap(s.angle - RELEASE_ANGLE - aim);
+                    const crossed = before < 0 && after >= 0 && after - before < Math.PI;
+                    if (isP && g.input.pressed("action")) this._release(s, dRel);
+                    else if ((!isP || g.input.bot) && crossed) {
+                        s.angle = RELEASE_ANGLE + aim;
+                        this._placeHammer(s);
+                        this._release(s, aim);
+                    } else if (s.releaseLoops >= 3) this._release(s, Math.PI);
+                }
+                break;
+            }
+            case "flight": {
+                const steps = Math.max(2, Math.ceil((dt * TIME_SQUEEZE) / 0.01));
+                const h = (dt * TIME_SQUEEZE) / steps;
+                for (let i = 0; i < steps; i++) {
+                    s.vel.y -= 9.81 * h;
+                    s.pos.addInPlace(s.vel.scale(h));
+                }
+                this._ball.position.copyFrom(s.pos);
+                this._handle.position.copyFrom(s.pos.add(s.vel.normalizeToNew().scale(-1.2)));
+                this._orientWire(this._handle.position, s.pos);
+                if (!this._slow && s.pos.y < 5 && s.vel.y < 0) {
+                    this._slow = true;
+                    g.slowMo(0.35, 0.55);
+                }
+                if (s.pos.y <= 0.12) this._land(s);
+                break;
+            }
+            case "landed": {
+                if (s.t > 2.6) s.phase = "done";
+                break;
+            }
+        }
+    }
+
+    private _release(s: Spin, dev: number): void {
+        const g = this.game;
+        s.phase = "flight";
+        s.t = 0;
+        const elev = (42 * Math.PI) / 180;
+        // clean releases near the centre line get a little extra
+        let v = s.omega * RADIUS * (1 + 0.05 * Math.max(0, 1 - Math.abs(dev) / SECTOR_HALF));
+        if (!s.c.isPlayer) {
+            // rivals throw to a skill-based mark (frame-rate independent); fouls go wide
+            const m = this.simulate(s.c);
+            if (isFinite(m)) v = Math.sqrt((m * 9.81) / Math.sin(2 * elev)) * 0.985;
+            else dev = SECTOR_HALF * 1.4 * Math.sign(dev || 1);
+        }
+        const dir = new Vector3(-Math.sin(s.angle), 0, Math.cos(s.angle));
+        s.pos.copyFrom(this._ball.position);
+        s.vel.set(dir.x * v * Math.cos(elev), v * Math.sin(elev), dir.z * v * Math.cos(elev));
+        s.foul = Math.abs(dev) > SECTOR_HALF;
+        s.a.play("hammerRelease", { fade: 0.1, restart: true });
+        s.a.heading = Math.PI / 2 - s.angle;
+        s.a.setExpression("effort");
+        s.a.effort = 1;
+        g.audio.whoosh(1.2, 0.5);
+        g.hud.hideRing();
+        g.hud.hidePrompt();
+        g.hud.touch(null);
+        if (s.c.isPlayer) {
+            const q = Math.abs(dev);
+            g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 55, q < SECTOR_HALF ? "#06d6a0" : "#ff4d6d");
+        }
+        if (s.foul) {
+            // into the cage netting
+            s.vel.scaleInPlace(0.35);
+            g.audio.clank();
+            g.hud.banner("FOUL", { color: "#ff4d6d", sub: "out of the sector", ms: 1800 });
+        }
+    }
+
+    private _land(s: Spin): void {
+        const g = this.game;
+        s.phase = "landed";
+        s.t = 0;
+        s.pos.y = 0.12;
+        this._ball.position.copyFrom(s.pos);
+        g.fx.burst("grass", s.pos, 50, 0.4, 1.2);
+        g.fx.burst("dust", s.pos, 12, 0.4);
+        g.audio.thud(0.9);
+        if (g.save.data.settings.cameraShake) g.cam.shake(0.07, 0.3);
+        if (!s.foul) s.mark = Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z);
+        if (s.foul || !isFinite(s.mark)) {
+            g.audio.aww();
+            s.a.setExpression("sad", 2.5);
+            s.a.play("sadHands", { fade: 0.4 });
+            s.mark = NaN;
+            return;
+        }
+        const great = s.mark >= 78;
+        const pb = this.best(s.c);
+        g.hud.banner(`${s.mark.toFixed(2)} m`, { sub: s.c.isPlayer ? (!isFinite(pb) || s.mark > pb ? "new best!" : "") : s.c.name, ms: 2300, color: great ? "#ffd166" : undefined });
+        g.audio.cheer(great ? 1.1 : 0.6, 2.5);
+        g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
+        if (great) g.audio.applause(3, 1);
+        s.a.setExpression(great ? "joy" : "happy", 2.6);
+        s.a.play(great ? "roar" : "watch", { fade: 0.3 });
+        const pin = CreateCylinder("hpin", { diameter: 0.05, height: 0.8, tessellation: 5 }, g.scene);
+        pin.position.set(s.pos.x, 0.4, s.pos.z);
+        pin.material = toonMaterial(g.scene, s.c.isPlayer ? "pinPlayer" : "pinAI", { color: hex(s.c.isPlayer ? "#ffd166" : "#ff4d6d") });
+        this._props.push(pin);
+    }
+}
+
+export type { TransformNode };

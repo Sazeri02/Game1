@@ -1,11 +1,394 @@
-import { SportEvent } from "./base";
+import { Vector3 } from "../engine/babylon";
+import type { Athlete } from "../characters/athlete";
+import type { Game } from "../game/game";
+import { flagDataUrl } from "../game/nations";
+import type { Competitor, EventInfo } from "../game/types";
+import { POOL, poolLaneZ, type Pool } from "../world/pool";
+import { SportEvent, clamp, difficultyFactor, noise } from "./base";
+
+const IDEAL = 0.44; // seconds between strokes for a perfect rhythm
+/** Root (hips) x at which the outstretched hand touches the wall. */
+const TOUCH_X = POOL.endX - 1.3;
+const STROKE_GAIN = 0.41;
+const DRAG = 0.19;
+
+interface Swimmer {
+    c: Competitor;
+    a: Athlete;
+    lane: number;
+    x: number;
+    v: number;
+    phase: "block" | "dive" | "glide" | "swim" | "done";
+    t: number;
+    reaction: number;
+    time: number;
+    o2: number;
+    breathing: number;
+    lastStroke: number;
+    lastSide: "left" | "right" | null;
+    vTarget: number;
+    strokePhase: number;
+    celebrated: boolean;
+    splashT: number;
+    strokeRate: number;
+}
 
 export class Swimming extends SportEvent {
-    protected setup(): void {}
-    protected async script(): Promise<void> {
-        await this.showIntro();
-        this.finish(this.field.map((c) => ({ competitor: c, value: Math.random() * 10 })));
+    private readonly _swimmers: Swimmer[] = [];
+    private _horn = -1;
+    private _state: "pre" | "marks" | "race" | "post" = "pre";
+    private _finishOrder: Swimmer[] = [];
+    private _falseStart = false;
+    private _slowDone = false;
+
+    constructor(game: Game, info: EventInfo, field: Competitor[]) {
+        super(game, info, field);
     }
-    protected tick(): void {}
-    public dispose(): void {}
+
+    private get pool(): Pool {
+        return this.game.pool!;
+    }
+
+    private get _me(): Swimmer | undefined {
+        return this._swimmers.find((s) => s.c.isPlayer);
+    }
+
+    protected setup(): void {
+        const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
+        const order = this.field.slice().sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : b.skill - a.skill));
+        const diff = difficultyFactor(this.game);
+        order.forEach((c, i) => {
+            const a = this.ath(c);
+            const lane = lanes[i];
+            a.setVisible(true);
+            a.teleport(new Vector3(POOL.startX - 2.2, POOL.deckY, poolLaneZ(lane)), Math.PI / 2);
+            a.play(i % 2 ? "ready" : "idle", { fade: 0, time: Math.random() * 2 });
+            a.setExpression("determined");
+            this._swimmers.push({
+                c,
+                a,
+                lane,
+                x: POOL.startX,
+                v: 0,
+                phase: "block",
+                t: 0,
+                reaction: 0.15 + (1 - c.skill) * 0.12 + Math.random() * 0.05,
+                time: 0,
+                o2: 1,
+                breathing: 0,
+                lastStroke: 0,
+                lastSide: null,
+                vTarget: 1.95 + 0.3 * c.skill + diff * 0.1 + noise() * 0.03,
+                strokePhase: Math.random(),
+                celebrated: false,
+                splashT: 0,
+                strokeRate: 1 / IDEAL,
+            });
+        });
+        this.pool.drawBoard("50m FREESTYLE", "FINAL", this._swimmers.slice().sort((a, b) => a.lane - b.lane).map((s) => ({ name: `L${s.lane} ${this.short(s.c)}`, value: s.c.nation.code })));
+        this.game.audio.setCrowd(0.4);
+    }
+
+    public dispose(): void {
+        this.game.hud.hideOxygen();
+        this.game.hud.hideRing();
+    }
+
+    protected async script(): Promise<void> {
+        const g = this.game;
+        g.cam.shot({ position: new Vector3(POOL.startX + 8, 4.5, 15), target: new Vector3(POOL.startX, 0.5, 0), fov: 0.8 }, true);
+        g.hud.badge(this.info, "Final");
+        await this.showIntro();
+        // pan along the blocks
+        g.cam.shot({ position: new Vector3(POOL.startX + 4, 2.2, -12), target: new Vector3(POOL.startX - 2, 1.2, -2), fov: 0.7 });
+        for (const s of this._swimmers) {
+            s.a.play(s.c.isPlayer ? "wave" : "ready", { fade: 0.3 });
+            s.a.lookAt(g.cam.position.clone());
+        }
+        const me = this._me;
+        if (me) g.hud.lowerThird(String(me.lane), flagDataUrl(me.c.nation, 66, 44), me.c.name, `${me.c.nation.name} · YOU`);
+        g.cam.shot({ position: new Vector3(POOL.startX + 3, 2.4, 13), target: new Vector3(POOL.startX - 2, 1.1, 0), fov: 0.72 });
+        await this.wait(2.2);
+        g.hud.hideLowerThird();
+        for (;;) {
+            const ok = await this._start();
+            if (ok) break;
+        }
+        await this.until(() => this._swimmers.every((s) => s.phase === "done"));
+        await this.wait(1.5);
+        this._state = "post";
+        const w = this._finishOrder[0];
+        g.cam.shot({ position: new Vector3(POOL.endX - 3.5, 1.8, poolLaneZ(w.lane) + 3), target: new Vector3(POOL.endX - 0.5, 0, poolLaneZ(w.lane)), fov: 0.7 });
+        this.pool.drawBoard("50m FREESTYLE", "RESULTS", this._finishOrder.map((s) => ({ name: this.short(s.c), value: s.time.toFixed(2) })));
+        await this.wait(3);
+        this.finish(this._swimmers.map((s) => ({ competitor: s.c, value: s.time, note: s.c.isPlayer ? `Reaction ${s.reaction.toFixed(2)}s` : undefined })));
+    }
+
+    private async _start(): Promise<boolean> {
+        const g = this.game;
+        for (const s of this._swimmers) {
+            s.a.lookAt(null);
+            s.a.teleport(new Vector3(POOL.startX - 0.45, 0.78, poolLaneZ(s.lane)), Math.PI / 2);
+            s.a.anim.params.amount = 0;
+            s.a.play("dive", { fade: 0.5 });
+            s.a.setExpression("determined");
+        }
+        const me = this._me;
+        const z = me ? poolLaneZ(me.lane) : 0;
+        g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
+        g.hud.banner("Take your marks", { small: true, ms: 1600 });
+        g.hud.prompt(["SPACE"], "Dive on the horn!");
+        g.hud.touch(["l", "r", "a"], "DIVE");
+        this._state = "marks";
+        g.audio.setCrowd(0.1);
+        const hold = 1.6 + Math.random() * 1.4;
+        let early = false;
+        const t0 = this.time;
+        await this.until(() => {
+            if (me && !g.input.bot && g.input.pressed("action") && this.time - t0 > 0.3) {
+                early = true;
+                return true;
+            }
+            return this.time - t0 >= hold;
+        });
+        if (early) {
+            g.audio.whistle();
+            g.audio.aww();
+            if (this._falseStart) {
+                g.hud.banner("FALSE START", { color: "#ff4d6d", sub: "Disqualified!", ms: 2200 });
+                me!.phase = "done";
+                me!.time = NaN;
+                me!.a.teleport(new Vector3(POOL.startX - 2.5, POOL.deckY, poolLaneZ(me!.lane)), Math.PI / 2);
+                me!.a.play("sadHands", { fade: 0.3 });
+                me!.a.setExpression("sad");
+            } else {
+                this._falseStart = true;
+                g.hud.banner("FALSE START!", { color: "#ff4d6d", sub: "One more and you're out", ms: 2000 });
+                await this.wait(2.2);
+                return false;
+            }
+        }
+        this._horn = this.time;
+        this._state = "race";
+        g.audio.horn();
+        g.audio.cheer(0.8, 2.5);
+        this.pool.crowd.cheer(0.9, 0.55);
+        g.audio.setCrowd(0.65);
+        g.hud.banner("GO!", { ms: 700 });
+        g.cam.follow(() => this._shot(), false, 3, 5);
+        return true;
+    }
+
+    private _shot(): { position: Vector3; target: Vector3; fov: number } {
+        const me = this._me;
+        const live = me && me.phase !== "done";
+        const lead = this._swimmers.reduce((a, b) => (b.x > a.x ? b : a));
+        const f = live ? me! : lead;
+        const z = poolLaneZ(f.lane);
+        if (f.phase === "block" || f.phase === "dive") return { position: new Vector3(f.x + 3, 2.2, z + 5), target: new Vector3(f.x + 2, 0, z), fov: 0.75 };
+        if (POOL.endX - f.x < 7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.endX + 2.5, 1.8, z + 2.6), target: new Vector3(f.x, 0, z), fov: 0.65 };
+        return { position: new Vector3(f.x + 2.5, 3.2, z + 7.5), target: new Vector3(f.x + 1.5, -0.2, z), fov: 0.72 };
+    }
+
+    protected tick(dt: number): void {
+        const g = this.game;
+        if (this._state !== "race" && this._state !== "post") return;
+        const raceT = this.time - this._horn;
+        for (const s of this._swimmers) this._update(s, dt, raceT);
+        const me = this._me;
+        if (me && this._state === "race") {
+            g.hud.clock((me.phase === "done" && isFinite(me.time) ? me.time : raceT).toFixed(2), "TIME");
+        }
+    }
+
+    private _update(s: Swimmer, dt: number, raceT: number): void {
+        const g = this.game;
+        const a = s.a;
+        const isP = s.c.isPlayer;
+        s.t += dt;
+        const surfaceY = -a.dims.legLength - 0.14;
+        switch (s.phase) {
+            case "block": {
+                if (this._state !== "race") return;
+                const go = isP ? g.input.pressed("action") || g.input.bot : raceT >= s.reaction;
+                if (go) {
+                    s.reaction = raceT;
+                    s.phase = "dive";
+                    s.t = 0;
+                    a.squash(0.2);
+                    if (isP) {
+                        g.hud.popup(`Reaction ${raceT.toFixed(2)}`, 50, 62, raceT < 0.25 ? "#06d6a0" : "#ffd166");
+                        g.audio.whoosh(1, 0.3);
+                        g.hud.hidePrompt();
+                    }
+                } else if (isP && raceT > 4) {
+                    // fell asleep on the block: push off automatically
+                    s.reaction = raceT;
+                    s.phase = "dive";
+                    s.t = 0;
+                }
+                break;
+            }
+            case "dive": {
+                const T = 0.75;
+                const u = clamp(s.t / T, 0, 1);
+                s.x = POOL.startX - 0.45 + 4.6 * u;
+                a.position.x = s.x;
+                a.position.y = 0.78 + (surfaceY - 0.25 - 0.78) * u + Math.sin(u * Math.PI) * 0.7;
+                a.anim.params.amount = 0.2 + u * 0.8;
+                if (u >= 1) {
+                    s.phase = "glide";
+                    s.t = 0;
+                    s.v = 3.6;
+                    g.fx.burst("splash", new Vector3(s.x, 0.05, poolLaneZ(s.lane)), isP ? 70 : 30, 0.4, 1.1);
+                    if (isP) {
+                        g.audio.splash(0.6);
+                        g.hud.prompt(["←", "→"], "Stroke in rhythm with the ring · SPACE to breathe");
+                    }
+                }
+                break;
+            }
+            case "glide": {
+                s.v *= Math.exp(-dt * 0.55);
+                s.x += s.v * dt;
+                a.position.x = s.x;
+                a.position.y = surfaceY - 0.25 * Math.max(0, 1 - s.t / 1.2);
+                a.anim.params.amount = 1;
+                if (s.t > 1.1 || s.v < 2.1) {
+                    s.phase = "swim";
+                    s.t = 0;
+                    s.lastStroke = this.time;
+                    a.play("swim", { fade: 0.35 });
+                    if (isP) a.setExpression("effort");
+                }
+                break;
+            }
+            case "swim": {
+                if (isP) this._playerStroke(s, dt);
+                else {
+                    s.v += (s.vTarget - s.v) * (1 - Math.exp(-dt * 1.5));
+                    s.strokePhase += dt / (IDEAL * 2);
+                    a.anim.params.aux = Math.max(0, Math.sin(s.strokePhase * Math.PI * 2 / 3)) > 0.97 ? 1 : 0;
+                }
+                s.v -= DRAG * s.v * s.v * dt * (isP ? 1 : 0);
+                s.x += s.v * dt;
+                a.position.x = s.x;
+                a.position.y = surfaceY + Math.sin(this.time * 7 + s.lane) * 0.02;
+                a.anim.params.phase = isP ? a.anim.params.phase : s.strokePhase;
+                a.anim.params.speed = clamp(s.v / 2.6, 0, 1);
+                s.splashT -= dt;
+                if (s.splashT <= 0) {
+                    s.splashT = 0.16;
+                    g.fx.burst("spray", new Vector3(s.x - 0.9, 0.05, poolLaneZ(s.lane)), 3, 0.15, 0.7);
+                }
+                if (s.x >= TOUCH_X) this._touch(s, raceT, dt);
+                break;
+            }
+            case "done": {
+                s.v *= Math.exp(-dt * 3);
+                if (!s.celebrated && isFinite(s.time)) {
+                    s.celebrated = true;
+                    a.position.x = POOL.endX - 0.7;
+                    a.position.y = -a.dims.legLength * 0.95;
+                    a.heading = -Math.PI / 2;
+                    a.play("tread", { fade: 0.4 });
+                    const rank = this._finishOrder.indexOf(s);
+                    if (rank === 0) {
+                        a.anim.overlay("cheer", "podium", { mask: "arms", fade: 0.3 });
+                        a.anim.params.amount = 1;
+                        a.anim.params.side = 1;
+                        a.setExpression("joy");
+                    } else a.setExpression(rank < 3 ? "happy" : "sad");
+                }
+                break;
+            }
+        }
+    }
+
+    private _playerStroke(s: Swimmer, dt: number): void {
+        const g = this.game;
+        const a = s.a;
+        const since = this.time - s.lastStroke;
+        // breathing
+        s.o2 -= dt / 6.5;
+        if (s.breathing > 0) s.breathing -= dt;
+        const wantBreath = g.input.pressed("action") || (g.input.bot && s.o2 < 0.3 && s.breathing <= 0);
+        if (wantBreath && s.breathing <= 0) {
+            const good = s.o2 < 0.4;
+            s.breathing = 0.35;
+            s.o2 = 1;
+            s.v *= good ? 0.97 : 0.88;
+            a.anim.params.aux = 1;
+            g.audio.blip(good ? 1.6 : 0.8);
+            if (good) g.hud.popup("BREATH!", 50, 52, "#4cc9f0");
+        }
+        if (s.breathing <= 0) a.anim.params.aux = 0;
+        const outOfAir = s.o2 <= 0;
+        if (outOfAir) {
+            s.o2 = 0;
+            if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup("NEED AIR!", 50, 52, "#ff4d6d");
+        }
+        g.hud.oxygen(s.o2, s.o2 < 0.4 && Math.floor(this.time * 6) % 2 === 0);
+        // strokes
+        const mash = g.input.bot ? (since >= IDEAL ? { side: "x" } : null) : g.input.pressed("left") ? { side: "left" } : g.input.pressed("right") ? { side: "right" } : null;
+        if (mash) {
+            const ratio = since / IDEAL;
+            let q: number;
+            const sameSide = mash.side !== "x" && mash.side === s.lastSide;
+            if (sameSide) q = 0.2;
+            else if (ratio < 0.7) q = 0.12;
+            else if (ratio < 0.86) q = 0.7;
+            else if (ratio <= 1.18) q = 1.08;
+            else q = 0.85;
+            if (outOfAir) q *= 0.45;
+            if (ratio < 0.7) s.v *= 0.97;
+            s.v += STROKE_GAIN * q;
+            s.lastStroke = this.time;
+            s.lastSide = mash.side === "x" ? (s.lastSide === "left" ? "right" : "left") : (mash.side as "left" | "right");
+            s.strokeRate = clamp(1 / Math.max(0.05, since), 0.8, 3.5);
+            g.audio.stroke();
+            g.fx.burst("splash", new Vector3(s.x + 0.4, 0.05, poolLaneZ(s.lane) + (s.lastSide === "left" ? 0.3 : -0.3)), 10, 0.15, 0.6);
+            if (q >= 1) g.hud.popup("GREAT", 50, 58, "#06d6a0");
+            else if (q < 0.3) g.hud.popup("SPLASHY", 50, 58, "#ff9f1c");
+        }
+        // arms turn at the current stroke tempo (one stroke = half a cycle); slows if idle
+        if (since > 1) s.strokeRate = Math.max(0.6, s.strokeRate - dt * 2);
+        a.anim.params.phase += (dt * s.strokeRate) / 2;
+        a.effort = clamp(s.v / 2.6, 0, 1);
+        const ring = clamp(since / IDEAL, 0, 1.4) / 1.4;
+        g.hud.ring(ring, 0.86 / 1.4, 1.18 / 1.4, `${(s.v * 3.6).toFixed(1)}`);
+    }
+
+    private _touch(s: Swimmer, raceT: number, dt: number): void {
+        const g = this.game;
+        const over = (s.x - TOUCH_X) / Math.max(0.01, s.v);
+        s.time = raceT - over;
+        void dt;
+        s.phase = "done";
+        this._finishOrder.push(s);
+        const place = this._finishOrder.length;
+        g.fx.burst("splash", new Vector3(POOL.endX - 0.5, 0.1, poolLaneZ(s.lane)), 30, 0.3);
+        if (place === 1) {
+            g.audio.cheer(1.1, 3.5);
+            g.audio.applause(4, 1);
+            this.pool.crowd.cheer(1.2, 0.5);
+        }
+        if (s.c.isPlayer) {
+            g.hud.hidePrompt();
+            g.hud.hideRing();
+            g.hud.hideOxygen();
+            g.hud.touch(null);
+            const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
+            g.hud.banner(ord, { sub: s.time.toFixed(2), ms: 2600, color: place === 1 ? "#ffd166" : undefined });
+            g.hud.clock(s.time.toFixed(2), "FINAL");
+        }
+        if (!this._slowDone && place === 1) {
+            this._slowDone = true;
+            g.slowMo(0.3, 0.5);
+        }
+        g.hud.leaderboard(
+            "TOUCH",
+            this._finishOrder.map((x) => ({ flag: this.flag(x.c), name: this.short(x.c), value: x.time.toFixed(2), me: x.c.isPlayer }))
+        );
+    }
 }

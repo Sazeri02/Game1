@@ -57,7 +57,7 @@ export class TrackRace extends SportEvent {
         this._hurdles = hurdles;
         this._length = hurdles ? 110 : 100;
         this._startX = hurdles ? EVENTS_LAYOUT.hurdles.startX : EVENTS_LAYOUT.sprint.startX;
-        if (hurdles) this._mash.maxSpeed = 11.2;
+        if (hurdles) this._mash.maxSpeed = 10.6;
     }
 
     private get _me(): Runner | undefined {
@@ -77,7 +77,7 @@ export class TrackRace extends SportEvent {
             a.play("ready", { fade: 0, time: Math.random() * 3 });
             a.setExpression("determined");
             const skill = c.skill;
-            const base = this._hurdles ? 8.7 + diff * 0.45 : 9.95 + diff * 0.55;
+            const base = this._hurdles ? 7.95 + diff * 0.35 : 9.95 + diff * 0.55;
             this._runners.push({
                 c,
                 a,
@@ -89,7 +89,7 @@ export class TrackRace extends SportEvent {
                 finished: false,
                 time: 0,
                 dq: false,
-                vmax: base + skill * (this._hurdles ? 1.55 : 1.55) + noise() * 0.12,
+                vmax: base + skill * (this._hurdles ? 1.3 : 1.55) + noise() * 0.12,
                 tau: 1.05 + (1 - skill) * 0.35,
                 next: 0,
                 jumping: false,
@@ -307,9 +307,9 @@ export class TrackRace extends SportEvent {
         const remain = this._length - focus.dist;
         const speedK = clamp((focus.speed - 3) / 8, 0, 1);
         const laneFocus = laneZ(focus.lane);
-        if (remain < 14 && remain > -4 && this._finishOrder.length < 2) {
-            // head-on finish line shot looking back down the lanes
-            return { position: new Vector3(TRACK.finishX + 7.5, 1.3, laneFocus + 2.6), target: new Vector3(fx, 0.95, laneFocus - 0.3), fov: 0.6 };
+        if (remain < 14 && remain > -2 && this._finishOrder.length < 1) {
+            // finish line shot from the outside of the track, looking back down the lanes
+            return { position: new Vector3(TRACK.finishX + 9, 1.7, laneZ(8) + 2.8), target: new Vector3(fx - 1, 0.95, laneFocus), fov: 0.5 };
         }
         return {
             position: new Vector3(fx + 2.2 + speedK * 1.6, 1.55 + speedK * 0.35, laneFocus + 5.6 - speedK * 0.6),
@@ -388,6 +388,14 @@ export class TrackRace extends SportEvent {
                     r.speed = this._mash.speed;
                     g.hud.litKey("←", g.input.down("left"));
                     g.hud.litKey("→", g.input.down("right"));
+                }
+                // test bot: jump at the ideal spot
+                if (g.input.bot && this._hurdles && !r.jumping && r.started && r.next < EVENTS_LAYOUT.hurdles.count) {
+                    const hd = EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing;
+                    if (r.dist + r.speed * dt >= hd - 2.0) {
+                        r.dist = hd - 2.0;
+                        this._jump(r);
+                    }
                 }
                 // dip / jump
                 if (g.input.pressed("action")) {
@@ -482,7 +490,7 @@ export class TrackRace extends SportEvent {
             }
         }
         if (r.dip > 0) {
-            a.anim.overlay("dip", "stumble", { mask: "upper", fade: 0.08, weight: 0.6 });
+            a.anim.overlay("dip", "dip", { mask: "upper", fade: 0.08 });
         } else {
             a.anim.overlay("dip", null, { fade: 0.2 });
         }
