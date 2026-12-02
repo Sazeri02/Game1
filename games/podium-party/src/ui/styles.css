@@ -111,9 +111,17 @@ svg {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    /* safe: a page taller than the window starts at the top and scrolls, instead of losing its title */
+    justify-content: safe center;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
     pointer-events: auto;
     animation: screen-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.screen::-webkit-scrollbar {
+    display: none;
 }
 
 .screen.leaving {
@@ -1194,7 +1202,14 @@ table.ledger .num {
     font-family: var(--font-display);
     font-weight: 700;
     font-size: var(--t2);
+    line-height: 1;
     white-space: nowrap;
+}
+
+/* the holder line sits tight under the mark so the whole page fits a 720p window */
+table.ledger .hint {
+    line-height: 1.15;
+    margin-top: 1px;
 }
 
 table.ledger tr.player td {
@@ -2979,6 +2994,13 @@ input[type="range"]::-moz-range-thumb {
     }
     .ticket {
         width: 150px;
+    }
+}
+
+/* ---------------------------------------------------------------- laptop-height windows */
+@media (max-height: 800px) {
+    .page-title {
+        margin-bottom: 12px;
     }
 }
 

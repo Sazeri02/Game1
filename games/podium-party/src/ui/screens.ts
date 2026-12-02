@@ -644,16 +644,16 @@ export function records(game: Game): void {
         pageTitle("Records"),
         h(
             "div",
-            { class: "panel", style: { width: "min(720px, 94vw)" } },
+            { class: "panel", style: { width: "min(720px, 94vw)", padding: "16px 24px" } },
             h("table", { class: "ledger" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
-            h("div", { class: "row", style: { marginTop: "16px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
+            h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
             h(
                 "div",
                 { class: "star-track" },
                 h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach's notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${game.save.stars} of ${TOTAL_STARS}`)),
                 h("div", { class: "track" }, ...UNLOCKS.map((u) => h("div", { class: `step${game.save.stars >= u.stars ? " got" : ""}` }, h("div", { class: "n" }, String(u.stars)), h("div", { class: "t" }, u.name))))
             ),
-            h("div", { class: "row", style: { marginTop: "18px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
+            h("div", { class: "row", style: { marginTop: "12px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
         )
     );
     game.ui.show(el, { onBack: () => mainMenu(game) });
