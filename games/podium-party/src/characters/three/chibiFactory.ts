@@ -114,6 +114,32 @@ function capsule(r: number, len: number, radial = 12, cap = 5): THREE.BufferGeom
     return new THREE.CapsuleGeometry(r, len, cap, radial);
 }
 
+/**
+ * A tapered limb hanging from its joint (y = 0) down to the next joint (y = -len): rounded caps
+ * centred `inset` inside each joint, radius r0 at the top and r1 at the bottom. Neighbouring
+ * limbs share the radius at the joint between them, so a bent knee or elbow reads as one
+ * continuous shape instead of two capsules of different sizes meeting at a ring.
+ */
+function limb(r0: number, r1: number, len: number, inset = 0.03, radial = 14, capSeg = 5): THREE.BufferGeometry {
+    const pts: THREE.Vector2[] = [];
+    const yTop = -inset;
+    const yBot = -len + inset;
+    for (let i = 0; i <= capSeg; i++) {
+        const a = (i / capSeg) * (Math.PI / 2);
+        pts.push(new THREE.Vector2(Math.max(1e-4, r0 * Math.sin(a)), yTop + r0 * Math.cos(a)));
+    }
+    const mid = 4;
+    for (let i = 1; i < mid; i++) {
+        const t = i / mid;
+        pts.push(new THREE.Vector2(r0 + (r1 - r0) * t, yTop + (yBot - yTop) * t));
+    }
+    for (let i = 0; i <= capSeg; i++) {
+        const a = (i / capSeg) * (Math.PI / 2);
+        pts.push(new THREE.Vector2(Math.max(1e-4, r1 * Math.cos(a)), yBot - r1 * Math.sin(a)));
+    }
+    return new THREE.LatheGeometry(pts, radial);
+}
+
 /** A box whose edges are rounded with the given radius (smooth normals). */
 function roundedBox(w: number, h: number, d: number, r: number, seg = 6): THREE.BufferGeometry {
     const box = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
@@ -346,6 +372,11 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             add("chest", finish(cap, skin));
         }
     }
+
+    // ---------------- neck ----------------
+    // short and mostly hidden: it only shows when the head nods or turns, so there is never
+    // daylight between the jaw and the collar
+    add("neck", finish(place(capsule(0.056, 0.07, 12, 4), [0, 0.025, -0.005]), skin));
 
     // ---------------- head ----------------
     const R = BODY.headRadius;
@@ -700,9 +731,10 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     // ---------------- arms ----------------
     for (const side of ["L", "R"] as const) {
         const s = side === "L" ? 1 : -1;
-        const upper = place(capsule(0.05 * limbW, BODY.upperArm * h - 0.05, 12, 5), [0, (-BODY.upperArm * h) / 2, 0]);
+        // upper arm and forearm share their radius at the elbow
+        const upper = limb(0.054 * limbW, 0.045 * limbW, BODY.upperArm * h, 0.025);
         add(`shoulder${side}`, finish(upper, skin));
-        const fore = place(capsule(0.046 * limbW, BODY.foreArm * h - 0.04, 12, 5), [0, (-BODY.foreArm * h) / 2, 0]);
+        const fore = limb(0.045 * limbW, 0.039 * limbW, BODY.foreArm * h, 0.02);
         add(`elbow${side}`, finish(fore, skin));
         if (app.accessory === "wristbands" || app.accessory === "sweatbands") {
             add(`elbow${side}`, finish(place(new THREE.TorusGeometry(0.05 * limbW, 0.02, 8, 16), [0, -BODY.foreArm * h + 0.035, 0], [Math.PI / 2, 0, 0]), app.accessoryColor));
@@ -720,7 +752,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- legs ----------------
     for (const side of ["L", "R"] as const) {
-        const thigh = place(capsule(0.072 * limbW, BODY.thigh * h - 0.06, 12, 5), [0, (-BODY.thigh * h) / 2, 0]);
+        // thigh and shin share their radius at the knee
+        const thigh = limb(0.075 * limbW, 0.06 * limbW, BODY.thigh * h, 0.03);
         add(`thigh${side}`, finish(thigh, skin));
         // shorts leg: a flared tube that follows the thigh
         const s = side === "L" ? 1 : -1;
@@ -738,7 +771,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         place(leg, [s * 0.006, 0, 0], [0, 0, s * 0.06]);
         add(`thigh${side}`, finishCrisp(leg, (p) => (p.y < -0.112 * h ? col(accent) : col(app.shorts))));
         const shinLen = BODY.shin * h;
-        const shin = place(capsule(0.058 * limbW, shinLen - 0.05, 12, 5), [0, -shinLen / 2, 0]);
+        const shin = limb(0.06 * limbW, 0.047 * limbW, shinLen, 0.025);
         add(
             `knee${side}`,
             finishCrisp(shin, (p) => {
