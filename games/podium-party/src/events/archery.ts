@@ -133,7 +133,7 @@ export class Archery extends SportEvent {
         g.cam.shot({ position: new Vector3(AR.x - 6, 2.5, AR.z + 6), target: new Vector3(AR.targetX, 1.2, AR.z), fov: 0.6 }, true);
         g.hud.badge(this.info, "Final · 2 ends × 3 arrows");
         await this.showIntro();
-        const me = this.player;
+        const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
         for (this._end = 1; this._end <= ENDS; this._end++) {
             for (const c of this.field) {
                 if (c.isPlayer) continue;
@@ -144,7 +144,11 @@ export class Archery extends SportEvent {
             this._board();
             g.hud.banner(`End ${this._end}`, { small: true, ms: 1300 });
             await this.wait(1.2);
-            if (me) {
+            for (const me of humans) {
+                if (g.party) {
+                    g.hud.banner(`Player ${me.playerIndex}`, { small: true, ms: 1100 });
+                    await this.wait(0.8);
+                }
                 for (let k = 0; k < ARROWS; k++) {
                     const sc = await this._playerArrow(me, k + 1);
                     const list = this._scores.get(me.id) ?? [];

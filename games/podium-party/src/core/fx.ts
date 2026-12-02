@@ -1,6 +1,6 @@
 import { Color4, DynamicTexture, ParticleSystem, Vector3, type Scene, type Texture } from "../engine/babylon";
 
-type Kind = "dust" | "sand" | "splash" | "confetti" | "sparkle" | "smoke" | "grass" | "spray";
+type Kind = "dust" | "sand" | "splash" | "confetti" | "sparkle" | "smoke" | "grass" | "spray" | "firework" | "flash";
 
 interface Preset {
     capacity: number;
@@ -29,6 +29,8 @@ const PRESETS: Record<Kind, Preset> = {
     spray: { capacity: 600, color1: "#ffffffdd", color2: "#d8f6ffcc", colorDead: "#d8f6ff00", minSize: 0.05, maxSize: 0.14, minLife: 0.25, maxLife: 0.5, minPower: 0.8, maxPower: 2.2, gravity: -8, dir1: [-0.6, 0.8, -0.6], dir2: [0.6, 1.6, 0.6], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
     confetti: { capacity: 1500, color1: "#ff4d6dff", color2: "#ffd166ff", colorDead: "#3a86ff00", minSize: 0.08, maxSize: 0.18, minLife: 2.5, maxLife: 4.5, minPower: 4, maxPower: 10, gravity: -2.2, dir1: [-1, 2.5, -1], dir2: [1, 4, 1], texture: "square", blend: ParticleSystem.BLENDMODE_STANDARD, spin: true },
     sparkle: { capacity: 300, color1: "#fff6b0ff", color2: "#ffffffff", colorDead: "#ffd16600", minSize: 0.1, maxSize: 0.3, minLife: 0.3, maxLife: 0.7, minPower: 1, maxPower: 3.5, gravity: 0, dir1: [-1, -0.2, -1], dir2: [1, 1.5, 1], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
+    firework: { capacity: 2400, color1: "#ffffffff", color2: "#ffffffff", colorDead: "#ffffff00", minSize: 0.5, maxSize: 1.1, minLife: 1.0, maxLife: 1.8, minPower: 9, maxPower: 15, gravity: -4, dir1: [-1, -1, -1], dir2: [1, 1, 1], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
+    flash: { capacity: 400, color1: "#ffffffff", color2: "#fff6d0ff", colorDead: "#ffffff00", minSize: 0.35, maxSize: 0.6, minLife: 0.08, maxLife: 0.16, minPower: 0, maxPower: 0.01, gravity: 0, dir1: [0, 1, 0], dir2: [0, 1, 0], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
     smoke: { capacity: 120, color1: "#ffffffcc", color2: "#e6e6e6aa", colorDead: "#ffffff00", minSize: 0.3, maxSize: 0.7, minLife: 0.8, maxLife: 1.6, minPower: 0.3, maxPower: 1, gravity: 0.6, dir1: [-0.5, 0.5, -0.5], dir2: [0.5, 1.2, 0.5], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
 };
 
@@ -62,6 +64,7 @@ function makeTexture(scene: Scene, kind: Preset["texture"]): Texture {
 }
 
 const CONFETTI_COLORS = ["#ff4d6d", "#ffd166", "#06d6a0", "#3a86ff", "#f15bb5", "#ffffff", "#ff9f1c"];
+const FIREWORK_COLORS = ["#ff4d6d", "#ffd166", "#06d6a0", "#4cc9f0", "#f15bb5", "#ff9f1c", "#9b5de5"];
 
 /** Pooled particle bursts. */
 export class FX {
@@ -119,6 +122,12 @@ export class FX {
         ps.maxEmitBox.set(spread, spread * 0.5, spread);
         ps.minEmitPower = pr.minPower * power;
         ps.maxEmitPower = pr.maxPower * power;
+        if (kind === "firework") {
+            const c = Color4.FromHexString(FIREWORK_COLORS[(Math.random() * FIREWORK_COLORS.length) | 0] + "ff");
+            ps.color1 = c;
+            ps.color2 = new Color4(Math.min(1, c.r + 0.3), Math.min(1, c.g + 0.3), Math.min(1, c.b + 0.3), 1);
+            ps.colorDead = new Color4(c.r, c.g, c.b, 0);
+        }
         if (kind === "confetti") {
             const a = CONFETTI_COLORS[(Math.random() * CONFETTI_COLORS.length) | 0];
             const b = CONFETTI_COLORS[(Math.random() * CONFETTI_COLORS.length) | 0];
@@ -133,6 +142,19 @@ export class FX {
         for (let i = 0; i < bursts; i++) {
             const p = center.add(new Vector3((Math.random() - 0.5) * size, 0, (Math.random() - 0.5) * size));
             this.burst("confetti", p, 120, 1.5, 1);
+        }
+    }
+
+    /** A volley of fireworks bursting above a point over the next couple of seconds. */
+    public fireworks(center: Vector3, count = 6, spread = 60): void {
+        for (let i = 0; i < count; i++) {
+            setTimeout(
+                () => {
+                    const p = center.add(new Vector3((Math.random() - 0.5) * spread, Math.random() * 15, (Math.random() - 0.5) * spread));
+                    this.burst("firework", p, 260, 0.3, 1);
+                },
+                i * 380 + Math.random() * 200
+            );
         }
     }
 

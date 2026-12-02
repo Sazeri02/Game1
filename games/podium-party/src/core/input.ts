@@ -6,20 +6,24 @@
  *   up / down    : menus, aim
  *   confirm/back : menus
  */
-export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight";
+export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p2l" | "p2r" | "p2a";
 
+/**
+ * Solo play: every mash/action key works. Party (2 players, one keyboard):
+ * Player 1 = A / D + W (or Space), Player 2 = ← / → + ↑ (or Enter). Gamepad 1 / 2 likewise.
+ */
 const KEYMAP: Record<string, Action[]> = {
-    ArrowLeft: ["left", "aimLeft"],
-    KeyA: ["left", "aimLeft"],
-    ArrowRight: ["right", "aimRight"],
-    KeyD: ["right", "aimRight"],
-    Space: ["action"],
-    ArrowUp: ["up"],
-    KeyW: ["up"],
+    ArrowLeft: ["left", "aimLeft", "p2l"],
+    KeyA: ["left", "aimLeft", "p1l"],
+    ArrowRight: ["right", "aimRight", "p2r"],
+    KeyD: ["right", "aimRight", "p1r"],
+    Space: ["action", "p1a"],
+    ArrowUp: ["up", "p2a"],
+    KeyW: ["up", "p1a"],
     ArrowDown: ["down"],
     KeyS: ["down"],
-    Enter: ["confirm"],
-    NumpadEnter: ["confirm"],
+    Enter: ["confirm", "p2a"],
+    NumpadEnter: ["confirm", "p2a"],
     Escape: ["back", "pause"],
     Backspace: ["back"],
     KeyP: ["pause"],
@@ -42,8 +46,8 @@ interface ActionState {
 export class Input {
     private readonly _state = new Map<Action, ActionState>();
     private readonly _sources = new Map<Action, Set<string>>();
-    private _lastMash: "left" | "right" | null = null;
-    private readonly _mashTimes: number[] = [];
+    /** Mash tracking per channel: 0 = solo (any keys), 1 = player 1, 2 = player 2. */
+    private readonly _mash = [0, 1, 2].map(() => ({ last: null as "left" | "right" | null, times: [] as number[], good: 0, bad: 0 }));
     private _gpPrev: boolean[] = [];
     private _now = 0;
     /** Analog aim from sticks / pointer (-1..1). */
@@ -57,7 +61,7 @@ export class Input {
     public onAnyPress: ((a: Action) => void) | null = null;
 
     constructor() {
-        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight"];
+        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p2l", "p2r", "p2a"];
         for (const a of all) {
             this._state.set(a, { down: false, pressed: false, released: false, pressedNext: false, releasedNext: false, pressTime: 0 });
             this._sources.set(a, new Set());
@@ -94,7 +98,9 @@ export class Input {
             st.down = true;
             st.pressedNext = true;
             st.pressTime = this._now;
-            if (a === "left" || a === "right") this._registerMash(a);
+            if (a === "left" || a === "right") this._registerMash(0, a);
+            else if (a === "p1l" || a === "p1r") this._registerMash(1, a === "p1l" ? "left" : "right");
+            else if (a === "p2l" || a === "p2r") this._registerMash(2, a === "p2l" ? "left" : "right");
             this.onAnyPress?.(a);
         }
     }
@@ -116,41 +122,43 @@ export class Input {
         else this._release(a, id);
     }
 
-    private _alternations = 0;
-    private _sameSide = 0;
-
-    private _registerMash(side: "left" | "right"): void {
-        if (this._lastMash !== side) {
-            this._alternations++;
-            this._mashTimes.push(this._now);
+    private _registerMash(ch: number, side: "left" | "right"): void {
+        const m = this._mash[ch];
+        if (m.last !== side) {
+            m.good++;
+            m.times.push(this._now);
         } else {
-            this._sameSide++;
+            m.bad++;
         }
-        this._lastMash = side;
+        m.last = side;
     }
 
-    /** Number of correct alternating mash presses since the last call. */
-    public consumeMash(): { good: number; bad: number } {
-        if (this.bot) return { good: 2, bad: 0 };
-        const r = { good: this._alternations, bad: this._sameSide };
-        this._alternations = 0;
-        this._sameSide = 0;
+    /** Correct alternating presses (and same-side repeats) since the last call. */
+    public consumeMash(ch = 0): { good: number; bad: number } {
+        if (this.bot && ch <= 1) return { good: 2, bad: 0 };
+        const m = this._mash[ch];
+        const r = { good: m.good, bad: m.bad };
+        m.good = 0;
+        m.bad = 0;
         return r;
     }
 
     /** Alternating presses per second over the last `window` seconds. */
-    public mashRate(window = 0.6): number {
-        if (this.bot) return 12.5;
+    public mashRate(window = 0.6, ch = 0): number {
+        if (this.bot && ch <= 1) return 12.5;
+        const m = this._mash[ch];
         const cutoff = this._now - window;
-        while (this._mashTimes.length && this._mashTimes[0] < cutoff) this._mashTimes.shift();
-        return this._mashTimes.length / window;
+        while (m.times.length && m.times[0] < cutoff) m.times.shift();
+        return m.times.length / window;
     }
 
     public resetMash(): void {
-        this._lastMash = null;
-        this._mashTimes.length = 0;
-        this._alternations = 0;
-        this._sameSide = 0;
+        for (const m of this._mash) {
+            m.last = null;
+            m.times.length = 0;
+            m.good = 0;
+            m.bad = 0;
+        }
     }
 
     public down(a: Action): boolean {
@@ -196,15 +204,19 @@ export class Input {
         for (const gp of pads) {
             if (!gp) continue;
             const b = (i: number) => !!gp.buttons[i]?.pressed;
+            const pl = gp.index === 0 ? "p1" : "p2";
+            const L = `${pl}l` as Action;
+            const R = `${pl}r` as Action;
+            const A = `${pl}a` as Action;
             const map: [number, Action[]][] = [
-                [0, ["left", "confirm"]], // A
-                [1, ["right", "back"]], // B
-                [2, ["action"]], // X
-                [3, ["action"]], // Y
-                [4, ["left"]], // LB
-                [5, ["right"]], // RB
-                [6, ["left"]], // LT
-                [7, ["right"]], // RT
+                [0, ["left", "confirm", L]], // A
+                [1, ["right", "back", R]], // B
+                [2, ["action", A]], // X
+                [3, ["action", A]], // Y
+                [4, ["left", L]], // LB
+                [5, ["right", R]], // RB
+                [6, ["left", L]], // LT
+                [7, ["right", R]], // RT
                 [9, ["pause"]], // Start
                 [12, ["up"]],
                 [13, ["down"]],
@@ -241,5 +253,49 @@ export class Input {
             this.aimX = ax;
             this.aimY = ay;
         }
+    }
+}
+
+/** The controls of one competitor: solo (channel 0) uses every key, party players use their own set. */
+export class Controls {
+    constructor(
+        private readonly _input: Input,
+        public readonly channel: 0 | 1 | 2
+    ) {}
+
+    private _a(base: "left" | "right" | "action"): Action {
+        if (this.channel === 0) return base;
+        return `p${this.channel}${base[0]}` as Action;
+    }
+
+    public get bot(): boolean {
+        return this._input.bot && this.channel <= 1;
+    }
+
+    public pressed(a: "left" | "right" | "action"): boolean {
+        return this._input.pressed(this._a(a));
+    }
+
+    public down(a: "left" | "right" | "action"): boolean {
+        return this._input.down(this._a(a));
+    }
+
+    public released(a: "left" | "right" | "action"): boolean {
+        return this._input.released(this._a(a));
+    }
+
+    public consumeMash(): { good: number; bad: number } {
+        return this._input.consumeMash(this.channel);
+    }
+
+    public mashRate(window = 0.55): number {
+        return this._input.mashRate(window, this.channel);
+    }
+
+    /** Key labels for prompts. */
+    public get keys(): { left: string; right: string; action: string } {
+        if (this.channel === 1) return { left: "A", right: "D", action: "W" };
+        if (this.channel === 2) return { left: "←", right: "→", action: "↑" };
+        return { left: "←", right: "→", action: "SPACE" };
     }
 }

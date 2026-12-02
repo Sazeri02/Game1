@@ -76,7 +76,7 @@ export abstract class FieldEvent extends SportEvent {
 
     /** Runs all rounds. */
     protected async runRounds(): Promise<void> {
-        const me = this.player;
+        const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
         for (this.round = 1; this.round <= this.rounds; this.round++) {
             const ai = this.field.filter((c) => !c.isPlayer);
             // pick a rival to show live: the current AI leader (or strongest) - rotates per round
@@ -95,7 +95,8 @@ export abstract class FieldEvent extends SportEvent {
                 this.showBoard();
                 this.returnToBench(showcase);
             }
-            if (me) {
+            for (const me of humans) {
+                if (this.game.party) this.game.hud.banner(`Player ${me.playerIndex}`, { small: true, ms: 1100 });
                 const v = await this.attempt(me, false);
                 this.addMark(me, v);
                 this.showBoard();

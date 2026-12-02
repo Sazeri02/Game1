@@ -39,7 +39,12 @@ Node 20+ is required.
 | Action (jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
-| Pause | `Esc` / `P` | Start | — |
+| Pause | `Esc` / `P` | Start | ❚❚ button |
+
+**2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
+Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Sprint, hurdles and swimming are
+head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
+*My Athlete → Player 2*.
 
 ## Events
 
@@ -60,7 +65,7 @@ live each round and keep a live leaderboard. Difficulty: Easy / Normal / Hard.
 
 * **Summer Games** — the championship: the same 8 athletes contest all 7 events; top 3 earn medals for
   their nation's medal table; podium ceremony with medals, rising flags and an anthem after each event.
-* **Quick Play** — any single event against random rivals, with retry.
+* **Quick Play** — any single event against random rivals, with retry. Solo or **2-player party**.
 * **My Athlete** — name, nation (33 nations with drawn flags), skin, 10 hairstyles, hair colour, lashes,
   shoes, accessory (headband / glasses / wristbands), build and height. Kit colours follow your nation.
 * **Records** — game records (seeded with real-world marks) and personal bests, career medals.
@@ -126,7 +131,7 @@ the automated playtests) · `?maxdt=0.2` (larger frame-time cap for very slow ma
 ## Known pre-alpha limitations
 
 * AI rivals in field events are mostly simulated (one rival per round is shown live).
-* No online play or local multiplayer yet; audio is synthesised placeholders.
+* No online play yet (local 2-player only); audio is synthesised placeholders.
 * Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
 
 ## Originality note

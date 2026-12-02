@@ -135,7 +135,7 @@ export class Hammer extends FieldEvent {
         };
         this._spin = s;
         this._placeHammer(s);
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? " · YOU" : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? (this.game.party ? ` · PLAYER ${c.playerIndex}` : " · YOU") : ""}`);
         g.cam.follow(() => this._shot(s), true, 3, 5);
         if (c.isPlayer) {
             g.hud.prompt(["SPACE"], "Press to start the swings");
@@ -326,7 +326,10 @@ export class Hammer extends FieldEvent {
             // rivals throw to a skill-based mark (frame-rate independent); fouls go wide
             const m = this.simulate(s.c);
             if (isFinite(m)) v = Math.sqrt((m * 9.81) / Math.sin(2 * elev)) * 0.985;
-            else dev = SECTOR_HALF * 1.4 * Math.sign(dev || 1);
+            else {
+                dev = SECTOR_HALF * 1.4 * Math.sign(dev || 1);
+                s.angle = RELEASE_ANGLE + dev;
+            }
         }
         const dir = new Vector3(-Math.sin(s.angle), 0, Math.cos(s.angle));
         s.pos.copyFrom(this._ball.position);

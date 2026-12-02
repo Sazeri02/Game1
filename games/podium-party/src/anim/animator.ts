@@ -97,6 +97,11 @@ export class Animator {
         });
     }
 
+    /** Drops every overlay layer immediately. */
+    public clearOverlays(): void {
+        this._overlays.clear();
+    }
+
     public update(dt: number): Pose {
         const out = this.pose;
         if (!this._states.length) {

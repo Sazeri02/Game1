@@ -4,7 +4,7 @@ import { randomAppearance, rng } from "../characters/appearance";
 import { AudioSystem } from "../core/audio";
 import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
-import { Input } from "../core/input";
+import { Controls, Input } from "../core/input";
 import { Renderer } from "../core/renderer";
 import { createEvent } from "../events/registry";
 import type { SportEvent } from "../events/base";
@@ -16,7 +16,7 @@ import { Pool } from "../world/pool";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
 import { Championship } from "./championship";
-import { NATIONS, randomName } from "./nations";
+import { NATIONS, nationByCode, randomName } from "./nations";
 import { Save } from "./save";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
@@ -71,7 +71,12 @@ export class Game {
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
         this.input.bot = this.debug.get("bot") === "1";
+        this.ui.hud.onPause = () => this.pause();
         window.addEventListener("pointerdown", () => this.audio.unlock());
+        // auto-pause when the tab/app goes to the background mid-event
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden && this._event && !this._paused) this.pause();
+        });
     }
 
     public get hud(): Hud {
@@ -147,6 +152,15 @@ export class Game {
         this.input.endFrame();
     }
 
+    /** Camera flashes popping in the stands. */
+    public cameraFlashes(count = 40, seconds = 1.5): void {
+        const seats = this.venue === "stadium" ? this.stadium.flashSeats : [];
+        if (!seats.length) return;
+        for (let i = 0; i < count; i++) {
+            setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
+        }
+    }
+
     /** Briefly slow time (e.g. photo finishes, big landings). */
     public slowMo(scale: number, seconds: number): void {
         this._timeTarget = scale;
@@ -180,7 +194,7 @@ export class Game {
     public hideAllAthletes(): void {
         for (const a of this._athletes.values()) {
             a.setVisible(false);
-            a.lookAt(null);
+            a.reset();
         }
     }
 
@@ -192,18 +206,41 @@ export class Game {
     public playerCompetitor(): Competitor {
         const p = this.save.data.profile;
         const nation = this.save.nation;
-        return { id: "player", name: p.name || "Player", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts, accessoryColor: p.appearance.accessoryColor }, isPlayer: true, skill: 1 };
+        return { id: "player", name: p.name || "Player", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts, accessoryColor: p.appearance.accessoryColor }, isPlayer: true, skill: 1, playerIndex: 1 };
+    }
+
+    /** Second human in party mode. */
+    public player2Competitor(): Competitor {
+        const p = this.save.data.profile2;
+        const nation = nationByCode(p.nation);
+        return { id: "player2", name: p.name || "Player Two", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts }, isPlayer: true, skill: 1, playerIndex: 2 };
+    }
+
+    /** True while a 2-player party game is running. */
+    public party = false;
+    private readonly _controls = new Map<number, Controls>();
+
+    /** Input for a human competitor: solo players use every key; party players their own set. */
+    public controls(c: Competitor): Controls {
+        const ch = this.party && c.playerIndex ? c.playerIndex : 0;
+        let ctl = this._controls.get(ch);
+        if (!ctl) {
+            ctl = new Controls(this.input, ch as 0 | 1 | 2);
+            this._controls.set(ch, ctl);
+        }
+        return ctl;
     }
 
     /** Rebuilds the player's athlete (after customising). */
-    public refreshPlayer(): void {
-        this.disposeAthlete("player");
+    public refreshPlayer(which: 1 | 2 = 1): void {
+        this.disposeAthlete(which === 2 ? "player2" : "player");
     }
 
     public makeOpponents(count: number, seed = Math.floor(Math.random() * 1e9)): Competitor[] {
         const r = rng(seed);
         const playerNation = this.save.data.profile.nation;
-        const pool = NATIONS.filter((n) => n.code !== playerNation);
+        const p2Nation = this.party ? this.save.data.profile2.nation : "";
+        const pool = NATIONS.filter((n) => n.code !== playerNation && n.code !== p2Nation);
         const picks: Competitor[] = [];
         const used = new Set<number>();
         const diff = this.save.data.settings.difficulty;
@@ -249,7 +286,8 @@ export class Game {
         this.audio.setCrowd(0.15);
     }
 
-    public setAttractMode(mode: "orbit" | "editor" | "events"): void {
+    public setAttractMode(mode: "orbit" | "editor" | "events", which: 1 | 2 = 1): void {
+        if (this._attract) this._attract.editorWhich = which;
         this._attract?.setMode(mode);
     }
 
@@ -265,6 +303,7 @@ export class Game {
         const ev = createEvent(id, this, field);
         this._event = ev;
         ev.start();
+        if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);
         this.ui.fadeIn();
         let outcome: EventOutcome | null = null;
         try {

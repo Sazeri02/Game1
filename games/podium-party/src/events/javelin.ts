@@ -121,7 +121,7 @@ export class Javelin extends FieldEvent {
             pitch: 0.15,
         };
         this._throw = t;
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? " · YOU" : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? (this.game.party ? ` · PLAYER ${c.playerIndex}` : " · YOU") : ""}`);
         g.cam.follow(() => this._shot(t), true, 4, 6);
         if (c.isPlayer) {
             g.hud.prompt(["←", "→"], "Mash to run up!");

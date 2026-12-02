@@ -12,6 +12,8 @@ export interface Competitor {
     isPlayer: boolean;
     /** AI strength 0..1 */
     skill: number;
+    /** Party mode: which human player (1 or 2) controls this athlete. */
+    playerIndex?: 1 | 2;
 }
 
 export interface ResultRow {

@@ -20,6 +20,8 @@ export class Attract {
     private readonly _demo: Competitor[] = [];
     private _joggers: { a: Athlete; u: number; lane: number; speed: number }[] = [];
     private _spin = 0;
+    /** Which player the editor turntable shows. */
+    public editorWhich: 1 | 2 = 1;
 
     constructor(private readonly _game: Game) {
         const r = rng(4242);
@@ -52,7 +54,7 @@ export class Attract {
         const g = this._game;
         g.hideAllAthletes();
         const fx = TRACK.finishX - 6;
-        const player = g.athleteFor(g.playerCompetitor());
+        const player = g.athleteFor(this._mode === "editor" && this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
         player.setVisible(true);
         if (this._mode === "editor") {
             player.teleport(new Vector3(fx, 0, laneZ(4)), 0.5);
@@ -97,7 +99,7 @@ export class Attract {
         const fx = TRACK.finishX - 6;
         const center = new Vector3(fx, 1.0, laneZ(3.5));
         if (this._mode === "editor") {
-            const player = g.athleteFor(g.playerCompetitor());
+            const player = g.athleteFor(this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
             this._spin += dt * 0.35;
             player.heading = 0.2 + Math.sin(this._spin) * 0.45;
             const p = player.position;

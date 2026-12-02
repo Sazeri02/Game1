@@ -418,6 +418,8 @@ export class AudioSystem {
         if (!this._ctx || !this._song) return;
         const song = SONGS[this._song];
         const stepDur = 60 / song.bpm / 4;
+        // after the tab was hidden, don't blast all the missed notes at once
+        if (this._nextStep < this.t - 0.2) this._nextStep = this.t + 0.05;
         while (this._nextStep < this.t + 0.12) {
             this._playStep(song, this._step, this._nextStep, stepDur);
             this._step++;

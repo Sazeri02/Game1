@@ -126,6 +126,8 @@ export class Ceremony {
         g.cam.shot({ position: new Vector3(P.x - 2, 6.5, P.z + 12), target: new Vector3(P.x, 3.5, P.z - 2), fov: 0.85 });
         await this._wait(3.0);
         g.fx.confettiRain(new Vector3(P.x, 6, P.z), 8, 6);
+        g.fx.fireworks(new Vector3(P.x, 45, P.z - 40), 7, 70);
+        g.cameraFlashes(80, 2.5);
         g.audio.cheer(1, 3);
         aths.forEach((a, i) => {
             a.lookAt(null);

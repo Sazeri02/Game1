@@ -78,15 +78,15 @@ export function mainMenu(game: Game): void {
 }
 
 // ---------------------------------------------------------------------------------------
-export function athleteEditor(game: Game, onDone?: () => void): void {
-    game.setAttractMode("editor");
+export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1): void {
+    game.setAttractMode("editor", which);
     const save = game.save;
-    const prof = save.data.profile;
+    const prof = which === 2 ? save.data.profile2 : save.data.profile;
     const app = prof.appearance;
     const rebuild = () => {
         save.write();
-        game.refreshPlayer();
-        game.setAttractMode("editor");
+        game.refreshPlayer(which);
+        game.setAttractMode("editor", which);
     };
     const swatchRow = (colors: string[], current: () => string, set: (c: string) => void) => {
         const row = h("div", { class: "swatches" });
@@ -169,10 +169,15 @@ export function athleteEditor(game: Game, onDone?: () => void): void {
     const done = () => {
         nameInput.blur();
         save.write();
-        game.refreshPlayer();
+        game.refreshPlayer(which);
         if (onDone) onDone();
         else mainMenu(game);
     };
+    const tabs = h(
+        "div",
+        { class: "tabs" },
+        ...([1, 2] as const).map((n) => h("button", { class: `chip${n === which ? " selected" : ""}`, "data-nav": true, onclick: () => n !== which && athleteEditor(game, onDone, n) }, n === 1 ? "Player 1" : "Player 2 (party)"))
+    );
     const el = h(
         "div",
         { class: "editor" },
@@ -180,6 +185,7 @@ export function athleteEditor(game: Game, onDone?: () => void): void {
             "div",
             { class: "panel" },
             h("div", { class: "title-bar", style: { fontSize: "34px", marginBottom: "6px" } }, "My Athlete"),
+            tabs,
             h("h3", {}, "Name"),
             nameInput,
             h("h3", {}, "Nation", nationLabel),
@@ -221,15 +227,47 @@ function eventCard(game: Game, id: EventId, onPick: () => void, extra?: HTMLElem
     );
 }
 
+function playersChips(game: Game): HTMLElement {
+    const row = h("div", { class: "row panel", style: { padding: "8px 14px" } });
+    const render = () => {
+        row.innerHTML = "";
+        row.append(h("span", { style: { fontSize: "16px" } }, "Players:"));
+        for (const n of [1, 2]) {
+            row.append(
+                h(
+                    "button",
+                    {
+                        class: `chip${(game.party ? 2 : 1) === n ? " selected" : ""}`,
+                        "data-nav": true,
+                        onclick: () => {
+                            game.party = n === 2;
+                            render();
+                            hint.style.display = game.party ? "block" : "none";
+                        },
+                    },
+                    n === 1 ? "1P" : "2P Party"
+                )
+            );
+        }
+    };
+    const hint = h("div", { class: "panel", style: { padding: "8px 14px", fontSize: "15px", display: game.party ? "block" : "none", marginTop: "12px" } }, "Party controls — P1: ", keycaps(["A", "D", "W"]), " · P2: ", keycaps(["←", "→", "↑"]), " · or two gamepads. Field events take turns.");
+    render();
+    const wrap = h("div", {}, row);
+    (wrap as any).hint = hint;
+    return wrap;
+}
+
 export function eventSelect(game: Game): void {
     game.championship = null;
     game.setAttractMode("events");
+    const players = playersChips(game);
     const el = h(
         "div",
         {},
         h("div", { class: "title-bar" }, "Quick Play"),
         h("div", { class: "cards" }, ...EVENT_ORDER.map((id) => eventCard(game, id, () => void playQuick(game, id)))),
-        h("div", { class: "row", style: { marginTop: "24px" } }, h("button", { "data-nav": true, onclick: () => mainMenu(game) }, "◀ Back"), difficultyChips(game))
+        h("div", { class: "row wrap", style: { marginTop: "24px", justifyContent: "center" } }, h("button", { "data-nav": true, onclick: () => mainMenu(game) }, "◀ Back"), players, difficultyChips(game)),
+        (players as any).hint
     );
     game.ui.show(el, { onBack: () => mainMenu(game) });
 }
@@ -262,8 +300,8 @@ function difficultyChips(game: Game): HTMLElement {
 }
 
 async function playQuick(game: Game, id: EventId, field?: Competitor[]): Promise<void> {
-    const f = field ?? [game.playerCompetitor(), ...game.makeOpponents(7)];
-    game.pruneAthletes(new Set([...f.map((c) => c.id), "player", ...Array.from({ length: 6 }, (_, i) => `demo-${i}`)]));
+    const f = field ?? (game.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)]);
+    game.pruneAthletes(new Set([...f.map((c) => c.id), "player", "player2", ...Array.from({ length: 6 }, (_, i) => `demo-${i}`)]));
     const outcome = await game.runEvent(id, f);
     if (!outcome) return;
     tallyMedals(game, outcome);
@@ -309,13 +347,18 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             "tr",
             { class: r.competitor.isPlayer ? "player" : "", style: { animationDelay: `${i * 0.06}s` } },
             h("td", {}, h("span", { class: `rank-badge r${isFinite(r.value) ? r.rank : 9}` }, isFinite(r.value) ? String(r.rank) : "-")),
-            h("td", {}, h("div", { class: "row" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation) }), h("span", {}, r.competitor.name), r.competitor.isPlayer ? h("span", { class: "stamp pb" }, "YOU") : null)),
+            h("td", {}, h("div", { class: "row" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation) }), h("span", {}, r.competitor.name), r.competitor.isPlayer ? h("span", { class: "stamp pb" }, game.party ? `P${r.competitor.playerIndex}` : "YOU") : null)),
             h("td", { style: { fontSize: "14px", opacity: "0.75" } }, r.note ?? ""),
             h("td", {}, r.display, r.note?.includes("WR") ? h("span", { class: "stamp" }, "RECORD") : null)
         )
     );
     const me = o.playerRow;
-    const headline = !me ? "Results" : !isFinite(me.value) ? "No mark..." : me.rank === 1 ? "🥇 GOLD!" : me.rank === 2 ? "🥈 Silver!" : me.rank === 3 ? "🥉 Bronze!" : `${me.rank}th place`;
+    let headline = !me ? "Results" : !isFinite(me.value) ? "No mark..." : me.rank === 1 ? "🥇 GOLD!" : me.rank === 2 ? "🥈 Silver!" : me.rank === 3 ? "🥉 Bronze!" : `${me.rank}th place`;
+    const humans = o.rows.filter((r) => r.competitor.isPlayer);
+    if (game.party && humans.length === 2) {
+        const [a, b] = humans; // rows are sorted best-first
+        headline = isFinite(a.value) && a.value !== b.value ? `${a.competitor.name} wins the duel!` : "It's a tie!";
+    }
     const cont = h("button", { class: "primary", "data-nav": true, onclick: once(() => actions.onContinue()) }, "Continue ▶");
     const el = h(
         "div",
@@ -335,6 +378,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
 
 // ---------------------------------------------------------------------------------------
 export function championshipStart(game: Game): void {
+    game.party = false;
     game.setAttractMode("events");
     const begin = () => {
         game.championship = new Championship(game);
@@ -447,6 +491,8 @@ export function championshipFinal(game: Game): void {
     game.stadium.crowd.cheer(1.2, 0.6);
     game.stadium.crowd.waving = true;
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
+    game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
+    game.cameraFlashes(120, 3);
     const el = h(
         "div",
         {},

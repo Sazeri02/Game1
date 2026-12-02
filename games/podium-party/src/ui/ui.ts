@@ -222,6 +222,21 @@ export class Hud {
         }
     }
 
+    /** Set by the game: called by the on-screen pause button. */
+    public onPause: (() => void) | null = null;
+
+    /** Small on-screen pause button (useful on touch devices). */
+    public pauseButton(show: boolean): void {
+        if (!show) {
+            this._remove("pause");
+            return;
+        }
+        this._part("pause", () => {
+            const b = h("button", { class: "small", style: { position: "absolute", top: "18px", left: "50%", transform: "translateX(-50%)", pointerEvents: "auto", padding: "6px 14px" }, onclick: () => this.onPause?.() }, "❚❚");
+            return b;
+        });
+    }
+
     public clear(): void {
         for (const k of Array.from(this._parts.keys())) this._remove(k);
         this.el.querySelectorAll(".banner, .popup").forEach((e) => e.remove());
@@ -272,7 +287,24 @@ export class Hud {
     public prompt(keys: string[], text: string): void {
         const p = this._part("prompt", () => h("div", { class: "prompt" }));
         p.innerHTML = "";
-        p.append(keycaps(keys), h("span", {}, text));
+        p.append(keycaps(this._deviceKeys(keys)), h("span", {}, this._deviceText(text)));
+    }
+
+    /** Translate keyboard labels for the device the player is using. */
+    private _deviceKeys(keys: string[]): string[] {
+        const dev = this._input.lastDevice;
+        if (dev === "keyboard") return keys;
+        const pad: Record<string, string> = { "←": "A", "→": "B", SPACE: "X", "HOLD SPACE": "HOLD X", "↑": "↑", "↓": "↓" };
+        const touch: Record<string, string> = { "←": "L", "→": "R", SPACE: "ACTION", "HOLD SPACE": "HOLD ACTION" };
+        const map = dev === "gamepad" ? pad : touch;
+        return keys.map((k) => map[k] ?? k);
+    }
+
+    private _deviceText(text: string): string {
+        const dev = this._input.lastDevice;
+        if (dev === "gamepad") return text.replace(/\bSPACE\b/g, "X");
+        if (dev === "touch") return text.replace(/\bSPACE\b/g, "ACTION");
+        return text;
     }
 
     /** Highlights keycaps in the prompt whose label matches. */
@@ -298,6 +330,25 @@ export class Hud {
 
     public hideMeter(): void {
         this._remove("meter");
+    }
+
+    /** Party mode: one compact speed meter per player (value < 0 hides it). */
+    public duoMeter(player: number, v: number, label: string): void {
+        const key = `duo${player}`;
+        if (v < 0) {
+            this._remove(key);
+            return;
+        }
+        const m = this._part(key, () => {
+            const el = h("div", { class: "meter duo" }, h("div", { class: "fill" }), h("div", { class: "label" }));
+            el.style.width = "min(300px, 40vw)";
+            el.style.bottom = "150px";
+            el.style.left = player === 1 ? "calc(25% )" : "calc(75%)";
+            el.style.borderColor = player === 1 ? "#ff4d6d" : "#4cc9f0";
+            return el;
+        });
+        (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
+        (m.querySelector(".label") as HTMLElement).textContent = label;
     }
 
     /** Semi-circular angle gauge (0..90 degrees) with an ideal zone. */
@@ -358,7 +409,7 @@ export class Hud {
             h("div", { class: "icon" }, info.icon),
             h("h2", {}, info.name),
             h("div", { class: "tag" }, info.tagline),
-            ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(c.keys), h("span", {}, c.text))),
+            ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
             h("div", { class: "rec" }, recordText, pbText ? h("div", {}, pbText) : null),
             h("div", { style: { marginTop: "16px" } }, h("button", { class: "primary", "data-nav": true, onclick: onStart }, "Let's go!"))
         );
@@ -382,9 +433,10 @@ export class Hud {
     }
 
     /** Circular rhythm meter: a pointer travelling round with a target window. */
-    public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false): void {
-        const r = this._part("ring", () => {
+    public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false, key = "", xPct = 50): void {
+        const r = this._part(`ring${key}`, () => {
             const el = h("div", { class: "ring-meter" });
+            el.style.left = `${xPct}%`;
             el.innerHTML = `<svg width="170" height="170" viewBox="-85 -85 170 170">
                 <circle r="64" fill="rgba(27,31,75,0.85)" stroke="#fff" stroke-width="6"/>
                 <path class="win" fill="none" stroke="#06d6a0" stroke-width="16" stroke-linecap="round"/>
@@ -406,20 +458,27 @@ export class Hud {
         r.querySelector(".lbl")!.textContent = label;
     }
 
-    public hideRing(): void {
-        this._remove("ring");
+    public hideRing(key = ""): void {
+        this._remove(`ring${key}`);
     }
 
-    public oxygen(v: number, flashing = false): void {
-        const o = this._part("o2", () => h("div", { class: "oxygen" }, h("div", { class: "fill" }), h("div", { class: "label" }, "O₂")));
+    public oxygen(v: number, flashing = false, key = ""): void {
+        const o = this._part(`o2${key}`, () => {
+            const el = h("div", { class: "oxygen" }, h("div", { class: "fill" }), h("div", { class: "label" }, key ? `P${key}` : "O₂"));
+            if (key === "2") {
+                el.style.left = "auto";
+                el.style.right = "24px";
+            }
+            return el;
+        });
         const f = o.querySelector(".fill") as HTMLElement;
         f.style.height = `${Math.max(0, Math.min(1, v)) * 100}%`;
         f.style.background = v < 0.25 ? "linear-gradient(0deg,#ff4d6d,#ffb3c1)" : "";
         o.style.borderColor = flashing ? "#ffd166" : "#fff";
     }
 
-    public hideOxygen(): void {
-        this._remove("o2");
+    public hideOxygen(key = ""): void {
+        this._remove(`o2${key}`);
     }
 
     public custom(key: string, el: HTMLElement | null): void {

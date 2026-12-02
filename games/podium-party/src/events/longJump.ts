@@ -108,7 +108,7 @@ export class LongJump extends FieldEvent {
             lastFoot: 0,
         };
         this._jump = j;
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? " · YOU" : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? (this.game.party ? ` · PLAYER ${c.playerIndex}` : " · YOU") : ""}`);
         g.cam.follow(() => this._shot(j), true, 4, 6);
         if (c.isPlayer) {
             g.hud.prompt(["←", "→"], "Mash to sprint down the runway!");

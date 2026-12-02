@@ -57,6 +57,8 @@ export class Stadium {
     public readonly receivers: Mesh[] = [];
     private readonly _flags: Mesh[] = [];
     private _t = 0;
+    /** A sample of seat positions for camera-flash effects. */
+    public readonly flashSeats: Vector3[] = [];
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("stadium", _scene);
@@ -65,6 +67,7 @@ export class Stadium {
         this._buildInfield();
         this._buildFieldEvents();
         const seats = this._buildStands();
+        for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats);
         for (const m of this.crowd.meshes) m.parent = this.root;
         this._buildRoof();

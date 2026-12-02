@@ -31,6 +31,9 @@ interface Runner {
     dip: number;
     celebrated: boolean;
     lastFoot: number;
+    /** humans only: mash -> speed */
+    mash: MashRunner | null;
+    falseStarts: number;
 }
 
 const HURDLE_VIS_HEIGHT = 0.84;
@@ -43,7 +46,6 @@ export class TrackRace extends SportEvent {
     private readonly _props: Mesh[] = [];
     private readonly _hurdleMeshes: InstancedMesh[][] = [];
     private readonly _knocked = new Map<InstancedMesh, number>();
-    private readonly _mash = new MashRunner(12.4);
     private _gun = -1;
     private _phase: "pre" | "marks" | "set" | "race" | "post" = "pre";
     private _falseStarts = 0;
@@ -57,17 +59,25 @@ export class TrackRace extends SportEvent {
         this._hurdles = hurdles;
         this._length = hurdles ? 110 : 100;
         this._startX = hurdles ? EVENTS_LAYOUT.hurdles.startX : EVENTS_LAYOUT.sprint.startX;
-        if (hurdles) this._mash.maxSpeed = 10.6;
     }
 
+    /** The camera's human (player 1). */
     private get _me(): Runner | undefined {
         return this._runners.find((r) => r.c.isPlayer);
+    }
+
+    private get _humans(): Runner[] {
+        return this._runners.filter((r) => r.c.isPlayer);
+    }
+
+    private _tag(r: Runner): string {
+        return this.game.party && r.c.playerIndex ? `P${r.c.playerIndex} ` : "";
     }
 
     protected setup(): void {
         const game = this.game;
         const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
-        const order = this.field.slice().sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : b.skill - a.skill));
+        const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(game);
         order.forEach((c, i) => {
             const a = this.ath(c);
@@ -99,6 +109,8 @@ export class TrackRace extends SportEvent {
                 dip: 0,
                 celebrated: false,
                 lastFoot: 0,
+                mash: c.isPlayer ? new MashRunner(this._hurdles ? 10.6 : 12.4) : null,
+                falseStarts: 0,
             });
         });
         // starting blocks
@@ -144,7 +156,7 @@ export class TrackRace extends SportEvent {
         const hud = g.hud;
         const sx = this._startX;
         const midZ = laneZ(4.5);
-        g.cam.shot({ position: new Vector3(sx + 13, 2.6, laneZ(8) + 3.6), target: new Vector3(sx - 1, 0.9, midZ), fov: 0.75 }, true);
+        g.cam.shot({ position: new Vector3(sx + 9, 2.2, laneZ(1) - 6), target: new Vector3(sx - 1.5, 1.0, midZ), fov: 0.72 }, true);
         hud.badge(this.info, "Final");
         await this.showIntro();
 
@@ -156,7 +168,7 @@ export class TrackRace extends SportEvent {
             r.a.play(r.c.isPlayer ? "wave" : Math.random() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
             r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
             r.a.lookAt(g.cam.position.clone());
-            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, `${r.c.nation.name}${r.c.isPlayer ? " · YOU" : ""}`);
+            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, `${r.c.nation.name}${r.c.isPlayer ? (this.game.party ? ` · PLAYER ${r.c.playerIndex}` : " · YOU") : ""}`);
             g.audio.blip(0.8);
             let t = 0;
             await this.until(() => {
@@ -220,8 +232,8 @@ export class TrackRace extends SportEvent {
             r.a.play("blocks", { fade: 0.6 });
             r.a.setExpression("determined");
         }
-        const me = this._me;
-        const focusZ = me && !me.dq ? laneZ(me.lane) : laneZ(4.5);
+        const live = this._humans.filter((h) => !h.dq);
+        const focusZ = live.length ? live.reduce((a, h) => a + laneZ(h.lane), 0) / live.length : laneZ(4.5);
         g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.5, focusZ - 0.6), fov: 0.72 });
         hud.banner("On your marks", { small: true, ms: 1500 });
         g.audio.beep(false);
@@ -233,9 +245,9 @@ export class TrackRace extends SportEvent {
         this._phase = "set";
         hud.banner("Set...", { small: true, ms: 1100 });
         g.audio.beep(false);
-        hud.prompt(["←", "→"], "Get ready to mash!");
+        this._racePrompt("Get ready to mash!");
         hud.touch(["l", "r", "a"], "DIP");
-        g.input.consumeMash();
+        for (const h of this._humans) g.controls(h.c).consumeMash();
         // rise into "set"
         const riseStart = this.time;
         const hold = 1.1 + Math.random() * 1.3;
@@ -246,10 +258,13 @@ export class TrackRace extends SportEvent {
             const k = clamp((this.time - riseStart) / 0.5, 0, 1);
             for (const r of this._runners) r.a.anim.params.amount = k;
             g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.55 + 0.1 * k, focusZ - 0.6), fov: 0.68 });
-            const m = g.input.consumeMash();
-            if (me && !me.dq && !g.input.bot && (m.good > 0 || m.bad > 0)) {
-                falseStart = me;
-                return true;
+            for (const h of live) {
+                const ctl = g.controls(h.c);
+                const m = ctl.consumeMash();
+                if (!ctl.bot && (m.good > 0 || m.bad > 0)) {
+                    falseStart = h;
+                    return true;
+                }
             }
             if (aiFalse && this.time - riseStart > aiFalseAt) {
                 falseStart = aiFalse;
@@ -268,14 +283,15 @@ export class TrackRace extends SportEvent {
             fs.a.play("sadHands", { fade: 0.3 });
             fs.a.setExpression("surprised");
             const isMe = fs.c.isPlayer;
-            if (isMe && this._falseStarts >= 2) {
+            fs.falseStarts++;
+            if (isMe && fs.falseStarts >= 2) {
                 fs.dq = true;
                 fs.finished = true;
-                hud.banner("DISQUALIFIED", { color: "#ff4d6d", sub: "Two false starts", ms: 2200 });
+                hud.banner("DISQUALIFIED", { color: "#ff4d6d", sub: `${this._tag(fs)}Two false starts`, ms: 2200 });
                 fs.a.setExpression("sad");
                 fs.a.teleport(new Vector3(sx - 3, 0, TRACK.radius + 8 * TRACK.laneWidth + 1.5), Math.PI);
             } else {
-                hud.banner("FALSE START!", { color: "#ff4d6d", sub: isMe ? "Next one and you're out!" : `${fs.c.name} jumped the gun`, ms: 2000 });
+                hud.banner("FALSE START!", { color: "#ff4d6d", sub: isMe ? `${this._tag(fs)}Next one and you're out!` : `${fs.c.name} jumped the gun`, ms: 2000 });
             }
             await this.wait(2.4);
             hud.hidePrompt();
@@ -285,6 +301,7 @@ export class TrackRace extends SportEvent {
         this._gun = this.time;
         this._phase = "race";
         g.audio.gun();
+        g.cameraFlashes(60, 1.2);
         g.audio.cheer(0.8, 3);
         g.stadium.crowd.cheer(0.9, 0.55);
         g.audio.setCrowd(0.7);
@@ -292,23 +309,46 @@ export class TrackRace extends SportEvent {
         hud.banner("GO!", { ms: 700 });
         g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
         if (g.save.data.settings.cameraShake) g.cam.shake(0.08, 0.3);
-        hud.prompt(["←", "→"], this._hurdles ? "Mash to run · SPACE to jump" : "Mash! · SPACE to dip at the line");
+        this._racePrompt(this._hurdles ? "Mash to run · jump the hurdles" : "Mash! · dip at the line");
         if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
         return true;
     }
 
+    private _racePrompt(text: string): void {
+        const g = this.game;
+        if (g.party) {
+            g.hud.hidePrompt();
+            for (const n of [1, 2] as const) {
+                const h = this._humans.find((x) => x.c.playerIndex === n);
+                if (!h) continue;
+                const k = g.controls(h.c).keys;
+                const el = document.createElement("div");
+                el.className = "prompt";
+                el.style.left = n === 1 ? "25%" : "75%";
+                el.style.borderColor = n === 1 ? "#ff4d6d" : "#4cc9f0";
+                el.innerHTML = `<span><span class="keycap">${k.left}</span><span class="keycap">${k.right}</span><span class="keycap">${k.action}</span></span><span>P${n} · ${text}</span>`;
+                g.hud.custom(`prompt${n}`, el);
+            }
+        } else {
+            g.hud.prompt(["←", "→", "SPACE"], text);
+        }
+    }
+
     private _raceShot(): { position: Vector3; target: Vector3; fov: number } {
         const me = this._me;
         const active = this._runners.filter((r) => !r.dq);
         const lead = active.reduce((a, b) => (b.dist > a.dist ? b : a), active[0]);
-        const playerLive = !!me && !me.dq && !me.finished;
-        const focus = playerLive ? me! : lead;
-        const fx = this._startX + focus.dist;
+        const liveHumans = this._humans.filter((h) => !h.dq && !h.finished);
+        const playerLive = liveHumans.length > 0;
+        const focus = playerLive ? liveHumans.reduce((a, b) => (b.dist > a.dist ? b : a)) : lead;
+        void me;
+        const dist = playerLive ? liveHumans.reduce((a, h) => a + h.dist, 0) / liveHumans.length : focus.dist;
+        const fx = this._startX + dist;
         const remain = this._length - focus.dist;
         const speedK = clamp((focus.speed - 3) / 8, 0, 1);
-        const laneFocus = laneZ(focus.lane);
+        const laneFocus = playerLive ? liveHumans.reduce((a, h) => a + laneZ(h.lane), 0) / liveHumans.length : laneZ(focus.lane);
         if (remain < 14 && remain > -2 && this._finishOrder.length < 1) {
             // finish line shot from the outside of the track, looking back down the lanes
             return { position: new Vector3(TRACK.finishX + 9, 1.7, laneZ(8) + 2.8), target: new Vector3(fx - 1, 0.95, laneFocus), fov: 0.5 };
@@ -327,7 +367,7 @@ export class TrackRace extends SportEvent {
             if (this._phase === "race") this._raceTime = this.time - this._gun;
             for (const r of this._runners) this._updateRunner(r, dt);
             const me = this._me;
-            const t = me && me.finished && !me.dq ? me.time : this._raceTime;
+            const t = !this.game.party && me && me.finished && !me.dq ? me.time : this._raceTime;
             const text = t.toFixed(2);
             if (text !== this._clockText && this._phase === "race") {
                 this._clockText = text;
@@ -335,19 +375,31 @@ export class TrackRace extends SportEvent {
                 if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) g.stadium.drawClock(g.stadium.finishClock, t.toFixed(1));
             }
             // speed meter & lines
-            if (me && !me.dq && !me.finished && this._phase === "race") {
-                g.hud.meter(me.speed / this._mash.maxSpeed, `${(me.speed * 3.6).toFixed(0)} km/h`);
-                g.hud.speedlines((me.speed - 9) / 3);
-                me.a.effort = clamp(this._mash.rate / 12, 0, 1);
+            const running = this._humans.filter((h) => !h.dq && !h.finished);
+            if (running.length && this._phase === "race") {
+                if (g.party) {
+                    g.hud.hideMeter();
+                    for (const h of this._humans) {
+                        const v = h.finished || h.dq ? 0 : h.speed / h.mash!.maxSpeed;
+                        g.hud.duoMeter(h.c.playerIndex ?? 1, v, `P${h.c.playerIndex} ${(h.speed * 3.6).toFixed(0)} km/h`);
+                    }
+                } else {
+                    g.hud.meter(running[0].speed / running[0].mash!.maxSpeed, `${(running[0].speed * 3.6).toFixed(0)} km/h`);
+                }
+                const fastest = running.reduce((a, b) => (b.speed > a.speed ? b : a));
+                g.hud.speedlines((fastest.speed - 9) / 3);
+                for (const h of running) h.a.effort = clamp(h.mash!.rate / 12, 0, 1);
             } else {
                 g.hud.speedlines(0);
+                g.hud.duoMeter(1, -1, "");
+                g.hud.duoMeter(2, -1, "");
             }
             // photo finish slow motion
             if (!this._slowDone && this._phase === "race") {
                 const active = this._runners.filter((r) => !r.dq && !r.finished).sort((a, b) => b.dist - a.dist);
                 if (active.length >= 2 && this._finishOrder.length === 0) {
                     const remain = this._length - active[0].dist;
-                    const close = active[0].dist - active[1].dist < 1.2 || (me && !me.dq && Math.abs(active[0].dist - me.dist) < 1.5);
+                    const close = active[0].dist - active[1].dist < 1.2 || this._humans.some((h) => !h.dq && Math.abs(active[0].dist - h.dist) < 1.5);
                     if (remain < 3.5 && close) {
                         this._slowDone = true;
                         g.slowMo(0.25, 0.55);
@@ -374,25 +426,30 @@ export class TrackRace extends SportEvent {
         // ----- speed
         if (!r.finished && this._phase === "race") {
             if (r.c.isPlayer) {
-                const mash = g.input.consumeMash();
+                const ctl = g.controls(r.c);
+                const runner = r.mash!;
+                const mash = ctl.consumeMash();
                 if (!r.started && (mash.good > 0 || mash.bad > 0)) {
                     r.started = true;
                     r.reaction = raceT;
-                    g.hud.popup(`Reaction ${raceT.toFixed(3)}`, 50, 62, raceT < 0.16 ? "#06d6a0" : "#ffd166");
+                    if (raceT < 0.14 && !g.party) g.hud.banner("WHAT A START!", { small: true, ms: 1100, color: "#06d6a0" });
+                    g.hud.popup(`${this._tag(r)}Reaction ${raceT.toFixed(3)}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 ? "#06d6a0" : "#ffd166");
                 }
                 const othersDone = this._runners.every((o) => o === r || o.finished || o.dq);
                 if (othersDone && !r.started && raceT > 2) r.started = true;
                 if (r.started) {
-                    const rate = g.input.mashRate(0.55);
-                    this._mash.update(dt, mash, rate, r.stumble > 0 ? 0.6 : 1);
+                    const rate = ctl.mashRate(0.55);
+                    runner.update(dt, mash, rate, r.stumble > 0 ? 0.6 : 1);
                     // nobody left on the track: jog it home rather than stalling the race
-                    if (othersDone && this._mash.speed < 4.5) this._mash.speed = Math.min(4.5, this._mash.speed + dt * 4);
-                    r.speed = this._mash.speed;
-                    g.hud.litKey("←", g.input.down("left"));
-                    g.hud.litKey("→", g.input.down("right"));
+                    if (othersDone && runner.speed < 4.5) runner.speed = Math.min(4.5, runner.speed + dt * 4);
+                    r.speed = runner.speed;
+                    if (!g.party) {
+                        g.hud.litKey("←", ctl.down("left"));
+                        g.hud.litKey("→", ctl.down("right"));
+                    }
                 }
                 // test bot: jump at the ideal spot
-                if (g.input.bot && this._hurdles && !r.jumping && r.started && r.next < EVENTS_LAYOUT.hurdles.count) {
+                if (ctl.bot && this._hurdles && !r.jumping && r.started && r.next < EVENTS_LAYOUT.hurdles.count) {
                     const hd = EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing;
                     if (r.dist + r.speed * dt >= hd - 2.0) {
                         r.dist = hd - 2.0;
@@ -400,7 +457,7 @@ export class TrackRace extends SportEvent {
                     }
                 }
                 // dip / jump
-                if (g.input.pressed("action")) {
+                if (ctl.pressed("action")) {
                     if (this._hurdles && !r.jumping && r.started) this._jump(r);
                     else if (!this._hurdles && this._length - r.dist < 5 && r.dip <= 0) r.dip = 0.6;
                 }
@@ -526,7 +583,7 @@ export class TrackRace extends SportEvent {
                 g.hud.popup("PERFECT!", 50, 55, "#ffd166");
                 g.audio.perfect();
                 g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
-                this._mash.speed *= 1.03;
+                r.mash!.speed *= 1.03;
             }
             r.speed *= 1.01;
         } else if (hd < r.dist + 0.7 || hd > r.dist + 2.9) {
@@ -536,7 +593,7 @@ export class TrackRace extends SportEvent {
                 r.next++;
             } else if (r.c.isPlayer) {
                 g.hud.popup("TOO EARLY", 50, 55, "#ff9f1c");
-                this._mash.speed *= 0.93;
+                r.mash!.speed *= 0.93;
             }
         } else if (r.c.isPlayer) {
             g.hud.popup("GOOD", 50, 55, "#06d6a0");
@@ -550,7 +607,7 @@ export class TrackRace extends SportEvent {
         r.stumble = crash ? 0.7 : 0.35;
         r.speed *= crash ? 0.55 : 0.8;
         if (r.c.isPlayer) {
-            this._mash.speed = r.speed;
+            r.mash!.speed = r.speed;
             g.audio.clank();
             g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, "#ff4d6d");
             r.a.setExpression("wince", 0.8, "effort");
@@ -562,19 +619,29 @@ export class TrackRace extends SportEvent {
     private _onFinish(r: Runner): void {
         const g = this.game;
         const place = this._finishOrder.length;
+        if (place === 2 && r.time - this._finishOrder[0].time < 0.03) {
+            g.hud.banner("PHOTO FINISH!", { small: true, ms: 1600, color: "#4cc9f0" });
+            g.audio.cheer(1.2, 2.5);
+        }
         if (place === 1) {
+            g.cameraFlashes(80, 2);
             g.audio.cheer(1.1, 3.5);
             g.audio.applause(4, 1);
             g.stadium.crowd.cheer(1.2, 0.5);
             g.stadium.drawClock(g.stadium.finishClock, r.time.toFixed(2));
         }
         if (r.c.isPlayer) {
-            g.hud.hidePrompt();
-            g.hud.hideMeter();
-            g.hud.touch(null);
+            const humansLeft = this._humans.some((h) => !h.finished && !h.dq);
+            if (!humansLeft) {
+                g.hud.hidePrompt();
+                g.hud.custom("prompt1", null);
+                g.hud.custom("prompt2", null);
+                g.hud.hideMeter();
+                g.hud.touch(null);
+            }
             const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-            g.hud.banner(ord, { sub: r.time.toFixed(2), ms: 2600, color: place === 1 ? "#ffd166" : place <= 3 ? "#ffffff" : "#cfd8e3" });
-            g.hud.clock(r.time.toFixed(2), "FINAL");
+            g.hud.banner(`${this._tag(r)}${ord}`, { sub: r.time.toFixed(2), ms: 2600, color: place === 1 ? "#ffd166" : place <= 3 ? "#ffffff" : "#cfd8e3", small: g.party && r.c.playerIndex === 2 });
+            if (!g.party) g.hud.clock(r.time.toFixed(2), "FINAL");
             if (place === 1) g.audio.fanfare("short");
         }
         if (this._finishOrder.length === 1) {

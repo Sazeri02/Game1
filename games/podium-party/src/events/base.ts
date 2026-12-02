@@ -143,7 +143,8 @@ export abstract class SportEvent {
         const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1 }));
         // shared ranks for ties
         for (let i = 1; i < out.length; i++) if (out[i].value === out[i - 1].value && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
-        const playerRow = out.find((r) => r.competitor.isPlayer);
+        // records/PBs belong to player 1's profile
+        const playerRow = out.find((r) => r.competitor.isPlayer && (r.competitor.playerIndex ?? 1) === 1);
         let newRecord = false;
         let personalBest = false;
         const best = out[0];

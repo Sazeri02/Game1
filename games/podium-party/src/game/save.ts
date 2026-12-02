@@ -12,6 +12,8 @@ export interface RecordEntry {
 export interface SaveData {
     version: number;
     profile: { name: string; nation: string; appearance: Appearance };
+    /** Second player for party mode. */
+    profile2: { name: string; nation: string; appearance: Appearance };
     settings: { master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean };
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
@@ -25,9 +27,13 @@ function defaults(): SaveData {
     const nation = NATIONS[1];
     const app = randomAppearance(rng(Date.now() & 0xffff), nation.kit);
     app.hairStyle = "spiky";
+    const nation2 = NATIONS[2];
+    const app2 = randomAppearance(rng((Date.now() >> 7) & 0xffff), nation2.kit);
+    app2.hairStyle = "ponytail";
     return {
         version: 1,
         profile: { name: "Player One", nation: nation.code, appearance: app },
+        profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
         settings: { master: 0.8, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true },
         records: {},
         personalBests: {},
@@ -50,6 +56,7 @@ export class Save {
                     ...d,
                     ...parsed,
                     profile: { ...d.profile, ...parsed.profile, appearance: { ...d.profile.appearance, ...parsed.profile?.appearance } },
+                    profile2: { ...d.profile2, ...parsed.profile2, appearance: { ...d.profile2.appearance, ...parsed.profile2?.appearance } },
                     settings: { ...d.settings, ...parsed.settings },
                     medals: { ...d.medals, ...parsed.medals },
                     championships: { ...d.championships, ...parsed.championships },

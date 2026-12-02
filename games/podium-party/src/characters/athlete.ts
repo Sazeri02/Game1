@@ -245,6 +245,20 @@ export class Athlete {
         return this._visible;
     }
 
+    /** Clears per-event state (overlays, look-at, expression...) so the athlete starts fresh. */
+    public reset(): void {
+        this.anim.clearOverlays();
+        this.anim.params.amount = 0;
+        this.anim.params.aux = 0;
+        this.anim.params.side = 1;
+        this.lookAt(null);
+        this.groundY = 0;
+        this.effort = 0;
+        this.bank = 0;
+        this.root.position.y = 0;
+        this.setExpression("neutral");
+    }
+
     /** Places the athlete and resets transient motion (springs, hair...). */
     public teleport(pos: Vector3, heading: number): void {
         this.root.position.copyFrom(pos);
