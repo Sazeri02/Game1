@@ -460,12 +460,12 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             break;
         }
         case "bob":
-            bangs(5, 1.3, 0.06);
+            bangs(5, 1.3, 0.042);
             cap(1.0, 2.15, 2.1, (t) => hr * (1 + 0.1 * THREE.MathUtils.smoothstep(t, 1.3, 2.1)));
             break;
         case "afro": {
             const bump = (t: number, p: number) => R * 1.36 * (1 + 0.045 * Math.sin(p * 9) * Math.sin(t * 7));
-            const g = hairShell((phi) => 1.45 + 0.75 * backness(phi), bump, 48, 20, R * 0.98);
+            const g = hairShell((phi) => 1.12 + 1.05 * backness(phi), bump, 48, 20, R * 0.98);
             place(g, HC.clone().add(new THREE.Vector3(0, 0.05, -0.04)));
             addHair(g);
             break;
@@ -485,7 +485,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             }
             break;
         case "long": {
-            bangs(4, 1.1, 0.055);
+            bangs(4, 1.1, 0.045);
             cap(1.0, 1.8, 1.75);
             tailAnchor = new THREE.Vector3(0, HC.y + 0.02, HC.z - R * 0.72);
             const t = roundedBox(0.4, 0.42, 0.09, 0.04, 5);
@@ -511,16 +511,22 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- accessories on the head ----------------
     if (app.accessory === "laurel") {
-        // a gold laurel wreath: pairs of leaves round the crown, open at the front
-        const r = (app.hairStyle === "afro" ? R * 1.3 : hr) * 0.98;
+        // a gold laurel wreath crowning the head: leaf pairs on a ring above the hairline, open at
+        // the front like the real thing
+        const lat = 0.62; // ring elevation above the head centre (radians)
+        const shell = (app.hairStyle === "afro" ? R * 1.36 : app.hairStyle === "bald" ? R * 1.02 : hr) * 1.03;
+        const ringR = shell * Math.cos(lat);
+        const ringY = HC.y + shell * Math.sin(lat);
         const gold = "#e8b23a";
-        for (let i = 0; i < 16; i++) {
-            const a = Math.PI * 0.18 + (i / 15) * Math.PI * 1.64;
+        const leaves = 14;
+        for (let i = 0; i < leaves; i++) {
+            const a = Math.PI * 0.2 + (i / (leaves - 1)) * Math.PI * 1.6;
             const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-            for (const tilt of [-0.55, 0.55]) {
-                const leaf = ellipsoid(0.042, 0.016, 0.012, 8, 6);
-                leaf.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a + Math.PI / 2, tilt)));
-                const p = dir.clone().multiplyScalar(r).add(new THREE.Vector3(0, HC.y + 0.06 + tilt * 0.02, HC.z - 0.01));
+            for (const side of [-1, 1]) {
+                const leaf = ellipsoid(0.05, 0.02, 0.012, 8, 6);
+                // lie along the ring, fanned up/down, tilted to follow the skull
+                leaf.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(lat * 0.8, a + Math.PI / 2, side * 0.5, "YXZ")));
+                const p = dir.clone().multiplyScalar(ringR).add(new THREE.Vector3(0, ringY + side * 0.016, HC.z));
                 leaf.translate(p.x, p.y, p.z);
                 headParts.push(finish(leaf, gold));
             }
@@ -558,6 +564,10 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), R * 0.985);
         const open = new THREE.Group();
         open.name = "open";
+        // a thin rim of eye-white behind the iris keeps eyes readable on every skin tone
+        const white = new THREE.Mesh(ellipsoid(0.043, 0.063, 0.012, 16, 12), faceMat("#f6eedc"));
+        white.position.set(0, -0.002, -0.003);
+        open.add(white);
         const iris = new THREE.Mesh(ellipsoid(0.036, 0.056, 0.016, 16, 12), faceMat(app.eyes));
         open.add(iris);
         const g1 = new THREE.Mesh(ellipsoid(0.014, 0.017, 0.006, 8, 6), glintMat);

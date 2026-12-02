@@ -24,6 +24,8 @@ for (let i = 0; i < n; i++) {
     const app = randomAppearance(rng(seed * 1000 + i * 77), nation.kit);
     app.skin = SKIN_TONES[(i * 3 + seed) % SKIN_TONES.length];
     app.hairStyle = HAIR_STYLES[(i + seed) % HAIR_STYLES.length];
+    const accs = (params.get("acc") ?? "").split(",").filter(Boolean);
+    if (accs.length) app.accessory = accs[i % accs.length] as typeof app.accessory;
     const a = new Athlete(scene, app, "a" + i);
     for (const m of a.meshes) if (m.metadata?.body) r.addShadowCaster(m);
     a.teleport(new Vector3((i - (n - 1) / 2) * 1.05, 0, 0), parseFloat(params.get("heading") ?? "0"));
@@ -40,7 +42,7 @@ const span = n * 1.05;
 cam.position = new Vector3(0, 1.3, span * 0.95 + 1.5);
 let target = new Vector3(0, 0.85, 0);
 if (view === "close") {
-    cam.position = new Vector3(0.6, 1.5, 2.3);
+    cam.position = new Vector3(params.get("cx") ? +params.get("cx")! : 0.6, 1.5, params.get("cz") ? +params.get("cz")! : 2.3);
     target = new Vector3(0, 1.3, 0);
 }
 if (view === "three") cam.position = new Vector3(span * 0.6, 2.4, span * 0.8 + 1);
@@ -60,5 +62,6 @@ const step = (dt: number) => {
 for (let k = 0; k < 60; k++) step(1 / 60);
 scene.executeWhenReady(() => {
     r.engine.runRenderLoop(() => scene.render());
+    (window as any).__athletes = athletes;
     (window as any).__ready = true;
 });
