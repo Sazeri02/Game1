@@ -1,139 +1,258 @@
-# Babylon.js
+<div align="center">
 
-> 🎮 **This fork also hosts _Podium Party!_**, a stylized multi-event summer sports game that runs on this
-> repository's engine sources, with characters authored in Three.js. See
-> [`games/podium-party`](games/podium-party/README.md) — `cd games/podium-party && npm install && npm run dev`.
+<img src="docs/screenshots/title.jpg" alt="Podium Party title screen: the wordmark over a sunlit athletics stadium with athletes warming up" width="100%">
 
-Getting started? Play directly with the Babylon.js API using our [playground](https://playground.babylonjs.com/). It also contains a lot of samples to learn how to use it.
+# Podium Party: Summer Games
 
-[![npm version](https://badge.fury.io/js/babylonjs.svg)](https://badge.fury.io/js/babylonjs)
-[![Build Status](https://dev.azure.com/babylonjs/ContinousIntegration/_apis/build/status/CI?branchName=master)](https://dev.azure.com/babylonjs/ContinousIntegration/_build/latest?definitionId=14&branchName=master)
-[![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/BabylonJS/Babylon.js.svg)](http://isitmaintained.com/project/BabylonJS/Babylon.js "Average time to resolve an issue")
-[![Percentage of issues still open](https://isitmaintained.com/badge/open/babylonJS/babylon.js.svg)](https://isitmaintained.com/project/babylonJS/babylon.js "Percentage of issues still open")
-![Build size](https://img.shields.io/bundlephobia/minzip/babylonjs)
-[![Twitter](https://img.shields.io/twitter/follow/babylonjs.svg?style=social&label=Follow)](https://twitter.com/intent/follow?screen_name=babylonjs)
-![Discourse users](https://img.shields.io/discourse/users?server=https%3A%2F%2Fforum.babylonjs.com)
+**A multi-event summer sports game that looks like a 1970s games broadcast printed on paper.**
 
-**Any questions?** Here is our official [forum](https://forum.babylonjs.com/).
+Sprint, hurdle, jump, throw, swim and shoot against a cast of twelve named rivals,<br>
+in front of a crowd you have to win over.
 
-## CDN
+![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-e4472f?style=flat-square)
+![Platform: web](https://img.shields.io/badge/platform-web%20browser-2f58b8?style=flat-square)
+![Players: 1-2](https://img.shields.io/badge/players-1%E2%80%932%20local-2a9d8f?style=flat-square)
+![Engine: Babylon.js](https://img.shields.io/badge/engine-Babylon.js%20(from%20source)-f2913a?style=flat-square)
+![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-1f1a2e?style=flat-square)
 
-> ⚠️ WARNING: The CDN should not be used in production environments. The purpose of our CDN is to serve Babylon packages to users learning how to use the platform or running small experiments. Once you've built an application and are ready to share it with the world at large, you should serve all packages from your own CDN.
+</div>
 
-- <https://cdn.babylonjs.com/babylon.js>
-- <https://cdn.babylonjs.com/babylon.max.js>
+---
 
+## Contents
 
-For the preview release, use the following URLs:
+- [About the game](#about-the-game)
+- [Screenshots](#screenshots)
+- [Getting started](#getting-started)
+- [Controls](#controls)
+- [Game modes and events](#game-modes-and-events)
+- [Art direction](#art-direction)
+- [Repository layout](#repository-layout)
+- [Development](#development)
+- [Roadmap and known limitations](#roadmap-and-known-limitations)
+- [Credits and license](#credits-and-license)
 
-- <https://preview.babylonjs.com/babylon.js>
-- <https://preview.babylonjs.com/babylon.max.js>
+## About the game
 
-A list of additional references can be found [here](https://doc.babylonjs.com/divingDeeper/developWithBjs/frameworkVers#cdn-current-versions).
+Podium Party is a browser game in the multi-event athletics genre. Every event is a short skill
+test built on timing and rhythm: mash to run, time the take-off, hold for the release angle, breathe
+between strokes, steady the bow against the wind.
 
-## npm
+Around those events sit four systems that make each run play out differently:
 
-BabylonJS and its modules are published on npm with full typing support. To install, use:
+| System | What it does |
+|---|---|
+| **The Field** | Twelve named rivals (The Comet, The Diesel, The Showboat, The Prodigy…) with event aptitudes and traits that drive the AI. Fast starters lead early and fade, closers surge late, steady throwers rarely foul. You keep a head-to-head record against each one. |
+| **Crowd hype** | Perfect moments light the five-band stripe under the scorebug. Light all five for **SHOWTIME**: the crowd roars and timing windows get more forgiving for a few seconds. In a Summer Games, half your hype carries into the next event. |
+| **Showboating** | Clear of the field late in the 100 m, hold action to play to the crowd. Big hype, but you slow down, and the rivals can catch you. |
+| **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
 
-```text
-npm install babylonjs --save
+A live commentary caption reacts to what actually happens in each event, and medal ceremonies and
+the Games finale play out at dusk.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/main-menu.jpg" alt="Main menu styled as a printed match programme, with the athlete's accreditation pass"></td>
+    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play event select: seven event tickets with pictograms and earned stars"></td>
+  </tr>
+  <tr>
+    <td><b>Main menu.</b> Menus are printed like a match programme.</td>
+    <td><b>Quick Play.</b> Seven events, each with its own pictogram and three coach's notes.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: three athletes with race bibs and a broadcast lower third naming Marguerite Duval, The Veteran"></td>
+    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race in progress with commentary caption and showboat prompt"></td>
+  </tr>
+  <tr>
+    <td><b>Lane introductions.</b> Every rival has a name, a nickname and a persona.</td>
+    <td><b>Showboating.</b> Clear late, you can play to the crowd, at a risk.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/results-board.jpg" alt="Results board for the 100 m final with times, coach's notes and a rival's quote"></td>
+    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin final: athletes with race bibs and a live leaderboard"></td>
+  </tr>
+  <tr>
+    <td><b>Results board.</b> Coach's notes earned and a word from a rival.</td>
+    <td><b>Javelin.</b> Field events keep a live round-by-round leaderboard.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle finish with the placing shown in large type"></td>
+    <td><img src="docs/screenshots/hammer.jpg" alt="Hammer throw inside the cage with the turn rhythm ring"></td>
+  </tr>
+  <tr>
+    <td><b>50 m Freestyle.</b> Stroke in rhythm and breathe before your air runs out.</td>
+    <td><b>Hammer.</b> Four turns in rhythm, then release down the sector.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/archery.jpg" alt="Archery at 70 m with a wind indicator and live end-by-end scores"></td>
+    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games hub showing seven event tickets and the nations' medal table"></td>
+  </tr>
+  <tr>
+    <td><b>Archery.</b> Aim against breathing sway and wind.</td>
+    <td><b>Summer Games.</b> Seven events and a medal table, against the same field.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Medal ceremony at dusk with the winner on the podium and flags raised"></td>
+    <td><img src="docs/screenshots/records.jpg" alt="Records page with game records, personal bests and the coach's notes star track"></td>
+  </tr>
+  <tr>
+    <td><b>Medal ceremony.</b> Podium, flags and anthem, at dusk.</td>
+    <td><b>Records.</b> Game records, personal bests and the star track.</td>
+  </tr>
+</table>
+
+## Getting started
+
+**Requirements:** Node.js 20 or newer and a browser with WebGL 2. A dedicated or recent integrated
+GPU is recommended.
+
+```bash
+git clone https://github.com/mirzotipi-wq/Game1.git
 ```
 
-> alternatively, you can now rely on our [ES6 packages](https://doc.babylonjs.com/setup/frameworkPackages/npmSupport#es6). Using the ES6 version will allow tree shaking among other bundling benefits.
-
-This will allow you to import BabylonJS entirely using:
-
-```javascript
-import * as BABYLON from 'babylonjs';
+```bash
+cd Game1/games/podium-party
 ```
 
-or individual classes using:
-
-```javascript
-import { Scene, Engine } from 'babylonjs';
+```bash
+npm install
 ```
 
-If using TypeScript, don't forget to add 'babylonjs' to 'types' in `tsconfig.json`:
-
-```json
-    ...
-    "types": [
-        "babylonjs",
-        "anotherAwesomeDependency"
-    ],
-    ...
+```bash
+npm run dev
 ```
 
-To add a module, install the respective package. A list of extra packages and their installation instructions can be found on the [babylonjs user on npm](https://www.npmjs.com/~babylonjs).
+Then open <http://localhost:5173>.
 
-## Usage
+Other scripts, run from `games/podium-party`:
 
-See [Getting Started](https://doc.babylonjs.com/#getting-started):
+| Command | What it does |
+|---|---|
+| `npm run build` | Production bundle in `games/podium-party/dist/` |
+| `npm run preview` | Serves the production bundle locally |
+| `npm run typecheck` | Type-checks the game sources |
 
-```javascript
-// Get the canvas DOM element
-var canvas = document.getElementById('renderCanvas');
-// Load the 3D engine
-var engine = new BABYLON.Engine(canvas, true, {preserveDrawingBuffer: true, stencil: true});
-// CreateScene function that creates and return the scene
-var createScene = function(){
-    // Create a basic BJS Scene object
-    var scene = new BABYLON.Scene(engine);
-    // Create a FreeCamera, and set its position to {x: 0, y: 5, z: -10}
-    var camera = new BABYLON.FreeCamera('camera1', new BABYLON.Vector3(0, 5, -10), scene);
-    // Target the camera to scene origin
-    camera.setTarget(BABYLON.Vector3.Zero());
-    // Attach the camera to the canvas
-    camera.attachControl(canvas, false);
-    // Create a basic light, aiming 0, 1, 0 - meaning, to the sky
-    var light = new BABYLON.HemisphericLight('light1', new BABYLON.Vector3(0, 1, 0), scene);
-    // Create a built-in "sphere" shape using the SphereBuilder
-    var sphere = BABYLON.MeshBuilder.CreateSphere('sphere1', {segments: 16, diameter: 2, sideOrientation: BABYLON.Mesh.FRONTSIDE}, scene);
-    // Move the sphere upward 1/2 of its height
-    sphere.position.y = 1;
-    // Create a built-in "ground" shape;
-    var ground = BABYLON.MeshBuilder.CreateGround("ground1", { width: 6, height: 6, subdivisions: 2, updatable: false }, scene);
-    // Return the created scene
-    return scene;
-}
-// call the createScene function
-var scene = createScene();
-// run the render loop
-engine.runRenderLoop(function(){
-    scene.render();
-});
-// the canvas/window resize event handler
-window.addEventListener('resize', function(){
-    engine.resize();
-});
+The first `dev` or `build` generates the engine's shader modules from the engine sources in
+`packages/` (see [Repository layout](#repository-layout)). You do not need to install or build the
+whole monorepo.
+
+## Controls
+
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Run / swim | Alternate `←` `→` (or `A` `D`, `J` `K`) | `A` `B` or triggers | On-screen L / R |
+| Jump, throw, release, dive, breathe | `Space` | `X` / `Y` | On-screen ACTION |
+| Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
+| Showboat (100 m, when clear late) | Hold `Space` | Hold `X` | Hold ACTION |
+| Menus | Arrows and `Enter`, `Esc` to go back | D-pad and `A`, `B` to go back | Tap |
+| Pause | `Esc` or `P` | Start | Pause button |
+
+**Two-player party** (Quick Play, Players: 2P): Player 1 uses `A` `D` and `W` (or `Space`), Player 2
+uses `←` `→` and `↑` (or `Enter`), or two gamepads. Races are head to head in neighbouring lanes;
+field events and archery take turns.
+
+## Game modes and events
+
+**Modes**
+
+- **Summer Games:** meet your seven rivals, then contest all seven events with the same field. Top
+  three take medals for the nations' medal table, with a podium ceremony after each event.
+- **Quick Play:** any single event against random rivals, solo or two-player.
+- **My Athlete:** name, nation (33 nations), skin tone, ten hairstyles, kit, build and accessories.
+  Kit colours follow your nation; some accessories are unlocked with stars.
+- **Records:** game records (seeded with real-world marks), personal bests, career medals and the
+  star track.
+
+Difficulty: Easy, Normal and Hard, plus Legend once you have earned 18 stars. Progress is saved in
+the browser's local storage.
+
+**Events**
+
+| Event | How it plays |
+|---|---|
+| 100 m Dash | Lane introductions, false-start rule, reaction time, mash to sprint, dip at the line, photo finish. |
+| 110 m Hurdles | Mash to run, time each take-off. Perfect take-offs give a boost; late ones clip the barrier. |
+| Long Jump | Three rounds. Take off on the board without overstepping, hold for the angle. |
+| Javelin | Run up, hold to set the release angle, release before the foul line. |
+| Hammer | Tap in rhythm through four turns, then release down the sector. |
+| 50 m Freestyle | Dive on the horn, stroke in rhythm, breathe before your air runs out. |
+| Archery | Two ends of three arrows at 70 m against sway and wind. |
+
+## Art direction
+
+**Sunday afternoon broadcast.** The whole game is drawn from two period objects: the printed match
+programme (menus) and the TV broadcast graphics (in-event HUD).
+
+- **Palette.** Ink `#1f1a2e`, paper `#f6eedc`, and the five-band *podium stripe*: vermilion
+  `#e4472f`, tangerine `#f2913a`, butter `#f5c54a`, teal `#2a9d8f`, cobalt `#2f58b8`. The stripe is
+  the one signature motif: it runs through the logo, the stands, the crowd's shirts, the hype meter
+  and the screen transitions.
+- **Rendering.** A custom print pass draws ink outlines from depth and normals and grades the frame
+  onto paper stock with grain and vignette. A toon material gives a crisp light/shade split, violet
+  shadows with halftone dots, and a dedicated key light that keeps faces readable.
+- **Type.** Barlow Condensed heavy italic for display, Barlow Semi Condensed for text, Doto
+  dot-matrix for clocks and marks.
+- **Interface.** Slanted bars, hard ink shadows, event tickets and an accreditation pass in menus;
+  scorebug, lamp clock, LED meters, lower thirds and a results board in events. Every pictogram and
+  icon is drawn for the game; there is no emoji.
+
+The full art and design notes are in the [game README](games/podium-party/README.md).
+
+## Repository layout
+
+```
+games/podium-party/     The game: source, dev pages, build scripts and its own README
+  src/engine/           Rendering look (print pass, toon material) and the single entry to the engine
+  src/characters/       Procedural athletes authored in Three.js and bridged into Babylon.js
+  src/anim/             Pose blending, procedural and key-framed clips, two-bone IK
+  src/world/            Stadium, crowd, pool, sky, lighting moods
+  src/events/           The seven events
+  src/game/             Game flow, rivals, crowd hype, coach's notes, commentary, saves
+  src/ui/               Screens, HUD, design system (styles.css), pictograms and icons
+docs/screenshots/       Images used in this README
+packages/               Babylon.js engine sources the game is compiled against
+scripts/, specs/, *.json  Engine tooling and tests inherited from Babylon.js
 ```
 
-## Contributing
+The game does not use a published npm build of Babylon.js. Vite aliases the engine imports straight
+to `packages/dev/*/src`, so a change to the engine sources is picked up by the game immediately.
+Characters are authored with Three.js and converted to Babylon.js meshes at runtime.
 
-Building and developing this repository requires Node.js 22.22.2 or newer within
-the Node 22 line, or Node.js 24.16.0 or newer within the Node 24 line, and npm 11.18.0
-or newer. These are development-tool requirements; they do not change the runtime
-requirements of the published Babylon.js libraries.
+## Development
 
-If you want to contribute, please read our [contribution guidelines](https://doc.babylonjs.com/contribute/toBabylon) first.
+- All game work happens in `games/podium-party`. See its [README](games/podium-party/README.md) for the
+  architecture, animation system and debug URL flags (`?quality=low`, `?bot=1`, `?manual=1`, …).
+- `?manual=1` freezes the render loop so automated tests can step time exactly
+  (`__game.advance(seconds)`) and take screenshots at precise moments.
+- Dev pages in `games/podium-party/dev/` render the athlete line-up and the pictogram sheet in
+  isolation.
+- Run `npm run typecheck` and `npm run build` before opening a pull request.
 
-## Documentation
+## Roadmap and known limitations
 
-- [Documentation](https://doc.babylonjs.com)
-- [Demos](https://www.babylonjs.com/community/)
+Podium Party is pre-alpha: every mode is playable end to end; art and balance are still evolving.
 
-## Useful links
+- Audio is synthesised placeholder sound effects and music.
+- Difficulty and coach's-note thresholds have been tuned with an automated player and need human
+  playtesting.
+- Limbs are separate segments (an articulated-toy look), so small ink creases show at elbows and
+  knees.
+- In field events, rivals' attempts are mostly simulated; one rival per round is shown live.
+- Local play only; there is no online multiplayer.
+- On weaker GPUs, lower *Settings → Resolution* or turn off shadows and ink outlines.
 
-- Official web site: [www.babylonjs.com](https://www.babylonjs.com/)
-- Online [playground](https://playground.babylonjs.com/) to learn by experimentating
-- Online [sandbox](https://www.babylonjs.com/sandbox) where you can test your .babylon and glTF scenes with a simple drag'n'drop
-- Online [shader creation tool](https://cyos.babylonjs.com/) where you can learn how to create GLSL shaders
-- 3DS Max [exporter](https://github.com/BabylonJS/Exporters/tree/master/3ds%20Max) can be used to generate a .babylon file from 3DS Max
-- Maya [exporter](https://github.com/BabylonJS/Exporters/tree/master/Maya) can be used to generate a .babylon file from Maya
-- Blender [exporter](https://github.com/BabylonJS/BlenderExporter) can be used to generate a .babylon file from Blender 3d
-- Unity 5[ (deprecated) exporter](https://github.com/BabylonJS/Exporters/tree/master/Unity) can be used to export your geometries from Unity 5 scene editor(animations are supported)
-- [glTF Tools](https://github.com/KhronosGroup/glTF#gltf-tools) by KhronosGroup
+## Credits and license
 
-## Features
+- **Engine:** [Babylon.js](https://github.com/BabylonJS/Babylon.js), © The Babylon.js team, Apache
+  License 2.0. This repository started as a fork of Babylon.js; the engine sources in `packages/` are
+  kept so the game can build against them. See [NOTICE.md](NOTICE.md).
+- **Character authoring:** [Three.js](https://threejs.org), MIT License.
+- **Fonts:** Barlow Condensed, Barlow Semi Condensed and Doto, SIL Open Font License, via
+  [Fontsource](https://fontsource.org).
 
-To get a complete list of supported features, please visit our [website](https://www.babylonjs.com/specifications/).
+Podium Party is an original game in the multi-event sports genre. It does not use any official
+Olympic or IOC names, logos, mascots, music or assets; nations are represented with simplified flags.
+
+Licensed under the [Apache License 2.0](license.md).

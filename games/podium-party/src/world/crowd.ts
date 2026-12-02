@@ -1,5 +1,6 @@
 import { Color3, MaterialPluginBase, Matrix, Mesh, Quaternion, StandardMaterial, Vector3, type Material, type Scene, type UniformBuffer } from "../engine/babylon";
 import { ToonPlugin } from "../engine/toon";
+import { PALETTE } from "../engine/look";
 import { GeoBuilder } from "./geo";
 
 /**
@@ -76,9 +77,17 @@ export interface Seat {
     z: number;
     /** yaw facing the field */
     yaw: number;
+    /** stripe band of the seat row (0..4) - fans dress in their section's colour */
+    band: number;
 }
 
-const SHIRTS = ["#ff4d6d", "#ffd166", "#06d6a0", "#118ab2", "#ef476f", "#f78c6b", "#83c5be", "#b5179e", "#ffffff", "#3a86ff", "#fb5607", "#8ac926", "#ffbe0b", "#7209b7", "#e9edc9"];
+/** Per band: the section colour plus tints - the stands read as one big printed stripe. */
+const BAND_SHIRTS = PALETTE.stripe.map((c) => {
+    const base = Color3.FromHexString(c);
+    const paper = Color3.FromHexString(PALETTE.paper);
+    const ink = Color3.FromHexString(PALETTE.ink);
+    return [base, base, base, Color3.Lerp(base, paper, 0.35), Color3.Lerp(base, ink, 0.2), paper];
+});
 const SKINS = ["#ffe0c8", "#f7cfae", "#eab38f", "#d69a72", "#b97a55", "#97603f", "#744530"];
 const HAIRS = ["#2b1d16", "#4a2c1c", "#7a4a26", "#b5703a", "#e0b25c", "#1d1d2a", "#8a8a96", "#c43a2a"];
 
@@ -167,7 +176,8 @@ export class Crowd {
             scale.set(sc, sc, sc);
             Matrix.ComposeToRef(scale, q, new Vector3(s.x + (rnd() - 0.5) * 0.12, s.y, s.z), m);
             m.copyToArray(matrices, i * 16);
-            const c1 = Color3.FromHexString(SHIRTS[Math.floor(rnd() * SHIRTS.length)]);
+            const opts = BAND_SHIRTS[s.band] ?? BAND_SHIRTS[0];
+            const c1 = opts[Math.floor(rnd() * opts.length)];
             shirt.set([c1.r, c1.g, c1.b, 1], i * 4);
             const c2 = Color3.FromHexString(SKINS[Math.floor(rnd() * SKINS.length)]);
             skin.set([c2.r, c2.g, c2.b, 1], i * 4);
@@ -182,6 +192,7 @@ export class Crowd {
             mesh.thinInstanceSetBuffer("matrix", matrices.slice(), 16, true);
             mesh.thinInstanceSetBuffer("color", colors, 4, true);
             mesh.alwaysSelectAsActiveMesh = true;
+            mesh.metadata = { noInk: true };
             mesh.doNotSyncBoundingInfo = true;
             this.meshes.push(mesh);
         }

@@ -1,8 +1,10 @@
 import type { Appearance } from "../characters/appearance";
 import type { Nation } from "./nations";
+import type { Rival } from "./rivals";
+import { PALETTE } from "../engine/look";
 
 export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "swim" | "archery";
-export type Difficulty = "easy" | "normal" | "hard";
+export type Difficulty = "easy" | "normal" | "hard" | "legend";
 
 export interface Competitor {
     id: string;
@@ -14,6 +16,8 @@ export interface Competitor {
     skill: number;
     /** Party mode: which human player (1 or 2) controls this athlete. */
     playerIndex?: 1 | 2;
+    /** Named rival from the cast (AI only). */
+    rival?: Rival;
 }
 
 export interface ResultRow {
@@ -31,13 +35,14 @@ export interface EventOutcome {
     playerRow?: ResultRow;
     newRecord: boolean;
     personalBest: boolean;
+    /** Player-1 performance stats (reaction, perfect take-offs, peak hype...) for coach's notes. */
+    stats: Record<string, number>;
 }
 
 export interface EventInfo {
     id: EventId;
     name: string;
     short: string;
-    icon: string;
     venue: "stadium" | "pool";
     tagline: string;
     controls: { keys: string[]; text: string }[];
@@ -66,9 +71,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         id: "sprint",
         name: "100m Dash",
         short: "100m",
-        icon: "🏃",
         venue: "stadium",
-        tagline: "Pure speed. Mash your way to glory!",
+        tagline: "Eight lanes, one gun, about ten seconds.",
         controls: [
             { keys: ["←", "→"], text: "Alternate as fast as you can to run" },
             { keys: ["SPACE"], text: "Dip at the line for a few hundredths" },
@@ -76,15 +80,14 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "low",
         unit: "time",
         record: 9.58,
-        color: "#ff4d6d",
+        color: PALETTE.vermilion,
     },
     hurdles: {
         id: "hurdles",
         name: "110m Hurdles",
         short: "Hurdles",
-        icon: "🚧",
         venue: "stadium",
-        tagline: "Rhythm, speed and ten barriers in your way.",
+        tagline: "Ten barriers. Find the rhythm between them.",
         controls: [
             { keys: ["←", "→"], text: "Alternate to run" },
             { keys: ["SPACE"], text: "Jump just before each hurdle" },
@@ -92,15 +95,14 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "low",
         unit: "time",
         record: 12.8,
-        color: "#ff9f1c",
+        color: PALETTE.tangerine,
     },
     longJump: {
         id: "longJump",
         name: "Long Jump",
         short: "Long Jump",
-        icon: "🦘",
         venue: "stadium",
-        tagline: "Hit the board, find the angle, fly!",
+        tagline: "Hit the board, hold the angle, land deep.",
         controls: [
             { keys: ["←", "→"], text: "Alternate to sprint down the runway" },
             { keys: ["HOLD SPACE"], text: "Take off at the board, release at ~45°" },
@@ -108,15 +110,14 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "distance",
         record: 8.95,
-        color: "#ffd166",
+        color: PALETTE.butter,
     },
     javelin: {
         id: "javelin",
         name: "Javelin Throw",
         short: "Javelin",
-        icon: "🎯",
         venue: "stadium",
-        tagline: "Build speed and launch it into orbit.",
+        tagline: "Carry it in fast and let it go high.",
         controls: [
             { keys: ["←", "→"], text: "Alternate to run up" },
             { keys: ["HOLD SPACE"], text: "Before the line: hold, release at ~40°" },
@@ -124,47 +125,44 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "distance",
         record: 98.48,
-        color: "#06d6a0",
+        color: PALETTE.teal,
     },
     hammer: {
         id: "hammer",
         name: "Hammer Throw",
         short: "Hammer",
-        icon: "🔨",
         venue: "stadium",
-        tagline: "Spin in rhythm, let go at just the right moment.",
+        tagline: "Four turns, then send it down the sector.",
         controls: [
-            { keys: ["SPACE"], text: "Tap in the green zone to spin faster" },
+            { keys: ["SPACE"], text: "Tap as the ball sweeps through the lit zone to spin faster" },
             { keys: ["SPACE"], text: "Release when the arrow points down the field" },
         ],
         better: "high",
         unit: "distance",
         record: 86.74,
-        color: "#118ab2",
+        color: PALETTE.cobalt,
     },
     swim: {
         id: "swim",
         name: "50m Freestyle",
         short: "Swim",
-        icon: "🏊",
         venue: "pool",
-        tagline: "Dive, stroke in rhythm, don't forget to breathe!",
+        tagline: "One length flat out. Stroke in time, breathe on cue.",
         controls: [
-            { keys: ["SPACE"], text: "Dive on the horn · breathe when the bubble flashes" },
+            { keys: ["SPACE"], text: "Dive on the horn, then breathe when the bubble flashes" },
             { keys: ["←", "→"], text: "Alternate in time with the stroke ring" },
         ],
         better: "low",
         unit: "time",
         record: 20.91,
-        color: "#4cc9f0",
+        color: PALETTE.lagoon,
     },
     archery: {
         id: "archery",
         name: "Archery",
         short: "Archery",
-        icon: "🏹",
         venue: "stadium",
-        tagline: "Steady breath, mind the wind, hit the gold.",
+        tagline: "Seventy metres, six arrows, mind the wind.",
         controls: [
             { keys: ["HOLD SPACE"], text: "Draw the bow, release to shoot" },
             { keys: ["←", "→", "↑", "↓"], text: "Aim (or use the mouse / touch drag)" },
@@ -172,7 +170,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "points",
         record: 60,
-        color: "#9b5de5",
+        color: PALETTE.plum,
     },
 };
 

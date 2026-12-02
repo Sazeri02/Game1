@@ -21,15 +21,24 @@ uniform vec3 horizonColor;
 uniform vec3 bottomColor;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
+uniform float curve;
 void main(void) {
     vec3 d = normalize(vDir);
-    float h = d.y;
-    vec3 col = mix(horizonColor, topColor, pow(clamp(h, 0.0, 1.0), 0.55));
-    col = mix(col, bottomColor, clamp(-h * 4.0, 0.0, 1.0));
-    float s = max(dot(d, normalize(sunDir)), 0.0);
-    col += sunColor * (pow(s, 600.0) * 1.2 + pow(s, 24.0) * 0.18);
-    // soft band near the horizon
-    col += vec3(1.0, 0.95, 0.85) * exp(-abs(h) * 18.0) * 0.08;
+    float h = clamp(d.y, 0.0, 1.0);
+    // poster sky: the gradient is printed in flat bands with a hair of softness between them
+    float g = pow(h, curve);
+    float bands = 7.0;
+    float b = floor(g * bands);
+    float f = fract(g * bands);
+    float q = (b + smoothstep(0.9, 1.0, f)) / bands;
+    vec3 col = mix(horizonColor, topColor, q);
+    col = mix(col, bottomColor, clamp(-d.y * 4.0, 0.0, 1.0));
+    // flat sun disc with two halo rings
+    float s = dot(d, normalize(sunDir));
+    float disc = smoothstep(0.99905, 0.99925, s);
+    float ring1 = smoothstep(0.9955, 0.9958, s) * 0.35;
+    float ring2 = smoothstep(0.986, 0.9864, s) * 0.18;
+    col = mix(col, sunColor, max(disc, max(ring1, ring2)));
     gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -40,9 +49,9 @@ export interface SkyPalette {
 }
 
 export const SKY_DAY: SkyPalette = {
-    top: Color3.FromHexString("#2f86e8"),
-    horizon: Color3.FromHexString("#bfe7ff"),
-    bottom: Color3.FromHexString("#9fd3a0"),
+    top: Color3.FromHexString("#4f93c9"),
+    horizon: Color3.FromHexString("#f4dfb8"),
+    bottom: Color3.FromHexString("#a7b77c"),
 };
 
 export class Sky {
@@ -58,9 +67,10 @@ export class Sky {
         this.dome = CreateSphere("sky", { diameter: 1800, segments: 24, sideOrientation: Mesh.BACKSIDE }, _scene);
         this.dome.infiniteDistance = true;
         this.dome.isPickable = false;
+        this.dome.metadata = { noInk: true };
         const mat = new ShaderMaterial("skyMat", _scene, "ppSky", {
             attributes: ["position"],
-            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor"],
+            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor", "curve"],
         });
         mat.backFaceCulling = false;
         mat.disableDepthWrite = true;
@@ -68,9 +78,15 @@ export class Sky {
         this.dome.material = mat;
         this.dome.renderingGroupId = 0;
         this.setPalette(SKY_DAY);
+        this.setCurve(0.36);
         mat.setVector3("sunDir", sunDir.scale(-1));
-        mat.setColor3("sunColor", new Color3(1, 0.95, 0.8));
+        mat.setColor3("sunColor", Color3.FromHexString("#fff6dc"));
         this._buildClouds();
+    }
+
+    /** How far up the horizon colour climbs (lower = more sky colour, higher = more glow). */
+    public setCurve(c: number): void {
+        this.material.setFloat("curve", c);
     }
 
     public setPalette(p: SkyPalette): void {
@@ -80,7 +96,7 @@ export class Sky {
     }
 
     private _buildClouds(): void {
-        const mat = toonMaterial(this._scene, "cloud", { color: new Color3(1, 1, 1), emissive: new Color3(0.28, 0.3, 0.36), rim: 0.1, threshold: 0.2 });
+        const mat = toonMaterial(this._scene, "cloud", { color: Color3.FromHexString("#fbf3e2"), emissive: new Color3(0.3, 0.28, 0.3), rim: 0, threshold: 0.1, halftone: 0.3 });
         mat.fogEnabled = false;
         let seed = 7;
         const rnd = () => {

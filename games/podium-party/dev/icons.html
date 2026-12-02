@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8" /><title>icons</title>
+<style>
+body{margin:0;background:#f6eedc;font-family:sans-serif;padding:24px;display:flex;flex-wrap:wrap;gap:18px}
+.tile{width:150px;height:150px;display:flex;align-items:center;justify-content:center;color:#f6eedc;border:3px solid #1f1a2e}
+.tile svg{width:110px;height:110px}
+.ink{background:#f6eedc;color:#1f1a2e}
+</style></head>
+<body><script type="module">
+import { PICTOGRAMS, ICONS } from "../src/ui/icons.ts";
+const cols=["#e4472f","#f2913a","#f5c54a","#2a9d8f","#2f58b8","#3d9fc4","#7b4b8e"];
+let i=0;
+for (const [k,v] of Object.entries(PICTOGRAMS)) { const d=document.createElement('div'); d.className='tile'; d.style.background=cols[i++%7]; d.innerHTML=v; document.body.append(d); }
+for (const [k,v] of Object.entries(ICONS)) { const d=document.createElement('div'); d.className='tile ink'; d.innerHTML=v; document.body.append(d); }
+window.__ready=true;
+</script></body></html>

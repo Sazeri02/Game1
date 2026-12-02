@@ -75,7 +75,7 @@ export const BODY = {
 };
 
 /** Face / accessory nodes that the runtime drives in addition to the skeleton. */
-export const FACE_NODES = ["eyeL", "eyeR", "browL", "browR", "mouth", "hairTail", "gripL", "gripR", "medal"] as const;
+export const FACE_NODES = ["eyeL", "eyeR", "browL", "browR", "mouth", "hairTail", "gripL", "gripR", "medal", "bib"] as const;
 export type FaceNodeName = (typeof FACE_NODES)[number];
 
 export const MOUTH_VARIANTS = ["smile", "grin", "open", "frown", "o", "flat"] as const;

@@ -39,10 +39,11 @@ function convertMaterial(scene: Scene, mat: THREE.Material | THREE.Material[]): 
     }
     const anyMat = m as THREE.MeshToonMaterial;
     if (anyMat.vertexColors) {
-        return toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1) });
+        return toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.45, rim: 0.14, threshold: 0.2 });
     }
     const c = anyMat.color ?? new THREE.Color(1, 1, 1);
-    return toonMaterial(scene, m.userData.flat ? "bridge-flat" : "bridge", { color: new Color3(c.r, c.g, c.b), rim: m.userData.flat ? 0.1 : undefined });
+    // painted-on face details: flat ink, no dots
+    return toonMaterial(scene, m.userData.flat ? "bridge-flat" : "bridge", { color: new Color3(c.r, c.g, c.b), rim: m.userData.flat ? 0 : undefined, character: true, halftone: 0 });
 }
 
 function toVertexData(geo: THREE.BufferGeometry): VertexData {
@@ -102,7 +103,10 @@ export function threeToBabylon(object: THREE.Object3D, scene: Scene, opts: Bridg
                 mesh.outlineColor = opts.outlineColor ?? new Color3(0.13, 0.09, 0.12);
             }
             mesh.isPickable = false;
-            mesh.metadata = { bridged: true, ...o.userData };
+            const srcMat = Array.isArray(tm.material) ? tm.material[0] : tm.material;
+            // painted-on face details (eyes, brows, mouths) sit on the head: no ink of their own
+            const decal = srcMat instanceof THREE.MeshBasicMaterial || !!srcMat.userData.flat;
+            mesh.metadata = { bridged: true, noInk: decal, ...o.userData };
             meshes.push(mesh);
             node = mesh;
         } else {

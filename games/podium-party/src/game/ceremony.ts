@@ -1,3 +1,4 @@
+import { PALETTE } from "../engine/look";
 import { Vector3, type Mesh, type TransformNode } from "../engine/babylon";
 import { EVENTS_LAYOUT } from "../world/layout";
 import { buildFlagPole, buildMedal, buildPodium } from "../world/props";
@@ -99,7 +100,7 @@ export class Ceremony {
             a.anim.params.amount = i === 0 ? 1 : 0.4;
             a.anim.params.side = i === 0 ? 1 : 0;
             a.setExpression(i === 0 ? "joy" : "happy");
-            g.hud.lowerThird(["🥇", "🥈", "🥉"][i], flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · ${MEDALS[i].toUpperCase()}`);
+            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, ${MEDALS[i]} medal`, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
             g.audio.applause(1.5, 0.8);
             g.cam.shot({ position: new Vector3(to.x + 0.4, to.y + 1.5, to.z + 3.4), target: new Vector3(to.x, to.y + 1.2, to.z), fov: 0.6 });
             await this._wait(0.6);

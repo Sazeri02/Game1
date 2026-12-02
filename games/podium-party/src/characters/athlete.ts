@@ -1,4 +1,7 @@
-import { Color3, CreateDisc, DynamicTexture, Mesh, Quaternion, StandardMaterial, TransformNode, Vector3, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Color3, CreateDisc, CreatePlane, DynamicTexture, Mesh, Quaternion, StandardMaterial, TransformNode, Vector3, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { PALETTE } from "../engine/look";
+import { toonMaterial } from "../engine/toon";
+import { FONT_DISPLAY } from "../world/paint";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver } from "../anim/pose";
@@ -153,6 +156,7 @@ export class Athlete {
         this._blob.rotation.x = Math.PI / 2;
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
+        this._blob.metadata = { noInk: true };
     }
 
     public get position(): Vector3 {
@@ -225,6 +229,55 @@ export class Athlete {
 
     public lookAt(target: Vector3 | null): void {
         this._lookTarget = target ? target.clone() : null;
+    }
+
+    private _bib: Mesh | null = null;
+    private _bibText = "";
+
+    /** Race bib on the chest (null removes it). Printed like the rest of the game's graphics. */
+    public setBib(text: string | null): void {
+        if (text === null) {
+            this._bib?.setEnabled(false);
+            this._bibText = "";
+            return;
+        }
+        const scene = this.root.getScene();
+        if (!this._bib) {
+            const tex = new DynamicTexture(`${this.name}-bibTex`, { width: 128, height: 96 }, scene, true);
+            // planes are mirrored in the right-handed scene: flip U so the number reads correctly
+            tex.wrapU = 1;
+            tex.uScale = -1;
+            const mat = toonMaterial(scene, `${this.name}-bib`, { character: true, halftone: 0, rim: 0, threshold: 0.12 });
+            mat.diffuseTexture = tex;
+            const p = CreatePlane(`${this.name}-bib`, { width: 0.15, height: 0.112 }, scene);
+            p.material = mat;
+            p.rotation.y = Math.PI;
+            p.parent = this._nodes.get("bib")!;
+            p.isPickable = false;
+            p.metadata = { noInk: true };
+            this._bib = p;
+        }
+        this._bib.setEnabled(true);
+        if (text === this._bibText) return;
+        this._bibText = text;
+        const tex = (this._bib.material as StandardMaterial).diffuseTexture as DynamicTexture;
+        const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+        c.fillStyle = PALETTE.paper;
+        c.fillRect(0, 0, 128, 96);
+        const n = PALETTE.stripe.length;
+        PALETTE.stripe.forEach((col, i) => {
+            c.fillStyle = col;
+            c.fillRect((i * 128) / n, 0, 128 / n + 1, 12);
+        });
+        c.fillStyle = PALETTE.ink;
+        c.font = `italic 800 ${text.length > 2 ? 62 : 72}px ${FONT_DISPLAY}`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(text, 64, 58);
+        c.strokeStyle = PALETTE.ink;
+        c.lineWidth = 6;
+        c.strokeRect(0, 0, 128, 96);
+        tex.update(true);
     }
 
     public setShadows(gen: ShadowGenerator | null, receive = false): void {

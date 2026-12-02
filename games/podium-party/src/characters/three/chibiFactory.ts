@@ -61,6 +61,39 @@ function finish(geo: THREE.BufferGeometry, paint: Paint, smooth = true): THREE.B
     return g;
 }
 
+/**
+ * Like finish(), but each TRIANGLE takes one colour (sampled at its centroid) while normals stay
+ * smooth. Kit stripes then snap to the mesh rows and print crisply instead of smearing between
+ * vertices.
+ */
+function finishCrisp(geo: THREE.BufferGeometry, paint: ColorFn): THREE.BufferGeometry {
+    let g = geo.index ? geo.toNonIndexed() : geo;
+    for (const name of Object.keys(g.attributes)) {
+        if (name !== "position") g.deleteAttribute(name);
+    }
+    g = mergeVertices(g, 1e-4);
+    g.computeVertexNormals();
+    g = g.toNonIndexed();
+    const pos = g.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1);
+        c.fromBufferAttribute(pos, i + 2);
+        const col = paint(a.add(b).add(c).divideScalar(3));
+        for (let k = 0; k < 3; k++) {
+            colors[(i + k) * 3] = col.r;
+            colors[(i + k) * 3 + 1] = col.g;
+            colors[(i + k) * 3 + 2] = col.b;
+        }
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+}
+
 function place(geo: THREE.BufferGeometry, pos: THREE.Vector3 | [number, number, number], rot?: THREE.Euler | [number, number, number], scale?: [number, number, number]): THREE.BufferGeometry {
     const m = new THREE.Matrix4();
     const p = Array.isArray(pos) ? new THREE.Vector3(...pos) : pos;
@@ -276,33 +309,33 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // pelvis / shorts
     {
-        const g = flatten(smoothLathe(torsoProfile(-0.125, 0.11, () => 1, h), 20, 22));
+        const g = flatten(smoothLathe(torsoProfile(-0.125, 0.11, () => 1, h), 36, 48));
         add(
             "hips",
-            finish(g, (p) => (p.y > 0.085 * h ? col(accent) : col(app.shorts)))
+            finishCrisp(g, (p) => (p.y > 0.085 * h ? col(accent) : col(app.shorts)))
         );
     }
     // belly (singlet hem flares slightly over the shorts)
     {
-        const g = flatten(smoothLathe(torsoProfile(0.03, 0.24, (y) => (y < 0.08 ? 1.06 : 1.0), h), 14, 22));
+        const g = flatten(smoothLathe(torsoProfile(0.03, 0.24, (y) => (y < 0.08 ? 1.06 : 1.0), h), 30, 48));
         g.translate(0, -spineY * h, 0);
         add(
             "spine",
-            finish(g, (p) => (Math.abs(p.x) > 0.128 * w ? col(accent) : col(top)))
+            finishCrisp(g, () => col(top))
         );
     }
     // chest
     {
-        const g = flatten(smoothLathe(torsoProfile(0.19, 0.445, (y) => (y < 0.25 ? 0.97 : 1.0), h), 16, 22));
+        const g = flatten(smoothLathe(torsoProfile(0.19, 0.445, (y) => (y < 0.25 ? 0.97 : 1.0), h), 40, 48));
         g.translate(0, -chestY * h, 0);
         add(
             "chest",
-            finish(g, (p) => {
+            finishCrisp(g, (p) => {
                 const yy = p.y / h + chestY;
+                // a period singlet: collar trim and one chest band, all the way round
                 if (yy > 0.43) return col(skin);
-                if (yy > 0.395) return col(accent);
-                if (Math.abs(p.x) > 0.135 * w) return col(accent);
-                if (yy > 0.29 && yy < 0.33 && p.z > 0) return col(accent);
+                if (yy > 0.4) return col(accent);
+                if (yy > 0.275 && yy < 0.335) return col(accent);
                 return col(top);
             })
         );
@@ -330,10 +363,10 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const dir = new THREE.Vector3(side * 0.55, -0.35, 0.76).normalize();
         const p = dir.clone().multiplyScalar(R * 0.99).add(HC);
         const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-        const g = ellipsoid(0.042, 0.026, 0.012, 12, 8);
+        const g = ellipsoid(0.032, 0.019, 0.01, 12, 8);
         g.applyQuaternion(q);
         g.translate(p.x, p.y, p.z);
-        headParts.push(finish(g, mix(skin, "#ff7a8a", 0.45)));
+        headParts.push(finish(g, mix(skin, "#e8695a", 0.38)));
     }
 
     // ---------------- hair ----------------
@@ -427,12 +460,12 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             break;
         }
         case "bob":
-            bangs(5, 1.3, 0.06);
+            bangs(5, 1.3, 0.042);
             cap(1.0, 2.15, 2.1, (t) => hr * (1 + 0.1 * THREE.MathUtils.smoothstep(t, 1.3, 2.1)));
             break;
         case "afro": {
             const bump = (t: number, p: number) => R * 1.36 * (1 + 0.045 * Math.sin(p * 9) * Math.sin(t * 7));
-            const g = hairShell((phi) => 1.45 + 0.75 * backness(phi), bump, 48, 20, R * 0.98);
+            const g = hairShell((phi) => 1.12 + 1.05 * backness(phi), bump, 48, 20, R * 0.98);
             place(g, HC.clone().add(new THREE.Vector3(0, 0.05, -0.04)));
             addHair(g);
             break;
@@ -448,11 +481,11 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             cap(0.85, 1.6, 1.9, () => R * 1.012);
             for (let i = 0; i < 6; i++) {
                 const a = -0.35 + i * 0.38;
-                spike(new THREE.Vector3(0, Math.cos(a), Math.sin(a)), 0.13 + Math.sin((i / 5) * Math.PI) * 0.06, 0.06);
+                spike(new THREE.Vector3(0, Math.cos(a), -Math.sin(a)), 0.13 + Math.sin((i / 5) * Math.PI) * 0.06, 0.06);
             }
             break;
         case "long": {
-            bangs(4, 1.1, 0.055);
+            bangs(4, 1.1, 0.045);
             cap(1.0, 1.8, 1.75);
             tailAnchor = new THREE.Vector3(0, HC.y + 0.02, HC.z - R * 0.72);
             const t = roundedBox(0.4, 0.42, 0.09, 0.04, 5);
@@ -477,7 +510,29 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     }
 
     // ---------------- accessories on the head ----------------
-    if (app.accessory === "headband") {
+    if (app.accessory === "laurel") {
+        // a gold laurel wreath crowning the head: leaf pairs on a ring above the hairline, open at
+        // the front like the real thing
+        const lat = 0.62; // ring elevation above the head centre (radians)
+        const shell = (app.hairStyle === "afro" ? R * 1.36 : app.hairStyle === "bald" ? R * 1.02 : hr) * 1.03;
+        const ringR = shell * Math.cos(lat);
+        const ringY = HC.y + shell * Math.sin(lat);
+        const gold = "#e8b23a";
+        const leaves = 14;
+        for (let i = 0; i < leaves; i++) {
+            const a = Math.PI * 0.2 + (i / (leaves - 1)) * Math.PI * 1.6;
+            const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+            for (const side of [-1, 1]) {
+                const leaf = ellipsoid(0.05, 0.02, 0.012, 8, 6);
+                // lie along the ring, fanned up/down, tilted to follow the skull
+                leaf.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(lat * 0.8, a + Math.PI / 2, side * 0.5, "YXZ")));
+                const p = dir.clone().multiplyScalar(ringR).add(new THREE.Vector3(0, ringY + side * 0.016, HC.z));
+                leaf.translate(p.x, p.y, p.z);
+                headParts.push(finish(leaf, gold));
+            }
+        }
+    }
+    if (app.accessory === "headband" || app.accessory === "sweatbands") {
         const r = app.hairStyle === "afro" ? R * 1.32 : hr * 0.99;
         const g = new THREE.TorusGeometry(r, 0.024, 8, 36);
         place(g, [0, HC.y + 0.07, HC.z - 0.01], [Math.PI / 2 + 0.18, 0, 0]);
@@ -502,16 +557,20 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         m.userData.flat = true;
         return m;
     };
-    const glintMat = new THREE.MeshBasicMaterial({ color: col("#ffffff") });
-    const mouthDark = "#5a1f24";
+    const glintMat = new THREE.MeshBasicMaterial({ color: col("#fbf5e6") });
+    const mouthDark = "#3a1a24";
 
     for (const side of [1, -1] as const) {
         const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), R * 0.985);
         const open = new THREE.Group();
         open.name = "open";
-        const iris = new THREE.Mesh(ellipsoid(0.033, 0.052, 0.016, 16, 12), faceMat(app.eyes));
+        // a thin rim of eye-white behind the iris keeps eyes readable on every skin tone
+        const white = new THREE.Mesh(ellipsoid(0.043, 0.063, 0.012, 16, 12), faceMat("#f6eedc"));
+        white.position.set(0, -0.002, -0.003);
+        open.add(white);
+        const iris = new THREE.Mesh(ellipsoid(0.036, 0.056, 0.016, 16, 12), faceMat(app.eyes));
         open.add(iris);
-        const g1 = new THREE.Mesh(ellipsoid(0.012, 0.014, 0.006, 8, 6), glintMat);
+        const g1 = new THREE.Mesh(ellipsoid(0.014, 0.017, 0.006, 8, 6), glintMat);
         g1.position.set(side * 0.009, 0.02, 0.013);
         open.add(g1);
         const g2 = new THREE.Mesh(ellipsoid(0.006, 0.006, 0.004, 6, 4), glintMat);
@@ -535,6 +594,16 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         closed.visible = false;
         eye.add(closed);
 
+        // shades: dark lenses over each eye (the face behind them stays expressive via brows/mouth)
+        if (app.accessory === "shades") {
+            const lens = new THREE.Mesh(ellipsoid(0.07, 0.056, 0.008, 18, 8), faceMat("#1f1a2e"));
+            lens.position.set(side * 0.004, 0.002, 0.024);
+            eye.add(lens);
+            const glint = new THREE.Mesh(ellipsoid(0.018, 0.008, 0.003, 8, 4), glintMat);
+            glint.position.set(side * 0.022, 0.026, 0.032);
+            glint.rotation.z = -0.5;
+            eye.add(glint);
+        }
         // glasses frame around each eye
         if (app.accessory === "glasses") {
             const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.011, 6, 20), faceMat(app.accessoryColor));
@@ -547,8 +616,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         bm.position.z = 0.006;
         brow.add(bm);
     }
-    if (app.accessory === "glasses") {
-        const bridge = new THREE.Mesh(capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessoryColor));
+    if (app.accessory === "glasses" || app.accessory === "shades") {
+        const bridge = new THREE.Mesh(capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessory === "shades" ? "#1f1a2e" : app.accessoryColor));
         bridge.position.copy(new THREE.Vector3(0, 0.0, 1).normalize().multiplyScalar(R * 1.07).add(HC));
         joints.head.add(bridge);
     }
@@ -635,7 +704,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         add(`shoulder${side}`, finish(upper, skin));
         const fore = place(capsule(0.046 * limbW, BODY.foreArm * h - 0.04, 12, 5), [0, (-BODY.foreArm * h) / 2, 0]);
         add(`elbow${side}`, finish(fore, skin));
-        if (app.accessory === "wristbands") {
+        if (app.accessory === "wristbands" || app.accessory === "sweatbands") {
             add(`elbow${side}`, finish(place(new THREE.TorusGeometry(0.05 * limbW, 0.02, 8, 16), [0, -BODY.foreArm * h + 0.035, 0], [Math.PI / 2, 0, 0]), app.accessoryColor));
         }
         // chunky mitten hand + thumb
@@ -667,13 +736,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             14
         );
         place(leg, [s * 0.006, 0, 0], [0, 0, s * 0.06]);
-        add(`thigh${side}`, finish(leg, (p) => (p.y < -0.112 * h ? col(accent) : col(app.shorts))));
+        add(`thigh${side}`, finishCrisp(leg, (p) => (p.y < -0.112 * h ? col(accent) : col(app.shorts))));
         const shinLen = BODY.shin * h;
         const shin = place(capsule(0.058 * limbW, shinLen - 0.05, 12, 5), [0, -shinLen / 2, 0]);
         add(
             `knee${side}`,
-            finish(shin, (p) => {
-                if (p.y < -shinLen + 0.075) return p.y > -shinLen + 0.055 ? col(accent) : col("#fbfbfb");
+            finishCrisp(shin, (p) => {
+                if (p.y < -shinLen + 0.075) return p.y > -shinLen + 0.055 ? col(accent) : col("#f6eedc");
                 return col(skin);
             })
         );
@@ -682,13 +751,23 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         place(shoe, [0, -0.052, 0.045]);
         add(
             `foot${side}`,
-            finish(shoe, (p) => {
-                if (p.y < -0.082) return col("#f4f4f4");
+            finishCrisp(shoe, (p) => {
+                if (p.y < -0.082) return col("#f6eedc");
                 if (Math.abs(p.x) > 0.045 && p.y < -0.03 && p.y > -0.07 && p.z < 0.1 && p.z > -0.03) return col(app.shoeAccent);
                 if (p.y > -0.02 && p.z > 0.0 && p.z < 0.1 && Math.abs(p.x) < 0.03) return col("#ffffff");
                 return col(app.shoes);
             })
         );
+    }
+
+    // race bib anchor, sitting on the front of the singlet
+    {
+        const o = new THREE.Object3D();
+        o.name = "bib";
+        const yy = 0.29; // height above the hips joint (unscaled), mid chest
+        o.position.set(0, (yy - chestY) * h, torsoRadius(yy) * w * 0.8 + 0.012);
+        joints.chest.add(o);
+        face.bib = o;
     }
 
     // medal anchor (in front of the chest)
@@ -705,7 +784,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     for (const name of JOINT_NAMES) {
         const list = parts[name];
         if (!list || !list.length) continue;
-        const merged = list.length === 1 ? list[0] : mergeGeometries(list)!;
+        const mixed = list.some((g: THREE.BufferGeometry) => !g.index);
+        const geos = mixed ? list.map((g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g)) : list;
+        const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos)!;
         const mesh = new THREE.Mesh(merged, bodyMat);
         mesh.name = `${name}Mesh`;
         mesh.userData.outline = name === "head";

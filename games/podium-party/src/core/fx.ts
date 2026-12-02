@@ -1,3 +1,4 @@
+import { PALETTE } from "../engine/look";
 import { Color4, DynamicTexture, ParticleSystem, Vector3, type Scene, type Texture } from "../engine/babylon";
 
 type Kind = "dust" | "sand" | "splash" | "confetti" | "sparkle" | "smoke" | "grass" | "spray" | "firework" | "flash";
@@ -22,16 +23,16 @@ interface Preset {
 }
 
 const PRESETS: Record<Kind, Preset> = {
-    dust: { capacity: 400, color1: "#ffe7c9cc", color2: "#e8c9a6aa", colorDead: "#f0d9bd00", minSize: 0.15, maxSize: 0.45, minLife: 0.35, maxLife: 0.8, minPower: 0.6, maxPower: 2, gravity: -0.5, dir1: [-1, 0.6, -1], dir2: [1, 1.4, 1], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
+    dust: { capacity: 400, color1: "#f3dcc0cc", color2: "#e2bf9caa", colorDead: "#e8cfb000", minSize: 0.15, maxSize: 0.45, minLife: 0.35, maxLife: 0.8, minPower: 0.6, maxPower: 2, gravity: -0.5, dir1: [-1, 0.6, -1], dir2: [1, 1.4, 1], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
     sand: { capacity: 600, color1: "#f5d7a1ff", color2: "#e2b877ff", colorDead: "#e2b87700", minSize: 0.06, maxSize: 0.16, minLife: 0.5, maxLife: 1.1, minPower: 2, maxPower: 5.5, gravity: -9, dir1: [-0.8, 1.4, -0.8], dir2: [0.8, 2.4, 0.8], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
-    grass: { capacity: 300, color1: "#7ed957ff", color2: "#4caf50ff", colorDead: "#4caf5000", minSize: 0.05, maxSize: 0.12, minLife: 0.4, maxLife: 0.9, minPower: 1.5, maxPower: 4, gravity: -9, dir1: [-0.8, 1.4, -0.8], dir2: [0.8, 2.4, 0.8], texture: "square", blend: ParticleSystem.BLENDMODE_STANDARD, spin: true },
-    splash: { capacity: 900, color1: "#ffffffff", color2: "#bfefffee", colorDead: "#9fe0ff00", minSize: 0.08, maxSize: 0.26, minLife: 0.4, maxLife: 0.9, minPower: 1.5, maxPower: 4.5, gravity: -9.8, dir1: [-0.7, 1.6, -0.7], dir2: [0.7, 2.8, 0.7], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
-    spray: { capacity: 600, color1: "#ffffffdd", color2: "#d8f6ffcc", colorDead: "#d8f6ff00", minSize: 0.05, maxSize: 0.14, minLife: 0.25, maxLife: 0.5, minPower: 0.8, maxPower: 2.2, gravity: -8, dir1: [-0.6, 0.8, -0.6], dir2: [0.6, 1.6, 0.6], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
+    grass: { capacity: 300, color1: "#7fa047ff", color2: "#5f9a50ff", colorDead: "#5f9a5000", minSize: 0.05, maxSize: 0.12, minLife: 0.4, maxLife: 0.9, minPower: 1.5, maxPower: 4, gravity: -9, dir1: [-0.8, 1.4, -0.8], dir2: [0.8, 2.4, 0.8], texture: "square", blend: ParticleSystem.BLENDMODE_STANDARD, spin: true },
+    splash: { capacity: 900, color1: "#f6eedcff", color2: "#cdeceaee", colorDead: "#a8dcdc00", minSize: 0.08, maxSize: 0.26, minLife: 0.4, maxLife: 0.9, minPower: 1.5, maxPower: 4.5, gravity: -9.8, dir1: [-0.7, 1.6, -0.7], dir2: [0.7, 2.8, 0.7], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
+    spray: { capacity: 600, color1: "#f6eedcdd", color2: "#d6efeecc", colorDead: "#d6efee00", minSize: 0.05, maxSize: 0.14, minLife: 0.25, maxLife: 0.5, minPower: 0.8, maxPower: 2.2, gravity: -8, dir1: [-0.6, 0.8, -0.6], dir2: [0.6, 1.6, 0.6], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
     confetti: { capacity: 1500, color1: "#ff4d6dff", color2: "#ffd166ff", colorDead: "#3a86ff00", minSize: 0.08, maxSize: 0.18, minLife: 2.5, maxLife: 4.5, minPower: 4, maxPower: 10, gravity: -2.2, dir1: [-1, 2.5, -1], dir2: [1, 4, 1], texture: "square", blend: ParticleSystem.BLENDMODE_STANDARD, spin: true },
-    sparkle: { capacity: 300, color1: "#fff6b0ff", color2: "#ffffffff", colorDead: "#ffd16600", minSize: 0.1, maxSize: 0.3, minLife: 0.3, maxLife: 0.7, minPower: 1, maxPower: 3.5, gravity: 0, dir1: [-1, -0.2, -1], dir2: [1, 1.5, 1], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
+    sparkle: { capacity: 300, color1: "#fbe3a0ff", color2: "#f6eedcff", colorDead: "#f5c54a00", minSize: 0.1, maxSize: 0.3, minLife: 0.3, maxLife: 0.7, minPower: 1, maxPower: 3.5, gravity: 0, dir1: [-1, -0.2, -1], dir2: [1, 1.5, 1], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
     firework: { capacity: 2400, color1: "#ffffffff", color2: "#ffffffff", colorDead: "#ffffff00", minSize: 0.5, maxSize: 1.1, minLife: 1.0, maxLife: 1.8, minPower: 9, maxPower: 15, gravity: -4, dir1: [-1, -1, -1], dir2: [1, 1, 1], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
     flash: { capacity: 400, color1: "#ffffffff", color2: "#fff6d0ff", colorDead: "#ffffff00", minSize: 0.35, maxSize: 0.6, minLife: 0.08, maxLife: 0.16, minPower: 0, maxPower: 0.01, gravity: 0, dir1: [0, 1, 0], dir2: [0, 1, 0], texture: "star", blend: ParticleSystem.BLENDMODE_ADD },
-    smoke: { capacity: 120, color1: "#ffffffcc", color2: "#e6e6e6aa", colorDead: "#ffffff00", minSize: 0.3, maxSize: 0.7, minLife: 0.8, maxLife: 1.6, minPower: 0.3, maxPower: 1, gravity: 0.6, dir1: [-0.5, 0.5, -0.5], dir2: [0.5, 1.2, 0.5], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
+    smoke: { capacity: 120, color1: "#f6eedccc", color2: "#e0d6c4aa", colorDead: "#f6eedc00", minSize: 0.3, maxSize: 0.7, minLife: 0.8, maxLife: 1.6, minPower: 0.3, maxPower: 1, gravity: 0.6, dir1: [-0.5, 0.5, -0.5], dir2: [0.5, 1.2, 0.5], texture: "soft", blend: ParticleSystem.BLENDMODE_STANDARD },
 };
 
 function makeTexture(scene: Scene, kind: Preset["texture"]): Texture {
@@ -63,8 +64,8 @@ function makeTexture(scene: Scene, kind: Preset["texture"]): Texture {
     return t;
 }
 
-const CONFETTI_COLORS = ["#ff4d6d", "#ffd166", "#06d6a0", "#3a86ff", "#f15bb5", "#ffffff", "#ff9f1c"];
-const FIREWORK_COLORS = ["#ff4d6d", "#ffd166", "#06d6a0", "#4cc9f0", "#f15bb5", "#ff9f1c", "#9b5de5"];
+const CONFETTI_COLORS = [...PALETTE.stripe, PALETTE.paper];
+const FIREWORK_COLORS = [...PALETTE.stripe, PALETTE.paper, PALETTE.gold];
 
 /** Pooled particle bursts. */
 export class FX {

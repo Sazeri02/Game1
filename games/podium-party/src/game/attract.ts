@@ -1,11 +1,10 @@
+import { rivalById, rivalCompetitor } from "./rivals";
 import { Vector3 } from "../engine/babylon";
-import { randomAppearance, rng } from "../characters/appearance";
 import type { Athlete } from "../characters/athlete";
 import type { ClipName } from "../anim/clips";
 import { runStrideLength } from "../events/base";
 import { PERIMETER, TRACK, laneZ, ovalAt } from "../world/layout";
 import type { Game } from "./game";
-import { NATIONS, randomName } from "./nations";
 import type { Competitor } from "./types";
 
 /**
@@ -24,11 +23,12 @@ export class Attract {
     public editorWhich: 1 | 2 = 1;
 
     constructor(private readonly _game: Game) {
-        const r = rng(4242);
-        for (let i = 0; i < 6; i++) {
-            const nation = NATIONS[(i * 5 + 3) % NATIONS.length];
-            this._demo.push({ id: `demo-${i}`, name: randomName(nation, r), nation, appearance: randomAppearance(r, nation.kit), isPlayer: false, skill: 0.5 });
-        }
+        // the warm-up crowd on the title screen is the rival cast
+        const cast = ["vance", "ferran", "wrona", "okafor", "clarke", "desta"];
+        cast.forEach((id, i) => {
+            const rv = rivalById(id)!;
+            this._demo.push({ ...rivalCompetitor(rv, "normal"), id: `demo-${i}` });
+        });
     }
 
     public enter(): void {

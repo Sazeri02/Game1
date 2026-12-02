@@ -1,24 +1,38 @@
 import { Color3, CreateCylinder, CreatePlane, DynamicTexture, Mesh, StandardMaterial, Texture, TransformNode, Vector3, type Scene } from "../engine/babylon";
+import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
-import { EVENTS_LAYOUT, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
+import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
+import { FONT_BODY, FONT_DISPLAY, dotMatrix, paperFill, stripe } from "./paint";
 
+/** World palette - derived from the print palette in engine/look.ts. */
 const COLORS = {
-    track: hex("#e0603f"),
-    trackDark: hex("#c9533a"),
-    line: hex("#fbfbf5"),
-    grassA: "#69c35a",
-    grassB: "#5db650",
-    apron: hex("#4fae6e"),
-    concrete: hex("#d9d6cf"),
-    sand: hex("#f2d39b"),
-    seatPalette: ["#ff6b8b", "#ffd166", "#4cc9f0", "#9b5de5", "#06d6a0", "#ff9f1c", "#f15bb5", "#00bbf9"].map(hex),
-    stairs: hex("#c8c3bc"),
-    roof: hex("#f4f1ea"),
-    wall: hex("#e8e2d8"),
-    steel: hex("#9aa3b5"),
+    track: hex("#d2553b"),
+    trackDark: hex("#b9472f"),
+    line: hex(PALETTE.paper),
+    grassA: "#5f9a50",
+    grassB: "#6ea85b",
+    apron: hex("#3e7a5c"),
+    concrete: hex("#d9cfbd"),
+    sand: hex("#ecd197"),
+    /** stand bands from the front row up: the podium stripe wrapped round the bowl */
+    bands: PALETTE.stripe.map(hex),
+    stairs: hex("#e3d8c3"),
+    roof: hex(PALETTE.paper),
+    wall: hex("#e2d5bc"),
+    steel: hex("#5d5874"),
+    ink: hex(PALETTE.ink),
 };
+
+/** Which stripe band a seat row belongs to (lower tier rows 0-15, upper tier 16-28). */
+function bandOfRow(row: number): number {
+    if (row < 6) return 0;
+    if (row < 11) return 1;
+    if (row < 16) return 2;
+    if (row < 22) return 3;
+    return 4;
+}
 
 /** Radius offsets (from the inner curb) of the stand structure. */
 const STAND = {
@@ -88,10 +102,10 @@ export class Stadium {
     private _buildGround(): void {
         const g = new GeoBuilder();
         const n = 64;
-        const c = g.vertex(0, -0.05, 0, hex("#79c464"));
+        const c = g.vertex(0, -0.05, 0, hex("#7fa65c"));
         for (let i = 0; i <= n; i++) {
             const a = (i / n) * Math.PI * 2;
-            g.vertex(Math.cos(a) * 1200, -0.05, Math.sin(a) * 1200, hex("#86c96c"));
+            g.vertex(Math.cos(a) * 1200, -0.05, Math.sin(a) * 1200, hex("#a7b77c"));
         }
         for (let i = 0; i < n; i++) g.tri(c, c + 2 + i, c + 1 + i);
         g.orient(() => [0, 1, 0]);
@@ -209,8 +223,8 @@ export class Stadium {
                     64,
                     (ctx, w, h) => {
                         ctx.clearRect(0, 0, w, h);
-                        ctx.fillStyle = "#ffffff";
-                        ctx.font = "bold 56px Arial, sans-serif";
+                        ctx.fillStyle = PALETTE.paper;
+                        ctx.font = `italic 800 60px ${FONT_DISPLAY}`;
                         ctx.textAlign = "center";
                         ctx.textBaseline = "middle";
                         ctx.fillText(String(l), w / 2, h / 2 + 3);
@@ -220,10 +234,11 @@ export class Stadium {
                 const p = CreatePlane(`laneNum${l}`, { size: 0.9 }, s);
                 const m = new StandardMaterial(`laneNumMat${l}`, s);
                 m.diffuseTexture = tex;
-                m.emissiveColor = new Color3(0.9, 0.9, 0.9);
+                m.emissiveColor = new Color3(0.95, 0.95, 0.95);
                 m.disableLighting = true;
                 m.useAlphaFromDiffuseTexture = true;
                 m.zOffset = -3;
+                p.metadata = { noInk: true };
                 p.material = m;
                 p.rotation.x = Math.PI / 2;
                 p.rotation.y = Math.PI / 2;
@@ -251,14 +266,15 @@ export class Stadium {
             g.uvs[i * 2 + 1] = g.positions[i * 3 + 2] / 14;
         }
         const mat = toonMaterial(s, "grass", { rim: 0.04 });
-        const tex = canvasTexture(s, "grassTex", 128, 128, (ctx, w, h) => {
+        const tex = canvasTexture(s, "grassTex", 256, 256, (ctx, w, h) => {
+            // mown stripes, printed flat, with a little stipple
             ctx.fillStyle = COLORS.grassA;
             ctx.fillRect(0, 0, w / 2, h);
             ctx.fillStyle = COLORS.grassB;
             ctx.fillRect(w / 2, 0, w / 2, h);
-            for (let i = 0; i < 1400; i++) {
+            for (let i = 0; i < 2600; i++) {
                 const x = Math.random() * w;
-                ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,40,0,0.06)";
+                ctx.fillStyle = Math.random() < 0.5 ? "rgba(246,238,220,0.07)" : "rgba(31,26,46,0.06)";
                 ctx.fillRect(x, Math.random() * h, 1, 2);
             }
         });
@@ -271,13 +287,98 @@ export class Stadium {
         apron.orient(() => [0, 1, 0]);
         this._add(apron.build("apron", s, toonMaterial(s, "apron", {})), true);
 
+        // pitch-side boards: a run of fictional 1970s sponsors, printed flat
         const boards = new GeoBuilder();
-        const adColors = ["#ff4d6d", "#ffffff", "#3a86ff", "#ffd166", "#06d6a0", "#ffffff"].map(hex);
-        const samples2 = ovalSamples(48, 10);
         const bo = STAND.front - 0.2;
-        this._ribbon(boards, [bo, bo], [0, 1.1], (u) => adColors[Math.floor(u / 9) % adColors.length], samples2);
+        const samples2 = ovalSamples(64, 24);
+        const list = [...samples2, PERIMETER];
+        const PANEL = 9.5;
+        for (const u of list) {
+            const p = ovalAt(u);
+            const x = p.x + p.nx * bo;
+            const z = p.z + p.nz * bo;
+            // arc length along the boards (bigger radius on the bends)
+            const su = u / PANEL;
+            boards.vertex(x, 0, z, [1, 1, 1], -su, 0);
+            boards.vertex(x, 1.1, z, [1, 1, 1], -su, 1);
+        }
+        for (let i = 0; i < list.length - 1; i++) boards.quad(i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1);
         boards.orient((x, _y, z) => [-x, 0, -z]);
-        this._add(boards.build("adBoards", s, toonMaterial(s, "boards", { rim: 0.05 })));
+        const boardMat = toonMaterial(s, "boards", { rim: 0, halftone: 0.3 });
+        const adTex = canvasTexture(s, "adTex", 2048, 128, (ctx, w, h) => this._paintAds(ctx, w, h));
+        adTex.wrapU = Texture.WRAP_ADDRESSMODE;
+        adTex.uScale = 1 / 8;
+        boardMat.diffuseTexture = adTex;
+        this._add(boards.build("adBoards", s, boardMat));
+    }
+
+    /** Eight board panels (256px each) for invented period sponsors. */
+    private _paintAds(ctx: CanvasRenderingContext2D, _w: number, h: number): void {
+        const P = PALETTE;
+        const panel = (i: number, bg: string, draw: (x: number) => void) => {
+            const x = i * 256;
+            paperFill(ctx, x, 0, 256, h, bg, 0.6);
+            draw(x);
+        };
+        const text = (str: string, x: number, y: number, size: number, color: string, font = FONT_DISPLAY, weight = "italic 900", align: CanvasTextAlign = "center") => {
+            ctx.fillStyle = color;
+            ctx.font = `${weight} ${size}px ${font}`;
+            ctx.textAlign = align;
+            ctx.textBaseline = "middle";
+            ctx.fillText(str, x, y);
+        };
+        panel(0, P.ink, (x) => {
+            stripe(ctx, x + 14, 26, 60, 76, 18);
+            text("PODIUM PARTY", x + 160, 56, 46, P.paper);
+            text("SUMMER GAMES", x + 160, 92, 22, P.butter, FONT_BODY, "600");
+        });
+        panel(1, P.vermilion, (x) => {
+            text("KOMET", x + 128, 54, 72, P.paper);
+            text("RUNNING SHOES", x + 128, 100, 20, P.ink, FONT_BODY, "600");
+        });
+        panel(2, P.paper, (x) => {
+            ctx.fillStyle = P.teal;
+            ctx.beginPath();
+            ctx.arc(x + 56, 64, 38, 0, Math.PI * 2);
+            ctx.fill();
+            text("S", x + 56, 66, 54, P.paper);
+            text("Sunday", x + 160, 56, 50, P.teal, FONT_DISPLAY, "italic 700");
+            text("COLA", x + 160, 96, 22, P.ink, FONT_BODY, "600");
+        });
+        panel(3, P.butter, (x) => {
+            text("PRESTO", x + 128, 52, 64, P.ink);
+            text("COLOUR FILM · 36 EXP", x + 128, 98, 18, P.ink, FONT_BODY, "600");
+        });
+        panel(4, P.cobalt, (x) => {
+            text("ALTO", x + 92, 64, 70, P.paper);
+            text("OFFICIAL", x + 196, 50, 18, P.butter, FONT_BODY, "600");
+            text("TIMING", x + 196, 76, 18, P.butter, FONT_BODY, "600");
+        });
+        panel(5, P.paper, (x) => {
+            ctx.fillStyle = P.tangerine;
+            ctx.fillRect(x, 0, 256, 18);
+            ctx.fillRect(x, h - 18, 256, 18);
+            text("BRISA", x + 128, 62, 70, P.tangerine);
+        });
+        panel(6, P.teal, (x) => {
+            text("ORBIT", x + 110, 58, 66, P.paper);
+            text("FM 101", x + 110, 100, 20, P.ink, FONT_BODY, "600");
+            ctx.strokeStyle = P.paper;
+            ctx.lineWidth = 5;
+            for (let k = 0; k < 3; k++) {
+                ctx.beginPath();
+                ctx.arc(x + 214, 64, 12 + k * 11, -0.7, 0.7);
+                ctx.stroke();
+            }
+        });
+        panel(7, P.ink, (x) => {
+            text("MAPLE & SONS", x + 128, 54, 44, P.butter);
+            text("BISCUITS SINCE 1921", x + 128, 94, 18, P.paper, FONT_BODY, "600");
+        });
+        // ink rule top & bottom
+        ctx.fillStyle = P.ink;
+        ctx.fillRect(0, 0, 2048, 5);
+        ctx.fillRect(0, h - 5, 2048, 5);
     }
 
     // ------------------------------------------------------------------ field events
@@ -404,16 +505,16 @@ export class Stadium {
             128,
             (ctx, w, h) => {
                 ctx.clearRect(0, 0, w, h);
-                ctx.strokeStyle = "rgba(40,48,60,0.9)";
-                ctx.lineWidth = 3;
-                for (let i = 0; i <= 8; i++) {
+                ctx.strokeStyle = "rgba(93,88,116,0.95)";
+                ctx.lineWidth = 2;
+                for (let i = 0; i <= 4; i++) {
                     ctx.beginPath();
-                    ctx.moveTo((i * w) / 8, 0);
-                    ctx.lineTo((i * w) / 8, h);
+                    ctx.moveTo((i * w) / 4, 0);
+                    ctx.lineTo((i * w) / 4, h);
                     ctx.stroke();
                     ctx.beginPath();
-                    ctx.moveTo(0, (i * h) / 8);
-                    ctx.lineTo(w, (i * h) / 8);
+                    ctx.moveTo(0, (i * h) / 4);
+                    ctx.lineTo(w, (i * h) / 4);
                     ctx.stroke();
                 }
             },
@@ -428,7 +529,7 @@ export class Stadium {
         netMat.alphaCutOff = 0.35;
         netMat.backFaceCulling = false;
         netMat.specularColor = new Color3(0, 0, 0);
-        netMat.emissiveColor = new Color3(0.3, 0.3, 0.35);
+        netMat.emissiveColor = new Color3(0.45, 0.42, 0.5);
         const cage = new GeoBuilder();
         const open = (34.92 / 2 + 8) * (Math.PI / 180);
         const segs = 18;
@@ -443,6 +544,7 @@ export class Stadium {
         for (let i = 0; i < segs; i++) cage.quad(i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1);
         const cageMesh = cage.build("cageNet", s, netMat);
         cageMesh.hasVertexAlpha = false;
+        cageMesh.metadata = { noInk: true };
         this._add(cageMesh);
         const poleMat = toonMaterial(s, "steel", { color: COLORS.steel });
         for (let i = 0; i <= segs; i += 3) {
@@ -455,23 +557,25 @@ export class Stadium {
         }
 
         // distance marker boards beside the sectors
-        const marker = (x: number, z: number, text: string, yaw: number) => {
+        const marker = (x: number, z: number, text: string, yaw: number, bw = 1.6, bh = 0.8) => {
             const tex = canvasTexture(s, `mk${text}${x}`, 128, 64, (ctx, w, h) => {
-                ctx.fillStyle = "#1d3557";
+                ctx.fillStyle = PALETTE.ink;
                 ctx.fillRect(0, 0, w, h);
-                ctx.fillStyle = "#ffffff";
-                ctx.font = "bold 44px Arial, sans-serif";
+                ctx.fillStyle = PALETTE.butter;
+                ctx.fillRect(0, h - 8, w, 8);
+                ctx.fillStyle = PALETTE.paper;
+                ctx.font = `italic 800 46px ${FONT_DISPLAY}`;
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText(text, w / 2, h / 2 + 2);
+                ctx.fillText(text, w / 2, h / 2 - 2);
             });
-            const p = CreatePlane(`marker${text}`, { width: 1.6, height: 0.8, sideOrientation: Mesh.DOUBLESIDE }, s);
+            const p = CreatePlane(`marker${text}`, { width: bw, height: bh, sideOrientation: Mesh.DOUBLESIDE }, s);
             const m = new StandardMaterial(`markerMat${text}${x}`, s);
             m.diffuseTexture = tex;
-            m.emissiveColor = new Color3(0.6, 0.6, 0.6);
+            m.emissiveColor = new Color3(0.75, 0.75, 0.75);
             m.specularColor = new Color3(0, 0, 0);
             p.material = m;
-            p.position.set(x, 0.6, z);
+            p.position.set(x, bh * 0.75, z);
             p.rotation.y = yaw;
             this._add(p);
         };
@@ -484,7 +588,7 @@ export class Stadium {
             marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
         for (const d of [6, 7, 8, 9]) {
-            marker(lj.boardX + d, lj.z + lj.pitWidth / 2 + 0.9, `${d}m`, 0);
+            marker(lj.boardX + d, lj.z + lj.pitWidth / 2 + 0.9, `${d}m`, 0, 0.84, 0.42);
         }
     }
 
@@ -494,29 +598,29 @@ export class Stadium {
         const seats: Seat[] = [];
         const g = new GeoBuilder();
         // profile (offset, height) of the stepped bowl
-        const prof: { o: number; y: number; seat: boolean; tier: number }[] = [];
+        const prof: { o: number; y: number; seat: boolean; tier: number; row: number }[] = [];
         let o = STAND.front;
         let y = 1.1;
-        prof.push({ o, y: 0, seat: false, tier: 0 });
-        prof.push({ o, y, seat: false, tier: 0 });
+        prof.push({ o, y: 0, seat: false, tier: 0, row: -1 });
+        prof.push({ o, y, seat: false, tier: 0, row: -1 });
         for (let r = 0; r < STAND.lowerRows; r++) {
             o += STAND.lowerDepth;
-            prof.push({ o, y, seat: true, tier: 0 });
+            prof.push({ o, y, seat: true, tier: 0, row: r });
             y += STAND.lowerRise;
-            prof.push({ o, y, seat: false, tier: 0 });
+            prof.push({ o, y, seat: false, tier: 0, row: r });
         }
         o += STAND.concourse;
-        prof.push({ o, y, seat: false, tier: 2 });
+        prof.push({ o, y, seat: false, tier: 2, row: -1 });
         y += 2.2;
-        prof.push({ o, y, seat: false, tier: 2 });
+        prof.push({ o, y, seat: false, tier: 2, row: -1 });
         for (let r = 0; r < STAND.upperRows; r++) {
             o += STAND.upperDepth;
-            prof.push({ o, y, seat: true, tier: 1 });
+            prof.push({ o, y, seat: true, tier: 1, row: STAND.lowerRows + r });
             y += STAND.upperRise;
-            prof.push({ o, y, seat: false, tier: 1 });
+            prof.push({ o, y, seat: false, tier: 1, row: STAND.lowerRows + r });
         }
         o += 1.0;
-        prof.push({ o, y, seat: false, tier: 2 });
+        prof.push({ o, y, seat: false, tier: 2, row: -1 });
         const backO = o;
         const topY = y;
 
@@ -528,25 +632,32 @@ export class Stadium {
             const z = p.z + p.nz * STAND.front;
             return x < -40 && z > 22;
         };
-        const sectionColor = (u: number) => COLORS.seatPalette[Math.floor(u / 22) % COLORS.seatPalette.length];
-        const cols = prof.length;
         const list = [...samples, samples[0]];
-        const start = g.vertexCount;
-        for (const u of list) {
-            const p = ovalAt(u);
-            const sc = sectionColor(u);
-            prof.forEach((pp, i) => {
-                const isTread = i > 0 && prof[i - 1].y === pp.y;
-                let col = pp.tier === 2 ? COLORS.stairs : isTread ? sc : mixColor(sc, hex("#3b3355"), 0.35);
-                if (i <= 1) col = hex("#2b2d42");
-                g.vertex(p.x + p.nx * pp.o, pp.y, p.z + p.nz * pp.o, col);
-            });
-        }
+        // Every step face gets its own vertices so colours stay crisp (no tread/riser gradients).
+        // Seat rows are painted in the five stripe bands: the podium stripe wraps the whole bowl.
+        const faceColor = (k: number): Color3 => {
+            const a = prof[k];
+            const b = prof[k + 1];
+            if (k === 0) return COLORS.ink;
+            const tread = a.y === b.y;
+            const row = b.row >= 0 ? b.row : a.row;
+            if (row < 0 || a.tier === 2 || b.tier === 2) return tread ? COLORS.stairs : mixColor(COLORS.stairs, COLORS.ink, 0.12);
+            const band = COLORS.bands[bandOfRow(row)];
+            return tread ? band : mixColor(band, COLORS.ink, 0.28);
+        };
         for (let i = 0; i < list.length - 1; i++) {
             if (inGate(list[i]) || inGate(list[i + 1])) continue;
-            for (let k = 0; k < cols - 1; k++) {
-                const a = start + i * cols + k;
-                g.quad(a, a + cols, a + cols + 1, a + 1);
+            const p0 = ovalAt(list[i]);
+            const p1 = ovalAt(list[i + 1]);
+            for (let k = 0; k < prof.length - 1; k++) {
+                const c = faceColor(k);
+                const a = prof[k];
+                const b = prof[k + 1];
+                const v0 = g.vertex(p0.x + p0.nx * a.o, a.y, p0.z + p0.nz * a.o, c);
+                const v1 = g.vertex(p1.x + p1.nx * a.o, a.y, p1.z + p1.nz * a.o, c);
+                const v2 = g.vertex(p1.x + p1.nx * b.o, b.y, p1.z + p1.nz * b.o, c);
+                const v3 = g.vertex(p0.x + p0.nx * b.o, b.y, p0.z + p0.nz * b.o, c);
+                g.quad(v0, v1, v2, v3);
             }
         }
         g.orient((x, _y, z) => {
@@ -595,7 +706,7 @@ export class Stadium {
                 // aisles
                 const aisle = Math.floor(uu / 11) !== Math.floor((uu + 0.9) / 11);
                 if (aisle) continue;
-                seats.push({ x, y: pp.y - 0.02, z, yaw: Math.atan2(-p.nx, -p.nz) });
+                seats.push({ x, y: pp.y - 0.02, z, yaw: Math.atan2(-p.nx, -p.nz), band: bandOfRow(pp.row) });
             }
         }
         return seats;
@@ -607,22 +718,30 @@ export class Stadium {
         const inner = STAND.front + 15;
         const outer = STAND.front + 44;
         const samples = ovalSamples(56, 14);
-        this._ribbon(g, [inner, inner + 0.4, outer], [27.5, 27.9, 29], (_u, oi) => (oi === 0 ? hex("#ffffff") : COLORS.roof), samples);
+        this._ribbon(g, [inner, inner + 0.4, outer], [27.5, 27.9, 29], (_u, oi) => (oi === 0 ? COLORS.roof : mixColor(COLORS.roof, hex(PALETTE.paperDeep), 0.6)), samples);
         g.orient(() => [0, -1, 0]);
         const roofUnder = g.build("roofUnder", s, toonMaterial(s, "roof", { rim: 0.05 }));
         this._add(roofUnder);
         const top = new GeoBuilder();
-        this._ribbon(top, [inner, outer], [27.6, 29.1], () => hex("#e9eef5"), samples);
+        this._ribbon(top, [inner, outer], [27.6, 29.1], () => hex(PALETTE.paperDeep), samples);
         top.orient(() => [0, 1, 0]);
         this._add(top.build("roofTop", s, toonMaterial(s, "roofTop", {})));
         // fascia band with colourful stripes
+        // fascia: the podium stripe runs all the way round the roof edge
         const fascia = new GeoBuilder();
-        this._ribbon(fascia, [inner, inner], [26.2, 27.6], (u) => COLORS.seatPalette[Math.floor(u / 30) % COLORS.seatPalette.length], samples);
+        const bands = COLORS.bands;
+        const y0 = 25.6;
+        const bh = 0.4;
+        for (let b = 0; b < bands.length; b++) {
+            const yTop = 27.6 - b * bh;
+            this._ribbon(fascia, [inner, inner], [yTop, yTop - bh], () => bands[b], samples);
+        }
+        this._ribbon(fascia, [inner, inner], [y0 + 0.0, y0 - 0.5], () => COLORS.ink, samples);
         fascia.orient((x, _y, z) => [-x, 0, -z]);
-        this._add(fascia.build("fascia", s, toonMaterial(s, "fascia", {})));
+        this._add(fascia.build("fascia", s, toonMaterial(s, "fascia", { halftone: 0 })));
 
         // flags on the roof edge
-        const flagColors = ["#e63946", "#ffd23f", "#3a86ff", "#06d6a0", "#ff70a6", "#ffffff", "#fb5607", "#8338ec"].map(hex);
+        const flagColors = [...PALETTE.stripe, PALETTE.paper, PALETTE.plum, PALETTE.olive].map(hex);
         const pole = toonMaterial(s, "steel", { color: COLORS.steel });
         const per = 2 * TRACK.straight + 2 * Math.PI * TRACK.radius;
         for (let i = 0; i < 28; i++) {
@@ -700,7 +819,7 @@ export class Stadium {
             scr.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
             this._add(scr);
             const frame = new GeoBuilder();
-            frame.box(0, 0, 0.4, 27.5, 14.5, 0.6, hex("#2b2d42"));
+            frame.box(0, 0, 0.4, 27.5, 14.5, 0.6, COLORS.ink);
             frame.box(0, -10, 0.6, 2, 8, 1, COLORS.steel);
             const fm = frame.build("screenFrame", s, toonMaterial(s, "screenFrame", {}));
             fm.parent = scr;
@@ -726,7 +845,7 @@ export class Stadium {
         this._add(p);
         const stand = new GeoBuilder();
         stand.box(0, -1.3, 0.1, 0.2, 2.6, 0.2, COLORS.steel);
-        stand.box(0, 0, 0.15, 3.9, 1.35, 0.2, hex("#22223b"));
+        stand.box(0, 0, 0.15, 3.9, 1.35, 0.2, COLORS.ink);
         const sm = stand.build("clockStand", s, toonMaterial(s, "clockStand", {}));
         sm.parent = p;
         const clock = { mesh: p, texture: tex };
@@ -736,36 +855,36 @@ export class Stadium {
 
     public drawClock(clock: StadiumScreen, text: string): void {
         const ctx = clock.texture.getContext() as unknown as CanvasRenderingContext2D;
-        ctx.fillStyle = "#14142b";
-        ctx.fillRect(0, 0, 512, 160);
-        ctx.fillStyle = "#ffcf3f";
-        ctx.font = "bold 112px 'Courier New', monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(text, 256, 86);
+        // amber lamp matrix on a black board, like a period finish-line clock
+        dotMatrix(ctx, 0, 0, 512, 160, text, { pitch: 8, on: "#ffb534", off: "#2a2230", bg: "#141019", font: `700 17px ${FONT_DISPLAY}` });
         clock.texture.update(true);
     }
 
     /** Draws a title / subtitle card on a big screen. */
-    public drawScreen(screen: StadiumScreen, title: string, subtitle = "", accent = "#ff4d6d"): void {
+    public drawScreen(screen: StadiumScreen, title: string, subtitle = "", accent: string = PALETTE.vermilion): void {
         const ctx = screen.texture.getContext() as unknown as CanvasRenderingContext2D;
         const w = 1024,
             h = 512;
-        const grd = ctx.createLinearGradient(0, 0, 0, h);
-        grd.addColorStop(0, "#1b1f4b");
-        grd.addColorStop(1, "#3b1e5f");
-        ctx.fillStyle = grd;
+        ctx.fillStyle = PALETTE.ink;
         ctx.fillRect(0, 0, w, h);
+        // slanted accent block + stripe
         ctx.fillStyle = accent;
-        ctx.fillRect(0, h - 70, w, 70);
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(300, 0);
+        ctx.lineTo(220, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
+        stripe(ctx, 0, h - 60, w, 60, 0);
+        ctx.fillStyle = PALETTE.paper;
+        ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.font = "bold 104px 'Fredoka', 'Arial Rounded MT Bold', Arial, sans-serif";
-        ctx.fillText(title, w / 2, h / 2 - 50, w - 60);
-        ctx.font = "bold 56px 'Fredoka', Arial, sans-serif";
-        ctx.fillStyle = "#ffd166";
-        ctx.fillText(subtitle, w / 2, h / 2 + 60, w - 60);
+        ctx.font = `italic 900 112px ${FONT_DISPLAY}`;
+        ctx.fillText(title, 270, h / 2 - 70, w - 300);
+        ctx.font = `600 54px ${FONT_BODY}`;
+        ctx.fillStyle = PALETTE.butter;
+        ctx.fillText(subtitle.toUpperCase(), 274, h / 2 + 40, w - 300);
         screen.texture.update(true);
     }
 
@@ -773,25 +892,28 @@ export class Stadium {
     public drawScreensList(title: string, rows: { name: string; value: string; color?: string }[]): void {
         for (const sc of this.screens) {
             const ctx = sc.texture.getContext() as unknown as CanvasRenderingContext2D;
-            ctx.fillStyle = "#16163a";
+            ctx.fillStyle = PALETTE.ink;
             ctx.fillRect(0, 0, 1024, 512);
-            ctx.fillStyle = "#ff4d6d";
-            ctx.fillRect(0, 0, 1024, 90);
-            ctx.fillStyle = "#fff";
-            ctx.font = "bold 60px 'Fredoka', Arial, sans-serif";
+            stripe(ctx, 0, 0, 1024, 14, 0);
+            ctx.fillStyle = PALETTE.paper;
+            ctx.font = `italic 900 58px ${FONT_DISPLAY}`;
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
-            ctx.fillText(title, 30, 47, 960);
-            ctx.font = "bold 40px 'Fredoka', Arial, sans-serif";
+            ctx.fillText(title.toUpperCase(), 30, 60, 960);
             rows.slice(0, 8).forEach((r, i) => {
-                const y = 125 + i * 49;
-                ctx.fillStyle = i % 2 ? "#20204a" : "#26265a";
-                ctx.fillRect(0, y - 24, 1024, 48);
-                ctx.fillStyle = r.color ?? "#ffffff";
+                const y = 130 + i * 48;
+                ctx.fillStyle = i % 2 ? "#2a2440" : "#241f37";
+                ctx.fillRect(0, y - 23, 1024, 46);
+                ctx.fillStyle = i < 3 ? [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] : PALETTE.paper;
+                ctx.font = `italic 800 40px ${FONT_DISPLAY}`;
                 ctx.textAlign = "left";
-                ctx.fillText(`${i + 1}. ${r.name}`, 30, y, 700);
+                ctx.fillText(String(i + 1), 30, y);
+                ctx.fillStyle = r.color ?? PALETTE.paper;
+                ctx.font = `600 38px ${FONT_BODY}`;
+                ctx.fillText(r.name.toUpperCase(), 90, y, 640);
                 ctx.textAlign = "right";
-                ctx.fillStyle = "#ffd166";
+                ctx.fillStyle = "#ffb534";
+                ctx.font = `700 40px ${FONT_DISPLAY}`;
                 ctx.fillText(r.value, 994, y);
             });
             sc.texture.update(true);
@@ -806,80 +928,89 @@ export class Stadium {
             seed = (seed * 16807) % 2147483647;
             return seed / 2147483647;
         };
-        // rolling hills
+        // ---- hills: two printed layers, the far one hazier (atmospheric perspective, poster style)
         const hills = new GeoBuilder();
-        for (let i = 0; i < 26; i++) {
-            const a = (i / 26) * Math.PI * 2 + rnd() * 0.2;
-            const d = 520 + rnd() * 220;
-            const r = 110 + rnd() * 120;
-            const h = 40 + rnd() * 70;
-            const cx = Math.cos(a) * d,
-                cz = Math.sin(a) * d;
-            const seg = 14;
-            const top = hills.vertex(cx, h, cz, hex(rnd() < 0.5 ? "#79c062" : "#6cb45c"));
-            const ring: number[] = [];
-            for (let k = 0; k < seg; k++) {
-                const b = (k / seg) * Math.PI * 2;
-                ring.push(hills.vertex(cx + Math.cos(b) * r, h * 0.55, cz + Math.sin(b) * r * 0.7, hex("#6fb85e")));
+        const hillLayer = (count: number, dist: number, spread: number, near: Color3, far: Color3, hMin: number, hMax: number) => {
+            for (let i = 0; i < count; i++) {
+                const a = (i / count) * Math.PI * 2 + rnd() * 0.25;
+                const d = dist + rnd() * spread;
+                const r = 120 + rnd() * 140;
+                const h = hMin + rnd() * (hMax - hMin);
+                hills.ellipsoid(Math.cos(a) * d, -h * 0.15, Math.sin(a) * d, r, h, r * 0.6, (t) => mixColor(far, near, t), 14, 6);
             }
-            const ring2: number[] = [];
-            for (let k = 0; k < seg; k++) {
-                const b = (k / seg) * Math.PI * 2;
-                ring2.push(hills.vertex(cx + Math.cos(b) * r * 1.5, -1, cz + Math.sin(b) * r * 1.05, hex("#7cc463")));
-            }
-            for (let k = 0; k < seg; k++) {
-                const n = (k + 1) % seg;
-                hills.tri(top, ring[k], ring[n]);
-                hills.quad(ring[k], ring2[k], ring2[n], ring[n]);
-            }
-        }
-        hills.orient(() => [0, 1, 0]);
-        this._add(hills.build("hills", s, toonMaterial(s, "hills", { rim: 0.08 })));
+        };
+        hillLayer(18, 760, 160, hex("#a9bf8a"), hex("#c9cfaa"), 70, 130);
+        hillLayer(22, 560, 120, hex("#7f9f61"), hex("#9db57a"), 40, 85);
+        this._add(hills.build("hills", s, toonMaterial(s, "hills", { rim: 0, halftone: 0.25 })));
 
-        // toy-town buildings around the park
+        // ---- skyline: modernist blocks with horizontal window bands
         const city = new GeoBuilder();
-        const bcols = ["#ffadad", "#ffd6a5", "#fdffb6", "#caffbf", "#9bf6ff", "#a0c4ff", "#bdb2ff", "#ffc6ff", "#fffffc"].map(hex);
-        for (let i = 0; i < 90; i++) {
+        const walls = ["#efe4cd", "#e2d3b5", "#d9c3a0", "#c98d6a", "#a9bdb2", "#e8d9bd"].map(hex);
+        const glass = ["#3b4766", "#35606b", "#4b3f63"].map(hex);
+        const building = (x: number, z: number, w: number, d: number, h: number, wall: Color3, win: Color3, style: number) => {
+            const floor = 3.6;
+            const floors = Math.max(2, Math.floor(h / floor));
+            const yaw = rnd() * 0.4;
+            void yaw;
+            for (let f = 0; f < floors; f++) {
+                const y0 = f * floor;
+                if (style === 0) {
+                    // ribbon windows: wall band + glass band
+                    city.box(x, y0 + 0.9, z, w, 1.8, d, wall);
+                    city.box(x, y0 + 2.7, z, w * 0.985, 1.8, d * 0.985, win);
+                } else {
+                    city.box(x, y0 + floor / 2, z, w, floor, d, f % 4 === 3 ? win : wall);
+                }
+            }
+            const top = floors * floor;
+            city.box(x, top + 0.6, z, w * 1.04, 1.2, d * 1.04, mixColor(wall, COLORS.ink, 0.15));
+            if (rnd() < 0.5) city.box(x + w * 0.15, top + 2.4, z, w * 0.35, 2.4, d * 0.35, wall);
+        };
+        for (let i = 0; i < 70; i++) {
             const a = rnd() * Math.PI * 2;
-            const d = 190 + rnd() * 230;
-            const w = 12 + rnd() * 18;
-            const h = 14 + rnd() * (d > 300 ? 70 : 35);
-            const x = Math.cos(a) * d,
-                z = Math.sin(a) * d;
-            const c = bcols[Math.floor(rnd() * bcols.length)];
-            city.box(x, h / 2, z, w, h, w * (0.7 + rnd() * 0.6), c);
-            city.box(x, h + 1.2, z, w * 0.8, 2.4, w * 0.6, mixColor(c, hex("#ffffff"), 0.4));
+            const d = 210 + rnd() * 230;
+            const w = 14 + rnd() * 20;
+            const h = 12 + rnd() * (d > 320 ? 80 : 40);
+            building(Math.cos(a) * d, Math.sin(a) * d, w, w * (0.6 + rnd() * 0.6), h, walls[Math.floor(rnd() * walls.length)], glass[Math.floor(rnd() * glass.length)], rnd() < 0.7 ? 0 : 1);
         }
-        const cityMesh = city.build("city", s, toonMaterial(s, "city", { rim: 0.1 }), { flat: true });
-        this._add(cityMesh);
+        this._add(city.build("city", s, toonMaterial(s, "city", { rim: 0, halftone: 0.4 })));
 
-        // trees ring outside the stadium
+        // ---- the broadcast tower: the city's landmark, peeking over the far stand
+        const tower = new GeoBuilder();
+        const tx = 70,
+            tz = -400;
+        tower.cylinder(tx, 0, tz, 7, 4.2, 120, hex("#e9dcc2"), 12);
+        tower.cylinder(tx, 112, tz, 15, 15, 118, COLORS.ink, 16);
+        tower.ellipsoid(tx, 126, tz, 14, 10, 14, (t) => (t > 0.5 ? hex(PALETTE.paper) : hex(PALETTE.vermilion)), 16, 8);
+        tower.cylinder(tx, 134, tz, 3, 2.4, 150, hex("#e9dcc2"), 10);
+        tower.cylinder(tx, 150, tz, 0.9, 0.3, 182, hex(PALETTE.vermilion), 6);
+        this._add(tower.build("tvTower", s, toonMaterial(s, "tower", { rim: 0.05, halftone: 0.4 })));
+
+        // ---- trees: lollipops and poplars, the two classic graphic shapes
         const trees = new GeoBuilder();
-        const leafCols = ["#3fa34d", "#5bbf5a", "#2e8b57", "#7ac74f"].map(hex);
-        for (let i = 0; i < 140; i++) {
+        const leaves = ["#4f8a4b", "#62994f", "#7fa047", "#3f7a52"].map(hex);
+        const trunk = hex("#7a5236");
+        for (let i = 0; i < 150; i++) {
             const a = rnd() * Math.PI * 2;
             const d = 120 + rnd() * 70;
             const x = Math.cos(a) * d * 1.25,
                 z = Math.sin(a) * d;
-            const h = 6 + rnd() * 6;
-            trees.box(x, h * 0.25, z, 0.8, h * 0.5, 0.8, hex("#8b5a2b"));
-            const r = 2.5 + rnd() * 2.5;
-            const c = leafCols[Math.floor(rnd() * leafCols.length)];
-            // chunky low-poly crown (octahedron-ish)
-            const top = trees.vertex(x, h + r * 1.2, z, c);
-            const bot = trees.vertex(x, h * 0.45, z, mixColor(c, hex("#1b4d2e"), 0.3));
-            const ring: number[] = [];
-            for (let k = 0; k < 6; k++) {
-                const b = (k / 6) * Math.PI * 2;
-                ring.push(trees.vertex(x + Math.cos(b) * r, h * 0.85, z + Math.sin(b) * r, c));
-            }
-            for (let k = 0; k < 6; k++) {
-                const n = (k + 1) % 6;
-                trees.tri(top, ring[n], ring[k]);
-                trees.tri(bot, ring[k], ring[n]);
+            const c = leaves[Math.floor(rnd() * leaves.length)];
+            const shade = mixColor(c, COLORS.ink, 0.25);
+            if (rnd() < 0.45) {
+                // poplar
+                const h = 10 + rnd() * 6;
+                trees.cylinder(x, 0, z, 0.35, 0.3, h * 0.3, trunk, 6);
+                trees.ellipsoid(x, h * 0.62, z, 1.7 + rnd() * 0.6, h * 0.45, 1.7 + rnd() * 0.6, (t) => mixColor(shade, c, Math.min(1, t * 1.4)), 10, 7);
+            } else {
+                // lollipop
+                const h = 5 + rnd() * 4;
+                const r = 2.6 + rnd() * 1.8;
+                trees.cylinder(x, 0, z, 0.4, 0.32, h, trunk, 6);
+                trees.ellipsoid(x, h + r * 0.6, z, r, r * 0.92, r, (t) => mixColor(shade, c, Math.min(1, t * 1.5)), 12, 8);
             }
         }
-        this._add(trees.build("trees", s, toonMaterial(s, "trees", { rim: 0.1 }), { flat: true }));
+        this._add(trees.build("trees", s, toonMaterial(s, "trees", { rim: 0.06 })));
     }
 
     public update(dt: number): void {

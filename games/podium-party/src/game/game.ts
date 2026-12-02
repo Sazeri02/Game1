@@ -12,15 +12,27 @@ import { Hud, UI } from "../ui/ui";
 import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
+import { loadFonts } from "../world/paint";
+import { MoodDirector } from "../world/mood";
 import { Pool } from "../world/pool";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
 import { Championship } from "./championship";
 import { NATIONS, nationByCode, randomName } from "./nations";
+import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save } from "./save";
+import { Hype } from "./hype";
+import { Commentary } from "./commentary";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export type Venue = "stadium" | "pool";
+
+/** A stable three-digit bib number for a competitor. */
+export function bibNumber(c: Competitor): string {
+    let h = 7;
+    for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return String(100 + (h % 800));
+}
 
 export class Game {
     public readonly renderer: Renderer;
@@ -30,7 +42,10 @@ export class Game {
     public readonly ui: UI;
     public readonly cam: CameraDirector;
     public readonly fx: FX;
+    public readonly hype: Hype;
+    public readonly commentary: Commentary;
     public sky!: Sky;
+    public mood!: MoodDirector;
     public stadium!: Stadium;
     public pool: Pool | null = null;
     public venue: Venue = "stadium";
@@ -68,6 +83,8 @@ export class Game {
         this.ui = new UI(this.input, this.audio);
         this.cam = new CameraDirector(this.renderer.camera);
         this.fx = new FX(this.renderer.scene);
+        this.hype = new Hype(this);
+        this.commentary = new Commentary(this);
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
         this.input.bot = this.debug.get("bot") === "1";
@@ -90,23 +107,26 @@ export class Game {
     // ------------------------------------------------------------------ boot
     public async boot(progress: (p: number, tip: string) => void): Promise<void> {
         const step = () => new Promise((r) => setTimeout(r, 16));
-        progress(0.1, "Rolling out the track...");
+        progress(0.05, "Setting the type");
+        await loadFonts();
+        progress(0.1, "Rolling out the track");
         await step();
         this.sky = new Sky(this.scene, this.renderer.sunDir);
-        progress(0.25, "Building the stadium...");
+        this.mood = new MoodDirector(this.scene, this.sky, () => this.renderer.print);
+        progress(0.25, "Raising the stands");
         await step();
         this.stadium = new Stadium(this.scene);
         if (this.debug.get("crowd") === "0") for (const m of this.stadium.crowd.meshes) m.setEnabled(false);
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
-        progress(0.55, "Filling the stands...");
+        progress(0.55, "Letting the crowd in");
         await step();
-        progress(0.7, "Warming up the athletes...");
+        progress(0.7, "Athletes warming up");
         await step();
         this._attract = new Attract(this);
         this._attract.enter();
-        progress(0.9, "Compiling shaders...");
+        progress(0.9, "Mixing the inks");
         await this.scene.whenReadyAsync();
-        progress(1, "Ready!");
+        progress(1, "Gates open");
         this.renderer.engine.runRenderLoop(() => this._frame());
         Screens.title(this);
     }
@@ -116,6 +136,35 @@ export class Game {
         const now = performance.now();
         const realDt = Math.min(this._maxDt, (now - this._last) / 1000);
         this._last = now;
+        if (this.manualTime) return;
+        this._simulate(realDt);
+        this.scene.render();
+        this.input.endFrame();
+    }
+
+    /**
+     * Debug/testing (?manual=1): the render loop stops advancing time and tests step the
+     * simulation deterministically with `advance(seconds)` before taking a screenshot.
+     */
+    public manualTime = this.debug.get("manual") === "1";
+
+    /**
+     * Steps the simulation by `seconds` in fixed `step`s, yielding between steps so async event
+     * scripts keep running, then renders one frame.
+     */
+    public async advance(seconds: number, step = 1 / 30): Promise<void> {
+        let t = 0;
+        while (t < seconds - 1e-6) {
+            const dt = Math.min(step, seconds - t);
+            this._simulate(dt);
+            this.input.endFrame();
+            t += dt;
+            await new Promise((r) => setTimeout(r, 0));
+        }
+        this.scene.render();
+    }
+
+    private _simulate(realDt: number): void {
         this.realDt = realDt;
         this._clock += realDt;
         this.input.poll(this._clock);
@@ -151,13 +200,14 @@ export class Game {
         }
         for (const a of this._athletes.values()) a.update(dt);
         this.stadium.update(dt);
+        if (this._event) this.hype.update(dt);
+        this.commentary.update(realDt);
+        this.mood?.update(realDt);
         this.pool?.update(dt);
         this.sky.update(dt);
         this.cam.update(this._paused ? 0 : realDt);
         this.renderer.focus.copyFrom(this.cam.target);
         this.renderer.updateShadows();
-        this.scene.render();
-        this.input.endFrame();
     }
 
     /** Camera flashes popping in the stands. */
@@ -245,14 +295,22 @@ export class Game {
     }
 
     public makeOpponents(count: number, seed = Math.floor(Math.random() * 1e9)): Competitor[] {
+        // the named cast first; anonymous athletes only fill gaps
+        const avoid = [this.save.data.profile.nation, ...(this.party ? [this.save.data.profile2.nation] : [])];
+        const cast = pickRivals(count, seed, avoid).map((rv) => rivalCompetitor(rv, this.save.data.settings.difficulty));
+        if (cast.length >= count) return cast;
+        return [...cast, ...this._anonymous(count - cast.length, seed, cast.map((c) => c.nation.code))];
+    }
+
+    private _anonymous(count: number, seed: number, taken: string[]): Competitor[] {
         const r = rng(seed);
         const playerNation = this.save.data.profile.nation;
         const p2Nation = this.party ? this.save.data.profile2.nation : "";
-        const pool = NATIONS.filter((n) => n.code !== playerNation && n.code !== p2Nation);
+        const pool = NATIONS.filter((n) => n.code !== playerNation && n.code !== p2Nation && !taken.includes(n.code));
         const picks: Competitor[] = [];
         const used = new Set<number>();
         const diff = this.save.data.settings.difficulty;
-        const base = diff === "easy" ? 0.2 : diff === "hard" ? 0.62 : 0.42;
+        const base = diff === "easy" ? 0.2 : diff === "hard" ? 0.62 : diff === "legend" ? 0.76 : 0.42;
         while (picks.length < count) {
             const i = Math.floor(r() * pool.length);
             if (used.has(i)) continue;
@@ -308,7 +366,10 @@ export class Game {
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
         this.audio.setCrowd(0.45);
+        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
+        for (const c of field) this.athleteFor(c).setBib(bibNumber(c));
         const ev = createEvent(id, this, field);
+        this.hype.beginEvent(!!this.championship);
         this._event = ev;
         ev.start();
         if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);
@@ -330,6 +391,7 @@ export class Game {
             this._event = null;
         }
         this.hud.clear();
+        this.commentary.clear();
         this.setTimeScale(1);
         this.cam.stiffness = 5;
     }
@@ -343,10 +405,13 @@ export class Game {
         this.hideAllAthletes();
         await this.setVenue("stadium");
         this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
+        // medals are presented at dusk
+        this.mood.set("dusk", 0);
         this.ui.fadeIn();
         await this._ceremony.run();
         this._ceremony.dispose();
         this._ceremony = null;
+        this.mood.set("day", 0);
     }
 
     public get eventActive(): boolean {

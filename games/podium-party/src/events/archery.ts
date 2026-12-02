@@ -7,6 +7,8 @@ import { h } from "../ui/ui";
 import { EVENTS_LAYOUT } from "../world/layout";
 import { buildArrow, buildBow, buildTarget } from "../world/props";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
+import { TONE } from "../ui/tone";
+import { trait } from "../game/rivals";
 
 const AR = EVENTS_LAYOUT.archery;
 const ENDS = 2;
@@ -31,6 +33,7 @@ interface Shot {
     arrow: Mesh | null;
     from: Vector3;
     to: Vector3;
+    p1: boolean;
 }
 
 export class Archery extends SportEvent {
@@ -123,7 +126,7 @@ export class Archery extends SportEvent {
 
     private _aiArrow(c: Competitor): number {
         // Rayleigh-distributed miss distance around the centre
-        const sigma = 0.045 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012;
+        const sigma = (0.045 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012) * (1 - 0.2 * trait(c, "nerve"));
         const r = sigma * Math.sqrt(-2 * Math.log(Math.max(1e-6, Math.random())));
         return ringScore(r);
     }
@@ -131,7 +134,7 @@ export class Archery extends SportEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(AR.x - 6, 2.5, AR.z + 6), target: new Vector3(AR.targetX, 1.2, AR.z), fov: 0.6 }, true);
-        g.hud.badge(this.info, "Final · 2 ends × 3 arrows");
+        g.hud.badge(this.info, "Final, two ends of three arrows");
         await this.showIntro();
         const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
         for (this._end = 1; this._end <= ENDS; this._end++) {
@@ -166,7 +169,7 @@ export class Archery extends SportEvent {
         wa.setExpression("joy");
         g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
         g.audio.cheer(1, 3);
-        g.stadium.drawScreensList("ARCHERY · RESULTS", this._standings().map((c) => ({ name: this.short(c), value: String(this._total(c)) })));
+        g.stadium.drawScreensList("ARCHERY RESULTS", this._standings().map((c) => ({ name: this.short(c), value: String(this._total(c)) })));
         await this.wait(2.5);
         this.finish(this.field.map((c) => ({ competitor: c, value: this._total(c), note: (this._scores.get(c.id) ?? []).join(" ") })));
     }
@@ -186,7 +189,7 @@ export class Archery extends SportEvent {
         bow.bow.rotation.set(0, Math.PI, 0);
         bow.bow.setEnabled(true);
         const wind = { x: (Math.random() - 0.5) * 7, y: (Math.random() - 0.5) * 2.5 };
-        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3() };
+        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3(), p1: this.isP1(c) };
         this._shot = shot;
         this._windHud(wind);
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `Arrow ${(this._end - 1) * ARROWS + n} of ${ENDS * ARROWS}`);
@@ -203,25 +206,22 @@ export class Archery extends SportEvent {
         const speed = Math.hypot(w.x, w.y);
         // +x drift is screen-left, +y drift is up
         const ang = Math.atan2(-w.y, -w.x);
-        const el = h(
-            "div",
-            { class: "panel dark", style: { position: "absolute", left: "18px", top: "96px", padding: "8px 14px", display: "flex", alignItems: "center", gap: "10px", fontSize: "18px" } },
-            h("span", {}, "WIND"),
-            h("span", { style: { display: "inline-block", transform: `rotate(${ang}rad)`, fontSize: "26px" } }, "➜"),
-            h("span", {}, `${speed.toFixed(1)} m/s`)
-        );
+        const arrow = h("span", { class: "wind-arrow", style: { transform: `rotate(${ang}rad)` } });
+        arrow.innerHTML = `<svg viewBox="0 0 40 40" width="30" height="30"><path d="M 6 20 L 30 20 M 22 11 L 32 20 L 22 29" fill="none" stroke="${TONE.lamp}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        const el = h("div", { class: "wind-chip" }, h("span", { class: "lbl" }, "Wind"), arrow, h("span", { class: "v" }, `${speed.toFixed(1)} m/s`));
         this.game.hud.custom("wind", el);
     }
 
     private _aimHud(steady: number): void {
         const el = h("div", { style: { position: "absolute", left: "50%", top: "50%", width: "60px", height: "60px", transform: "translate(-50%,-50%)" } });
-        el.innerHTML = `<svg viewBox="-30 -30 60 60" width="60" height="60"><circle r="20" fill="none" stroke="${steady > 0.5 ? "#06d6a0" : "#ff4d6d"}" stroke-width="3"/><line x1="-28" y1="0" x2="-8" y2="0" stroke="#fff" stroke-width="3"/><line x1="28" y1="0" x2="8" y2="0" stroke="#fff" stroke-width="3"/><line x1="0" y1="-28" x2="0" y2="-8" stroke="#fff" stroke-width="3"/><line x1="0" y1="28" x2="0" y2="8" stroke="#fff" stroke-width="3"/><circle r="2.5" fill="#fff"/></svg>`;
+        el.innerHTML = `<svg viewBox="-30 -30 60 60" width="60" height="60"><circle r="20" fill="none" stroke="${steady > 0.5 ? TONE.good : TONE.bad}" stroke-width="3"/><line x1="-28" y1="0" x2="-8" y2="0" stroke="${TONE.paper}" stroke-width="3"/><line x1="28" y1="0" x2="8" y2="0" stroke="${TONE.paper}" stroke-width="3"/><line x1="0" y1="-28" x2="0" y2="-8" stroke="${TONE.paper}" stroke-width="3"/><line x1="0" y1="28" x2="0" y2="8" stroke="${TONE.paper}" stroke-width="3"/><circle r="2.5" fill="${TONE.paper}"/></svg>`;
         this.game.hud.custom("aim", el);
     }
 
     private _sway(s: Shot): { x: number; y: number } {
         const t = this.time;
-        const tired = 1 + Math.max(0, s.hold - 3.5) * 0.7;
+        // SHOWTIME steadies the bow arm
+        const tired = (1 + Math.max(0, s.hold - 3.5) * 0.7) * (this.game.hype.active ? 0.55 : 1);
         return { x: (Math.sin(t * 1.3) * 0.05 + Math.sin(t * 3.1 + 1) * 0.025) * tired, y: (Math.sin(t * 1.05 + 2) * 0.045 + Math.sin(t * 3.7) * 0.02) * tired };
     }
 
@@ -246,7 +246,7 @@ export class Archery extends SportEvent {
                     s.phase = "aim";
                     s.t = 0;
                     s.hold = 0;
-                    g.hud.prompt(g.input.lastDevice === "keyboard" ? ["←", "→", "↑", "↓"] : ["DRAG"], "Aim · release to shoot");
+                    g.hud.prompt(g.input.lastDevice === "keyboard" ? ["←", "→", "↑", "↓"] : ["DRAG"], "Aim, then release to shoot");
                     g.audio.blip(0.7);
                 }
                 // camera creeps toward the scope view
@@ -361,12 +361,19 @@ export class Archery extends SportEvent {
         g.audio.thunk();
         const tp = this._targetPos;
         g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
+        const x = s.score > 0 && r < FACE_R / 20;
+        if (s.p1) {
+            if (x) this.bump("innerTens");
+            if (s.score >= 10) this.bump("tens");
+            g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
+        }
+        const cm = g.commentary;
+        cm.say(x ? cm.pick(["Dead centre!", "Right through the middle. An inner ten!"]) : s.score >= 10 ? cm.pick(["A ten!", "Perfect. Ten."]) : s.score >= 9 ? "A nine, nicely done." : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? `Only ${s.score} for that one.` : "Oh, it's missed the face altogether!", 2);
         if (s.score === 0) {
-            g.hud.banner("MISS", { color: "#ff4d6d", ms: 1500 });
+            g.hud.banner("MISS", { color: TONE.bad, ms: 1500 });
             g.audio.aww();
         } else {
-            const x = r < FACE_R / 20;
-            g.hud.banner(x ? "X · 10" : String(s.score), { ms: 1700, color: s.score >= 9 ? "#ffd166" : s.score >= 7 ? "#ff4d6d" : "#4cc9f0" });
+            g.hud.banner(x ? "Inner 10" : String(s.score), { ms: 1700, color: s.score >= 9 ? TONE.great : s.score >= 7 ? TONE.bad : TONE.info });
             if (s.score >= 9) {
                 g.audio.cheer(0.9, 2.2);
                 g.stadium.crowd.cheer(0.8, 0.15);

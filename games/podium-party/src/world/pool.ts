@@ -1,7 +1,9 @@
 import { Color3, CreateCylinder, CreateGround, CreatePlane, DynamicTexture, MaterialPluginBase, Matrix, Mesh, StandardMaterial, TransformNode, Vector3, type Material, type Scene, type UniformBuffer } from "../engine/babylon";
+import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
+import { FONT_BODY, FONT_DISPLAY, stripe } from "./paint";
 
 export const POOL = {
     length: 50,
@@ -81,9 +83,9 @@ export class Pool {
         floor.position.y = -POOL.depth;
         const tex = new DynamicTexture("poolFloorTex", { width: 512, height: 256 }, s, true);
         const c = tex.getContext() as unknown as CanvasRenderingContext2D;
-        c.fillStyle = "#7fd8f5";
+        c.fillStyle = "#8fd0d8";
         c.fillRect(0, 0, 512, 256);
-        c.strokeStyle = "rgba(255,255,255,0.35)";
+        c.strokeStyle = "rgba(246,238,220,0.45)";
         for (let x = 0; x < 512; x += 10) {
             c.beginPath();
             c.moveTo(x, 0);
@@ -96,7 +98,7 @@ export class Pool {
             c.lineTo(512, y);
             c.stroke();
         }
-        c.fillStyle = "#1d3a8a";
+        c.fillStyle = PALETTE.ink;
         for (let l = 0; l < POOL.lanes; l++) {
             const y = ((l + 0.5) / POOL.lanes) * 256 * ((W - 1) / W) + (256 / W) * 0.5;
             c.fillRect(20, y - 3, 472, 6);
@@ -110,23 +112,23 @@ export class Pool {
         this._add(floor);
         // walls
         const g = new GeoBuilder();
-        const wall = hex("#9fe3f7");
+        const wall = hex("#8fd0d8");
         g.box(0, -POOL.depth / 2, W / 2 + 0.1, L, POOL.depth, 0.2, wall);
         g.box(0, -POOL.depth / 2, -W / 2 - 0.1, L, POOL.depth, 0.2, wall);
         g.box(L / 2 + 0.1, -POOL.depth / 2, 0, 0.2, POOL.depth, W, wall);
         g.box(-L / 2 - 0.1, -POOL.depth / 2, 0, 0.2, POOL.depth, W, wall);
         // deck around the pool
-        const deck = hex("#f4f7fb");
+        const deck = hex(PALETTE.paper);
         const dw = 8;
         g.box(0, POOL.deckY / 2 - 0.1, W / 2 + dw / 2, L + 2 * dw, POOL.deckY + 0.2, dw, deck);
         g.box(0, POOL.deckY / 2 - 0.1, -W / 2 - dw / 2, L + 2 * dw, POOL.deckY + 0.2, dw, deck);
         g.box(L / 2 + dw / 2, POOL.deckY / 2 - 0.1, 0, dw, POOL.deckY + 0.2, W, deck);
         g.box(-L / 2 - dw / 2, POOL.deckY / 2 - 0.1, 0, dw, POOL.deckY + 0.2, W, deck);
         // gutter edge
-        g.box(0, POOL.deckY - 0.05, W / 2 + 0.25, L + 0.6, 0.1, 0.5, hex("#2b5aa8"));
-        g.box(0, POOL.deckY - 0.05, -W / 2 - 0.25, L + 0.6, 0.1, 0.5, hex("#2b5aa8"));
+        g.box(0, POOL.deckY - 0.05, W / 2 + 0.25, L + 0.6, 0.1, 0.5, hex(PALETTE.teal));
+        g.box(0, POOL.deckY - 0.05, -W / 2 - 0.25, L + 0.6, 0.1, 0.5, hex(PALETTE.teal));
         // touch pads at the finish
-        for (let l = 1; l <= POOL.lanes; l++) g.box(L / 2 - 0.02, -0.3, poolLaneZ(l), 0.05, 0.9, POOL.laneWidth - 0.2, hex("#ffd166"));
+        for (let l = 1; l <= POOL.lanes; l++) g.box(L / 2 - 0.02, -0.3, poolLaneZ(l), 0.05, 0.9, POOL.laneWidth - 0.2, hex(PALETTE.butter));
         const m = g.build("poolTank", s, toonMaterial(s, "propVC", {}));
         m.receiveShadows = true;
         this._add(m);
@@ -141,8 +143,8 @@ export class Pool {
         tex.wrapU = 1;
         tex.wrapV = 1;
         const mat = new StandardMaterial("waterMat", s);
-        mat.diffuseColor = hex("#3ec9f5");
-        mat.emissiveColor = hex("#1fa6e0").scale(0.55);
+        mat.diffuseColor = hex("#3fa9c4");
+        mat.emissiveColor = hex("#2a8fb0").scale(0.55);
         mat.specularColor = new Color3(1, 1, 1);
         mat.specularPower = 90;
         mat.alpha = 0.6;
@@ -160,9 +162,9 @@ export class Pool {
 
     private _drawCaustics(tex: DynamicTexture, t: number): void {
         const c = tex.getContext() as unknown as CanvasRenderingContext2D;
-        c.fillStyle = "#d8f6ff";
+        c.fillStyle = "#cdeceb";
         c.fillRect(0, 0, 256, 256);
-        c.strokeStyle = "rgba(255,255,255,0.95)";
+        c.strokeStyle = "rgba(246,238,220,0.95)";
         c.lineWidth = 5;
         for (let i = 0; i < 9; i++) {
             c.beginPath();
@@ -184,10 +186,10 @@ export class Pool {
         float.material = toonMaterial(s, "float", { color: new Color3(1, 1, 1) });
         const matrices: number[] = [];
         const colors: number[] = [];
-        const red = hex("#ff4d6d");
-        const blue = hex("#3a86ff");
-        const yellow = hex("#ffd166");
-        const white = hex("#ffffff");
+        const red = hex(PALETTE.vermilion);
+        const blue = hex(PALETTE.cobalt);
+        const yellow = hex(PALETTE.butter);
+        const white = hex(PALETTE.paper);
         for (let k = 0; k <= POOL.lanes; k++) {
             const z = (k - POOL.lanes / 2) * POOL.laneWidth;
             for (let x = POOL.startX + 0.1; x <= POOL.endX - 0.1; x += 0.14) {
@@ -207,12 +209,12 @@ export class Pool {
         const g = new GeoBuilder();
         for (let l = 1; l <= POOL.lanes; l++) {
             const z = poolLaneZ(l);
-            g.box(POOL.startX - 0.45, 0.5, z, 0.6, 0.45, 0.55, hex("#ffffff"));
-            g.box(POOL.startX - 0.42, 0.75, z, 0.66, 0.06, 0.6, hex("#3a86ff"));
-            g.box(POOL.startX - 0.7, 0.35, z, 0.1, 0.4, 0.5, hex("#c8d0dc"));
+            g.box(POOL.startX - 0.45, 0.5, z, 0.6, 0.45, 0.55, hex(PALETTE.paper));
+            g.box(POOL.startX - 0.42, 0.75, z, 0.66, 0.06, 0.6, hex(PALETTE.ink));
+            g.box(POOL.startX - 0.7, 0.35, z, 0.1, 0.4, 0.5, hex("#8c88a0"));
         }
         // backstroke pennant lines
-        const cols = ["#ff4d6d", "#ffffff", "#3a86ff", "#ffd166"].map(hex);
+        const cols = [PALETTE.vermilion, PALETTE.paper, PALETTE.cobalt, PALETTE.butter].map(hex);
         for (const x of [POOL.startX + 5, POOL.endX - 5]) {
             const W = POOL.lanes * POOL.laneWidth + 2;
             for (let i = 0; i < 26; i++) {
@@ -231,7 +233,7 @@ export class Pool {
             for (const z of [-11.5, 11.5]) {
                 const pole = CreateCylinder("pennantPole", { diameter: 0.06, height: 2, tessellation: 6 }, s);
                 pole.position.set(x, 1, z);
-                pole.material = toonMaterial(s, "steel", { color: hex("#9aa3b5") });
+                pole.material = toonMaterial(s, "steel", { color: hex("#5d5874") });
                 this._add(pole);
             }
         }
@@ -241,36 +243,45 @@ export class Pool {
         const s = this._scene;
         const seats: Seat[] = [];
         const g = new GeoBuilder();
-        const palette = ["#4cc9f0", "#3a86ff", "#4361ee", "#7209b7"].map(hex);
+        const palette = PALETTE.stripe.map(hex);
         // bleachers on both long sides
         for (const side of [1, -1]) {
             const z0 = side * 18;
             for (let r = 0; r < 14; r++) {
                 const z = z0 + side * r * 0.85;
                 const y = 0.3 + r * 0.55;
-                const c = palette[Math.floor(r / 4) % palette.length];
-                g.box(0, y / 2, z + side * 0.42, 64, y, 0.85, mixColor(c, hex("#ffffff"), r % 2 ? 0.1 : 0));
+                const band = Math.min(4, Math.floor(r / 3));
+                const c = palette[band];
+                g.box(0, y / 2, z + side * 0.42, 64, y, 0.85, mixColor(c, hex(PALETTE.ink), r % 3 === 2 ? 0.12 : 0));
                 for (let x = -30; x <= 30; x += 0.72) {
                     if (Math.random() > 0.78) continue;
                     if (Math.abs(x % 12) < 0.8) continue;
-                    seats.push({ x, y, z: z + side * 0.42, yaw: side > 0 ? Math.PI : 0 });
+                    seats.push({ x, y, z: z + side * 0.42, yaw: side > 0 ? Math.PI : 0, band });
                 }
             }
         }
         // hall walls (far ends) and floor
         // hall floor around (not over) the pool + deck
-        const fl = hex("#dfe7f1");
+        const fl = hex("#e6d9bf");
         g.box(0, -0.1, 29, 120, 0.2, 22, fl);
         g.box(0, -0.1, -29, 120, 0.2, 22, fl);
         g.box(47, -0.1, 0, 28, 0.2, 36, fl);
         g.box(-47, -0.1, 0, 28, 0.2, 36, fl);
-        g.box(-40, 12, 0, 1, 24, 62, hex("#eaf2fb"));
-        g.box(40, 12, 0, 1, 24, 62, hex("#eaf2fb"));
-        g.box(0, 12, 31, 82, 24, 1, hex("#eaf2fb"));
-        g.box(0, 12, -31, 82, 24, 1, hex("#eaf2fb"));
-        // window band
-        g.box(0, 17, 30.4, 78, 6, 0.3, hex("#9fd8ff"));
-        g.box(0, 17, -30.4, 78, 6, 0.3, hex("#9fd8ff"));
+        const hallWall = hex(PALETTE.paper);
+        g.box(-40, 12, 0, 1, 24, 62, hallWall);
+        g.box(40, 12, 0, 1, 24, 62, hallWall);
+        g.box(0, 12, 31, 82, 24, 1, hallWall);
+        g.box(0, 12, -31, 82, 24, 1, hallWall);
+        // window band, and the podium stripe running round the hall under it
+        g.box(0, 17, 30.4, 78, 6, 0.3, hex("#7fb8c8"));
+        g.box(0, 17, -30.4, 78, 6, 0.3, hex("#7fb8c8"));
+        PALETTE.stripe.forEach((c, i) => {
+            const y = 13.6 - i * 0.5;
+            g.box(0, y, 30.35, 78, 0.5, 0.3, hex(c));
+            g.box(0, y, -30.35, 78, 0.5, 0.3, hex(c));
+            g.box(39.4, y, 0, 0.3, 0.5, 60, hex(c));
+            g.box(-39.4, y, 0, 0.3, 0.5, 60, hex(c));
+        });
         const hall = g.build("hall", s, toonMaterial(s, "hall", { rim: 0.05 }), { flat: true });
         this._add(hall);
         // wavy roof
@@ -282,7 +293,7 @@ export class Pool {
                 const x = -40 + (80 * i) / nx;
                 const z = -31 + (62 * k) / nz;
                 const y = 24 + Math.sin((i / nx) * Math.PI) * 6 + Math.sin((k / nz) * Math.PI * 2) * 1.2;
-                roof.vertex(x, y, z, mixColor(hex("#ffffff"), hex("#cfe9ff"), k % 2 ? 0.4 : 0));
+                roof.vertex(x, y, z, mixColor(hex(PALETTE.paper), hex("#d9cdb4"), k % 2 ? 0.5 : 0));
             }
         }
         for (let i = 0; i < nx; i++) {
@@ -319,23 +330,28 @@ export class Pool {
 
     public drawBoard(title: string, sub: string, rows: { name: string; value: string }[] = []): void {
         const c = this.scoreboard.getContext() as unknown as CanvasRenderingContext2D;
-        c.fillStyle = "#0b1d4a";
+        c.fillStyle = PALETTE.ink;
         c.fillRect(0, 0, 1024, 512);
-        c.fillStyle = "#4cc9f0";
-        c.fillRect(0, 0, 1024, 90);
-        c.fillStyle = "#fff";
-        c.font = "bold 58px 'Fredoka', Arial, sans-serif";
-        c.textAlign = "center";
+        stripe(c, 0, 0, 1024, 14, 0);
+        c.fillStyle = PALETTE.paper;
+        c.font = `italic 900 58px ${FONT_DISPLAY}`;
+        c.textAlign = "left";
         c.textBaseline = "middle";
-        c.fillText(`${title} · ${sub}`, 512, 47, 980);
-        c.font = "bold 40px 'Fredoka', Arial, sans-serif";
+        c.fillText(`${title} ${sub}`.toUpperCase(), 30, 60, 960);
         rows.slice(0, 8).forEach((r, i) => {
-            const y = 125 + i * 49;
+            const y = 130 + i * 48;
+            c.fillStyle = i % 2 ? "#2a2440" : "#241f37";
+            c.fillRect(0, y - 23, 1024, 46);
             c.textAlign = "left";
-            c.fillStyle = "#fff";
-            c.fillText(`${i + 1}. ${r.name}`, 30, y, 700);
+            c.fillStyle = i < 3 ? [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] : PALETTE.paper;
+            c.font = `italic 800 40px ${FONT_DISPLAY}`;
+            c.fillText(String(i + 1), 30, y);
+            c.fillStyle = PALETTE.paper;
+            c.font = `600 38px ${FONT_BODY}`;
+            c.fillText(r.name.toUpperCase(), 90, y, 640);
             c.textAlign = "right";
-            c.fillStyle = "#ffd166";
+            c.fillStyle = "#ffb534";
+            c.font = `700 40px ${FONT_DISPLAY}`;
             c.fillText(r.value, 994, y);
         });
         this.scoreboard.update(true);
