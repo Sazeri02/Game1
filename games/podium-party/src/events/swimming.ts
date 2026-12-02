@@ -5,6 +5,7 @@ import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
+import { TONE } from "../ui/tone";
 
 const IDEAL = 0.44; // seconds between strokes for a perfect rhythm
 /** Root (hips) x at which the outstretched hand touches the wall. */
@@ -124,7 +125,7 @@ export class Swimming extends SportEvent {
             s.a.lookAt(g.cam.position.clone());
         }
         const me = this._me;
-        if (me) g.hud.lowerThird(String(me.lane), flagDataUrl(me.c.nation, 66, 44), me.c.name, `${me.c.nation.name} · YOU`);
+        if (me) g.hud.lowerThird(String(me.lane), flagDataUrl(me.c.nation, 66, 44), me.c.name, `${me.c.nation.name} (you)`);
         g.cam.shot({ position: new Vector3(POOL.startX + 3, 2.4, 13), target: new Vector3(POOL.startX - 2, 1.1, 0), fov: 0.72 });
         await this.wait(2.2);
         g.hud.hideLowerThird();
@@ -158,7 +159,7 @@ export class Swimming extends SportEvent {
         g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
         g.hud.banner("Take your marks", { small: true, ms: 1600 });
         if (g.party) g.hud.prompt([g.controls(humans[0]?.c ?? this.field[0]).keys.action, g.controls(humans[1]?.c ?? this.field[1]).keys.action], "P1 / P2: dive on the horn!");
-        else g.hud.prompt(["SPACE"], "Dive on the horn!");
+        else g.hud.prompt(["SPACE"], "Dive on the horn");
         g.hud.touch(["l", "r", "a"], "DIVE");
         this._state = "marks";
         g.audio.setCrowd(0.1);
@@ -180,7 +181,7 @@ export class Swimming extends SportEvent {
             g.audio.whistle();
             g.audio.aww();
             if (this._falseStart) {
-                g.hud.banner("FALSE START", { color: "#ff4d6d", sub: `${this._tag(e)}Disqualified!`, ms: 2200 });
+                g.hud.banner("FALSE START", { color: TONE.bad, sub: `${this._tag(e)}Disqualified!`, ms: 2200 });
                 e.phase = "done";
                 e.time = NaN;
                 e.a.groundY = POOL.deckY;
@@ -193,7 +194,7 @@ export class Swimming extends SportEvent {
                 }
             } else {
                 this._falseStart = true;
-                g.hud.banner("FALSE START!", { color: "#ff4d6d", sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
+                g.hud.banner("FALSE START!", { color: TONE.bad, sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
                 await this.wait(2.2);
                 return false;
             }
@@ -247,7 +248,7 @@ export class Swimming extends SportEvent {
                     s.t = 0;
                     a.squash(0.2);
                     if (isP) {
-                        g.hud.popup(`${this._tag(s)}Reaction ${raceT.toFixed(2)}`, this._slot(s).x, 62, raceT < 0.25 ? "#06d6a0" : "#ffd166");
+                        g.hud.popup(`${this._tag(s)}Reaction ${raceT.toFixed(2)}`, this._slot(s).x, 62, raceT < 0.25 ? TONE.good : TONE.great);
                         g.audio.whoosh(1, 0.3);
                         g.hud.hidePrompt();
                     }
@@ -274,8 +275,8 @@ export class Swimming extends SportEvent {
                     g.fx.burst("splash", new Vector3(s.x, 0.05, poolLaneZ(s.lane)), isP ? 70 : 30, 0.4, 1.1);
                     if (isP) {
                         g.audio.splash(0.6);
-                        if (g.party) g.hud.prompt(["A", "D", "W", "·", "←", "→", "↑"], "P1 · P2: stroke in rhythm · breathe");
-                        else g.hud.prompt(["←", "→"], "Stroke in rhythm with the ring · SPACE to breathe");
+                        if (g.party) g.hud.prompt(["A", "D", "←", "→"], "Stroke in rhythm, breathe with W or ↑");
+                        else g.hud.prompt(["←", "→"], "Stroke in time with the ring, SPACE to breathe");
                     }
                 }
                 break;
@@ -354,13 +355,13 @@ export class Swimming extends SportEvent {
             s.v *= good ? 0.97 : 0.88;
             a.anim.params.aux = 1;
             g.audio.blip(good ? 1.6 : 0.8);
-            if (good) g.hud.popup(`${this._tag(s)}BREATH!`, slot.x, 52, "#4cc9f0");
+            if (good) g.hud.popup(`${this._tag(s)}BREATH!`, slot.x, 52, TONE.info);
         }
         if (s.breathing <= 0) a.anim.params.aux = 0;
         const outOfAir = s.o2 <= 0;
         if (outOfAir) {
             s.o2 = 0;
-            if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup(`${this._tag(s)}NEED AIR!`, slot.x, 52, "#ff4d6d");
+            if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup(`${this._tag(s)}NEED AIR!`, slot.x, 52, TONE.bad);
         }
         g.hud.oxygen(s.o2, s.o2 < 0.4 && Math.floor(this.time * 6) % 2 === 0, slot.key);
         // strokes
@@ -382,8 +383,8 @@ export class Swimming extends SportEvent {
             s.strokeRate = clamp(1 / Math.max(0.05, since), 0.8, 3.5);
             g.audio.stroke();
             g.fx.burst("splash", new Vector3(s.x + 0.4, 0.05, poolLaneZ(s.lane) + (s.lastSide === "left" ? 0.3 : -0.3)), 10, 0.15, 0.6);
-            if (q >= 1) g.hud.popup(`${this._tag(s)}GREAT`, slot.x, 58, "#06d6a0");
-            else if (q < 0.3) g.hud.popup(`${this._tag(s)}SPLASHY`, slot.x, 58, "#ff9f1c");
+            if (q >= 1) g.hud.popup(`${this._tag(s)}GREAT`, slot.x, 58, TONE.good);
+            else if (q < 0.3) g.hud.popup(`${this._tag(s)}SPLASHY`, slot.x, 58, TONE.warn);
         }
         // arms turn at the current stroke tempo (one stroke = half a cycle); slows if idle
         if (since > 1) s.strokeRate = Math.max(0.6, s.strokeRate - dt * 2);
@@ -416,7 +417,7 @@ export class Swimming extends SportEvent {
                 g.hud.touch(null);
             }
             const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-            g.hud.banner(`${this._tag(s)}${ord}`, { sub: s.time.toFixed(2), ms: 2600, color: place === 1 ? "#ffd166" : undefined, small: g.party && s.c.playerIndex === 2 });
+            g.hud.banner(`${this._tag(s)}${ord}`, { sub: s.time.toFixed(2), ms: 2600, color: place === 1 ? TONE.great : undefined, small: g.party && s.c.playerIndex === 2 });
             if (!g.party) g.hud.clock(s.time.toFixed(2), "FINAL");
         }
         if (!this._slowDone && place === 1) {

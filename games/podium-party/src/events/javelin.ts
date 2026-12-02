@@ -8,6 +8,7 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { buildJavelin } from "../world/props";
 import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { FieldEvent } from "./fieldBase";
+import { TONE } from "../ui/tone";
 
 const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
@@ -73,7 +74,7 @@ export class Javelin extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(JV.lineX - 6, 4, JV.z + 12), target: new Vector3(JV.lineX + 20, 0, JV.z), fov: 0.85 }, true);
-        g.hud.badge(this.info, "Final · 3 attempts");
+        g.hud.badge(this.info, "Final, three attempts");
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);
@@ -83,7 +84,7 @@ export class Javelin extends FieldEvent {
         wa.setExpression("joy");
         g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
         g.audio.cheer(1, 3);
-        g.stadium.drawScreensList("JAVELIN · RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
+        g.stadium.drawScreensList("JAVELIN RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
         await this.wait(2.5);
         this.finishField();
     }
@@ -121,10 +122,10 @@ export class Javelin extends FieldEvent {
             pitch: 0.15,
         };
         this._throw = t;
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name} · Attempt ${this.round}${c.isPlayer ? (this.game.party ? ` · PLAYER ${c.playerIndex}` : " · YOU") : ""}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, attempt ${this.round}${c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : ""}`);
         g.cam.follow(() => this._shot(t), true, 4, 6);
         if (c.isPlayer) {
-            g.hud.prompt(["←", "→"], "Mash to run up!");
+            g.hud.prompt(["←", "→"], "Mash to run up");
             g.hud.touch(["l", "r", "a"], "THROW");
             await this.until(() => g.input.consumeMash().good > 0 || g.input.bot);
         } else {
@@ -273,7 +274,7 @@ export class Javelin extends FieldEvent {
         t.a.play("javelinThrow", { fade: 0.15, restart: true });
         g.setTimeScale(0.35);
         g.hud.speedlines(0);
-        if (t.c.isPlayer) g.hud.prompt(["HOLD SPACE"], "Release at the green angle!");
+        if (t.c.isPlayer) g.hud.prompt(["HOLD SPACE"], "Release inside the marked angle");
     }
 
     private _release(t: Throw, hand: Vector3): void {
@@ -292,10 +293,10 @@ export class Javelin extends FieldEvent {
         g.hud.hideGauge();
         g.hud.hidePrompt();
         g.hud.hideMeter();
-        g.hud.popup(`${Math.round(t.angle)}°`, 50, 62, Math.abs(t.angle - 40) <= 5 ? "#06d6a0" : "#ff9f1c");
+        g.hud.popup(`${Math.round(t.angle)}°`, 50, 62, Math.abs(t.angle - 40) <= 5 ? TONE.good : TONE.warn);
         g.audio.whoosh(1.6, 0.5);
         if (t.foul) {
-            g.hud.banner("FOUL", { color: "#ff4d6d", sub: "over the line!", ms: 1800 });
+            g.hud.banner("FOUL", { color: TONE.bad, sub: "over the line!", ms: 1800 });
             g.audio.bad();
         }
     }
@@ -317,7 +318,7 @@ export class Javelin extends FieldEvent {
         if (!t.foul) {
             const great = t.mark >= 88;
             const pb = this.best(t.c);
-            g.hud.banner(`${t.mark.toFixed(2)} m`, { sub: t.c.isPlayer ? (!isFinite(pb) || t.mark > pb ? "new best!" : "") : t.c.name, ms: 2300, color: great ? "#ffd166" : undefined });
+            g.hud.banner(`${t.mark.toFixed(2)} m`, { sub: t.c.isPlayer ? (!isFinite(pb) || t.mark > pb ? "new best!" : "") : t.c.name, ms: 2300, color: great ? TONE.great : undefined });
             g.audio.cheer(great ? 1.1 : 0.6, 2.5);
             g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
             if (great) g.audio.applause(3, 1);
@@ -334,11 +335,11 @@ export class Javelin extends FieldEvent {
         const s = this.game.scene;
         const pole = CreateCylinder("jpin", { diameter: 0.05, height: 0.9, tessellation: 5 }, s);
         pole.position.set(x, 0.45, JV.z + 0.8);
-        pole.material = toonMaterial(s, "steel", { color: hex("#9aa3b5") });
+        pole.material = toonMaterial(s, "steel", { color: hex("#5d5874") });
         const flag = CreatePlane("jpinFlag", { width: 0.4, height: 0.26, sideOrientation: Mesh.DOUBLESIDE }, s);
         flag.parent = pole;
         flag.position.set(0.2, 0.3, 0);
-        flag.material = toonMaterial(s, player ? "pinPlayer" : "pinAI", { color: hex(player ? "#ffd166" : "#ff4d6d"), backFaceCulling: false });
+        flag.material = toonMaterial(s, player ? "pinPlayer" : "pinAI", { color: hex(player ? TONE.great : TONE.bad), backFaceCulling: false });
         this._props.push(pole);
     }
 }

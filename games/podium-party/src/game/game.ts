@@ -91,25 +91,25 @@ export class Game {
     // ------------------------------------------------------------------ boot
     public async boot(progress: (p: number, tip: string) => void): Promise<void> {
         const step = () => new Promise((r) => setTimeout(r, 16));
-        progress(0.05, "Setting the type...");
+        progress(0.05, "Setting the type");
         await loadFonts();
-        progress(0.1, "Rolling out the track...");
+        progress(0.1, "Rolling out the track");
         await step();
         this.sky = new Sky(this.scene, this.renderer.sunDir);
-        progress(0.25, "Building the stadium...");
+        progress(0.25, "Raising the stands");
         await step();
         this.stadium = new Stadium(this.scene);
         if (this.debug.get("crowd") === "0") for (const m of this.stadium.crowd.meshes) m.setEnabled(false);
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
-        progress(0.55, "Filling the stands...");
+        progress(0.55, "Letting the crowd in");
         await step();
-        progress(0.7, "Warming up the athletes...");
+        progress(0.7, "Athletes warming up");
         await step();
         this._attract = new Attract(this);
         this._attract.enter();
-        progress(0.9, "Compiling shaders...");
+        progress(0.9, "Mixing the inks");
         await this.scene.whenReadyAsync();
-        progress(1, "Ready!");
+        progress(1, "Gates open");
         this.renderer.engine.runRenderLoop(() => this._frame());
         Screens.title(this);
     }

@@ -557,7 +557,7 @@ export class Stadium {
         }
 
         // distance marker boards beside the sectors
-        const marker = (x: number, z: number, text: string, yaw: number) => {
+        const marker = (x: number, z: number, text: string, yaw: number, bw = 1.6, bh = 0.8) => {
             const tex = canvasTexture(s, `mk${text}${x}`, 128, 64, (ctx, w, h) => {
                 ctx.fillStyle = PALETTE.ink;
                 ctx.fillRect(0, 0, w, h);
@@ -569,13 +569,13 @@ export class Stadium {
                 ctx.textBaseline = "middle";
                 ctx.fillText(text, w / 2, h / 2 - 2);
             });
-            const p = CreatePlane(`marker${text}`, { width: 1.6, height: 0.8, sideOrientation: Mesh.DOUBLESIDE }, s);
+            const p = CreatePlane(`marker${text}`, { width: bw, height: bh, sideOrientation: Mesh.DOUBLESIDE }, s);
             const m = new StandardMaterial(`markerMat${text}${x}`, s);
             m.diffuseTexture = tex;
             m.emissiveColor = new Color3(0.75, 0.75, 0.75);
             m.specularColor = new Color3(0, 0, 0);
             p.material = m;
-            p.position.set(x, 0.6, z);
+            p.position.set(x, bh * 0.75, z);
             p.rotation.y = yaw;
             this._add(p);
         };
@@ -588,7 +588,7 @@ export class Stadium {
             marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
         for (const d of [6, 7, 8, 9]) {
-            marker(lj.boardX + d, lj.z + lj.pitWidth / 2 + 0.9, `${d}m`, 0);
+            marker(lj.boardX + d, lj.z + lj.pitWidth / 2 + 0.9, `${d}m`, 0, 0.84, 0.42);
         }
     }
 

@@ -7,6 +7,7 @@ import type { Competitor, EventInfo } from "../game/types";
 import { EVENTS_LAYOUT, TRACK, laneZ } from "../world/layout";
 import { buildHurdle, buildStartingBlock } from "../world/props";
 import { MashRunner, SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { TONE } from "../ui/tone";
 
 interface Runner {
     c: Competitor;
@@ -168,7 +169,7 @@ export class TrackRace extends SportEvent {
             r.a.play(r.c.isPlayer ? "wave" : Math.random() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
             r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
             r.a.lookAt(g.cam.position.clone());
-            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, `${r.c.nation.name}${r.c.isPlayer ? (this.game.party ? ` · PLAYER ${r.c.playerIndex}` : " · YOU") : ""}`);
+            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, `${r.c.nation.name}${r.c.isPlayer ? (this.game.party ? ` (player ${r.c.playerIndex})` : " (you)") : ""}`);
             g.audio.blip(0.8);
             let t = 0;
             await this.until(() => {
@@ -209,8 +210,8 @@ export class TrackRace extends SportEvent {
             2.2,
             4
         );
-        const board = this._finishOrder.map((r) => ({ name: this.short(r.c), value: r.time.toFixed(2), color: r.c.isPlayer ? "#ffd166" : undefined }));
-        g.stadium.drawScreensList(`${this.info.name} · RESULTS`, board);
+        const board = this._finishOrder.map((r) => ({ name: this.short(r.c), value: r.time.toFixed(2), color: r.c.isPlayer ? TONE.great : undefined }));
+        g.stadium.drawScreensList(`${this.info.name} RESULTS`, board);
         await this.wait(3.2);
         const rows = this._runners.map((r) => ({
             competitor: r.c,
@@ -245,7 +246,7 @@ export class TrackRace extends SportEvent {
         this._phase = "set";
         hud.banner("Set...", { small: true, ms: 1100 });
         g.audio.beep(false);
-        this._racePrompt("Get ready to mash!");
+        this._racePrompt("Hands on the keys");
         hud.touch(["l", "r", "a"], "DIP");
         for (const h of this._humans) g.controls(h.c).consumeMash();
         // rise into "set"
@@ -287,11 +288,11 @@ export class TrackRace extends SportEvent {
             if (isMe && fs.falseStarts >= 2) {
                 fs.dq = true;
                 fs.finished = true;
-                hud.banner("DISQUALIFIED", { color: "#ff4d6d", sub: `${this._tag(fs)}Two false starts`, ms: 2200 });
+                hud.banner("DISQUALIFIED", { color: TONE.bad, sub: `${this._tag(fs)}Two false starts`, ms: 2200 });
                 fs.a.setExpression("sad");
                 fs.a.teleport(new Vector3(sx - 3, 0, TRACK.radius + 8 * TRACK.laneWidth + 1.5), Math.PI);
             } else {
-                hud.banner("FALSE START!", { color: "#ff4d6d", sub: isMe ? `${this._tag(fs)}Next one and you're out!` : `${fs.c.name} jumped the gun`, ms: 2000 });
+                hud.banner("FALSE START!", { color: TONE.bad, sub: isMe ? `${this._tag(fs)}Next one and you're out!` : `${fs.c.name} jumped the gun`, ms: 2000 });
             }
             await this.wait(2.4);
             hud.hidePrompt();
@@ -309,7 +310,7 @@ export class TrackRace extends SportEvent {
         hud.banner("GO!", { ms: 700 });
         g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
         if (g.save.data.settings.cameraShake) g.cam.shake(0.08, 0.3);
-        this._racePrompt(this._hurdles ? "Mash to run · jump the hurdles" : "Mash! · dip at the line");
+        this._racePrompt(this._hurdles ? "Mash to run, jump the hurdles" : "Mash, then dip at the line");
         if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
@@ -325,10 +326,9 @@ export class TrackRace extends SportEvent {
                 if (!h) continue;
                 const k = g.controls(h.c).keys;
                 const el = document.createElement("div");
-                el.className = "prompt";
+                el.className = `prompt p${n}`;
                 el.style.left = n === 1 ? "25%" : "75%";
-                el.style.borderColor = n === 1 ? "#ff4d6d" : "#4cc9f0";
-                el.innerHTML = `<span><span class="keycap">${k.left}</span><span class="keycap">${k.right}</span><span class="keycap">${k.action}</span></span><span>P${n} · ${text}</span>`;
+                el.innerHTML = `<span><span class="keycap">${k.left}</span><span class="keycap">${k.right}</span><span class="keycap">${k.action}</span></span><span>P${n}: ${text}</span>`;
                 g.hud.custom(`prompt${n}`, el);
             }
         } else {
@@ -432,8 +432,8 @@ export class TrackRace extends SportEvent {
                 if (!r.started && (mash.good > 0 || mash.bad > 0)) {
                     r.started = true;
                     r.reaction = raceT;
-                    if (raceT < 0.14 && !g.party) g.hud.banner("WHAT A START!", { small: true, ms: 1100, color: "#06d6a0" });
-                    g.hud.popup(`${this._tag(r)}Reaction ${raceT.toFixed(3)}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 ? "#06d6a0" : "#ffd166");
+                    if (raceT < 0.14 && !g.party) g.hud.banner("WHAT A START!", { small: true, ms: 1100, color: TONE.good });
+                    g.hud.popup(`${this._tag(r)}Reaction ${raceT.toFixed(3)}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 ? TONE.good : TONE.great);
                 }
                 const othersDone = this._runners.every((o) => o === r || o.finished || o.dq);
                 if (othersDone && !r.started && raceT > 2) r.started = true;
@@ -580,7 +580,7 @@ export class TrackRace extends SportEvent {
         const g = this.game;
         if (Math.abs(err) <= 0.38) {
             if (r.c.isPlayer) {
-                g.hud.popup("PERFECT!", 50, 55, "#ffd166");
+                g.hud.popup("PERFECT!", 50, 55, TONE.great);
                 g.audio.perfect();
                 g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
                 r.mash!.speed *= 1.03;
@@ -592,11 +592,11 @@ export class TrackRace extends SportEvent {
                 this._knock(r, false);
                 r.next++;
             } else if (r.c.isPlayer) {
-                g.hud.popup("TOO EARLY", 50, 55, "#ff9f1c");
+                g.hud.popup("TOO EARLY", 50, 55, TONE.warn);
                 r.mash!.speed *= 0.93;
             }
         } else if (r.c.isPlayer) {
-            g.hud.popup("GOOD", 50, 55, "#06d6a0");
+            g.hud.popup("GOOD", 50, 55, TONE.good);
         }
     }
 
@@ -609,7 +609,7 @@ export class TrackRace extends SportEvent {
         if (r.c.isPlayer) {
             r.mash!.speed = r.speed;
             g.audio.clank();
-            g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, "#ff4d6d");
+            g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
             if (g.save.data.settings.cameraShake) g.cam.shake(0.05, 0.25);
         }
@@ -620,7 +620,7 @@ export class TrackRace extends SportEvent {
         const g = this.game;
         const place = this._finishOrder.length;
         if (place === 2 && r.time - this._finishOrder[0].time < 0.03) {
-            g.hud.banner("PHOTO FINISH!", { small: true, ms: 1600, color: "#4cc9f0" });
+            g.hud.banner("PHOTO FINISH!", { small: true, ms: 1600, color: TONE.info });
             g.audio.cheer(1.2, 2.5);
         }
         if (place === 1) {
@@ -640,7 +640,7 @@ export class TrackRace extends SportEvent {
                 g.hud.touch(null);
             }
             const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-            g.hud.banner(`${this._tag(r)}${ord}`, { sub: r.time.toFixed(2), ms: 2600, color: place === 1 ? "#ffd166" : place <= 3 ? "#ffffff" : "#cfd8e3", small: g.party && r.c.playerIndex === 2 });
+            g.hud.banner(`${this._tag(r)}${ord}`, { sub: r.time.toFixed(2), ms: 2600, color: place === 1 ? TONE.great : place <= 3 ? TONE.paper : TONE.muted, small: g.party && r.c.playerIndex === 2 });
             if (!g.party) g.hud.clock(r.time.toFixed(2), "FINAL");
             if (place === 1) g.audio.fanfare("short");
         }

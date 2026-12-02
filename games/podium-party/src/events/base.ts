@@ -119,12 +119,8 @@ export abstract class SportEvent {
         const rec = this.game.save.record(this.info.id);
         const pb = this.game.save.data.personalBests[this.info.id];
         let go = false;
-        this.game.ui.hud.intro(
-            this.info,
-            `Record: ${formatValue(this.info, rec.value)}${rec.name ? ` · ${rec.name}` : ""}`,
-            pb !== undefined ? `Your best: ${formatValue(this.info, pb)}` : "",
-            () => (go = true)
-        );
+        const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
+        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pb !== undefined ? formatValue(this.info, pb) : "", () => (go = true));
         await this.wait(0.3, true);
         await this.until(() => go || this.game.input.pressed("action") || this.game.input.pressed("confirm"));
         this.game.audio.select();
@@ -150,11 +146,11 @@ export abstract class SportEvent {
         const best = out[0];
         if (best && isFinite(best.value) && isBetter(info, best.value, this.game.save.record(info.id).value)) {
             newRecord = this.game.save.submitRecord(info.id, best.value, best.competitor.name, best.competitor.nation.code);
-            if (newRecord) best.note = best.note ? `${best.note} · WR` : "WR";
+            if (newRecord) best.note = best.note ? `${best.note}, WR` : "WR";
         }
         if (playerRow && isFinite(playerRow.value)) {
             personalBest = this.game.save.submitPB(info.id, playerRow.value);
-            if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note} · PB` : "PB";
+            if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note}, PB` : "PB";
         }
         this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest });
     }

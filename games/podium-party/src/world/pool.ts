@@ -337,7 +337,7 @@ export class Pool {
         c.font = `italic 900 58px ${FONT_DISPLAY}`;
         c.textAlign = "left";
         c.textBaseline = "middle";
-        c.fillText(`${title} · ${sub}`.toUpperCase(), 30, 60, 960);
+        c.fillText(`${title} ${sub}`.toUpperCase(), 30, 60, 960);
         rows.slice(0, 8).forEach((r, i) => {
             const y = 130 + i * 48;
             c.fillStyle = i % 2 ? "#2a2440" : "#241f37";

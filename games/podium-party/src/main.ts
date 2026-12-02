@@ -1,7 +1,5 @@
-import "@fontsource/fredoka/400.css";
-import "@fontsource/fredoka/600.css";
-import "@fontsource/fredoka/700.css";
 import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/800.css";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource/barlow-condensed/700-italic.css";
 import "@fontsource/barlow-condensed/800-italic.css";
@@ -35,5 +33,5 @@ async function main(): Promise<void> {
 
 main().catch((e) => {
     console.error(e);
-    tip.textContent = "Something went wrong: " + (e?.message ?? e);
+    tip.textContent = "The games could not start: " + (e?.message ?? e) + ". Reload the page to try again.";
 });

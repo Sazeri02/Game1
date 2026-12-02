@@ -1,6 +1,8 @@
 import type { Input } from "../core/input";
 import type { AudioSystem } from "../core/audio";
 import type { EventInfo } from "../game/types";
+import { ICONS, icon, pictogram } from "./icons";
+import { TONE } from "./tone";
 
 type Child = Node | string | null | undefined | false;
 
@@ -49,7 +51,8 @@ export class UI {
     ) {
         this.root = document.getElementById("ui")!;
         this.hud = new Hud(this.root, _input);
-        this._fade = h("div", { class: "fade" });
+        // screen transitions: the five stripe bands sweep across instead of a fade to black
+        this._fade = h("div", { class: "wipe" }, h("div"), h("div"), h("div"), h("div"), h("div"));
         document.body.append(this._fade);
         // mouse hover moves focus
         this.root.addEventListener("pointerover", (e) => {
@@ -173,12 +176,20 @@ export class UI {
     }
 
     public fadeOut(): Promise<void> {
-        this._fade.classList.add("on");
-        return new Promise((r) => setTimeout(r, 380));
+        const w = this._fade;
+        w.classList.add("reset");
+        w.classList.remove("on", "off");
+        void w.offsetWidth;
+        w.classList.remove("reset");
+        w.classList.add("on");
+        return new Promise((r) => setTimeout(r, 430));
     }
 
     public fadeIn(): void {
-        this._fade.classList.remove("on");
+        const w = this._fade;
+        if (!w.classList.contains("on")) return;
+        w.classList.remove("on");
+        w.classList.add("off");
     }
 
     public toast(text: string, ms = 2200): void {
@@ -232,7 +243,7 @@ export class Hud {
             return;
         }
         this._part("pause", () => {
-            const b = h("button", { class: "small", style: { position: "absolute", top: "18px", left: "50%", transform: "translateX(-50%)", pointerEvents: "auto", padding: "6px 14px" }, onclick: () => this.onPause?.() }, "❚❚");
+            const b = h("button", { class: "bar slim icon-only", "aria-label": "Pause", style: { position: "absolute", top: "18px", left: "50%", marginLeft: "-28px", pointerEvents: "auto" }, onclick: () => this.onPause?.() }, icon(ICONS.pause));
             return b;
         });
     }
@@ -245,16 +256,16 @@ export class Hud {
 
     public badge(info: EventInfo, sub = ""): void {
         const b = this._part("badge", () => h("div", { class: "hud-badge" }));
-        b.style.background = info.color;
         b.innerHTML = "";
-        b.append(h("span", { class: "icon" }, info.icon), h("div", {}, h("div", {}, info.name), sub ? h("div", { class: "sub" }, sub) : null));
+        const chip = h("div", { class: "chip-ev", style: { background: info.color } }, pictogram(info.id));
+        b.append(chip, h("div", { class: "txt" }, h("div", { class: "ev" }, info.name), sub ? h("div", { class: "sub" }, sub) : null));
     }
 
     public clock(text: string, label = ""): void {
         const c = this._part("clock", () => h("div", { class: "hud-clock" }));
         c.innerHTML = "";
         c.append(text);
-        if (label) c.append(h("span", { class: "label" }, label));
+        if (label) c.append(h("span", { class: "label" }, label[0] + label.slice(1).toLowerCase()));
     }
 
     public hideClock(): void {
@@ -344,7 +355,7 @@ export class Hud {
             el.style.width = "min(300px, 40vw)";
             el.style.bottom = "150px";
             el.style.left = player === 1 ? "calc(25% )" : "calc(75%)";
-            el.style.borderColor = player === 1 ? "#ff4d6d" : "#4cc9f0";
+            el.style.boxShadow = `0 -6px 0 ${player === 1 ? TONE.p1 : TONE.p2}, 3px 3px 0 ${TONE.ink}`;
             return el;
         });
         (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
@@ -355,14 +366,15 @@ export class Hud {
     public gauge(angleDeg: number, idealDeg: number, tolerance = 6, label = "ANGLE"): void {
         const g = this._part("gauge", () => {
             const el = h("div", { class: "gauge" });
-            el.innerHTML = `<svg viewBox="-110 -110 220 140" width="100%" height="100%">
-                <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="#1b1f4b" stroke-width="30" stroke-linecap="round"/>
-                <path class="zone" fill="none" stroke="#06d6a0" stroke-width="22"/>
-                <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.4"/>
-                <line class="needle" x1="0" y1="0" x2="-92" y2="0" stroke="#ff4d6d" stroke-width="9" stroke-linecap="round"/>
-                <circle r="14" fill="#1b1f4b" stroke="#fff" stroke-width="4"/>
-                <text class="val" x="-40" y="28" font-size="26" font-weight="700" fill="#fff" stroke="#1b1f4b" stroke-width="6" paint-order="stroke" font-family="Fredoka, sans-serif">0°</text>
-                <text x="-104" y="28" font-size="13" fill="#fff" stroke="#1b1f4b" stroke-width="4" paint-order="stroke" font-family="Fredoka, sans-serif">${label}</text>
+            el.innerHTML = `<svg viewBox="-112 -112 224 150" width="100%" height="100%">
+                <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="${TONE.ink}" stroke-width="34"/>
+                <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="#3a3050" stroke-width="22" stroke-dasharray="6 4"/>
+                <path class="zone" fill="none" stroke="${TONE.good}" stroke-width="22" stroke-dasharray="6 4"/>
+                <line class="needle" x1="0" y1="0" x2="-92" y2="0" stroke="${TONE.paper}" stroke-width="8" stroke-linecap="square"/>
+                <circle r="13" fill="${TONE.bad}" stroke="${TONE.ink}" stroke-width="5"/>
+                <rect x="-112" y="10" width="96" height="30" fill="${TONE.ink}"/>
+                <text class="val" x="-22" y="34" text-anchor="end" font-size="26" font-weight="900" fill="${TONE.lamp}" font-family="Doto, monospace">0°</text>
+                <text x="-108" y="-4" font-size="15" font-weight="800" font-style="italic" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="5" paint-order="stroke" font-family="'Barlow Condensed', sans-serif">${label}</text>
             </svg>`;
             return el;
         });
@@ -392,9 +404,9 @@ export class Hud {
         this._remove("lb");
     }
 
-    public lowerThird(lane: string, flag: string, name: string, note: string): void {
+    public lowerThird(lane: string, flag: string, name: string, note: string, laneColor?: string): void {
         this._remove("lt");
-        this._part("lt", () => h("div", { class: "lower-third" }, lane ? h("div", { class: "lane" }, lane) : null, h("img", { src: flag }), h("div", {}, h("div", { class: "nm" }, name), h("div", { class: "nt" }, note))));
+        this._part("lt", () => h("div", { class: "lower-third" }, lane ? h("div", { class: "lane", style: laneColor ? { background: laneColor } : undefined }, lane) : null, h("img", { src: flag }), h("div", { class: "who" }, h("div", { class: "nm" }, name), h("div", { class: "nt" }, note))));
     }
 
     public hideLowerThird(): void {
@@ -406,12 +418,16 @@ export class Hud {
         const card = h(
             "div",
             { class: "intro-card panel" },
-            h("div", { class: "icon" }, info.icon),
-            h("h2", {}, info.name),
-            h("div", { class: "tag" }, info.tagline),
-            ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
-            h("div", { class: "rec" }, recordText, pbText ? h("div", {}, pbText) : null),
-            h("div", { style: { marginTop: "16px" } }, h("button", { class: "primary", "data-nav": true, onclick: onStart }, "Let's go!"))
+            h("div", { class: "field", style: { background: info.color } }, pictogram(info.id)),
+            h(
+                "div",
+                { class: "body" },
+                h("h2", {}, info.name),
+                h("div", { class: "tag" }, info.tagline),
+                ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
+                h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, "Your best", h("b", {}, pbText)) : null),
+                h("div", { class: "go" }, h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next)))
+            )
         );
         this._part("intro", () => card);
     }
@@ -438,10 +454,11 @@ export class Hud {
             const el = h("div", { class: "ring-meter" });
             el.style.left = `${xPct}%`;
             el.innerHTML = `<svg width="170" height="170" viewBox="-85 -85 170 170">
-                <circle r="64" fill="rgba(27,31,75,0.85)" stroke="#fff" stroke-width="6"/>
-                <path class="win" fill="none" stroke="#06d6a0" stroke-width="16" stroke-linecap="round"/>
-                <circle class="dot" r="12" fill="#ff4d6d" stroke="#fff" stroke-width="4"/>
-                <text class="lbl" y="9" text-anchor="middle" font-size="24" font-weight="700" fill="#fff" font-family="Fredoka, sans-serif"></text>
+                <circle r="64" fill="${TONE.ink}" stroke="${TONE.ink}" stroke-width="22"/>
+                <circle r="64" fill="none" stroke="#3a3050" stroke-width="14" stroke-dasharray="6 4"/>
+                <path class="win" fill="none" stroke="${TONE.good}" stroke-width="16"/>
+                <circle class="dot" r="11" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="4"/>
+                <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" font-family="'Barlow Condensed', sans-serif"></text>
             </svg>`;
             return el;
         });
@@ -451,7 +468,7 @@ export class Hud {
             return `M ${p(a0)} A 64 64 0 ${large} 1 ${p(a1)}`;
         };
         r.querySelector(".win")!.setAttribute("d", arc(windowStart, windowEnd));
-        (r.querySelector(".win") as SVGElement).setAttribute("stroke", good ? "#ffd166" : "#06d6a0");
+        (r.querySelector(".win") as SVGElement).setAttribute("stroke", good ? TONE.great : TONE.good);
         const dot = r.querySelector(".dot")!;
         dot.setAttribute("cx", String(Math.sin(progress * Math.PI * 2) * 64));
         dot.setAttribute("cy", String(-Math.cos(progress * Math.PI * 2) * 64));
@@ -473,8 +490,8 @@ export class Hud {
         });
         const f = o.querySelector(".fill") as HTMLElement;
         f.style.height = `${Math.max(0, Math.min(1, v)) * 100}%`;
-        f.style.background = v < 0.25 ? "linear-gradient(0deg,#ff4d6d,#ffb3c1)" : "";
-        o.style.borderColor = flashing ? "#ffd166" : "#fff";
+        f.style.background = v < 0.25 ? TONE.bad : "";
+        o.classList.toggle("flash", flashing);
     }
 
     public hideOxygen(key = ""): void {
