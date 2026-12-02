@@ -1,4 +1,4 @@
-import { Color3, CreateCylinder, CreatePlane, DynamicTexture, Mesh, StandardMaterial, Texture, TransformNode, Vector3, type Scene } from "../engine/babylon";
+import { Color3, CreateCylinder, CreatePlane, DynamicTexture, Mesh, StandardMaterial, Texture, TransformNode, Vector3, Vector4, type Scene } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
@@ -569,7 +569,8 @@ export class Stadium {
                 ctx.textBaseline = "middle";
                 ctx.fillText(text, w / 2, h / 2 - 2);
             });
-            const p = CreatePlane(`marker${text}`, { width: bw, height: bh, sideOrientation: Mesh.DOUBLESIDE }, s);
+            // double-sided, with the back face's uvs flipped so the number reads from either side
+            const p = CreatePlane(`marker${text}`, { width: bw, height: bh, sideOrientation: Mesh.DOUBLESIDE, frontUVs: new Vector4(1, 0, 0, 1), backUVs: new Vector4(0, 0, 1, 1) }, s);
             const m = new StandardMaterial(`markerMat${text}${x}`, s);
             m.diffuseTexture = tex;
             m.emissiveColor = new Color3(0.75, 0.75, 0.75);
@@ -588,7 +589,8 @@ export class Stadium {
             marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
         for (const d of [6, 7, 8, 9]) {
-            marker(lj.boardX + d, lj.z + lj.pitWidth / 2 + 0.9, `${d}m`, 0, 0.84, 0.42);
+            // far side of the pit, so they never hide the sand (or the target lines) from the cameras
+            marker(lj.boardX + d, lj.z - lj.pitWidth / 2 - 0.9, `${d}m`, 0, 0.84, 0.42);
         }
     }
 

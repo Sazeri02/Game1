@@ -3,7 +3,7 @@ import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
-import { h } from "../ui/ui";
+import { h, lampDigits } from "../ui/ui";
 import { EVENTS_LAYOUT } from "../world/layout";
 import { buildArrow, buildBow, buildTarget } from "../world/props";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
@@ -145,11 +145,11 @@ export class Archery extends SportEvent {
                 this._scores.set(c.id, list);
             }
             this._board();
-            g.hud.banner(`End ${this._end}`, { small: true, ms: 1300 });
+            g.hud.slate(this._end === 2 ? "Final end" : `End ${this._end}`, this._end === 2 ? "three arrows" : "of 2", 1300);
             await this.wait(1.2);
             for (const me of humans) {
                 if (g.party) {
-                    g.hud.banner(`Player ${me.playerIndex}`, { small: true, ms: 1100 });
+                    g.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
                     await this.wait(0.8);
                 }
                 for (let k = 0; k < ARROWS; k++) {
@@ -208,7 +208,7 @@ export class Archery extends SportEvent {
         const ang = Math.atan2(-w.y, -w.x);
         const arrow = h("span", { class: "wind-arrow", style: { transform: `rotate(${ang}rad)` } });
         arrow.innerHTML = `<svg viewBox="0 0 40 40" width="30" height="30"><path d="M 6 20 L 30 20 M 22 11 L 32 20 L 22 29" fill="none" stroke="${TONE.lamp}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-        const el = h("div", { class: "wind-chip" }, h("span", { class: "lbl" }, "Wind"), arrow, h("span", { class: "v" }, `${speed.toFixed(1)} m/s`));
+        const el = h("div", { class: "wind-chip" }, h("span", { class: "lbl" }, "Wind"), arrow, h("span", { class: "v" }, lampDigits(`${speed.toFixed(1)} m/s`)));
         this.game.hud.custom("wind", el);
     }
 
@@ -362,6 +362,7 @@ export class Archery extends SportEvent {
         const tp = this._targetPos;
         g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
         const x = s.score > 0 && r < FACE_R / 20;
+        if (s.score >= 9) g.impact(x ? "heavy" : s.score >= 10 ? "medium" : "light", { flash: x });
         if (s.p1) {
             if (x) this.bump("innerTens");
             if (s.score >= 10) this.bump("tens");
@@ -370,10 +371,10 @@ export class Archery extends SportEvent {
         const cm = g.commentary;
         cm.say(x ? cm.pick(["Dead centre!", "Right through the middle. An inner ten!"]) : s.score >= 10 ? cm.pick(["A ten!", "Perfect. Ten."]) : s.score >= 9 ? "A nine, nicely done." : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? `Only ${s.score} for that one.` : "Oh, it's missed the face altogether!", 2);
         if (s.score === 0) {
-            g.hud.banner("MISS", { color: TONE.bad, ms: 1500 });
+            g.hud.stamp("Miss", { tone: TONE.bad, ms: 1500 });
             g.audio.aww();
         } else {
-            g.hud.banner(x ? "Inner 10" : String(s.score), { ms: 1700, color: s.score >= 9 ? TONE.great : s.score >= 7 ? TONE.bad : TONE.info });
+            g.hud.stamp(String(s.score), { sub: x ? "Inner ten" : undefined, size: "xl", ms: 1700, tone: s.score >= 9 ? TONE.great : s.score >= 7 ? TONE.bad : TONE.info });
             if (s.score >= 9) {
                 g.audio.cheer(0.9, 2.2);
                 g.stadium.crowd.cheer(0.8, 0.15);

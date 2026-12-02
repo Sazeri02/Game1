@@ -5,6 +5,8 @@ import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
+import { RacePace } from "../world/broadcast";
+import { PALETTE } from "../engine/look";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
@@ -41,10 +43,13 @@ export class Swimming extends SportEvent {
     private _halfCalled = false;
     private readonly _swimmers: Swimmer[] = [];
     private _horn = -1;
+    private _pace: RacePace | null = null;
     private _state: "pre" | "marks" | "race" | "post" = "pre";
     private _finishOrder: Swimmer[] = [];
     private _falseStart = false;
     private _slowDone = false;
+    private _posT = 0;
+    private _lastPlace = 0;
 
     constructor(game: Game, info: EventInfo, field: Competitor[]) {
         super(game, info, field);
@@ -74,6 +79,17 @@ export class Swimming extends SportEvent {
 
     protected setup(): void {
         for (const c of this.field) this.ath(c).setBib(null);
+        const rec = this.game.save.record(this.info.id).value;
+        const pb = this.game.party ? undefined : this.game.save.data.personalBests[this.info.id];
+        this._pace = new RacePace(
+            this.game.scene,
+            [
+                { spec: { id: "record", label: "Record pace", value: rec.toFixed(2), at: 0, color: PALETTE.butter }, total: rec },
+                ...(pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
+            ],
+            { z0: poolLaneZ(1) - POOL.laneWidth / 2, z1: poolLaneZ(POOL.lanes) + POOL.laneWidth / 2, y: POOL.waterY + 0.06, tagScale: 0.9 },
+            { startX: POOL.startX, length: POOL.length, tau: 0.9, react: 0.2 }
+        );
         const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(this.game);
@@ -113,6 +129,7 @@ export class Swimming extends SportEvent {
     }
 
     public dispose(): void {
+        this._pace?.dispose();
         for (const sw of this._swimmers) sw.a.groundY = 0;
         for (const k of ["", "1", "2"]) {
             this.game.hud.hideOxygen(k);
@@ -164,7 +181,7 @@ export class Swimming extends SportEvent {
         const humans = this._humans.filter((h) => h.phase === "block");
         const z = humans.length ? humans.reduce((a, h) => a + poolLaneZ(h.lane), 0) / humans.length : 0;
         g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
-        g.hud.banner("Take your marks", { small: true, ms: 1600 });
+        g.hud.cue("Take your marks", 1, 0);
         if (g.party) g.hud.prompt([g.controls(humans[0]?.c ?? this.field[0]).keys.action, g.controls(humans[1]?.c ?? this.field[1]).keys.action], "P1 / P2: dive on the horn!");
         else g.hud.prompt(["SPACE"], "Dive on the horn");
         g.hud.touch(["l", "r", "a"], "DIVE");
@@ -188,7 +205,7 @@ export class Swimming extends SportEvent {
             g.audio.whistle();
             g.audio.aww();
             if (this._falseStart) {
-                g.hud.banner("FALSE START", { color: TONE.bad, sub: `${this._tag(e)}Disqualified!`, ms: 2200 });
+                g.hud.stamp("Disqualified", { tone: TONE.bad, sub: `${this._tag(e)}Second false start`, ms: 2200 });
                 e.phase = "done";
                 e.time = NaN;
                 e.a.groundY = POOL.deckY;
@@ -201,7 +218,7 @@ export class Swimming extends SportEvent {
                 }
             } else {
                 this._falseStart = true;
-                g.hud.banner("FALSE START!", { color: TONE.bad, sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
+                g.hud.stamp("False start", { tone: TONE.bad, sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
                 await this.wait(2.2);
                 return false;
             }
@@ -212,7 +229,7 @@ export class Swimming extends SportEvent {
         g.audio.cheer(0.8, 2.5);
         this.pool.crowd.cheer(0.9, 0.55);
         g.audio.setCrowd(0.65);
-        g.hud.banner("GO!", { ms: 700 });
+        g.hud.cue("GO!", 3, 800, true);
         g.cam.follow(() => this._shot(), false, 3, 5);
         return true;
     }
@@ -223,7 +240,8 @@ export class Swimming extends SportEvent {
         const f = live.length ? live.reduce((a, b) => (b.x > a.x ? b : a)) : lead;
         const z = live.length ? live.reduce((a, h) => a + poolLaneZ(h.lane), 0) / live.length : poolLaneZ(f.lane);
         if (f.phase === "block" || f.phase === "dive") return { position: new Vector3(f.x + 3, 2.2, z + 5), target: new Vector3(f.x + 2, 0, z), fov: 0.75 };
-        if (POOL.endX - f.x < 7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.endX + 2.5, 1.8, z + 2.6), target: new Vector3(f.x, 0, z), fov: 0.65 };
+        // the touch: high on the deck above the pennant line, the wall and the lanes side by side
+        if (POOL.endX - f.x < 7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.endX - 0.8, 3.8, z + 6.8), target: new Vector3(POOL.endX - 2.4, 0, z), fov: 0.62 };
         return { position: new Vector3(f.x + 2.5, 3.2, z + 7.5), target: new Vector3(f.x + 1.5, -0.2, z), fov: 0.72 };
     }
 
@@ -231,6 +249,7 @@ export class Swimming extends SportEvent {
         const g = this.game;
         if (this._state !== "race" && this._state !== "post") return;
         const raceT = this.time - this._horn;
+        this._pace?.update(raceT);
         for (const s of this._swimmers) this._update(s, dt, raceT);
         if (this._state === "race" && !this._halfCalled) {
             const order = this._swimmers.filter((s) => s.phase === "swim").sort((a, b) => b.x - a.x);
@@ -240,10 +259,57 @@ export class Swimming extends SportEvent {
                 cm.say(order[0].c.isPlayer ? `${cm.name(order[0].c)} leads at halfway!` : `${cm.call(order[0].c)} leads at halfway.`, 2);
             }
         }
+        if (this._state === "race") this._runningOrder(dt);
         const me = this._me;
         if (me && this._state === "race") {
             g.hud.clock((!g.party && me.phase === "done" && isFinite(me.time) ? me.time : raceT).toFixed(2), "TIME");
         }
+    }
+
+    /** Solo only: the field is drawn gently towards the player mid-length; the last 8 m are pure. */
+    private _packDrama(s: Swimmer): number {
+        const me = this._me;
+        if (this.game.party || !me || me.phase !== "swim") return 1;
+        const k = clamp((s.x - POOL.startX - 12) / 10, 0, 1) * clamp((TOUCH_X - 8 - s.x) / 8, 0, 1);
+        return 1 + k * clamp((me.x - s.x) * 0.012, -0.015, 0.02);
+    }
+
+    /** Live place + gap chip beside the stroke ring, with calls when rivals pass. */
+    private _runningOrder(dt: number): void {
+        const g = this.game;
+        const me = this._me;
+        if (g.party || !me || me.phase === "block" || me.phase === "done") {
+            if (this._lastPlace) g.hud.hideRacePos();
+            this._lastPlace = 0;
+            return;
+        }
+        this._posT -= dt;
+        if (this._posT > 0) return;
+        this._posT = 0.15;
+        const order = this._swimmers.filter((s) => isFinite(s.time) || s.phase !== "done").sort((a, b) => (a.phase === "done") !== (b.phase === "done") ? (a.phase === "done" ? -1 : 1) : b.x - a.x);
+        const place = order.indexOf(me) + 1;
+        if (place <= 0) return;
+        const v = Math.max(1.4, me.v);
+        const last = (s: Swimmer) => s.c.name.split(" ").slice(-1)[0];
+        if (place === 1) {
+            const second = order[1];
+            g.hud.racePos(1, "Leads by", second ? ((me.x - second.x) / v).toFixed(2) : "0.00");
+        } else {
+            const lead = order[0];
+            g.hud.racePos(place, `Behind ${last(lead)}`, `+${(Math.max(0, lead.x - me.x) / v).toFixed(2)}`);
+        }
+        if (this._lastPlace && place !== this._lastPlace && me.phase === "swim") {
+            const cm = g.commentary;
+            if (place < this._lastPlace) {
+                g.audio.blip(place === 1 ? 1.5 : 1.25);
+                const passed = order[place];
+                if (passed?.c.rival) cm.say(cm.pick([`${cm.name(me.c)} edges past ${cm.call(passed.c)}!`, `${cm.call(passed.c)} has been reeled in!`]), 3);
+            } else {
+                const passer = order[place - 2];
+                if (passer?.c.rival) cm.say(`${cm.call(passer.c)} surges past ${cm.name(me.c)}!`, 3);
+            }
+        }
+        this._lastPlace = place;
     }
 
     private _update(s: Swimmer, dt: number, raceT: number): void {
@@ -316,7 +382,7 @@ export class Swimming extends SportEvent {
                 else {
                     // closers find more in the second half of the length
                     const late = s.x > (POOL.startX + POOL.endX) / 2 ? 1 + trait(s.c, "finish") * 0.02 : 1;
-                    s.v += (s.vTarget * late - s.v) * (1 - Math.exp(-dt * 1.5));
+                    s.v += (s.vTarget * late * this._packDrama(s) - s.v) * (1 - Math.exp(-dt * 1.5));
                     s.strokePhase += dt / (IDEAL * 2);
                     a.anim.params.aux = Math.max(0, Math.sin(s.strokePhase * Math.PI * 2 / 3)) > 0.97 ? 1 : 0;
                 }
@@ -446,8 +512,9 @@ export class Swimming extends SportEvent {
                 g.hud.hidePrompt();
                 g.hud.touch(null);
             }
-            const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-            g.hud.banner(`${this._tag(s)}${ord}`, { sub: s.time.toFixed(2), ms: 2600, color: place === 1 ? TONE.great : undefined, small: g.party && s.c.playerIndex === 2 });
+            g.hud.hideRacePos();
+            g.hud.place(place, s.time.toFixed(2), { who: g.party ? `Player ${s.c.playerIndex}` : undefined });
+            if (place === 1) g.impact("heavy", { flash: true, stop: false });
             if (!g.party) g.hud.clock(s.time.toFixed(2), "FINAL");
         }
         if (!this._slowDone && place === 1) {

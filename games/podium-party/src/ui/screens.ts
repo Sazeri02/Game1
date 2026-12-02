@@ -7,7 +7,7 @@ import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine } from "../game/rivals";
 import { ICONS, icon, pictogram } from "./icons";
-import { h, keycaps } from "./ui";
+import { h, keycaps, lampDigits } from "./ui";
 
 // ======================================================================================
 // Building blocks of the printed programme
@@ -387,7 +387,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             h("td", { style: { width: "44px" } }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? h("span", { class: "stamp you" }, game.party ? `P${r.competitor.playerIndex}` : "You") : null),
             h("td", { class: "nt" }, plain, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
-            h("td", { class: "mk" }, r.display)
+            h("td", { class: "mk" }, lampDigits(r.display))
         );
     });
     const me = o.playerRow;
@@ -644,16 +644,16 @@ export function records(game: Game): void {
         pageTitle("Records"),
         h(
             "div",
-            { class: "panel", style: { width: "min(720px, 94vw)" } },
+            { class: "panel", style: { width: "min(720px, 94vw)", padding: "16px 24px" } },
             h("table", { class: "ledger" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
-            h("div", { class: "row", style: { marginTop: "16px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
+            h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
             h(
                 "div",
                 { class: "star-track" },
                 h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach's notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${game.save.stars} of ${TOTAL_STARS}`)),
                 h("div", { class: "track" }, ...UNLOCKS.map((u) => h("div", { class: `step${game.save.stars >= u.stars ? " got" : ""}` }, h("div", { class: "n" }, String(u.stars)), h("div", { class: "t" }, u.name))))
             ),
-            h("div", { class: "row", style: { marginTop: "18px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
+            h("div", { class: "row", style: { marginTop: "12px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
         )
     );
     game.ui.show(el, { onBack: () => mainMenu(game) });

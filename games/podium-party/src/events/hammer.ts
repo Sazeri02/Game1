@@ -8,6 +8,7 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { buildHammer } from "../world/props";
 import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
+import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
@@ -68,6 +69,12 @@ export class Hammer extends FieldEvent {
         this._handle = h.handle;
         this.game.renderer.addShadowCaster(this._ball);
         for (const m of [this._ball, this._wire, this._handle]) m.setEnabled(false);
+        const arc = (r: number, a: number) => new Vector3(HM.x + Math.cos(a) * r, 0.05, HM.z + Math.sin(a) * r);
+        this.lines = new FieldLines(this.game.scene, {
+            width: 0.45,
+            points: (d) => Array.from({ length: 25 }, (_, i) => arc(d, -SECTOR_HALF + (2 * SECTOR_HALF * i) / 24)),
+            label: (d) => ({ pos: arc(d, -SECTOR_HALF - 0.035).add(new Vector3(0, 1.7, 0)), size: 1.5 }),
+        });
     }
 
     protected setup(): void {
@@ -82,6 +89,7 @@ export class Hammer extends FieldEvent {
     public dispose(): void {
         this.game.renderer.removeShadowCaster(this._ball);
         this._trail?.dispose();
+        this.lines?.dispose();
         for (const m of [this._ball, this._wire, this._handle, ...this._props]) m.dispose();
         this.game.hud.hideRing();
     }
@@ -99,14 +107,7 @@ export class Hammer extends FieldEvent {
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);
-        const winner = this.standings()[0];
-        const wa = this.ath(winner);
-        wa.play("roar", { fade: 0.3 });
-        wa.setExpression("joy");
-        g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
-        g.audio.cheer(1, 3);
-        g.stadium.drawScreensList("HAMMER RESULTS", this.standings().map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
-        await this.wait(2.5);
+        await this.celebrateWinner("roar", "HAMMER RESULTS", -1);
         this.finishField();
     }
 
@@ -171,8 +172,15 @@ export class Hammer extends FieldEvent {
         if (s.phase === "flight" || s.phase === "landed") {
             const p = s.pos;
             if (s.phase === "landed") return { position: new Vector3(p.x - 4, 2, p.z + 5), target: new Vector3(p.x, 0.3, p.z), fov: 0.7 };
-            return { position: new Vector3(p.x - 10, Math.max(2.5, p.y + 3), p.z + 8), target: new Vector3(p.x + 3, p.y * 0.7, p.z), fov: 0.85 };
+            // high tracking shot so the ball, its trail and the sector lines share the frame
+            // a beat on the release, then a rigid side-on tracking shot of the ball
+            if (s.phase === "flight" && s.t < 0.35) return this._cageShot(s);
+            return { position: new Vector3(p.x - 5, Math.max(2.4, p.y * 0.85 + 1.6), p.z + 10), target: new Vector3(p.x + 3, Math.max(0.4, p.y * 0.95), p.z), fov: 0.62 };
         }
+        return this._cageShot(s);
+    }
+
+    private _cageShot(s: Spin): { position: Vector3; target: Vector3; fov: number } {
         const k = clamp(s.omega / 16, 0, 1);
         // look back into the cage through its open side
         return { position: new Vector3(HM.x + 6.5 + k, 2.3 + k * 0.5, HM.z + 2.2), target: new Vector3(HM.x - 0.2, 1.0, HM.z - 0.2), fov: 0.74 + k * 0.08 };
@@ -234,6 +242,7 @@ export class Hammer extends FieldEvent {
                                 s.omega += 3.2;
                                 g.hud.popup("PERFECT!", 50, 50, TONE.great);
                                 g.audio.perfect();
+                                g.impact("light", { stop: false });
                                 if (this.isP1(s.c)) {
                                     s.perfects++;
                                     this.stats.perfectTurns = Math.max(this.stats.perfectTurns ?? 0, s.perfects);
@@ -264,7 +273,7 @@ export class Hammer extends FieldEvent {
                         if (s.turns >= TURNS) {
                             s.phase = "release";
                             if (isP) {
-                                g.hud.banner("RELEASE!", { small: true, ms: 900 });
+                                g.hud.stamp("Release!", { tone: TONE.great, size: "md", ms: 900 });
                                 g.hud.prompt(["SPACE"], "Let go while the dot is in the zone");
                                 g.hud.touch(["a"], "RELEASE");
                             }
@@ -316,6 +325,7 @@ export class Hammer extends FieldEvent {
                     this._slow = true;
                     g.slowMo(0.35, 0.55);
                 }
+                if (!s.foul) this.trackLines(Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z));
                 if (s.pos.y <= 0.12) this._land(s);
                 break;
             }
@@ -351,12 +361,14 @@ export class Hammer extends FieldEvent {
         s.a.setExpression("effort");
         s.a.effort = 1;
         g.audio.whoosh(1.2, 0.5);
+        g.cam.follow(() => this._shot(s), false, 40, 50);
         g.hud.hideRing();
         g.hud.hidePrompt();
         g.hud.touch(null);
         if (s.c.isPlayer) {
             const q = Math.abs(dev);
             g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 55, q < SECTOR_HALF ? TONE.good : TONE.bad);
+            g.impact(q < 0.06 ? "medium" : "light");
             if (this.isP1(s.c)) {
                 if (q >= SECTOR_HALF) {
                     this.bump("fouls");
@@ -371,7 +383,7 @@ export class Hammer extends FieldEvent {
             // into the cage netting
             s.vel.scaleInPlace(0.35);
             g.audio.clank();
-            g.hud.banner("FOUL", { color: TONE.bad, sub: "out of the sector", ms: 1800 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: "Out of the sector", ms: 1800 });
         }
     }
 
@@ -384,7 +396,8 @@ export class Hammer extends FieldEvent {
         g.fx.burst("grass", s.pos, 50, 0.4, 1.2);
         g.fx.burst("dust", s.pos, 12, 0.4);
         g.audio.thud(0.9);
-        if (g.save.data.settings.cameraShake) g.cam.shake(0.07, 0.3);
+        g.cam.follow(() => this._shot(s), false, 3, 5);
+        g.impact(s.foul ? "light" : s.mark >= 78 ? "heavy" : "medium", { stop: false });
         if (!s.foul) s.mark = Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z);
         if (s.foul || !isFinite(s.mark)) {
             g.audio.aww();
@@ -394,8 +407,7 @@ export class Hammer extends FieldEvent {
             return;
         }
         const great = s.mark >= 78;
-        const pb = this.best(s.c);
-        g.hud.banner(`${s.mark.toFixed(2)} m`, { sub: s.c.isPlayer ? (!isFinite(pb) || s.mark > pb ? "new best!" : "") : s.c.name, ms: 2300, color: great ? TONE.great : undefined });
+        this.showMark(s.c, s.mark);
         g.audio.cheer(great ? 1.1 : 0.6, 2.5);
         g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
         if (great) g.audio.applause(3, 1);

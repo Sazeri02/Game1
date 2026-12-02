@@ -4,7 +4,9 @@ import { CELEBRATIONS, DISAPPOINTMENTS } from "../anim/clips";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
-import { EVENTS_LAYOUT, TRACK, laneZ } from "../world/layout";
+import { EVENTS_LAYOUT, TRACK, TRACK_WIDTH, laneZ } from "../world/layout";
+import { RacePace } from "../world/broadcast";
+import { PALETTE } from "../engine/look";
 import { buildHurdle, buildStartingBlock } from "../world/props";
 import { MashRunner, SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { TONE } from "../ui/tone";
@@ -59,6 +61,10 @@ export class TrackRace extends SportEvent {
     private _slowDone = false;
     private _showHinted = false;
     private _dipHinted = false;
+    private _pace: RacePace | null = null;
+    /** running-order chip refresh timer and the last place shown */
+    private _posT = 0;
+    private _lastPlace = 0;
 
     constructor(game: Game, info: EventInfo, field: Competitor[], hurdles: boolean) {
         super(game, info, field);
@@ -147,6 +153,18 @@ export class TrackRace extends SportEvent {
                 this._hurdleMeshes[l] = row;
             }
         }
+        // broadcast pace lines: the game record, and your best, sweeping down the lanes
+        const rec = game.save.record(this.info.id).value;
+        const pb = game.party ? undefined : game.save.data.personalBests[this.info.id];
+        this._pace = new RacePace(
+            game.scene,
+            [
+                { spec: { id: "record", label: "Record pace", value: rec.toFixed(2), at: 0, color: PALETTE.butter }, total: rec },
+                ...(pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
+            ],
+            { z0: TRACK.radius - 0.05, z1: TRACK.radius + TRACK_WIDTH + 0.05, y: 0.035, tagScale: 0.62 },
+            { startX: this._startX, length: this._length, tau: this._hurdles ? 1.35 : 1.15, react: 0.15 }
+        );
         game.stadium.drawClock(game.stadium.finishClock, "0.00");
         for (const s of game.stadium.screens) game.stadium.drawScreen(s, this.info.name.toUpperCase(), "FINAL", this.info.color);
         game.stadium.crowd.excitement = 0.35;
@@ -159,6 +177,7 @@ export class TrackRace extends SportEvent {
             p.dispose();
         }
         this.game.hud.speedlines(0);
+        this._pace?.dispose();
     }
 
     // ------------------------------------------------------------------ script
@@ -246,7 +265,7 @@ export class TrackRace extends SportEvent {
         const live = this._humans.filter((h) => !h.dq);
         const focusZ = live.length ? live.reduce((a, h) => a + laneZ(h.lane), 0) / live.length : laneZ(4.5);
         g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.5, focusZ - 0.6), fov: 0.72 });
-        hud.banner("On your marks", { small: true, ms: 1500 });
+        hud.cue("On your marks", 1, 0);
         g.audio.beep(false);
         g.audio.setCrowd(0.2);
         g.stadium.crowd.excitement = 0.05;
@@ -254,7 +273,7 @@ export class TrackRace extends SportEvent {
         g.input.resetMash();
         await this.wait(2.0);
         this._phase = "set";
-        hud.banner("Set...", { small: true, ms: 1100 });
+        hud.cue("Set", 2, 0);
         g.audio.beep(false);
         this._racePrompt("Hands on the keys");
         hud.touch(["l", "r", "a"], "DIP");
@@ -299,11 +318,11 @@ export class TrackRace extends SportEvent {
             if (isMe && fs.falseStarts >= 2) {
                 fs.dq = true;
                 fs.finished = true;
-                hud.banner("DISQUALIFIED", { color: TONE.bad, sub: `${this._tag(fs)}Two false starts`, ms: 2200 });
+                hud.stamp("Disqualified", { tone: TONE.bad, sub: `${this._tag(fs)}Two false starts`, ms: 2200 });
                 fs.a.setExpression("sad");
                 fs.a.teleport(new Vector3(sx - 3, 0, TRACK.radius + 8 * TRACK.laneWidth + 1.5), Math.PI);
             } else {
-                hud.banner("FALSE START!", { color: TONE.bad, sub: isMe ? `${this._tag(fs)}Next one and you're out!` : `${fs.c.name} jumped the gun`, ms: 2000 });
+                hud.stamp("False start", { tone: TONE.bad, sub: isMe ? `${this._tag(fs)}Next one and you're out` : `${fs.c.name} jumped the gun`, ms: 2000 });
             }
             await this.wait(2.4);
             hud.hidePrompt();
@@ -317,10 +336,9 @@ export class TrackRace extends SportEvent {
         g.audio.cheer(0.8, 3);
         g.stadium.crowd.cheer(0.9, 0.55);
         g.audio.setCrowd(0.7);
-        hud.flash();
-        hud.banner("GO!", { ms: 700 });
+        g.impact("medium", { flash: true, stop: false });
+        hud.cue("GO!", 3, 800, true);
         g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
-        if (g.save.data.settings.cameraShake) g.cam.shake(0.08, 0.3);
         this._racePrompt(this._hurdles ? "Mash to run, jump the hurdles" : "Mash, then dip at the line");
         if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
         // race camera
@@ -383,6 +401,56 @@ export class TrackRace extends SportEvent {
         }
     }
 
+    /**
+     * A little drama for the solo player: mid-race the pack is drawn gently towards you (runners
+     * ahead ease up a touch, runners behind find a little more), so races arrive at the line as
+     * races. The last 12 metres are left untouched: the finish is always earned.
+     */
+    private _packDrama(r: Runner): number {
+        const me = this._me;
+        if (this.game.party || !me || me.dq || me.finished || !me.started) return 1;
+        const k = clamp((r.dist - 15) / 20, 0, 1) * clamp((this._length - 12 - r.dist) / 10, 0, 1);
+        return 1 + k * clamp((me.dist - r.dist) * 0.006, -0.012, 0.018);
+    }
+
+    /** Live place + gap chip, and the calls when you pass (or are passed by) someone. */
+    private _runningOrder(dt: number): void {
+        const g = this.game;
+        const me = this._me;
+        if (g.party || !me || me.dq || !me.started || me.finished) {
+            if (this._lastPlace) g.hud.hideRacePos();
+            this._lastPlace = 0;
+            return;
+        }
+        this._posT -= dt;
+        if (this._posT > 0) return;
+        this._posT = 0.12;
+        const order = this._runners.filter((r) => !r.dq).sort((a, b) => (a.finished !== b.finished ? (a.finished ? -1 : 1) : b.dist - a.dist));
+        const place = order.indexOf(me) + 1;
+        const v = Math.max(5, me.speed);
+        const last = (r: Runner) => r.c.name.split(" ").slice(-1)[0];
+        if (place === 1) {
+            const second = order[1];
+            g.hud.racePos(1, "Leads by", second ? ((me.dist - second.dist) / v).toFixed(2) : "0.00");
+        } else {
+            const lead = order[0];
+            g.hud.racePos(place, `Behind ${last(lead)}`, `+${(Math.max(0, lead.dist - me.dist) / v).toFixed(2)}`);
+        }
+        if (this._lastPlace && place !== this._lastPlace && me.dist > 8 && me.dist < this._length - 2) {
+            const cm = g.commentary;
+            if (place < this._lastPlace) {
+                const passed = order[place];
+                g.audio.blip(place === 1 ? 1.5 : 1.25);
+                if (place === 1) g.stadium.crowd.cheer(0.9, 0.4);
+                if (passed?.c.rival) cm.say(cm.pick([`${cm.name(me.c)} goes past ${cm.call(passed.c)}!`, `And ${cm.call(passed.c)} has been passed!`]), 3);
+            } else {
+                const passer = order[place - 2];
+                if (passer?.c.rival) cm.say(cm.pick([`${cm.call(passer.c)} comes through!`, `${cm.name(passer.c)} is past ${cm.name(me.c)}!`]), 3);
+            }
+        }
+        this._lastPlace = place;
+    }
+
     private _racePrompt(text: string): void {
         const g = this.game;
         if (g.party) {
@@ -431,6 +499,7 @@ export class TrackRace extends SportEvent {
         const g = this.game;
         if (this._phase === "race" || this._phase === "post") {
             if (this._phase === "race") this._raceTime = this.time - this._gun;
+            this._pace?.update(this._raceTime);
             for (const r of this._runners) this._updateRunner(r, dt);
             const me = this._me;
             const t = !this.game.party && me && me.finished && !me.dq ? me.time : this._raceTime;
@@ -460,13 +529,17 @@ export class TrackRace extends SportEvent {
                 g.hud.duoMeter(1, -1, "");
                 g.hud.duoMeter(2, -1, "");
             }
-            if (this._phase === "race") this._commentate();
+            if (this._phase === "race") {
+                this._commentate();
+                this._runningOrder(dt);
+            }
             // photo finish slow motion
             if (!this._slowDone && this._phase === "race") {
                 const active = this._runners.filter((r) => !r.dq && !r.finished).sort((a, b) => b.dist - a.dist);
                 if (active.length >= 2 && this._finishOrder.length === 0) {
                     const remain = this._length - active[0].dist;
-                    const close = active[0].dist - active[1].dist < 1.2 || this._humans.some((h) => !h.dq && Math.abs(active[0].dist - h.dist) < 1.5);
+                    // a real blanket finish, or a human right on the leader's shoulder
+                    const close = active[0].dist - active[1].dist < 1.2 || this._humans.some((h) => !h.dq && !h.finished && h !== active[0] && active[0].dist - h.dist < 1.5);
                     if (remain < 3.5 && close) {
                         this._slowDone = true;
                         g.slowMo(0.25, 0.55);
@@ -500,12 +573,12 @@ export class TrackRace extends SportEvent {
                 if (!r.started && (mash.good > 0 || mash.bad > 0)) {
                     r.started = true;
                     r.reaction = raceT;
-                    if (raceT < 0.14 && !g.party) g.hud.banner("WHAT A START!", { small: true, ms: 1100, color: TONE.good });
+
                     if (this.isP1(r.c)) {
                         this.stats.reaction = raceT;
                         g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0);
                     }
-                    g.hud.popup(`${this._tag(r)}Reaction ${raceT.toFixed(3)}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 ? TONE.good : TONE.great);
+                    g.hud.popup(`${this._tag(r)}${raceT < 0.14 ? "Flyer! " : "Reaction "}${raceT.toFixed(3)}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 ? TONE.good : TONE.great);
                 }
                 const othersDone = this._runners.every((o) => o === r || o.finished || o.dq);
                 if (othersDone && !r.started && raceT > 2) r.started = true;
@@ -561,6 +634,7 @@ export class TrackRace extends SportEvent {
                     if (r.dist > 70) v *= 1 - (r.dist - 70) * 0.0007 * (1.2 - r.c.skill) * (1 - fin * 0.85);
                     if (r.dist > 60) v *= 1 + fin * 0.014;
                     v *= r.stumble > 0 ? 0.6 : 1;
+                    v *= this._packDrama(r);
                     // the Showboat celebrates before the line whenever she's clear
                     if (r.c.rival?.showboat && !this._hurdles) {
                         const rest = this._runners.filter((o) => o !== r && !o.dq);
@@ -692,6 +766,7 @@ export class TrackRace extends SportEvent {
             if (r.c.isPlayer) {
                 g.hud.popup("PERFECT!", 50, 55, TONE.great);
                 g.audio.perfect();
+                g.impact("light");
                 g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
                 r.mash!.speed *= 1.03;
             }
@@ -726,7 +801,7 @@ export class TrackRace extends SportEvent {
             g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
             g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
-            if (g.save.data.settings.cameraShake) g.cam.shake(0.05, 0.25);
+            g.impact(crash ? "medium" : "light");
         }
         g.fx.burst("dust", new Vector3(r.a.position.x + 0.6, 0.3, r.a.position.z), 8, 0.2);
     }
@@ -739,7 +814,7 @@ export class TrackRace extends SportEvent {
             cm.say(r.c.isPlayer ? cm.pick([`${cm.name(r.c)} wins it in ${r.time.toFixed(2)}!`, `It's ${cm.name(r.c)}! ${r.time.toFixed(2)}!`]) : cm.pick([`${cm.call(r.c)} takes it in ${r.time.toFixed(2)}.`, `${cm.name(r.c)} gets there first, ${r.time.toFixed(2)}.`]), 5, 3.4);
         }
         if (place === 2 && r.time - this._finishOrder[0].time < 0.03) {
-            g.hud.banner("PHOTO FINISH!", { small: true, ms: 1600, color: TONE.info });
+            g.hud.stamp("Photo finish", { tone: TONE.info, size: "md", ms: 1600 });
             g.audio.cheer(1.2, 2.5);
         }
         if (place === 1) {
@@ -758,10 +833,13 @@ export class TrackRace extends SportEvent {
                 g.hud.hideMeter();
                 g.hud.touch(null);
             }
-            const ord = ["1st", "2nd", "3rd"][place - 1] ?? `${place}th`;
-            g.hud.banner(`${this._tag(r)}${ord}`, { sub: r.time.toFixed(2), ms: 2600, color: place === 1 ? TONE.great : place <= 3 ? TONE.paper : TONE.muted, small: g.party && r.c.playerIndex === 2 });
+            g.hud.hideRacePos();
+            g.hud.place(place, r.time.toFixed(2), { who: g.party ? `Player ${r.c.playerIndex}` : undefined });
             if (!g.party) g.hud.clock(r.time.toFixed(2), "FINAL");
-            if (place === 1) g.audio.fanfare("short");
+            if (place === 1) {
+                g.audio.fanfare("short");
+                g.impact("heavy", { flash: true, stop: false });
+            }
         }
         if (this._finishOrder.length === 1) {
             g.hud.leaderboard("FINISH", []);

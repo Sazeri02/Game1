@@ -1,6 +1,11 @@
 import { Vector3 } from "../engine/babylon";
+import type { ClipName } from "../anim/clips";
+import { PALETTE } from "../engine/look";
+import { FieldLines, type TargetSpec } from "../world/broadcast";
 import type { Competitor } from "../game/types";
 import { SportEvent } from "./base";
+import { flagDataUrl } from "../game/nations";
+import { TONE } from "../ui/tone";
 
 /**
  * Shared structure for field events (long jump, javelin, hammer): three rounds, the player
@@ -11,6 +16,9 @@ export abstract class FieldEvent extends SportEvent {
     protected readonly marks = new Map<string, number[]>();
     protected rounds = 3;
     protected round = 0;
+    /** Broadcast target lines over the landing area (set by each event). */
+    protected lines: FieldLines | null = null;
+    private _linesCompetitor: Competitor | null = null;
 
     /** Simulated mark for an AI competitor (NaN = foul). */
     protected abstract simulate(c: Competitor): number;
@@ -74,6 +82,50 @@ export abstract class FieldEvent extends SportEvent {
         this.marks.set(c.id, list);
     }
 
+    public override update(dt: number, realDt: number): void {
+        super.update(dt, realDt);
+        this.lines?.update(realDt);
+    }
+
+    /** Lays out what this attempt has to beat: the game record, the leader, your best. */
+    protected prepareLines(c: Competitor): void {
+        if (!this.lines) return;
+        this._linesCompetitor = c;
+        const specs: TargetSpec[] = [];
+        const rec = this.game.save.record(this.info.id).value;
+        if (isFinite(rec)) specs.push({ id: "record", label: "Game record", value: `${rec.toFixed(2)} m`, at: rec, color: PALETTE.butter });
+        const leader = this.standings().find((o) => o !== c && isFinite(this.best(o)));
+        if (leader) {
+            const last = leader.name.split(" ").slice(-1)[0];
+            specs.push({ id: "leader", label: `Leader, ${last}`, value: `${this.formatMark(this.best(leader))} m`, at: this.best(leader), color: PALETTE.vermilion });
+        }
+        const mine = this.best(c);
+        if (c.isPlayer && isFinite(mine)) specs.push({ id: "best", label: this.game.party ? `P${c.playerIndex} best` : "Your best", value: `${this.formatMark(mine)} m`, at: mine, color: "#49c2b4" });
+        else if (c.isPlayer && !this.game.party) {
+            const pb = this.game.save.data.personalBests[this.info.id];
+            if (pb !== undefined && isFinite(pb)) specs.push({ id: "best", label: "Personal best", value: `${this.formatMark(pb)} m`, at: pb, color: "#49c2b4" });
+        }
+        this.lines.set(specs);
+    }
+
+    /**
+     * Feed the live distance of the attempt in flight. Passing a line lights it up, and for a
+     * human the crowd reacts and the line is called out.
+     */
+    protected trackLines(d: number): void {
+        const c = this._linesCompetitor;
+        if (!this.lines || !c) return;
+        for (const spec of this.lines.track(d)) {
+            const g = this.game;
+            g.audio.blip(spec.id === "record" ? 1.6 : spec.id === "leader" ? 1.35 : 1.15);
+            if (!c.isPlayer) continue;
+            const text = spec.id === "record" ? "Past the record!" : spec.id === "leader" ? "Past the leader!" : "Past your best!";
+            g.hud.popup(text, 50, spec.id === "record" ? 40 : spec.id === "leader" ? 46 : 52, spec.color);
+            g.audio.cheer(spec.id === "record" ? 1.2 : 0.7, 1.6);
+            g.stadium.crowd.cheer(spec.id === "record" ? 1.2 : 0.7, 0.3);
+        }
+    }
+
     /** Runs all rounds. */
     protected async runRounds(): Promise<void> {
         const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
@@ -87,7 +139,7 @@ export abstract class FieldEvent extends SportEvent {
                 this.addMark(c, this.simulate(c));
             }
             this.showBoard();
-            this.game.hud.banner(`Round ${this.round}`, { small: true, ms: 1400 });
+            this.game.hud.slate(this.round === this.rounds ? "Final round" : `Round ${this.round}`, this.round === this.rounds ? "" : `of ${this.rounds}`, 1400);
             if (this.round > 1) {
                 const top = this.standings()[0];
                 const cm = this.game.commentary;
@@ -95,14 +147,16 @@ export abstract class FieldEvent extends SportEvent {
             }
             await this.wait(1.2);
             if (showcase) {
-                const v = await this.attempt(showcase, true);
+                this.prepareLines(showcase);
+                const v = await this._watchRival(() => this.attempt(showcase, true));
                 this._callMark(showcase, v);
                 this.addMark(showcase, v);
                 this.showBoard();
                 this.returnToBench(showcase);
             }
             for (const me of humans) {
-                if (this.game.party) this.game.hud.banner(`Player ${me.playerIndex}`, { small: true, ms: 1100 });
+                if (this.game.party) this.game.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
+                this.prepareLines(me);
                 const v = await this.attempt(me, false);
                 this._callMark(me, v);
                 this.addMark(me, v);
@@ -110,6 +164,52 @@ export abstract class FieldEvent extends SportEvent {
                 this.returnToBench(me);
             }
         }
+    }
+
+    /**
+     * Runs a rival's live attempt. The player can fast-forward it (Space / Enter / tap): the
+     * attempt still plays out in full, just at four times the pace, so the result still lands.
+     */
+    private async _watchRival(run: () => Promise<number>): Promise<number> {
+        const g = this.game;
+        let ff = false;
+        const hook = () => {
+            if (ff) return;
+            if (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p2a")) {
+                ff = true;
+                g.fastForward = 4;
+                g.hud.prompt(["4×"], "Fast forward");
+            }
+        };
+        g.hud.prompt(["SPACE"], "Fast-forward the rival");
+        g.hud.touch(["a"], "SKIP");
+        g.frameHooks.add(hook);
+        try {
+            return await run();
+        } finally {
+            g.frameHooks.delete(hook);
+            g.fastForward = 1;
+            g.hud.hidePrompt();
+            g.hud.touch(null);
+        }
+    }
+
+    /**
+     * The broadcast result plate for a live attempt (call before the mark is added): the tag says
+     * what the mark means - a new game record, the lead, or a personal improvement.
+     */
+    protected showMark(c: Competitor, v: number): void {
+        const others = this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x));
+        const lead = others.length ? Math.max(...others) : -Infinity;
+        const prev = this.best(c);
+        const rec = this.game.save.record(this.info.id).value;
+        // a record only once: the save's record isn't updated until the event ends
+        const record = isFinite(rec) && v > Math.max(rec, lead, isFinite(prev) ? prev : -Infinity);
+        const leads = v > lead;
+        const better = !isFinite(prev) || v > prev;
+        const tag = record ? "New game record" : leads ? (this.round === 1 && !others.length ? "First mark" : "Takes the lead") : c.isPlayer && better ? "Personal improvement" : undefined;
+        const tone = record || leads ? TONE.great : c.isPlayer && better ? TONE.good : TONE.paper;
+        this.game.hud.mark(this.formatMark(v), { unit: "m", name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
     }
 
     /** The commentator's call on a live attempt (before it is added to the board). */
@@ -125,6 +225,47 @@ export abstract class FieldEvent extends SportEvent {
         if (!isFinite(lead) || v > lead) cm.say(cm.pick([`${cm.call(c)} goes top with ${m}!`, `${m}! That's the best of the day from ${cm.name(c)}.`]), 3);
         else if (isFinite(mine) && v > mine) cm.say(`${m}, an improvement from ${cm.name(c)}.`, 2);
         else cm.say(cm.pick([`${m} for ${cm.name(c)}.`, `${cm.name(c)} with ${m}.`]), 1);
+    }
+
+    /**
+     * The closing shot of a field event: the winner steps out in front of the bench and plays to
+     * the camera while the rest of the field applauds behind. One staging for every field event,
+     * so the camera is never parked inside the group.
+     */
+    protected async celebrateWinner(clip: ClipName, title: string, side: 1 | -1 = 1): Promise<void> {
+        const g = this.game;
+        const order = this.standings();
+        const winner = order[0];
+        const wi = this.field.indexOf(winner);
+        const bench = this.benchPosition(wi);
+        // the front row of the bench, plus a step towards the camera side
+        const front = this.benchPosition(0).pos;
+        const spot = new Vector3(bench.pos.x, 0, front.z + 2.4);
+        const wa = this.ath(winner);
+        wa.teleport(spot, 0);
+        wa.lookAt(null);
+        wa.play(clip, { fade: 0.25 });
+        wa.setExpression("joy");
+        this.field.forEach((c, i) => {
+            if (c === winner) return;
+            const a = this.ath(c);
+            a.lookAt(wa.position.add(new Vector3(0, 1.2, 0)));
+            a.play(i % 2 ? "clap" : "idle", { fade: 0.3, time: Math.random() });
+        });
+        // winner on the left third, the applauding field soft behind on the right
+        // (side flips the camera to the other flank when the venue has a cage or pit in the way)
+        g.cam.shot({ position: spot.add(new Vector3(5 * side, 2.6, 8.5)), target: spot.add(new Vector3(1.2 * side, 1.1, 0)), fov: 0.62 }, true);
+        g.cam.shot({ position: spot.add(new Vector3(2.6 * side, 1.5, 5.6)), target: spot.add(new Vector3(0.75 * side, 1.0, 0)), fov: 0.6 });
+        g.cam.stiffness = 1.4;
+        g.cam.targetStiffness = 2;
+        g.audio.cheer(1, 3);
+        g.stadium.crowd.cheer(1, 0.5);
+        g.stadium.drawScreensList(title, order.map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
+        g.hud.clearBanners();
+        g.hud.hideLeaderboard();
+        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, `Champion, ${this.formatMark(this.best(winner))} m`);
+        await this.wait(2.8);
+        g.hud.hideLowerThird();
     }
 
     protected finishField(): void {

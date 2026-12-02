@@ -48,6 +48,8 @@ uniform vec3 paperColor;
 uniform vec4 gradeParams;
 // x: vignette strength  y: ink enabled  z: line fade start  w: line fade end
 uniform vec4 extraParams;
+// x: registration slip (px, impacts)  y: ink density mottle  z: paper fibre  w: flash (0..1)
+uniform vec4 pressParams;
 
 float depthAt(vec2 uv) {
     float d = abs(texture2D(depthSampler, uv).r);
@@ -62,16 +64,36 @@ float hash(vec2 p) {
     p += dot(p, p.yx + 19.19);
     return fract((p.x + p.y) * p.x);
 }
+float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 
 void main(void) {
+    // the sheet, in "720p pixels" so the texture is the same at any resolution
+    vec2 pp = vUV * vec2(texel.y / texel.x, 1.0) * 720.0;
     vec3 col = texture2D(textureSampler, vUV).rgb;
+    // registration slip: on big impacts the colour plates jolt out of register for a moment
+    if (pressParams.x > 0.01) {
+        vec2 slip = vec2(texel.x, texel.y * 0.6) * pressParams.x;
+        col.r = texture2D(textureSampler, vUV + slip).r;
+        col.b = texture2D(textureSampler, vUV - slip).b;
+    }
 
     // ---------------------------------------------------------------- ink lines
     float ink = 0.0;
     float dc = depthAt(vUV);
     if (extraParams.y > 0.5) {
-        vec2 ox = vec2(texel.x * inkParams.x, 0.0);
-        vec2 oy = vec2(0.0, texel.y * inkParams.x);
+        // hand-printed line: the stroke swells and thins a little along its length
+        float swell = 0.78 + 0.5 * vnoise(pp / 7.0);
+        vec2 ox = vec2(texel.x * inkParams.x * swell, 0.0);
+        vec2 oy = vec2(0.0, texel.y * inkParams.x * swell);
         float dl = depthAt(vUV - ox);
         float dr = depthAt(vUV + ox);
         float dd = depthAt(vUV - oy);
@@ -106,16 +128,25 @@ void main(void) {
     // print onto paper: white -> paper stock, black -> ink
     vec3 printed = inkColor + (paperColor - inkColor) * clamp(col, 0.0, 1.0);
     col = mix(col, printed, gradeParams.x);
+    // uneven press: flat colour fields take the ink a little unevenly (blotchy, low frequency),
+    // strongest where there is most ink, so large areas read as printed rather than rendered
+    float mottle = vnoise(pp / 46.0) * 0.55 + vnoise(pp / 13.0 + 7.3) * 0.3 + vnoise(pp / 3.1 + 2.1) * 0.15;
+    float coverage = clamp(1.0 - dot(col, vec3(0.333)), 0.0, 1.0) * 0.6 + 0.4;
+    col = mix(col, paperColor, (mottle - 0.45) * pressParams.y * coverage);
     // ink on top
-    col = mix(col, inkColor, clamp(ink, 0.0, 1.0));
+    col = mix(col, inkColor, clamp(ink, 0.0, 1.0) * (0.86 + 0.14 * mottle));
     // vignette (multiplies toward ink, like an uneven press)
     vec2 v = vUV - 0.5;
     float vig = smoothstep(0.32, 0.95, dot(v, v) * 2.2);
     col = mix(col, col * mix(vec3(1.0), inkColor * 2.2, 0.55), vig * extraParams.x);
-    // paper grain: changes at 12 fps so it reads as stock, not as noise
-    float frame = floor(gradeParams.w * 12.0);
-    float g = hash(gl_FragCoord.xy + frame * 17.0) - 0.5;
-    col += g * gradeParams.z;
+    // paper stock: horizontal fibres and a fixed tooth. The sheet doesn't move, so neither does
+    // its texture (no video noise).
+    float fibre = vnoise(pp * vec2(0.22, 1.3)) * 0.6 + vnoise(pp * vec2(0.08, 0.6) + 3.7) * 0.4;
+    float tooth = hash(floor(pp * 1.0)) - 0.5;
+    col *= 1.0 + (fibre - 0.5) * pressParams.z;
+    col += tooth * gradeParams.z;
+    // flash: the sheet blown out to paper for an instant (gun, records)
+    col = mix(col, paperColor * 1.04, pressParams.w);
     gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -138,11 +169,19 @@ export class PrintPass {
     public readonly postProcess: PostProcess;
     private _gbuffer: GeometryBufferRenderer | null = null;
     private _time = 0;
-    public lineWidth = 1;
-    public paperStrength = 0.62;
-    public saturation = 1.12;
-    public grain = 0.035;
-    public vignette = 0.55;
+    public lineWidth = 1.35;
+    public paperStrength = 0.6;
+    public saturation = 1.14;
+    public grain = 0.028;
+    public vignette = 0.5;
+    /** Ink density variation across flat colour (uneven press). */
+    public mottle = 0.13;
+    /** Paper fibre strength. */
+    public fibre = 0.06;
+    /** Registration slip in px (set by impacts, decays on its own). */
+    public slip = 0;
+    /** Paper flash 0..1 (set by impacts, decays on its own). */
+    public flash = 0;
     public inkColor = paletteColor(PALETTE.ink);
     public paperColor = paletteColor(PALETTE.paper);
 
@@ -165,7 +204,7 @@ export class PrintPass {
         const pp = new PostProcess(
             "print",
             "printPass",
-            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams"],
+            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams"],
             ["depthSampler", "normalSampler"],
             1,
             camera,
@@ -196,8 +235,18 @@ export class PrintPass {
             effect.setColor3("paperColor", this.paperColor);
             effect.setFloat4("gradeParams", this.paperStrength, this.saturation, this.grain, this._time);
             effect.setFloat4("extraParams", this.vignette, hasInk ? 1 : 0, 45, 260);
+            const px = Math.max(1, h / 720);
+            effect.setFloat4("pressParams", this.slip * px, this.mottle, this.fibre, this.flash);
+
         };
         this.postProcess = pp;
+    }
+
+    /** Impacts fade by themselves, in real time (so they still fade during slow motion). */
+    public tick(realDt: number): void {
+        this.slip *= Math.exp(-realDt * 10);
+        if (this.slip < 0.05) this.slip = 0;
+        this.flash = Math.max(0, this.flash - realDt * 5);
     }
 
     public dispose(camera: Camera): void {
