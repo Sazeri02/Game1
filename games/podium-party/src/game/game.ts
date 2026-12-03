@@ -5,7 +5,8 @@ import { AudioSystem } from "../core/audio";
 import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
 import { Controls, Input } from "../core/input";
-import { Renderer } from "../core/renderer";
+import { Renderer, SUN } from "../core/renderer";
+import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import type { SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
@@ -375,7 +376,7 @@ export class Game {
     /** Re-bakes the sun shade for the current venue's architecture. */
     private _bakeShade(): void {
         const shade = this.renderer.sunShade;
-        if (this.venue === "pool" && this.pool) shade.setArea({ center: new Vector3(0, 8, 0), half: new Vector3(48, 16, 38) }, this.pool.shadeCasters);
+        if (this.venue === "pool" && this.pool) shade.setArea({ center: new Vector3(0, 12, 0), half: new Vector3(46, 16, 36) }, this.pool.shadeCasters);
         else shade.setArea({ center: new Vector3(0, 12, 0), half: new Vector3(140, 20, 100) }, this.stadium.shadeCasters);
     }
 
@@ -387,8 +388,13 @@ export class Game {
         this.venue = v;
         this.pool?.root.setEnabled(v === "pool");
         this.stadium.root.setEnabled(v === "stadium");
-        this.sky.dome.setEnabled(v === "stadium");
-        for (const c of this.sky.clouds) c.setEnabled(v === "stadium");
+        // the hall is glazed: keep the sky (and its clouds) outside the windows
+        this.sky.dome.setEnabled(true);
+        for (const c of this.sky.clouds) c.setEnabled(true);
+        // each venue has its own afternoon sun: in the hall it comes in low through the glass
+        const sun = v === "pool" ? HALL_SUN : SUN;
+        this.renderer.setSun(sun.azimuth, sun.elevation);
+        this.sky.material.setVector3("sunDir", this.renderer.sunDir.scale(-1));
         this.scene.fogEnabled = v === "stadium";
         this.renderer.shadowRadius = v === "pool" ? 30 : 22;
         this._bakeShade();
