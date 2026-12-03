@@ -233,6 +233,11 @@ export class Game {
         for (let i = 0; i < count; i++) {
             setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
         }
+        // the photographers' pit fires off a rattle of its own
+        const lenses = this.stadium.photoLenses;
+        for (let i = 0; i < Math.ceil(count / 6); i++) {
+            setTimeout(() => this.fx.burst("flash", lenses[(Math.random() * lenses.length) | 0], 1, 0.01), Math.random() * seconds * 600);
+        }
     }
 
     private _hitStop = 0;

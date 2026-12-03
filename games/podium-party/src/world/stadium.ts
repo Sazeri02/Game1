@@ -4,6 +4,7 @@ import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
+import { buildInfield } from "./infield";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
 import { FONT_BODY, FONT_DISPLAY, dotMatrix, paperFill, stripe } from "./paint";
 
@@ -55,6 +56,8 @@ export class Stadium {
     private _t = 0;
     /** A sample of seat positions for camera-flash effects. */
     public readonly flashSeats: Vector3[] = [];
+    /** Lens tips of the photographers past the finish line. */
+    public readonly photoLenses: Vector3[] = [];
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("stadium", _scene);
@@ -62,6 +65,9 @@ export class Stadium {
         this._buildTrack();
         this._buildInfield();
         this._buildFieldEvents();
+        const infield = buildInfield(_scene);
+        for (const m of infield.meshes) this._add(m);
+        this.photoLenses.push(...infield.lenses);
         this.bowl = buildBowl(_scene);
         for (const m of this.bowl.meshes) this._add(m);
         this.shadeCasters.push(...this.bowl.shadeCasters);

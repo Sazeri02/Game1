@@ -34,6 +34,8 @@ interface Runner {
     stumble: number;
     dip: number;
     celebrated: boolean;
+    /** Heading to turn toward once finished (to the cameras and the main stand). */
+    turnTo?: number;
     lastFoot: number;
     /** humans only: mash -> speed */
     mash: MashRunner | null;
@@ -230,12 +232,13 @@ export class TrackRace extends SportEvent {
         this._phase = "post";
         // celebrate & show results
         const winner = this._finishOrder[0];
+        // the broadcast cuts to the winner from in front, the crowd behind them
         g.cam.follow(
             () => {
                 const p = winner.a.position;
-                return { position: new Vector3(p.x - 4.5, 1.6, p.z + 3.5), target: new Vector3(p.x, 1.1, p.z), fov: 0.7 };
+                return { position: new Vector3(p.x + 3.4, 1.35, p.z + 4.6), target: new Vector3(p.x - 0.2, 1.05, p.z), fov: 0.62 };
             },
-            false,
+            true,
             2.2,
             4
         );
@@ -564,6 +567,12 @@ export class TrackRace extends SportEvent {
             return;
         }
         const raceT = this.time - this._gun;
+        // finished and slowing down: turn to the cameras and the main stand
+        if (r.turnTo !== undefined) {
+            let dh = r.turnTo - a.heading;
+            dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+            a.heading += dh * (1 - Math.exp(-dt * 3.2));
+        }
         // ----- speed
         if (!r.finished && this._phase === "race") {
             if (r.c.isPlayer) {
@@ -710,6 +719,7 @@ export class TrackRace extends SportEvent {
             else a.play("run", { fade: r.finished ? 0.5 : 0.2 });
         } else if (r.finished && !r.celebrated) {
             r.celebrated = true;
+            r.turnTo = 0.55 + (Math.random() - 0.5) * 0.5;
             const rank = this._finishOrder.indexOf(r);
             if (rank === 0) {
                 a.play(CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)], { fade: 0.4 });

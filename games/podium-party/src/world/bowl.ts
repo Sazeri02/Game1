@@ -711,6 +711,84 @@ export function buildBowl(scene: Scene): BowlBuild {
         add(g.build("pylons", scene, toonMaterial(scene, "pylons", { rim: 0.05 }), { flat: true }));
     }
 
+    // ---------------------------------------------------------------- fan banners on the balcony
+    {
+        // hand-painted bedsheets hung over the upper tier's front, between the vomitories
+        const msgs: { text: string; bg: string; fg: string; flag?: number; stripe?: boolean }[] = [
+            { text: "GO GO GO!", bg: PALETTE.butter, fg: PALETTE.ink },
+            { text: "RUN LIKE THE WIND", bg: PALETTE.paper, fg: PALETTE.vermilion, stripe: true },
+            { text: "FASTER!", bg: PALETTE.cobalt, fg: PALETTE.paper },
+            { text: "WE LOVE SPRINTERS", bg: PALETTE.vermilion, fg: PALETTE.paper },
+            { text: "HOP HOP HOP", bg: PALETTE.teal, fg: PALETTE.butter },
+            { text: "GO", bg: PALETTE.paper, fg: PALETTE.ink, flag: 0 },
+            { text: "ALLEZ!", bg: PALETTE.paper, fg: PALETTE.cobalt, flag: 5 },
+            { text: "VAMOS!", bg: PALETTE.butter, fg: PALETTE.vermilion, flag: 3 },
+            { text: "PODIUM OR BUST", bg: PALETTE.ink, fg: PALETTE.butter, stripe: true },
+            { text: "HI MUM!", bg: PALETTE.paper, fg: PALETTE.ink },
+            { text: "SUMMER GAMES", bg: PALETTE.tangerine, fg: PALETTE.ink, stripe: true },
+            { text: "SHOWTIME!", bg: PALETTE.plum, fg: PALETTE.paper },
+        ];
+        const bw = 512;
+        const bh = 112;
+        const tex = new DynamicTexture("fanBanners", { width: bw * 2, height: bh * 6 }, scene, true);
+        const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+        msgs.forEach((m, i) => {
+            const x0 = (i % 2) * bw;
+            const y0 = Math.floor(i / 2) * bh;
+            ctx.save();
+            ctx.translate(x0, y0);
+            ctx.fillStyle = m.bg;
+            ctx.fillRect(0, 0, bw, bh);
+            if (m.stripe) PALETTE.stripe.forEach((c, k) => ((ctx.fillStyle = c), ctx.fillRect(0, bh - 22 + k * 4, bw, 4)));
+            let tx = bw / 2;
+            if (m.flag !== undefined) {
+                const n = NATIONS[m.flag % NATIONS.length];
+                drawFlag(ctx, n, 18, 16, 120, 80);
+                tx = bw / 2 + 60;
+                m = { ...m, text: m.text === "GO" ? `GO ${n.code}!` : m.text };
+            }
+            ctx.fillStyle = m.fg;
+            ctx.font = `italic 900 ${m.text.length > 12 ? 54 : 74}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            // a slightly wobbly, painted baseline
+            ctx.rotate(((i % 3) - 1) * 0.012);
+            ctx.fillText(m.text, tx, bh / 2 + (m.stripe ? -6 : 2), bw - 40 - (m.flag !== undefined ? 130 : 0));
+            ctx.restore();
+        });
+        tex.update(true);
+        const g = new GeoBuilder();
+        const o = UPPER_FRONT - 0.08;
+        const top = UPPER_Y0 + 0.35;
+        const spots = [0.12, 0.31, 0.47, 0.66, 0.83, 0.97].flatMap((f) => [f * LS, LS + ARC + f * LS]).concat([LS + ARC * 0.3, LS + ARC * 0.7, 2 * LS + ARC * 1.75, 2 * LS + ARC * 1.2]);
+        spots.forEach((u0, i) => {
+            const m = i % msgs.length;
+            const cu = (m % 2) / 2;
+            const cv = Math.floor(m / 2) / 6;
+            const W = 8.5 + (i % 3) * 1.3;
+            const H = W * (bh / bw) * 1.05;
+            const n = 6;
+            const start = g.vertexCount;
+            for (let k = 0; k <= n; k++) {
+                // banners hang along the row; texture runs against u so it reads from the field
+                const u = u0 + W / 2 - (W * k) / n;
+                const sag = Math.sin((k / n) * Math.PI) * 0.12;
+                const [x, , z] = at(u, o, 0);
+                g.vertex(x, top - sag, z, [1, 1, 1], cu + (k / n) / 2, 1 - cv);
+                g.vertex(x, top - H - sag * 0.6, z, [1, 1, 1], cu + (k / n) / 2, 1 - (cv + 1 / 6));
+            }
+            for (let k = 0; k < n; k++) {
+                const a = start + k * 2;
+                g.quad(a, a + 1, a + 3, a + 2);
+            }
+        });
+        const bm = toonMaterial(scene, "fanBannerMat", { backFaceCulling: false, rim: 0, halftone: 0.35 });
+        bm.diffuseTexture = tex;
+        const mesh = g.build("fanBanners", scene, bm);
+        mesh.metadata = { noInk: true };
+        add(mesh, false);
+    }
+
     // ---------------------------------------------------------------- seats (thin instances)
     const seats: Seat[] = [];
     {
