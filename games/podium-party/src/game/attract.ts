@@ -1,3 +1,4 @@
+import type { CardDesign } from "../world/crowd";
 import { rivalById, rivalCompetitor } from "./rivals";
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
@@ -19,6 +20,8 @@ export class Attract {
     private readonly _demo: Competitor[] = [];
     private _joggers: { a: Athlete; u: number; lane: number; speed: number }[] = [];
     private _spin = 0;
+    private _cardT = 2.5;
+    private _cardIdx = 0;
     /** Which player the editor turntable shows. */
     public editorWhich: 1 | 2 = 1;
 
@@ -43,6 +46,7 @@ export class Attract {
 
     public exit(): void {
         this._active = false;
+        this._game.stadium.crowd.cardStunt(null);
     }
 
     public setMode(m: "orbit" | "editor" | "events"): void {
@@ -96,6 +100,13 @@ export class Attract {
         if (!this._active) return;
         this._t += realDt;
         const g = this._game;
+        // the crowd rehearses its card stunts while the menus are up
+        this._cardT -= dt;
+        if (this._cardT <= 0 && this._mode !== "editor") {
+            const designs: CardDesign[] = [{ kind: "word", text: "PARTY", sub: "PODIUM" }, { kind: "sunburst" }, { kind: "rainbow" }];
+            g.stadium.crowd.cardStunt(designs[this._cardIdx++ % designs.length], 9);
+            this._cardT = 15;
+        }
         const fx = TRACK.finishX - 6;
         const center = new Vector3(fx, 1.0, laneZ(3.5));
         if (this._mode === "editor") {

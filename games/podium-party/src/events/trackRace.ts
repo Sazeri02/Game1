@@ -823,6 +823,8 @@ export class TrackRace extends SportEvent {
             g.audio.applause(4, 1);
             g.stadium.crowd.cheer(1.2, 0.5);
             g.stadium.drawClock(g.stadium.finishClock, r.time.toFixed(2));
+            // the home crowd prints the winner's flag (louder still when it is you)
+            if (r.c.isPlayer) g.stadium.crowd.cardStunt({ kind: "nation", nation: r.c.nation }, 7);
         }
         if (r.c.isPlayer) {
             const humansLeft = this._humans.some((h) => !h.finished && !h.dq);

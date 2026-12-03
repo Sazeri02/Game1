@@ -174,7 +174,10 @@ export abstract class SportEvent {
         const best = out[0];
         if (best && isFinite(best.value) && isBetter(info, best.value, this.game.save.record(info.id).value)) {
             newRecord = this.game.save.submitRecord(info.id, best.value, best.competitor.name, best.competitor.nation.code);
-            if (newRecord) best.note = best.note ? `${best.note}, WR` : "WR";
+            if (newRecord) {
+                best.note = best.note ? `${best.note}, WR` : "WR";
+                if (this.game.venue === "stadium") this.game.stadium.crowd.cardStunt({ kind: "record" }, 6);
+            }
         }
         if (playerRow && isFinite(playerRow.value)) {
             personalBest = this.game.save.submitPB(info.id, playerRow.value);

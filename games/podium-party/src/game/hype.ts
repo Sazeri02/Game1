@@ -58,6 +58,7 @@ export class Hype {
         g.audio.fanfare("short");
         g.stadium.crowd.cheer(1.4, 0.6);
         g.stadium.crowd.waving = true;
+        g.stadium.crowd.cardStunt({ kind: "showtime" }, 7.5);
         g.cameraFlashes(70, 2);
     }
 

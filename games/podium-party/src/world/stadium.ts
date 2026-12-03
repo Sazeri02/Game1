@@ -69,8 +69,10 @@ export class Stadium {
             // occupancy: fuller near the front and along the home straight
             const h = Math.sin(i * 12.9898) * 43758.5453;
             const r = h - Math.floor(h);
-            const main = st.z > 30 ? 0.08 : 0;
-            return r < (st.row !== undefined && st.row < 16 ? 0.74 : 0.6) + main;
+            // near-full everywhere: every seat holds a card for the stunts
+            const straight = Math.abs(st.x) <= TRACK.straight / 2 ? 0.14 : 0.1;
+            const main = st.z > 30 ? 0.06 : 0;
+            return r < (st.row !== undefined && st.row < 16 ? 0.76 : 0.64) + straight + main;
         });
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats);

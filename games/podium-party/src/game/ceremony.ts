@@ -122,6 +122,7 @@ export class Ceremony {
         g.audio.playMusic("ceremony");
         this._flagT = 0;
         g.stadium.crowd.waving = true;
+        g.stadium.crowd.cardStunt({ kind: "nation", nation: this._top[0].nation }, 12);
         aths.forEach((a) => a.lookAt(new Vector3(P.x, 6, P.z - 3.5)));
         await this._wait(2.5);
         g.cam.shot({ position: new Vector3(P.x - 2, 6.5, P.z + 12), target: new Vector3(P.x, 3.5, P.z - 2), fov: 0.85 });
@@ -145,5 +146,6 @@ export class Ceremony {
         for (const c of this._top) this._game.athleteFor(c).groundY = 0;
         for (const n of this._nodes) n.dispose(false, true);
         this._game.stadium.crowd.waving = false;
+        this._game.stadium.crowd.cardStunt(null);
     }
 }
