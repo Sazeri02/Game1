@@ -16,6 +16,14 @@ export const POOL = {
     depth: 2.2,
 };
 
+/** The diving tower at the start end: the 10 m platform's front edge and its top. */
+export const TOWER = {
+    x: -29,
+    z: 0,
+    edgeX: -23.6,
+    topY: POOL.deckY + 10,
+};
+
 export function poolLaneZ(lane: number): number {
     return (lane - (POOL.lanes + 1) / 2) * POOL.laneWidth;
 }
@@ -53,7 +61,10 @@ export class Pool {
     public readonly root: TransformNode;
     public readonly crowd: Crowd;
     public readonly scoreboard: DynamicTexture;
+    public readonly tower: Mesh;
     private readonly _waterTex: DynamicTexture;
+    private _ropes: Mesh | null = null;
+    private readonly _racing: Mesh[] = [];
     private _t = 0;
 
     constructor(private readonly _scene: Scene) {
@@ -62,6 +73,7 @@ export class Pool {
         this._waterTex = this._buildWater();
         this._buildRopes();
         this._buildBlocks();
+        this.tower = this._buildTower();
         const seats = this._buildHall();
         this.crowd = new Crowd(_scene, seats);
         for (const m of this.crowd.meshes) m.parent = this.root;
@@ -202,6 +214,7 @@ export class Pool {
         float.thinInstanceSetBuffer("matrix", new Float32Array(matrices), 16, true);
         float.thinInstanceSetBuffer("color", new Float32Array(colors), 4, true);
         this._add(float);
+        this._ropes = float;
     }
 
     private _buildBlocks(): void {
@@ -213,30 +226,110 @@ export class Pool {
             g.box(POOL.startX - 0.42, 0.75, z, 0.66, 0.06, 0.6, hex(PALETTE.ink));
             g.box(POOL.startX - 0.7, 0.35, z, 0.1, 0.4, 0.5, hex("#8c88a0"));
         }
-        // backstroke pennant lines
+        const m = g.build("blocks", s, toonMaterial(s, "propVC", { backFaceCulling: false }));
+        this._add(m);
+        // backstroke pennant lines (racing furniture: out for diving)
+        const pen = new GeoBuilder();
         const cols = [PALETTE.vermilion, PALETTE.paper, PALETTE.cobalt, PALETTE.butter].map(hex);
         for (const x of [POOL.startX + 5, POOL.endX - 5]) {
             const W = POOL.lanes * POOL.laneWidth + 2;
             for (let i = 0; i < 26; i++) {
                 const z = -W / 2 + (W * (i + 0.5)) / 26;
                 const c = cols[i % cols.length];
-                const a = g.vertex(x, 1.8, z - 0.32, c);
-                const b = g.vertex(x, 1.8, z + 0.32, c);
-                const d = g.vertex(x, 1.45, z, c);
-                g.tri(a, b, d);
-                g.tri(a, d, b);
+                const a = pen.vertex(x, 1.8, z - 0.32, c);
+                const b = pen.vertex(x, 1.8, z + 0.32, c);
+                const d = pen.vertex(x, 1.45, z, c);
+                pen.tri(a, b, d);
+                pen.tri(a, d, b);
             }
         }
-        const m = g.build("blocks", s, toonMaterial(s, "propVC", { backFaceCulling: false }));
-        this._add(m);
+        const pm = pen.build("pennants", s, toonMaterial(s, "propVC", { backFaceCulling: false }));
+        this._add(pm);
+        this._racing.push(pm);
         for (const x of [POOL.startX + 5, POOL.endX - 5]) {
             for (const z of [-11.5, 11.5]) {
                 const pole = CreateCylinder("pennantPole", { diameter: 0.06, height: 2, tessellation: 6 }, s);
                 pole.position.set(x, 1, z);
                 pole.material = toonMaterial(s, "steel", { color: hex("#5d5874") });
                 this._add(pole);
+                this._racing.push(pole);
             }
         }
+    }
+
+    /** Lane ropes and backstroke pennants: in for racing, out for diving. */
+    public setRopes(on: boolean): void {
+        this._ropes?.setEnabled(on);
+        for (const m of this._racing) m.setEnabled(on);
+    }
+
+    /**
+     * A modernist concrete diving tower: one slab column with cantilevered 3, 5, 7.5 and 10 m
+     * platforms stepping out to alternate sides, a stair up the back, teal non-slip mats and
+     * the podium stripe on the 10 m fascia.
+     */
+    private _buildTower(): Mesh {
+        const s = this._scene;
+        const g = new GeoBuilder();
+        const concrete = hex("#efe4cb");
+        const under = hex("#d8cbb0");
+        const mat = hex(PALETTE.teal);
+        const steel = hex("#5d5874");
+        const { x: X, z: Z, edgeX, topY } = TOWER;
+        // the column, with a recessed shadow groove up its face
+        g.box(X, topY / 2, Z, 2.2, topY, 2.6, concrete);
+        g.box(X + 1.11, topY / 2, Z, 0.04, topY - 1, 0.5, under);
+        // platforms: [top height, reach, side]
+        const plats: [number, number, number][] = [
+            [3.3, 3.0, -1],
+            [5.3, 3.6, 1],
+            [7.8, 4.4, -1],
+        ];
+        for (const [y, reach, side] of plats) {
+            const z = Z + side * 2.2;
+            const len = reach + 0.6;
+            const cx = X + 1.1 + reach - len / 2;
+            g.box(cx, y - 0.16, z, len, 0.32, 1.9, concrete);
+            g.box(cx, y - 0.34, z, len, 0.04, 1.8, under);
+            g.box(cx + 0.1, y + 0.02, z, len - 0.4, 0.04, 1.7, mat);
+            // the arm back to the column
+            g.box(X + 0.6, y - 0.16, Z + side * 1.2, 1.2, 0.32, 0.8, concrete);
+        }
+        // the 10 m: a long cantilever with a deeper fascia carrying the stripe
+        const len10 = edgeX - (X - 0.8);
+        const c10 = X - 0.8 + len10 / 2;
+        g.box(c10, topY - 0.25, Z, len10, 0.5, 2.6, concrete);
+        g.box(c10, topY - 0.52, Z, len10 - 0.2, 0.04, 2.5, under);
+        g.box(c10 + 0.15, topY + 0.02, Z, len10 - 0.5, 0.04, 2.3, mat);
+        PALETTE.stripe.forEach((c, i) => g.box(edgeX + 0.015, topY - 0.06 - i * 0.085, Z, 0.03, 0.085, 2.6, hex(c)));
+        // a tapering strut under the cantilever
+        for (let i = 0; i < 6; i++) {
+            const t = i / 6;
+            g.box(X + 1.3 + t * 2.6, topY - 0.7 - (1 - t) * 1.6, Z, 0.45, 0.4 + (1 - t) * 3.2, 0.5, concrete);
+        }
+        // hand rails on the 10 m
+        for (const side of [1, -1]) {
+            const z = Z + side * 1.22;
+            for (let x = X - 0.6; x < edgeX - 1.2; x += 1.1) g.box(x, topY + 0.5, z, 0.05, 1.0, 0.05, steel);
+            g.box((X - 0.6 + edgeX - 1.25) / 2, topY + 1.0, z, edgeX - 1.25 - (X - 0.6), 0.06, 0.06, steel);
+            g.box((X - 0.6 + edgeX - 1.25) / 2, topY + 0.55, z, edgeX - 1.25 - (X - 0.6), 0.04, 0.04, steel);
+        }
+        // a stair up the back: flights between landings
+        const flights = 6;
+        const rise = topY / flights;
+        for (let f = 0; f < flights; f++) {
+            const side = f % 2 ? 1 : -1;
+            for (let k = 0; k < 9; k++) {
+                const y = f * rise + ((k + 1) * rise) / 9;
+                g.box(X - 1.6, y - 0.06, Z + side * (1.1 - (k * 2.2) / 9) * (f % 2 ? -1 : 1), 0.9, 0.12, 0.26, under);
+            }
+            g.box(X - 1.6, (f + 1) * rise - 0.06, Z + (f % 2 ? -1 : 1) * 1.3, 0.9, 0.12, 0.6, concrete);
+        }
+        g.box(X - 2.08, topY / 2 + 0.5, Z, 0.05, topY, 2.8, steel);
+        const m = g.build("diveTower", s, toonMaterial(s, "tower", { rim: 0.05 }), { flat: true });
+        m.receiveShadows = true;
+        this._add(m);
+        return m;
     }
 
     private _buildHall(): Seat[] {

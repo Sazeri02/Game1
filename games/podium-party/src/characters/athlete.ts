@@ -1,4 +1,6 @@
-import { Color3, CreateDisc, CreatePlane, DynamicTexture, Mesh, Quaternion, StandardMaterial, TransformNode, Vector3, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Bone, Color3, CreateDisc, CreatePlane, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { BoundingInfo } from "core/Culling/boundingInfo";
+import { kitColors, kitMaterial } from "../engine/kit";
 import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { FONT_DISPLAY } from "../world/paint";
@@ -8,7 +10,8 @@ import { PoseSolver } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
 import { threeToBabylon } from "./bridge";
-import { J, JOINT_COUNT, JOINT_NAMES, MOUTH_VARIANTS, type MouthVariant } from "./rig";
+import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type MouthVariant } from "./rig";
+import { patternForNation, sculptBody, sculptHand, sculptShoe, type RigidPart } from "./sculpt/body";
 import { buildChibi } from "./three/chibiFactory";
 
 export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince";
@@ -78,6 +81,16 @@ export class Athlete {
     public effort = 0;
     /** Extra whole-body lean (radians) e.g. into a curve. */
     public bank = 0;
+    /** Somersault about the athlete's own side axis (radians, + = forward), for divers. */
+    public tumble = 0;
+    /** Twist about the athlete's long axis (radians), applied inside the somersault. */
+    public twist = 0;
+    /**
+     * When set, the athlete turns about this world point (the centre of mass in flight), which
+     * sits `pivotHeight` above the feet; the root is placed from it every frame.
+     */
+    public pivot: Vector3 | null = null;
+    public pivotHeight = 0.6;
 
     private readonly _solver: PoseSolver;
     private readonly _nodes: Map<string, TransformNode>;
@@ -96,6 +109,12 @@ export class Athlete {
     private readonly _tailX = new Spring(0, 9, 0.22);
     private readonly _tailZ = new Spring(0, 9, 0.22);
     private readonly _headSmooth = new Float32Array(6);
+    // inertia: the upper body lags behind changes of speed and overshoots as it settles
+    private readonly _inertia = new Spring(0, 8.5, 0.3);
+    private readonly _prevRoot = new Vector3();
+    private _prevSpeed = 0;
+    private _rootFrames = 0;
+    private _accel = 0;
     private _lookTarget: Vector3 | null = null;
     private _lookWeight = 0;
     private _lookYaw = 0;
@@ -130,6 +149,7 @@ export class Athlete {
             node.rotationQuaternion ??= Quaternion.Identity();
             this.joints.push(node);
         }
+        this._buildBody(scene, appearance);
         const rest = JOINT_NAMES.map((n) => {
             const p = built.joints[n].position;
             return new Vector3(p.x, p.y, p.z);
@@ -157,6 +177,108 @@ export class Athlete {
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
         this._blob.metadata = { noInk: true };
+    }
+
+    /**
+     * The sculpted body: one skinned surface for torso, neck and limbs (bones follow the joint
+     * nodes the animation drives), plus rigid sculpted mitts and spike shoes.
+     */
+    private _buildBody(scene: Scene, app: Appearance): void {
+        const data = sculptBody({
+            height: app.height,
+            build: app.build,
+            pattern: app.kitPattern ?? patternForNation(`${app.top}${app.topAccent}${app.shorts}`),
+            wristbands: app.accessory === "wristbands" || app.accessory === "sweatbands",
+        });
+        const mesh = new Mesh(`${this.name}-skin`, scene);
+        const vd = new VertexData();
+        vd.positions = data.positions;
+        vd.normals = data.normals;
+        vd.indices = flipWinding(data.indices);
+        vd.matricesIndices = data.matricesIndices;
+        vd.matricesWeights = data.matricesWeights;
+        vd.applyToMesh(mesh, false);
+        mesh.setVerticesData("kitA", data.kitA, false, 4);
+        mesh.setVerticesData("kitB", data.kitB, false, 4);
+        mesh.material = kitMaterial(scene, `${this.name}-kit`, kitColors(app.skin, app.top, app.topAccent, app.shorts, app.accessoryColor));
+        mesh.parent = this.body;
+        mesh.isPickable = false;
+        mesh.metadata = { body: true };
+        const skeleton = new Skeleton(`${this.name}-skeleton`, `${this.name}-skeleton`, scene);
+        const bones: Bone[] = [];
+        for (let j = 0; j < JOINT_COUNT; j++) {
+            const parentName = JOINT_PARENT[JOINT_NAMES[j]];
+            const node = this.joints[j];
+            const q = Quaternion.RotationYawPitchRoll(0, 0, data.bindRollZ[j]);
+            const bind = Matrix.Compose(Vector3.One(), q, node.position);
+            const bone = new Bone(`${this.name}-${JOINT_NAMES[j]}`, skeleton, parentName ? bones[J[parentName]] : null, bind, bind, bind, j);
+            bone.linkTransformNode(node);
+            bones.push(bone);
+        }
+        mesh.skeleton = skeleton;
+        mesh.numBoneInfluencers = 4;
+        // poses reach well beyond the bind pose: keep the box generous so culling never pops
+        mesh.setBoundingInfo(new BoundingInfo(new Vector3(-1.4, -0.6, -1.4), new Vector3(1.4, 2.6, 1.4)));
+        this.meshes.push(mesh);
+        this._skeleton = skeleton;
+
+        // bib and medal sit on the sculpted chest
+        const chestY = data.jointPos[J.chest][1];
+        this._nodes.get("bib")?.position.set(0, data.bibY - chestY, data.bibZ + 0.004);
+        this._nodes.get("medal")?.position.set(0, data.medalY - chestY + 0.06, data.medalZ - 0.018);
+
+        // mitts and spikes
+        const limbW = 0.92 + app.build * 0.18;
+        const partMat = toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.45, rim: 0.14, threshold: 0.2 });
+        const skin = Color3.FromHexString(app.skin);
+        const shoe = Color3.FromHexString(app.shoes);
+        const shoeAccent = Color3.FromHexString(app.shoeAccent);
+        const paper = Color3.FromHexString(PALETTE.paper);
+        const sole = Color3.FromHexString("#e9dcc0");
+        const shoePaint = (x: number, y: number, z: number): Color3 => {
+            if (y < -0.078) return sole;
+            const ax = Math.abs(x);
+            // two retro side stripes sweeping back from the laces
+            const d = (z - 0.03) * 0.5 + (y + 0.04) * 0.86;
+            if (ax > 0.028 && y < -0.022 && y > -0.074 && (Math.abs(d) < 0.0075 || Math.abs(d + 0.024) < 0.0075)) return shoeAccent;
+            // heel tab
+            if (z < -0.07 && y > -0.07) return shoeAccent;
+            // lace panel
+            if (ax < 0.021 && y > -0.032 && z > 0.0 && z < 0.1) return paper;
+            return shoe;
+        };
+        for (const side of ["L", "R"] as const) {
+            const hand = this._rigidPart(scene, `hand${side}`, sculptHand(side === "L" ? 1 : -1, limbW), () => skin, partMat);
+            hand.parent = this._nodes.get(`hand${side}`)!;
+            const foot = this._rigidPart(scene, `shoe${side}`, sculptShoe(limbW), shoePaint, partMat);
+            foot.parent = this._nodes.get(`foot${side}`)!;
+        }
+    }
+
+    private _skeleton: Skeleton | null = null;
+
+    private _rigidPart(scene: Scene, name: string, part: RigidPart, paint: (x: number, y: number, z: number) => Color3, mat: StandardMaterial): Mesh {
+        const mesh = new Mesh(`${this.name}-${name}`, scene);
+        const vd = new VertexData();
+        vd.positions = part.positions;
+        vd.normals = part.normals;
+        vd.indices = flipWinding(part.indices);
+        const n = part.positions.length / 3;
+        const colors = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            const c = paint(part.positions[i * 3], part.positions[i * 3 + 1], part.positions[i * 3 + 2]);
+            colors[i * 4] = c.r;
+            colors[i * 4 + 1] = c.g;
+            colors[i * 4 + 2] = c.b;
+            colors[i * 4 + 3] = 1;
+        }
+        vd.colors = colors;
+        vd.applyToMesh(mesh, false);
+        mesh.material = mat;
+        mesh.isPickable = false;
+        mesh.metadata = { body: true };
+        this.meshes.push(mesh);
+        return mesh;
     }
 
     public get position(): Vector3 {
@@ -317,6 +439,12 @@ export class Athlete {
         this.root.position.copyFrom(pos);
         this.heading = heading;
         this._hasPrevHead = false;
+        this.tumble = 0;
+        this.twist = 0;
+        this.pivot = null;
+        this._rootFrames = 0;
+        this._accel = 0;
+        this._inertia.snap(0);
         this._tailX.snap(0);
         this._tailZ.snap(0);
     }
@@ -324,9 +452,18 @@ export class Athlete {
     public update(dt: number): void {
         if (!this._visible) return;
         dt = Math.min(dt, 1 / 20);
-        Quaternion.RotationYawPitchRollToRef(this.heading, 0, this.bank, this.root.rotationQuaternion!);
+        const q = this.root.rotationQuaternion!;
+        Quaternion.RotationYawPitchRollToRef(this.heading, this.tumble, this.bank, q);
+        if (this.twist !== 0) q.multiplyInPlace(Quaternion.RotationAxis(Vector3.UpReadOnly, this.twist));
+        if (this.pivot) {
+            const up = new Vector3(0, this.pivotHeight, 0);
+            up.rotateByQuaternionToRef(q, up);
+            this.root.position.copyFrom(this.pivot).subtractInPlace(up);
+        }
 
         const pose = this.anim.update(dt);
+        if (this.pivot) this._rootFrames = 0;
+        else this._applyInertia(pose.rot, dt);
 
         // smooth head/neck a touch for follow-through, plus look-at
         this._updateLook(dt);
@@ -355,6 +492,42 @@ export class Athlete {
         this._updateFace(dt);
         this._updateHair(dt, pose.rot);
         this._updateBlob();
+    }
+
+    /**
+     * Follow-through on speed changes: forward acceleration (along the heading) bends the
+     * spine, chest and neck back, braking throws them and the arms forward, and a spring lets
+     * it all overshoot and settle. Starting is damped so a sprinter's drive phase stays low.
+     */
+    private _applyInertia(rot: Float32Array, dt: number): void {
+        if (dt <= 0) return;
+        const p = this.root.position;
+        if (this._rootFrames > 0) {
+            const fx = Math.sin(this.heading);
+            const fz = Math.cos(this.heading);
+            const speed = ((p.x - this._prevRoot.x) * fx + (p.z - this._prevRoot.z) * fz) / dt;
+            if (Math.abs(speed) > 25) {
+                // a jump cut, not motion
+                this._rootFrames = 0;
+            } else {
+                if (this._rootFrames > 1) {
+                    const a = Math.max(-60, Math.min(60, (speed - this._prevSpeed) / dt));
+                    this._accel = damp(this._accel, a, 14, dt);
+                }
+                this._prevSpeed = speed;
+            }
+        }
+        this._prevRoot.copyFrom(p);
+        this._rootFrames++;
+        const a = this._accel;
+        this._inertia.target = Math.max(-0.12, Math.min(0.3, a < 0 ? -a * 0.03 : -a * 0.008));
+        const v = this._inertia.update(dt);
+        rot[J.spine * 3] += v * 0.35;
+        rot[J.chest * 3] += v * 0.45;
+        rot[J.neck * 3] += v * 0.2;
+        // the arms swing on: forward when braking
+        rot[J.shoulderL * 3] -= v * 0.9;
+        rot[J.shoulderR * 3] -= v * 0.9;
     }
 
     private _updateBlob(): void {
@@ -462,6 +635,19 @@ export class Athlete {
 
     public dispose(): void {
         this._blob.dispose();
+        for (const m of this.meshes) if (m.material && (m.material as any).kit) m.material.dispose();
         this.root.dispose(false, true);
+        this._skeleton?.dispose();
     }
+}
+
+/** Babylon keeps triangles clockwise; the sculptor emits them counter-clockwise. */
+function flipWinding(src: Uint32Array): Uint32Array {
+    const out = new Uint32Array(src.length);
+    for (let i = 0; i < src.length; i += 3) {
+        out[i] = src[i];
+        out[i + 1] = src[i + 2];
+        out[i + 2] = src[i + 1];
+    }
+    return out;
 }

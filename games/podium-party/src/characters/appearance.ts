@@ -19,6 +19,8 @@ export interface Appearance {
     build: number;
     /** Height multiplier around 1. */
     height: number;
+    /** Singlet pattern; when absent it follows the kit colours (so every nation keeps one look). */
+    kitPattern?: import("./sculpt/body").KitPattern;
 }
 
 export const SKIN_TONES = ["#ffe0c8", "#f7cfae", "#eab38f", "#d69a72", "#b97a55", "#97603f", "#744530", "#5a3424"];

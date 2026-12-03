@@ -22,6 +22,7 @@
     --cobalt: #2f58b8;
     --lagoon: #3d9fc4;
     --plum: #7b4b8e;
+    --rose: #d65a80;
     --lamp: #ffb534;
     --lamp-off: #3a3050;
     --gold: #e8b23a;
@@ -723,12 +724,13 @@ img.flag {
 }
 
 /* ---------------------------------------------------------------- event tickets */
+/* eight events: two rows of four */
 .tickets {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 22px 16px;
-    max-width: min(1200px, 96vw);
+    max-width: min(700px, 96vw);
 }
 
 .ticket {
@@ -1210,6 +1212,21 @@ table.ledger .num {
 table.ledger .hint {
     line-height: 1.15;
     margin-top: 1px;
+}
+
+/* records: the holder sits beside the mark, so eight events fit a 720p window */
+table.ledger.compact td {
+    padding: 3px 10px;
+}
+
+table.ledger.compact .hint {
+    display: inline;
+    margin-left: 8px;
+}
+
+table.ledger.compact .ico {
+    width: 28px;
+    height: 28px;
 }
 
 table.ledger tr.player td {
@@ -3002,6 +3019,16 @@ input[type="range"]::-moz-range-thumb {
     .page-title {
         margin-bottom: 12px;
     }
+    .tickets {
+        gap: 14px 16px;
+    }
+    .ticket .field {
+        height: 108px;
+    }
+    .ticket .field .picto {
+        width: 82px;
+        height: 82px;
+    }
 }
 
 /* ---------------------------------------------------------------- short screens (phones in landscape) */
@@ -3134,5 +3161,135 @@ input[type="range"]::-moz-range-thumb {
     .intro-card .field .picto {
         width: 80px;
         height: 80px;
+    }
+}
+
+/* ---------------------------------------------------------------- diving: the judges' panel
+   Five score cards held up in turn, the highest and lowest struck off, then the sum of the
+   middle three times the degree of difficulty. */
+.judges {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    transform: translateX(-50%);
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    pointer-events: none;
+}
+
+.judges .jd-title {
+    padding: 4px 16px 6px;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t1);
+    text-transform: uppercase;
+    box-shadow: 4px 4px 0 var(--rose);
+    transform: skewX(var(--slant));
+}
+
+.judges .jd-cards {
+    display: flex;
+    gap: 10px;
+}
+
+.judges .jd-card {
+    position: relative;
+    width: 78px;
+    padding: 4px 0 6px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    text-align: center;
+    animation: jd-up 0.34s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.judges .jd-card small {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: var(--t-1);
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+}
+
+.judges .jd-card b {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: 40px;
+    line-height: 1;
+}
+
+.judges .jd-card.out {
+    animation:
+        jd-up 0.34s cubic-bezier(0.2, 1.3, 0.4, 1) both,
+        jd-out 0.3s ease 1.6s forwards;
+}
+
+.judges .jd-card.out::after {
+    content: "";
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    top: 50%;
+    height: 5px;
+    background: var(--vermilion);
+    transform: rotate(-14deg) scaleX(0);
+    animation: jd-strike 0.18s ease 1.45s forwards;
+}
+
+.judges .jd-total {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 20px 8px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 6px 6px 0 var(--tone, var(--rose));
+    transform: skewX(var(--slant));
+    animation: jd-up 0.3s ease 1.9s both;
+}
+
+.judges .jd-total > * {
+    transform: skewX(var(--unslant));
+}
+
+.judges .jd-total span {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t2);
+    color: var(--paper-2);
+}
+
+.judges .jd-total b {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: 54px;
+    line-height: 1;
+    color: var(--lamp);
+}
+
+@keyframes jd-up {
+    from {
+        opacity: 0;
+        transform: translateY(40px) rotate(-4deg);
+    }
+}
+
+@keyframes jd-out {
+    to {
+        opacity: 0.45;
+    }
+}
+
+@keyframes jd-strike {
+    to {
+        transform: rotate(-14deg) scaleX(1);
     }
 }

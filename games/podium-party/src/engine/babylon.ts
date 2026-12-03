@@ -40,6 +40,8 @@ export { HemisphericLight } from "core/Lights/hemisphericLight";
 export { ShadowGenerator } from "core/Lights/Shadows/shadowGenerator";
 
 export { Material } from "core/Materials/material";
+export { Skeleton } from "core/Bones/skeleton";
+export { Bone } from "core/Bones/bone";
 export { StandardMaterial } from "core/Materials/standardMaterial";
 export { ShaderMaterial } from "core/Materials/shaderMaterial";
 export { MaterialPluginBase } from "core/Materials/materialPluginBase";

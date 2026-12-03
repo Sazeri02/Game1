@@ -18,6 +18,8 @@ export abstract class FieldEvent extends SportEvent {
     protected round = 0;
     /** Broadcast target lines over the landing area (set by each event). */
     protected lines: FieldLines | null = null;
+    /** Unit after a mark in captions (" m" for distances). */
+    protected unitSuffix = " m";
     private _linesCompetitor: Competitor | null = null;
 
     /** Simulated mark for an AI competitor (NaN = foul). */
@@ -213,7 +215,7 @@ export abstract class FieldEvent extends SportEvent {
     }
 
     /** The commentator's call on a live attempt (before it is added to the board). */
-    private _callMark(c: Competitor, v: number): void {
+    protected _callMark(c: Competitor, v: number): void {
         const cm = this.game.commentary;
         if (!isFinite(v)) {
             cm.say(cm.pick([`No mark for ${cm.name(c)}.`, `A foul from ${cm.name(c)}. That'll hurt.`, `Red flag. ${cm.name(c)} has fouled.`]), 3);
@@ -263,7 +265,7 @@ export abstract class FieldEvent extends SportEvent {
         g.stadium.drawScreensList(title, order.map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
         g.hud.clearBanners();
         g.hud.hideLeaderboard();
-        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, `Champion, ${this.formatMark(this.best(winner))} m`);
+        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, `Champion, ${this.formatMark(this.best(winner))}${this.unitSuffix}`);
         await this.wait(2.8);
         g.hud.hideLowerThird();
     }

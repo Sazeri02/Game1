@@ -199,6 +199,26 @@ export const PICTOGRAMS: Record<EventId, string> = {
             `<path d="M 4 74 q 8 -7 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0" stroke-width="5"/>` +
             `<path d="M 12 88 q 8 -7 16 0 t 16 0 t 16 0 t 16 0 t 16 0" stroke-width="5"/>`
     ),
+    // head first off the platform, long and straight, arms stretched to the water
+    dive: svg(
+        `<path d="M 4 22 H 32" stroke-width="6"/>` +
+            `<path d="M 26 14 Q 44 -6 60 6" stroke-width="4" stroke-dasharray="1 9"/>` +
+            head(52, 61) +
+            line([
+                [56, 47],
+                [64, 23],
+            ]) +
+            line([
+                [64, 23],
+                [70, 6],
+            ]) +
+            line([
+                [58, 47],
+                [64, 66],
+                [56, 80],
+            ]) +
+            `<path d="M 4 92 q 8 -7 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0" stroke-width="5"/>`
+    ),
     // full draw, arrow on the string
     archery: svg(
         head(38, 18) +

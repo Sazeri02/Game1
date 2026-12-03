@@ -140,6 +140,44 @@ function keyed(keys: Key[], loop = false): ClipFn {
 }
 
 // ---------------------------------------------------------------------------------------
+// Looping curves: N evenly spaced keys over one cycle, periodic Catmull-Rom between them.
+// Pairs of curves (jog, sprint) are blended by intensity.
+// ---------------------------------------------------------------------------------------
+function loopCurve(keys: number[], u: number): number {
+    const n = keys.length;
+    const x = (u - Math.floor(u)) * n;
+    const i = Math.floor(x);
+    const f = x - i;
+    return cr(keys[(i + n - 1) % n], keys[i % n], keys[(i + 1) % n], keys[(i + 2) % n], f);
+}
+
+function loopMix(c: { jog: number[]; sprint: number[] }, u: number, k: number): number {
+    return loopCurve(c.jog, u) * (1 - k) + loopCurve(c.sprint, u) * k;
+}
+
+/**
+ * Run cycle keys, one leg, eight per cycle starting at foot contact:
+ * contact, down (mid-stance), toe-off, heel rising, heel at the hip, knee drive, knee high, reach.
+ */
+const RUN = {
+    // thigh swing, + forward
+    thigh: {
+        jog: [0.3, 0.04, -0.36, -0.3, -0.06, 0.28, 0.46, 0.44],
+        sprint: [0.3, -0.06, -0.62, -0.52, 0.04, 0.72, 1.02, 0.72],
+    },
+    // knee bend, + bent
+    knee: {
+        jog: [0.24, 0.58, 0.28, 1.0, 1.42, 1.16, 0.72, 0.32],
+        sprint: [0.2, 0.58, 0.2, 1.5, 2.25, 2.0, 1.22, 0.42],
+    },
+    // ankle, + toes down
+    foot: {
+        jog: [-0.08, 0.0, 0.48, 0.36, 0.2, 0.0, -0.12, -0.14],
+        sprint: [0.1, 0.04, 0.68, 0.52, 0.32, 0.02, -0.06, 0.04],
+    },
+};
+
+// ---------------------------------------------------------------------------------------
 // Base poses
 // ---------------------------------------------------------------------------------------
 const stand: KeyFn = (o, d) => {
@@ -207,31 +245,44 @@ export const CLIPS = {
         },
     },
 
-    /** Running cycle driven by p.phase; p.speed blends jog (0) to flat-out sprint (1). */
+    /**
+     * Running cycle driven by p.phase; p.speed blends a jog (0) to a flat-out sprint (1).
+     * Each leg follows key poses (contact, down, toe-off, heel kick, knee drive, reach) through
+     * periodic splines, the hips drop at mid-stance and float in flight, and the arms answer
+     * the opposite leg a beat late so the swing has follow-through.
+     */
     run: {
         loop: true,
         fn: (o, _t, p, _d) => {
             const k = clamp01(p.speed);
-            const th = p.phase * TAU;
-            const s = sin(th);
+            const ph = p.phase - Math.floor(p.phase);
             for (const [sd, off] of [
                 ["L", 0],
-                ["R", Math.PI],
+                ["R", 0.5],
             ] as [Side, number][]) {
-                const a = th + off;
-                const sw = sin(a);
-                const swing = (0.42 + 0.5 * k) * sw + 0.12 + 0.2 * k;
-                const knee = 0.18 + (0.85 + 1.15 * k) * pow(max(0, cos(a + 0.45)), 1.3) + (0.14 + 0.1 * k) * max(0, -cos(a));
-                const foot = 0.1 + (0.35 + 0.2 * k) * max(0, -sw) * (0.5 + 0.5 * max(0, cos(a + 0.45))) - 0.15 * max(0, sw);
-                leg(o, sd, swing, knee, foot, 0.03);
+                const u = ph + off;
+                leg(o, sd, loopMix(RUN.thigh, u, k), loopMix(RUN.knee, u, k), loopMix(RUN.foot, u, k), 0.03, -0.04);
             }
-            const bob = (0.025 + 0.035 * k) * (0.5 + 0.5 * cos(2 * th));
-            hipsRest(o, 0, -0.03 - 0.05 * k - bob, 0, 0.06 + 0.1 * k, -(0.1 + 0.08 * k) * s, 0.03 * sin(2 * th));
-            const lean = 0.1 + 0.22 * k;
-            torso(o, lean, 0.04 + 0.08 * k, -(0.08 + 0.15 * k), -(0.05 + 0.12 * k) + 0.03 * cos(2 * th), (0.2 + 0.1 * k) * s, -(0.08 + 0.05 * k) * s);
-            const armAmp = 0.55 + 0.75 * k;
-            arm(o, "L", -armAmp * s + 0.12, 0.12 + 0.06 * k, 1.25 + 0.3 * k + 0.35 * max(0, -s), 0.1);
-            arm(o, "R", armAmp * s + 0.12, 0.12 + 0.06 * k, 1.25 + 0.3 * k + 0.35 * max(0, s), 0.1);
+            const th = ph * TAU;
+            // the body is lowest at mid-stance (u = 1/8 and 5/8), highest in flight
+            const low = 0.5 + 0.5 * cos(2 * TAU * (ph - 0.125));
+            const bob = (0.022 + 0.034 * k) * low;
+            const fwd = loopMix(RUN.thigh, ph, k) - loopMix(RUN.thigh, ph + 0.5, k);
+            hipsRest(o, 0, -0.03 - 0.05 * k - bob, 0, 0.07 + 0.1 * k + 0.03 * low, -(0.08 + 0.05 * k) * fwd, 0.035 * sin(2 * th + 0.6));
+            const lean = 0.1 + 0.2 * k;
+            // the chest turns against the pelvis; the head stays level and steady
+            const ch = sin(TAU * (ph - 0.04));
+            torso(o, lean, 0.04 + 0.08 * k - 0.02 * low, -(0.08 + 0.14 * k) + 0.02 * low, -(0.05 + 0.11 * k) - 0.03 * low, (0.2 + 0.12 * k) * ch, -(0.1 + 0.06 * k) * ch, -0.03 * sin(2 * th + 0.6));
+            const amp = 0.5 + 0.8 * k;
+            for (const [sd, off] of [
+                ["L", 0.5],
+                ["R", 0],
+            ] as [Side, number][]) {
+                // swing forward when the opposite leg is forward, slightly late (overlap)
+                const a = sin(TAU * (ph + off - 0.06));
+                const fwdA = max(0, a);
+                arm(o, sd, amp * a + 0.14 + 0.05 * k, 0.1 + 0.06 * k + 0.05 * fwdA, 1.2 + 0.35 * k + (0.25 + 0.2 * k) * fwdA - 0.25 * max(0, -a), 0.12 + 0.08 * fwdA, 0.1);
+            }
         },
     },
 
@@ -799,6 +850,73 @@ export const CLIPS = {
             o.setIK("armR", 1, -0.08, d.shoulderY + 0.36, 0.25);
             arm(o, "L", 0.1, 0.2, 0.4);
             plantFeet(o, d, 1, 0.12, -0.05, 1.4);
+        },
+    },
+
+    /** Platform diver at the edge: up on the toes, arms stretched overhead, settling. */
+    platformStand: {
+        loop: true,
+        fn: (o, t, _p, d) => {
+            const br = sin(t * 2.1);
+            hipsRest(o, 0, 0.03 + 0.004 * br, 0, -0.02);
+            torso(o, -0.03, -0.04 - 0.012 * br, 0.04, 0.06);
+            arm(o, "L", 2.95, 0.12 + 0.02 * br, 0.05);
+            arm(o, "R", 2.95, 0.12 + 0.02 * br, 0.05);
+            o.setIK("legL", 1, d.hipX * 0.6, 0.15, 0.02);
+            o.setIK("legR", 1, -d.hipX * 0.6, 0.15, 0.02);
+            o.set(J.footL, 0.5);
+            o.set(J.footR, 0.5);
+        },
+    },
+
+    /** Loading the spring: amount 0 = tall, 1 = deep crouch with the arms swung back. */
+    platformSpring: {
+        loop: true,
+        fn: (o, t, p, d) => {
+            const f = smooth(p.amount);
+            const tremble = sin(t * 31) * 0.01 * f;
+            hipsRest(o, 0, 0.03 - d.legLength * 0.4 * f, -0.08 * f, 0.5 * f);
+            torso(o, 0.3 * f, 0.2 * f, -0.3 * f, -0.25 * f + tremble);
+            const sw = 2.95 - 3.7 * f;
+            arm(o, "L", sw, 0.12 + 0.1 * f, 0.05 + 0.25 * f);
+            arm(o, "R", sw, 0.12 + 0.1 * f, 0.05 + 0.25 * f);
+            o.setIK("legL", 1, d.hipX * 0.6, 0.15 - 0.05 * f, 0.02);
+            o.setIK("legR", 1, -d.hipX * 0.6, 0.15 - 0.05 * f, 0.02);
+            o.set(J.footL, 0.5 - 0.5 * f);
+            o.set(J.footR, 0.5 - 0.5 * f);
+        },
+    },
+
+    /**
+     * Platform dive in flight. amount = tuck (0 = long and straight, arms overhead, toes
+     * pointed; 1 = a tight ball, hands on the shins). The somersault itself is the root's.
+     */
+    diveAir: {
+        loop: true,
+        fn: (o, t, p, _d) => {
+            const f = smooth(p.amount);
+            const flutter = sin(t * 9) * 0.02 * (1 - f);
+            hipsRest(o, 0, 0, 0, 0);
+            torso(o, 0.42 * f - 0.05 * (1 - f), 0.35 * f, 0.3 * f, 0.25 * f + flutter);
+            // straight: arms overhead, hands together; tucked: arms wrapped round the shins
+            arm(o, "L", Math.PI * (1 - f) + 1.05 * f, -0.04 * (1 - f) + 0.22 * f, 1.45 * f, 0, 0.2 * (1 - f));
+            arm(o, "R", Math.PI * (1 - f) + 1.05 * f, -0.04 * (1 - f) + 0.22 * f, 1.45 * f, 0, 0.2 * (1 - f));
+            leg(o, "L", 2.2 * f, 2.35 * f, 0.9 - 0.3 * f, 0.03 * f);
+            leg(o, "R", 2.2 * f, 2.35 * f, 0.9 - 0.3 * f, 0.03 * f);
+        },
+    },
+
+    /** A flat landing on the water (belly flop): spread-eagle, everything wrong. */
+    diveFlop: {
+        loop: true,
+        fn: (o, t, _p, _d) => {
+            const s = sin(t * 14) * 0.08;
+            hipsRest(o, 0, 0, 0, 0);
+            torso(o, -0.25, -0.2, 0.3, 0.3);
+            arm(o, "L", 1.4 + s, 1.3, 0.3);
+            arm(o, "R", 1.4 - s, 1.3, 0.3);
+            leg(o, "L", -0.3, 0.6, 0.5, 0.5);
+            leg(o, "R", -0.3, 0.6, 0.5, 0.5);
         },
     },
 

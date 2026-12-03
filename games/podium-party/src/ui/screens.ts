@@ -58,6 +58,12 @@ export function title(game: Game): void {
     const el = h("div", { class: "title-screen", onclick: () => go() }, wordmark(), h("div", { class: "press-start" }, h("span", { class: "lamp" }), h("span", {}, touch ? "TAP TO START" : "PRESS SPACE")));
     let done = false;
     const hook = () => {
+        // another screen took over (e.g. a deep link into an event): retire quietly
+        if (!el.isConnected) {
+            done = true;
+            game.frameHooks.delete(hook);
+            return;
+        }
         if (game.input.pressed("action") || game.input.pressed("confirm")) go();
     };
     const go = () => {
@@ -496,11 +502,11 @@ export function championshipStart(game: Game): void {
     const el = h(
         "div",
         {},
-        pageTitle("Summer Games", "Seven events, one medal table"),
+        pageTitle("Summer Games", "Eight events, one medal table"),
         h(
             "div",
             { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "78vh" } },
-            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all seven events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`),
+            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all eight events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`),
             field,
             h("div", { class: "options-bar", style: { justifyContent: "flex-start", marginTop: "0" } }, difficultyGroup(game)),
             h("div", { class: "row", style: { marginTop: "24px", justifyContent: "space-between", paddingLeft: "10px" } }, backBar(() => mainMenu(game)), go)
@@ -645,7 +651,7 @@ export function records(game: Game): void {
         h(
             "div",
             { class: "panel", style: { width: "min(720px, 94vw)", padding: "16px 24px" } },
-            h("table", { class: "ledger" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
+            h("table", { class: "ledger compact" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
             h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
             h(
                 "div",

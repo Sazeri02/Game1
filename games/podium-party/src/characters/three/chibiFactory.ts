@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Appearance } from "../appearance";
+import { sculptHead } from "../sculpt/head";
 import { BODY, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type FaceNodeName, type JointName } from "../rig";
 
 // Colours are authored as sRGB hex values and consumed as-is by Babylon's StandardMaterial,
@@ -91,6 +92,60 @@ function finishCrisp(geo: THREE.BufferGeometry, paint: ColorFn): THREE.BufferGeo
         }
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+}
+
+/**
+ * The sculpted head (../sculpt/head.ts) as a vertex-coloured geometry: skin with a soft blush
+ * on the cheeks and a warmer nose tip. The lower face's normals lean forward, the trick
+ * cel-shaded games use so a face stays clean and lit instead of growing a shadow "beard"
+ * under the chin.
+ */
+function sculptedHead(R: number, centre: THREE.Vector3, skin: string): THREE.BufferGeometry {
+    const h = sculptHead(R);
+    const n = h.positions.length / 3;
+    const pos = new Float32Array(n * 3);
+    const nrm = new Float32Array(n * 3);
+    const colors = new Float32Array(n * 3);
+    const base = col(skin);
+    const blush = mix(skin, "#ee5f5a", 0.42);
+    const nose = mix(skin, "#e07f6a", 0.22);
+    const c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+        const x = h.positions[i * 3];
+        const y = h.positions[i * 3 + 1];
+        const z = h.positions[i * 3 + 2];
+        pos[i * 3] = x + centre.x;
+        pos[i * 3 + 1] = y + centre.y;
+        pos[i * 3 + 2] = z + centre.z;
+        let nx = h.normals[i * 3];
+        let ny = h.normals[i * 3 + 1];
+        let nz = h.normals[i * 3 + 2];
+        // the face: front-facing and below the brow
+        const front = Math.max(0, Math.min(1, (z / R - 0.25) / 0.45)) * Math.max(0, Math.min(1, (0.25 - y / R) / 0.4));
+        ny += front * 0.55;
+        nz += front * 0.75;
+        const nl = Math.hypot(nx, ny, nz);
+        nrm[i * 3] = nx / nl;
+        nrm[i * 3 + 1] = ny / nl;
+        nrm[i * 3 + 2] = nz / nl;
+        c.copy(base);
+        for (const ch of h.cheeks) {
+            const d2 = ((x - ch[0]) ** 2) / (0.2 * R) ** 2 + ((y - ch[1]) ** 2) / (0.13 * R) ** 2 + ((z - ch[2]) ** 2) / (0.2 * R) ** 2;
+            const t = Math.exp(-d2 * 1.3);
+            if (t > 0.01) c.lerp(blush, t);
+        }
+        const dn = Math.hypot(x - h.nose[0], y - h.nose[1], z - h.nose[2]) / (0.13 * R);
+        if (dn < 1) c.lerp(nose, (1 - dn) * (1 - dn));
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    g.setIndex(new THREE.BufferAttribute(h.indices, 1));
     return g;
 }
 
@@ -244,7 +299,6 @@ export interface BuiltCharacter {
 export function buildChibi(app: Appearance): BuiltCharacter {
     const h = app.height;
     const w = 0.92 + app.build * 0.22;
-    const limbW = 0.92 + app.build * 0.18;
 
     // ---------------- skeleton ----------------
     const root = new THREE.Group();
@@ -287,118 +341,14 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     };
 
     const skin = app.skin;
-    const skinShade = shade(app.skin, 0.9);
-    const top = app.top;
-    const accent = app.topAccent;
-
-    // ---------------- torso (three overlapping lathe pieces) ----------------
-    const torsoProfile = (y0: number, y1: number, rMul: (y: number) => number, scaleY: number) => {
-        const pts: [number, number][] = [];
-        const steps = 9;
-        for (let i = 0; i <= steps; i++) {
-            const y = y0 + ((y1 - y0) * i) / steps;
-            pts.push([torsoRadius(y) * rMul(y), y * scaleY]);
-        }
-        return pts;
-    };
-    // Radius of the torso as a function of height above the hips joint (unscaled).
-    const torsoKeys: [number, number][] = [
-        [-0.125, 0.0],
-        [-0.11, 0.085],
-        [-0.06, 0.152],
-        [0.02, 0.158],
-        [0.1, 0.148],
-        [0.17, 0.146],
-        [0.25, 0.16],
-        [0.32, 0.172],
-        [0.38, 0.165],
-        [0.415, 0.13],
-        [0.435, 0.07],
-        [0.445, 0.0],
-    ];
-    function torsoRadius(y: number): number {
-        if (y <= torsoKeys[0][0]) return 0;
-        for (let i = 1; i < torsoKeys.length; i++) {
-            if (y <= torsoKeys[i][0]) {
-                const [ya, ra] = torsoKeys[i - 1];
-                const [yb, rb] = torsoKeys[i];
-                const t = (y - ya) / (yb - ya);
-                const s = t * t * (3 - 2 * t);
-                return ra + (rb - ra) * s;
-            }
-        }
-        return 0;
-    }
-    const spineY = BODY.spineOffset;
-    const chestY = BODY.spineOffset + BODY.chestOffset;
-    const flatten = (g: THREE.BufferGeometry) => g.scale(w, 1, w * 0.8);
-
-    // pelvis / shorts
-    {
-        const g = flatten(smoothLathe(torsoProfile(-0.125, 0.11, () => 1, h), 36, 48));
-        add(
-            "hips",
-            finishCrisp(g, (p) => (p.y > 0.085 * h ? col(accent) : col(app.shorts)))
-        );
-    }
-    // belly (singlet hem flares slightly over the shorts)
-    {
-        const g = flatten(smoothLathe(torsoProfile(0.03, 0.24, (y) => (y < 0.08 ? 1.06 : 1.0), h), 30, 48));
-        g.translate(0, -spineY * h, 0);
-        add(
-            "spine",
-            finishCrisp(g, () => col(top))
-        );
-    }
-    // chest
-    {
-        const g = flatten(smoothLathe(torsoProfile(0.19, 0.445, (y) => (y < 0.25 ? 0.97 : 1.0), h), 40, 48));
-        g.translate(0, -chestY * h, 0);
-        add(
-            "chest",
-            finishCrisp(g, (p) => {
-                const yy = p.y / h + chestY;
-                // a period singlet: collar trim and one chest band, all the way round
-                if (yy > 0.43) return col(skin);
-                if (yy > 0.4) return col(accent);
-                if (yy > 0.275 && yy < 0.335) return col(accent);
-                return col(top);
-            })
-        );
-        // shoulders: round skin caps under the singlet straps
-        for (const side of [1, -1]) {
-            const cap = ellipsoid(0.07 * limbW, 0.065 * limbW, 0.065 * limbW, 14, 10);
-            place(cap, [side * (BODY.shoulderX * w - 0.01), BODY.shoulderY * h - 0.01, 0]);
-            add("chest", finish(cap, skin));
-        }
-    }
-
-    // ---------------- neck ----------------
-    // short and mostly hidden: it only shows when the head nods or turns, so there is never
-    // daylight between the jaw and the collar
-    add("neck", finish(place(capsule(0.056, 0.07, 12, 4), [0, 0.025, -0.005]), skin));
+    // The torso, neck and limbs are not built here: the body is one sculpted, skinned surface
+    // (../sculpt/body.ts). This factory authors the head, face, hair and attachments.
 
     // ---------------- head ----------------
     const R = BODY.headRadius;
     const HC = new THREE.Vector3(0, BODY.headCenter, 0.015);
     const headParts: THREE.BufferGeometry[] = [];
-    headParts.push(finish(place(ellipsoid(R * 1.05, R * 0.97, R, 28, 20), HC), skin));
-    // ears
-    for (const side of [1, -1]) {
-        headParts.push(finish(place(ellipsoid(0.035, 0.055, 0.045, 12, 8), [side * R * 1.03, HC.y - 0.01, HC.z - 0.01]), skin));
-    }
-    // nose
-    headParts.push(finish(place(ellipsoid(0.026, 0.022, 0.022, 10, 8), [0, HC.y - 0.045, HC.z + R * 0.98]), skinShade));
-    // cheeks
-    for (const side of [1, -1]) {
-        const dir = new THREE.Vector3(side * 0.55, -0.35, 0.76).normalize();
-        const p = dir.clone().multiplyScalar(R * 0.99).add(HC);
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-        const g = ellipsoid(0.032, 0.019, 0.01, 12, 8);
-        g.applyQuaternion(q);
-        g.translate(p.x, p.y, p.z);
-        headParts.push(finish(g, mix(skin, "#e8695a", 0.38)));
-    }
+    headParts.push(sculptedHead(R, HC, skin));
 
     // ---------------- hair ----------------
     const hair = app.hair;
@@ -573,10 +523,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- face nodes ----------------
     const face = {} as Record<FaceNodeName, THREE.Object3D>;
-    const faceNode = (name: FaceNodeName, parent: THREE.Object3D, dir: THREE.Vector3, dist: number) => {
+    const headShape = sculptHead(R);
+    // `lift` is how far off the sculpted surface (as a fraction of the head radius) a node sits
+    const faceNode = (name: FaceNodeName, parent: THREE.Object3D, dir: THREE.Vector3, lift: number) => {
         const o = new THREE.Object3D();
         o.name = name;
         dir.normalize();
+        const dist = headShape.surface([dir.x, dir.y, dir.z]) + lift * R;
         o.position.copy(dir.clone().multiplyScalar(dist).add(HC));
         o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
         parent.add(o);
@@ -592,7 +545,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     const mouthDark = "#3a1a24";
 
     for (const side of [1, -1] as const) {
-        const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), R * 0.985);
+        const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), -0.012);
         const open = new THREE.Group();
         open.name = "open";
         // a thin rim of eye-white behind the iris keeps eyes readable on every skin tone
@@ -642,7 +595,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             eye.add(ring);
         }
 
-        const brow = faceNode(side === 1 ? "browL" : "browR", joints.head, new THREE.Vector3(side * 0.35, 0.3, 0.9), R * 1.0);
+        const brow = faceNode(side === 1 ? "browL" : "browR", joints.head, new THREE.Vector3(side * 0.35, 0.3, 0.9), 0.0);
         const bm = new THREE.Mesh(capsule(0.012, 0.045, 6, 3).rotateZ(Math.PI / 2), faceMat(app.hairStyle === "bald" ? shade(app.skin, 0.55) : app.hair));
         bm.position.z = 0.006;
         brow.add(bm);
@@ -653,7 +606,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         joints.head.add(bridge);
     }
 
-    const mouth = faceNode("mouth", joints.head, new THREE.Vector3(0, -0.36, 0.93), R * 0.985);
+    const mouth = faceNode("mouth", joints.head, new THREE.Vector3(0, -0.36, 0.93), -0.012);
     const mouthVariant = (name: string, mesh: THREE.Object3D) => {
         mesh.name = name;
         mesh.visible = name === "smile";
@@ -728,21 +681,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         }
     }
 
-    // ---------------- arms ----------------
+    // grip points in the hands (where held equipment is attached)
     for (const side of ["L", "R"] as const) {
-        const s = side === "L" ? 1 : -1;
-        // upper arm and forearm share their radius at the elbow
-        const upper = limb(0.054 * limbW, 0.045 * limbW, BODY.upperArm * h, 0.025);
-        add(`shoulder${side}`, finish(upper, skin));
-        const fore = limb(0.045 * limbW, 0.039 * limbW, BODY.foreArm * h, 0.02);
-        add(`elbow${side}`, finish(fore, skin));
-        if (app.accessory === "wristbands" || app.accessory === "sweatbands") {
-            add(`elbow${side}`, finish(place(new THREE.TorusGeometry(0.05 * limbW, 0.02, 8, 16), [0, -BODY.foreArm * h + 0.035, 0], [Math.PI / 2, 0, 0]), app.accessoryColor));
-        }
-        // chunky mitten hand + thumb
-        const hand = place(ellipsoid(0.06 * limbW, 0.072 * limbW, 0.064 * limbW, 16, 12), [0, -0.055, 0.005]);
-        const thumb = place(ellipsoid(0.026, 0.038, 0.026, 10, 8), [s * 0.04, -0.035, 0.035], [0.3, 0, s * 0.6]);
-        add(`hand${side}`, finish(mergeGeometries([finish(hand, skin), finish(thumb, skin)])!, skin));
         const grip = new THREE.Object3D();
         grip.name = `grip${side}`;
         grip.position.set(0, -0.06, 0.01);
@@ -750,55 +690,12 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         face[`grip${side}` as FaceNodeName] = grip;
     }
 
-    // ---------------- legs ----------------
-    for (const side of ["L", "R"] as const) {
-        // thigh and shin share their radius at the knee
-        const thigh = limb(0.075 * limbW, 0.06 * limbW, BODY.thigh * h, 0.03);
-        add(`thigh${side}`, finish(thigh, skin));
-        // shorts leg: a flared tube that follows the thigh
-        const s = side === "L" ? 1 : -1;
-        const leg = smoothLathe(
-            [
-                [0.05, 0.075],
-                [0.088, 0.03],
-                [0.095, -0.06],
-                [0.094, -0.12],
-                [0.072, -0.13],
-            ].map(([r, y]) => [r * limbW, y * h] as [number, number]),
-            10,
-            14
-        );
-        place(leg, [s * 0.006, 0, 0], [0, 0, s * 0.06]);
-        add(`thigh${side}`, finishCrisp(leg, (p) => (p.y < -0.112 * h ? col(accent) : col(app.shorts))));
-        const shinLen = BODY.shin * h;
-        const shin = limb(0.06 * limbW, 0.047 * limbW, shinLen, 0.025);
-        add(
-            `knee${side}`,
-            finishCrisp(shin, (p) => {
-                if (p.y < -shinLen + 0.075) return p.y > -shinLen + 0.055 ? col(accent) : col("#f6eedc");
-                return col(skin);
-            })
-        );
-        // shoe
-        const shoe = roundedBox(0.125 * limbW, 0.095, 0.235, 0.045, 6);
-        place(shoe, [0, -0.052, 0.045]);
-        add(
-            `foot${side}`,
-            finishCrisp(shoe, (p) => {
-                if (p.y < -0.082) return col("#f6eedc");
-                if (Math.abs(p.x) > 0.045 && p.y < -0.03 && p.y > -0.07 && p.z < 0.1 && p.z > -0.03) return col(app.shoeAccent);
-                if (p.y > -0.02 && p.z > 0.0 && p.z < 0.1 && Math.abs(p.x) < 0.03) return col("#ffffff");
-                return col(app.shoes);
-            })
-        );
-    }
-
     // race bib anchor, sitting on the front of the singlet
     {
         const o = new THREE.Object3D();
         o.name = "bib";
-        const yy = 0.29; // height above the hips joint (unscaled), mid chest
-        o.position.set(0, (yy - chestY) * h, torsoRadius(yy) * w * 0.8 + 0.012);
+        // placed on the sculpted chest surface by the runtime athlete (Athlete constructor)
+        o.position.set(0, (0.29 - BODY.spineOffset - BODY.chestOffset) * h, 0.13 * w);
         joints.chest.add(o);
         face.bib = o;
     }
