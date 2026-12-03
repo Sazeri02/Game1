@@ -309,9 +309,9 @@ export class Diving extends FieldEvent {
             () => {
                 const low = clamp(d.com.y / 9, 0, 1);
                 return {
-                    position: new Vector3(d.com.x + 1.2 + 1.6 * (1 - low), 0.9 + d.com.y * 0.78, 9.5 + 3 * low),
-                    target: new Vector3(d.com.x + 0.5, Math.max(0.4, d.com.y - 0.4), 0),
-                    fov: 0.62,
+                    position: new Vector3(d.com.x + 1.0 + 1.4 * (1 - low), 0.9 + d.com.y * 0.8, 6.4 + 2.2 * low),
+                    target: new Vector3(d.com.x + 0.45, Math.max(0.4, d.com.y - 0.3), 0),
+                    fov: 0.6,
                 };
             },
             false,

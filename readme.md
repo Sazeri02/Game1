@@ -6,7 +6,7 @@
 
 **A multi-event summer sports game that looks like a 1970s games broadcast printed on paper.**
 
-Sprint, hurdle, jump, throw, swim and shoot against a cast of twelve named rivals,<br>
+Sprint, hurdle, jump, throw, swim, dive and shoot against a cast of twelve named rivals,<br>
 in front of a crowd you have to win over.
 
 ![Status: alpha](https://img.shields.io/badge/status-alpha-e4472f?style=flat-square)
@@ -36,7 +36,7 @@ in front of a crowd you have to win over.
 
 Podium Party is a browser game in the multi-event athletics genre. Every event is a short skill
 test built on timing and rhythm: mash to run, time the take-off, hold for the release angle, breathe
-between strokes, steady the bow against the wind.
+between strokes, tuck and open a dive at the right moment, steady the bow against the wind.
 
 Around those events sit four systems that make each run play out differently:
 
@@ -51,20 +51,24 @@ Around those events sit four systems that make each run play out differently:
 A live commentary caption reacts to what actually happens in each event, field events end on a
 staged champion shot, and medal ceremonies and the Games finale play out at dusk.
 
+The athletes are sculpted, skinned figures: one continuous body with full-cheeked heads and kits
+printed per pixel. They move on a key-posed run cycle with weight shifts and inertia that carries
+through the body.
+
 ## Screenshots
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/main-menu.jpg" alt="Main menu styled as a printed match programme, with the athlete's accreditation pass"></td>
-    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play event select: seven event tickets with pictograms and earned stars"></td>
+    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play event select: eight event tickets in a four-by-two grid with pictograms and earned stars"></td>
   </tr>
   <tr>
     <td><b>Main menu.</b> Menus are printed like a match programme.</td>
-    <td><b>Quick Play.</b> Seven events, each with its own pictogram and three coach's notes.</td>
+    <td><b>Quick Play.</b> Eight events, each with its own pictogram and three coach's notes.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: four athletes with race bibs and a broadcast lower third naming Adaeze Okafor, The Diesel"></td>
-    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race late on: the running-order chip reads 1st, leads by 0.68, with the speed meter and a showboat prompt"></td>
+    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: sculpted athletes in national kits and race bibs, with a broadcast lower third naming Tomasz Wrona, The Mountain"></td>
+    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race late on: the leader mid-stride, the running-order chip in first place, the speed meter and a showboat prompt"></td>
   </tr>
   <tr>
     <td><b>Lane introductions.</b> Every rival has a name, a nickname and a way of racing.</td>
@@ -79,35 +83,43 @@ staged champion shot, and medal ceremonies and the Games finale play out at dusk
     <td><b>Medal ceremony.</b> Podium, flags and anthem, at dusk.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin in flight from a side-on tracking camera, passing the leader's line painted on the grass, with the round leaderboard"></td>
-    <td><img src="docs/screenshots/long-jump.jpg" alt="Long jump landing close-up: a lamp-digit mark plate reading 8.43 m, personal improvement, with distance boards and leader and record lines in the sand"></td>
+    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin run-up: the athlete draws the javelin back with the release-angle gauge at 39 degrees, the speed meter and the round leaderboard"></td>
+    <td><img src="docs/screenshots/long-jump.jpg" alt="Long jump landing close-up: a lamp-digit mark plate reading 8.45 m, personal improvement, with distance boards and leader and record lines in the sand"></td>
   </tr>
   <tr>
-    <td><b>Javelin.</b> A side-on tracking shot follows the flight over the lines for the leader and the game record.</td>
+    <td><b>Javelin.</b> Hold to set the release angle on the run-up, then a side-on tracking shot follows the flight.</td>
     <td><b>Long Jump.</b> Mark plates, distance boards and the lines to beat, painted in the sand.</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/hammer.jpg" alt="Hammer thrower spinning inside the cage with the turn rhythm ring at 2 of 4 and the round leaderboard"></td>
-    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle touch: a place plate reading 2nd in 20.69 and the order at the wall"></td>
+    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle touch: a place plate reading 3rd in 21.11 and the order at the wall"></td>
   </tr>
   <tr>
     <td><b>Hammer.</b> Four turns in rhythm, then release down the sector. Rivals' throws can be fast-forwarded.</td>
     <td><b>50 m Freestyle.</b> Stroke in rhythm, breathe, and race the record-pace band to the wall.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/hurdles.jpg" alt="110 m hurdles: the athlete clearing a barrier mid-race with the running-order chip and speed meter"></td>
-    <td><img src="docs/screenshots/archery.jpg" alt="Archery at 70 m with the wind indicator, the scope reticle on the target and live end-by-end scores"></td>
+    <td><img src="docs/screenshots/hurdles.jpg" alt="110 m hurdles: the athlete clearing a barrier mid-race, a sparkle for the clean take-off, the running-order chip and speed meter"></td>
+    <td><img src="docs/screenshots/archery.jpg" alt="Archery arrow-cam: the arrow lands in the inner ten with a 10 plate, the wind indicator and live end-by-end scores"></td>
   </tr>
   <tr>
     <td><b>110 m Hurdles.</b> Time each take-off: perfect ones give a boost, late ones clip the barrier.</td>
-    <td><b>Archery.</b> Aim against breathing sway and wind; the end is scored live.</td>
+    <td><b>Archery.</b> Aim against breathing sway and wind; the arrow-cam follows every shot to the boss.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games hub showing seven event tickets and the nations' medal table"></td>
+    <td><img src="docs/screenshots/diving.jpg" alt="10 m platform: a diver turning somersaults in mid-air beside the tower, with the round leaderboard"></td>
+    <td><img src="docs/screenshots/diving-judges.jpg" alt="Diving result: the diver surfaces as five judges' cards read 8.0 8.0 8.0 7.5 8.0, the high and low struck out, under an A little splash stamp"></td>
+  </tr>
+  <tr>
+    <td><b>10 m Platform.</b> Hold to tuck and spin, let go to open out, tap left or right for a half twist.</td>
+    <td><b>Judges' cards.</b> Five judges score the entry; the high and low are struck out and the rest multiplied by the dive's difficulty.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games hub showing eight event tickets and the nations' medal table"></td>
     <td><img src="docs/screenshots/records.jpg" alt="Records page with game records, personal bests, career medals and the coach's notes star track"></td>
   </tr>
   <tr>
-    <td><b>Summer Games.</b> Seven events and a medal table, against the same field.</td>
+    <td><b>Summer Games.</b> Eight events and a medal table, against the same field.</td>
     <td><b>Records.</b> Game records, personal bests and the star track.</td>
   </tr>
 </table>
@@ -153,6 +165,8 @@ whole monorepo.
 |---|---|---|---|
 | Run / swim | Alternate `←` `→` (or `A` `D`, `J` `K`) | `A` `B` or triggers | On-screen L / R |
 | Jump, throw, release, dive, breathe | `Space` | `X` / `Y` | On-screen ACTION |
+| Spring, tuck and open (diving) | Hold and release `Space` | Hold and release `X` | Hold and release ACTION |
+| Half twist (diving, when stretched out) | `←` or `→` | `A` or `B` | On-screen L / R |
 | Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
 | Showboat (100 m, when clear late) | Hold `Space` | Hold `X` | Hold ACTION |
 | Fast-forward a rival's attempt | `Space` or `Enter` | `X` / `A` | ACTION |
@@ -167,7 +181,7 @@ field events and archery take turns.
 
 **Modes**
 
-- **Summer Games:** meet your seven rivals, then contest all seven events with the same field. Top
+- **Summer Games:** meet your seven rivals, then contest all eight events with the same field. Top
   three take medals for the nations' medal table, with a podium ceremony after each event.
 - **Quick Play:** any single event against random rivals, solo or two-player.
 - **My Athlete:** name, nation (33 nations), skin tone, ten hairstyles, kit, build and accessories.
@@ -188,6 +202,7 @@ the browser's local storage.
 | Javelin | Run up, hold to set the release angle, release before the foul line. |
 | Hammer | Tap in rhythm through four turns, then release down the sector. |
 | 50 m Freestyle | Dive on the horn, stroke in rhythm, breathe before your air runs out. |
+| 10 m Platform | Three dives. Spring at the top of the ring, hold to tuck and spin, let go to open out, twist when straight. Rip the entry for the judges. |
 | Archery | Two ends of three arrows at 70 m against sway and wind. |
 
 ## Art direction
@@ -203,14 +218,22 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   onto paper stock with fibre, grain and uneven press inking. On a big moment the colour plate slips
   off the ink plate for a beat, like a misregistered print. A toon material gives a crisp light/shade
   split, violet shadows with halftone dots, and a dedicated key light that keeps faces readable.
+  Contact shadows are screen-space ambient occlusion printed in violet ink, not grey.
+- **Athletes.** Each body is sculpted from signed-distance shapes into one continuous skinned
+  mesh, so knees, elbows and shoulders bend as one surface. Heads have full cheeks, a button nose
+  and blush. Kit edges (hems, armholes, sock tops, chest patterns) are drawn per pixel, so they
+  print as crisp lines at any distance.
+- **Animation.** A key-posed run cycle blends from jog to sprint, with the hips dropping at
+  mid-stance and the chest and arms countering the legs. Speeding up and braking lean the spine,
+  and the shoulders follow through. Divers somersault around their centre of mass.
 - **Broadcast layer.** What a TV director paints over the picture: target lines on the sand and the
   grass, record-pace bands sweeping down the track and the pool, and a running-order chip. They are
   flat, unlit and never inked, so they read as graphics laid over the field, not objects in it.
 - **Callouts.** One voice at a time: starter's lamps, rubber stamps (*Foul*, *Photo finish*), lamp-digit
   mark plates, place plates and programme slates. The rainbow banner is kept for SHOWTIME alone.
 - **Cameras.** Directed shots per event: lane intros, low tracking shots, a finish-line long lens,
-  side-on flight shots for the javelin and the hammer, landing close-ups and a champion shot with the
-  field applauding behind.
+  side-on flight shots for the javelin and the hammer, a follow cam down the diving tower, landing
+  close-ups and a champion shot with the field applauding behind.
 - **Type.** Barlow Condensed heavy italic for display, Barlow Semi Condensed for text, Doto
   dot-matrix for clocks and marks.
 - **Interface.** Slanted bars, hard ink shadows, event tickets and an accreditation pass in menus;
@@ -223,11 +246,13 @@ The full art and design notes are in the [game README](games/podium-party/README
 
 ```
 games/podium-party/     The game: source, dev pages, build scripts and its own README
-  src/engine/           Rendering look (print pass, toon material) and the single entry to the engine
-  src/characters/       Procedural athletes authored in Three.js and bridged into Babylon.js
+  src/engine/           Rendering look (print pass, ambient occlusion, toon and kit materials) and the
+                        single entry to the engine
+  src/characters/       Sculpted, skinned athletes (SDF bodies and heads), authored in Three.js and
+                        bridged into Babylon.js
   src/anim/             Pose blending, procedural and key-framed clips, two-bone IK
-  src/world/            Stadium, crowd, pool, sky, lighting moods
-  src/events/           The seven events
+  src/world/            Stadium, crowd, aquatics hall with the diving tower, sky, lighting moods
+  src/events/           The eight events
   src/game/             Game flow, rivals, crowd hype, coach's notes, commentary, saves
   src/ui/               Screens, HUD, design system (styles.css), pictograms and icons
 docs/screenshots/       Images used in this README
@@ -237,7 +262,8 @@ scripts/, specs/, *.json  Engine tooling and tests inherited from Babylon.js
 
 The game does not use a published npm build of Babylon.js. Vite aliases the engine imports straight
 to `packages/dev/*/src`, so a change to the engine sources is picked up by the game immediately.
-Characters are authored with Three.js and converted to Babylon.js meshes at runtime.
+Characters are sculpted and assembled with Three.js and converted to Babylon.js meshes and a
+skeleton at runtime.
 
 ## Development
 
@@ -257,9 +283,8 @@ performance are still being tuned.
 - Audio is synthesised placeholder sound effects and music.
 - Difficulty and coach's-note thresholds have been tuned with an automated player and need human
   playtesting.
-- Athletes are rigid segments per joint (an articulated-toy look), not a skinned mesh.
-- In field events, rivals' attempts are mostly simulated; one rival per round is shown live, and it
-  can be fast-forwarded.
+- In field events and diving, rivals' attempts are mostly simulated; one rival per round is shown
+  live, and it can be fast-forwarded.
 - Local play only; there is no online multiplayer.
 - On weaker GPUs, lower *Settings → Resolution* or turn off shadows and ink outlines.
 

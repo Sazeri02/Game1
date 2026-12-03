@@ -3019,6 +3019,16 @@ input[type="range"]::-moz-range-thumb {
     .page-title {
         margin-bottom: 12px;
     }
+    .tickets {
+        gap: 14px 16px;
+    }
+    .ticket .field {
+        height: 108px;
+    }
+    .ticket .field .picto {
+        width: 82px;
+        height: 82px;
+    }
 }
 
 /* ---------------------------------------------------------------- short screens (phones in landscape) */

@@ -1,7 +1,7 @@
 {
     "name": "podium-party",
     "private": true,
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Podium Party - a multi-event summer sports game styled as a 1970s broadcast, built on Babylon.js engine sources with characters authored in Three.js.",
     "type": "module",
     "scripts": {

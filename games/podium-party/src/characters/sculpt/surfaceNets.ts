@@ -15,8 +15,9 @@ const EDGE_B = [1, 3, 5, 7, 2, 3, 6, 7, 4, 5, 6, 7];
  * Polygonises the zero level of `fieldDist` (inside the box lo..hi) with naive surface nets on
  * a regular grid of `cell`-sized voxels. Blocks of the grid that are clearly away from the
  * surface are filled from one sample, so only the shell around the surface is evaluated in
- * full. Vertices are then projected onto the true surface and get gradient normals, so the
- * result reads as smooth as the field it came from. Triangles are counter-clockwise seen from
+ * full. Each vertex sits at the mean of its cell's edge crossings and gets a normal from the
+ * trilinearly interpolated field gradient, so the result shades as smoothly as the field it
+ * came from. Triangles are counter-clockwise seen from
  * outside.
  */
 export function polygonize(fieldDist: (x: number, y: number, z: number) => number, lo: Vec3, hi: Vec3, cell: number): SculptMesh {
