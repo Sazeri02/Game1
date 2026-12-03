@@ -103,7 +103,8 @@ export class Attract {
         // the crowd rehearses its card stunts while the menus are up
         this._cardT -= dt;
         if (this._cardT <= 0 && this._mode !== "editor") {
-            const designs: CardDesign[] = [{ kind: "word", text: "PARTY", sub: "PODIUM" }, { kind: "sunburst" }, { kind: "rainbow" }];
+            // the rainbow first: it answers the wordmark the moment the title comes up
+            const designs: CardDesign[] = [{ kind: "rainbow" }, { kind: "word", text: "PARTY", sub: "PODIUM" }, { kind: "sunburst" }];
             g.stadium.crowd.cardStunt(designs[this._cardIdx++ % designs.length], 9);
             this._cardT = 15;
         }
