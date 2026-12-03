@@ -48,6 +48,8 @@ export interface EventInfo {
     controls: { keys: string[]; text: string }[];
     better: "low" | "high";
     unit: "time" | "distance" | "points";
+    /** Decimals shown for points (diving totals keep their hundredths). */
+    decimals?: number;
     /** Seed record for the game ("world record"). */
     record: number;
     color: string;
@@ -57,7 +59,7 @@ export function formatValue(info: EventInfo, v: number): string {
     if (!isFinite(v)) return info.unit === "points" ? "0" : info.unit === "time" ? "DNF" : "NM";
     if (info.unit === "time") return v.toFixed(2);
     if (info.unit === "distance") return `${v.toFixed(2)} m`;
-    return `${Math.round(v)}`;
+    return info.decimals ? v.toFixed(info.decimals) : `${Math.round(v)}`;
 }
 
 export function isBetter(info: EventInfo, a: number, b: number): boolean {
@@ -170,7 +172,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         ],
         better: "high",
         unit: "points",
-        record: 330,
+        decimals: 2,
+        record: 285,
         color: PALETTE.rose,
     },
     archery: {

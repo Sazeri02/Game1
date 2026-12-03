@@ -502,7 +502,7 @@ export function championshipStart(game: Game): void {
     const el = h(
         "div",
         {},
-        pageTitle("Summer Games", "Seven events, one medal table"),
+        pageTitle("Summer Games", "Eight events, one medal table"),
         h(
             "div",
             { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "78vh" } },
@@ -651,7 +651,7 @@ export function records(game: Game): void {
         h(
             "div",
             { class: "panel", style: { width: "min(720px, 94vw)", padding: "16px 24px" } },
-            h("table", { class: "ledger" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
+            h("table", { class: "ledger compact" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
             h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
             h(
                 "div",

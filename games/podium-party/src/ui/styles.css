@@ -724,12 +724,13 @@ img.flag {
 }
 
 /* ---------------------------------------------------------------- event tickets */
+/* eight events: two rows of four */
 .tickets {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 22px 16px;
-    max-width: min(1200px, 96vw);
+    max-width: min(700px, 96vw);
 }
 
 .ticket {
@@ -1211,6 +1212,21 @@ table.ledger .num {
 table.ledger .hint {
     line-height: 1.15;
     margin-top: 1px;
+}
+
+/* records: the holder sits beside the mark, so eight events fit a 720p window */
+table.ledger.compact td {
+    padding: 3px 10px;
+}
+
+table.ledger.compact .hint {
+    display: inline;
+    margin-left: 8px;
+}
+
+table.ledger.compact .ico {
+    width: 28px;
+    height: 28px;
 }
 
 table.ledger tr.player td {

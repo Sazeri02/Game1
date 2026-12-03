@@ -287,7 +287,8 @@ export class Diving extends FieldEvent {
         g.hud.hideRing();
         if (!d.human) {
             // a diver who misjudged the spring settles for a dive it can still finish
-            const reach = d.theta + OMEGA_TUCK * Math.max(0, this._timeLeft(d) - 0.45);
+            const tl = this._timeLeft(d);
+            const reach = d.theta + OMEGA_OPEN * tl + (OMEGA_TUCK - OMEGA_OPEN) * Math.max(0, tl - 0.42);
             while (d.planHalves > 1 && d.planHalves * Math.PI > reach) d.planHalves -= 2;
         }
         g.audio.whoosh(1.1, 0.4);
