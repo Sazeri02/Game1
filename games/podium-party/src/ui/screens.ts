@@ -58,6 +58,12 @@ export function title(game: Game): void {
     const el = h("div", { class: "title-screen", onclick: () => go() }, wordmark(), h("div", { class: "press-start" }, h("span", { class: "lamp" }), h("span", {}, touch ? "TAP TO START" : "PRESS SPACE")));
     let done = false;
     const hook = () => {
+        // another screen took over (e.g. a deep link into an event): retire quietly
+        if (!el.isConnected) {
+            done = true;
+            game.frameHooks.delete(hook);
+            return;
+        }
         if (game.input.pressed("action") || game.input.pressed("confirm")) go();
     };
     const go = () => {
