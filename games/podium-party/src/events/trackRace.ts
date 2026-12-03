@@ -34,6 +34,8 @@ interface Runner {
     stumble: number;
     dip: number;
     celebrated: boolean;
+    /** the player picked a celebration after the line: it owns the clip from here */
+    posed?: boolean;
     /** Heading to turn toward once finished (to the cameras and the main stand). */
     turnTo?: number;
     lastFoot: number;
@@ -259,6 +261,10 @@ export class TrackRace extends SportEvent {
                 const pick: ClipName | null = ctl.pressed("left") ? "celebrateFlex" : ctl.pressed("right") ? "celebrateDance" : ctl.pressed("action") ? (moves % 2 ? "celebrateJump" : "celebrateAirplane") : null;
                 if (pick) {
                     const a = mine!.a;
+                    // stop jogging it out and turn to the cameras, so the move is not overridden
+                    mine!.posed = true;
+                    mine!.celebrated = true;
+                    if (mine!.turnTo === undefined) mine!.turnTo = 1.2;
                     a.play(myPlace === 0 ? pick : moves % 2 ? "wave" : pick, { fade: 0.18 });
                     a.setExpression("joy");
                     a.squash(0.14);
@@ -696,7 +702,7 @@ export class TrackRace extends SportEvent {
                 }
             }
         } else if (r.finished) {
-            r.speed *= Math.exp(-dt * 0.75);
+            r.speed *= Math.exp(-dt * (r.posed ? 5 : 0.75));
             if (r.speed < 0.6) r.speed = 0;
         }
         r.stumble = Math.max(0, r.stumble - dt);
@@ -746,7 +752,7 @@ export class TrackRace extends SportEvent {
                 a.squash(-0.08);
                 if (r.c.isPlayer) g.audio.step(1.2);
             }
-        } else if (r.speed > 0.3) {
+        } else if (r.speed > 0.3 && !r.posed) {
             if (r.stumble > 0.25) a.play("stumble", { fade: 0.1 });
             else a.play("run", { fade: r.finished ? 0.5 : 0.2 });
         } else if (r.finished && !r.celebrated) {
