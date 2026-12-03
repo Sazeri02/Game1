@@ -28,6 +28,7 @@ export const PALETTE = {
     plum: "#7b4b8e",
     olive: "#7fa047",
     lagoon: "#3d9fc4",
+    rose: "#d65a80",
     gold: "#e8b23a",
     silver: "#b9bcc6",
     bronze: "#c27a43",

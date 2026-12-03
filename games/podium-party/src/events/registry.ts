@@ -7,6 +7,7 @@ import { Javelin } from "./javelin";
 import { Hammer } from "./hammer";
 import { Swimming } from "./swimming";
 import { Archery } from "./archery";
+import { Diving } from "./diving";
 
 export function createEvent(id: EventId, game: Game, field: Competitor[]): SportEvent {
     const info = EVENT_INFOS[id];
@@ -23,6 +24,8 @@ export function createEvent(id: EventId, game: Game, field: Competitor[]): Sport
             return new Hammer(game, info, field);
         case "swim":
             return new Swimming(game, info, field);
+        case "dive":
+            return new Diving(game, info, field);
         case "archery":
             return new Archery(game, info, field);
     }

@@ -81,6 +81,16 @@ export class Athlete {
     public effort = 0;
     /** Extra whole-body lean (radians) e.g. into a curve. */
     public bank = 0;
+    /** Somersault about the athlete's own side axis (radians, + = forward), for divers. */
+    public tumble = 0;
+    /** Twist about the athlete's long axis (radians), applied inside the somersault. */
+    public twist = 0;
+    /**
+     * When set, the athlete turns about this world point (the centre of mass in flight), which
+     * sits `pivotHeight` above the feet; the root is placed from it every frame.
+     */
+    public pivot: Vector3 | null = null;
+    public pivotHeight = 0.6;
 
     private readonly _solver: PoseSolver;
     private readonly _nodes: Map<string, TransformNode>;
@@ -429,6 +439,9 @@ export class Athlete {
         this.root.position.copyFrom(pos);
         this.heading = heading;
         this._hasPrevHead = false;
+        this.tumble = 0;
+        this.twist = 0;
+        this.pivot = null;
         this._rootFrames = 0;
         this._accel = 0;
         this._inertia.snap(0);
@@ -439,10 +452,18 @@ export class Athlete {
     public update(dt: number): void {
         if (!this._visible) return;
         dt = Math.min(dt, 1 / 20);
-        Quaternion.RotationYawPitchRollToRef(this.heading, 0, this.bank, this.root.rotationQuaternion!);
+        const q = this.root.rotationQuaternion!;
+        Quaternion.RotationYawPitchRollToRef(this.heading, this.tumble, this.bank, q);
+        if (this.twist !== 0) q.multiplyInPlace(Quaternion.RotationAxis(Vector3.UpReadOnly, this.twist));
+        if (this.pivot) {
+            const up = new Vector3(0, this.pivotHeight, 0);
+            up.rotateByQuaternionToRef(q, up);
+            this.root.position.copyFrom(this.pivot).subtractInPlace(up);
+        }
 
         const pose = this.anim.update(dt);
-        this._applyInertia(pose.rot, dt);
+        if (this.pivot) this._rootFrames = 0;
+        else this._applyInertia(pose.rot, dt);
 
         // smooth head/neck a touch for follow-through, plus look-at
         this._updateLook(dt);

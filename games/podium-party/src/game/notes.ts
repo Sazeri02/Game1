@@ -46,6 +46,11 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "turns", text: "Four perfect turns in one throw", check: (o) => stat(o, "perfectTurns") >= 4 },
         { id: "release", text: "A perfect release", check: (o) => stat(o, "perfectReleases") >= 1 },
     ],
+    dive: [
+        { id: "score", text: "Score 240 over three dives", check: (o) => mark(o) >= 240 },
+        { id: "rip", text: "Rip an entry: no splash at all", check: (o) => stat(o, "rips") >= 1 },
+        { id: "big", text: "Land a three-and-a-half somersault", check: (o) => stat(o, "bestSomersaults") >= 3.5 },
+    ],
     archery: [
         { id: "score", text: "Score 50 or more", check: (o) => mark(o) >= 50 },
         { id: "x", text: "Shoot an inner 10", check: (o) => stat(o, "innerTens") >= 1 },
@@ -69,4 +74,4 @@ export const UNLOCKS: Unlock[] = [
     { stars: 18, id: "legend", name: "Legend rivals", what: "difficulty" },
 ];
 
-export const TOTAL_STARS = 21;
+export const TOTAL_STARS = 24;

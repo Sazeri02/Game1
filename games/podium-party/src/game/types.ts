@@ -3,7 +3,7 @@ import type { Nation } from "./nations";
 import type { Rival } from "./rivals";
 import { PALETTE } from "../engine/look";
 
-export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "swim" | "archery";
+export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "swim" | "dive" | "archery";
 export type Difficulty = "easy" | "normal" | "hard" | "legend";
 
 export interface Competitor {
@@ -157,6 +157,22 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         record: 20.91,
         color: PALETTE.lagoon,
     },
+    dive: {
+        id: "dive",
+        name: "10m Platform",
+        short: "Diving",
+        venue: "pool",
+        tagline: "Ten metres up. Spin hard, open late, slip in clean.",
+        controls: [
+            { keys: ["HOLD SPACE"], text: "Crouch at the edge, let go at the top of the ring to spring" },
+            { keys: ["HOLD SPACE"], text: "In the air: hold to tuck and spin, let go to open out" },
+            { keys: ["←", "→"], text: "Stretched out: tap for a half twist" },
+        ],
+        better: "high",
+        unit: "points",
+        record: 330,
+        color: PALETTE.rose,
+    },
     archery: {
         id: "archery",
         name: "Archery",
@@ -174,4 +190,4 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
     },
 };
 
-export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "archery"];
+export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "dive", "archery"];

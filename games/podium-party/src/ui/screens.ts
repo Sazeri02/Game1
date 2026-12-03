@@ -506,7 +506,7 @@ export function championshipStart(game: Game): void {
         h(
             "div",
             { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "78vh" } },
-            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all seven events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`),
+            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all eight events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`),
             field,
             h("div", { class: "options-bar", style: { justifyContent: "flex-start", marginTop: "0" } }, difficultyGroup(game)),
             h("div", { class: "row", style: { marginTop: "24px", justifyContent: "space-between", paddingLeft: "10px" } }, backBar(() => mainMenu(game)), go)

@@ -853,6 +853,73 @@ export const CLIPS = {
         },
     },
 
+    /** Platform diver at the edge: up on the toes, arms stretched overhead, settling. */
+    platformStand: {
+        loop: true,
+        fn: (o, t, _p, d) => {
+            const br = sin(t * 2.1);
+            hipsRest(o, 0, 0.03 + 0.004 * br, 0, -0.02);
+            torso(o, -0.03, -0.04 - 0.012 * br, 0.04, 0.06);
+            arm(o, "L", 2.95, 0.12 + 0.02 * br, 0.05);
+            arm(o, "R", 2.95, 0.12 + 0.02 * br, 0.05);
+            o.setIK("legL", 1, d.hipX * 0.6, 0.15, 0.02);
+            o.setIK("legR", 1, -d.hipX * 0.6, 0.15, 0.02);
+            o.set(J.footL, 0.5);
+            o.set(J.footR, 0.5);
+        },
+    },
+
+    /** Loading the spring: amount 0 = tall, 1 = deep crouch with the arms swung back. */
+    platformSpring: {
+        loop: true,
+        fn: (o, t, p, d) => {
+            const f = smooth(p.amount);
+            const tremble = sin(t * 31) * 0.01 * f;
+            hipsRest(o, 0, 0.03 - d.legLength * 0.4 * f, -0.08 * f, 0.5 * f);
+            torso(o, 0.3 * f, 0.2 * f, -0.3 * f, -0.25 * f + tremble);
+            const sw = 2.95 - 3.7 * f;
+            arm(o, "L", sw, 0.12 + 0.1 * f, 0.05 + 0.25 * f);
+            arm(o, "R", sw, 0.12 + 0.1 * f, 0.05 + 0.25 * f);
+            o.setIK("legL", 1, d.hipX * 0.6, 0.15 - 0.05 * f, 0.02);
+            o.setIK("legR", 1, -d.hipX * 0.6, 0.15 - 0.05 * f, 0.02);
+            o.set(J.footL, 0.5 - 0.5 * f);
+            o.set(J.footR, 0.5 - 0.5 * f);
+        },
+    },
+
+    /**
+     * Platform dive in flight. amount = tuck (0 = long and straight, arms overhead, toes
+     * pointed; 1 = a tight ball, hands on the shins). The somersault itself is the root's.
+     */
+    diveAir: {
+        loop: true,
+        fn: (o, t, p, _d) => {
+            const f = smooth(p.amount);
+            const flutter = sin(t * 9) * 0.02 * (1 - f);
+            hipsRest(o, 0, 0, 0, 0);
+            torso(o, 0.42 * f - 0.05 * (1 - f), 0.35 * f, 0.3 * f, 0.25 * f + flutter);
+            // straight: arms overhead, hands together; tucked: arms wrapped round the shins
+            arm(o, "L", Math.PI * (1 - f) + 1.05 * f, -0.04 * (1 - f) + 0.22 * f, 1.45 * f, 0, 0.2 * (1 - f));
+            arm(o, "R", Math.PI * (1 - f) + 1.05 * f, -0.04 * (1 - f) + 0.22 * f, 1.45 * f, 0, 0.2 * (1 - f));
+            leg(o, "L", 2.2 * f, 2.35 * f, 0.9 - 0.3 * f, 0.03 * f);
+            leg(o, "R", 2.2 * f, 2.35 * f, 0.9 - 0.3 * f, 0.03 * f);
+        },
+    },
+
+    /** A flat landing on the water (belly flop): spread-eagle, everything wrong. */
+    diveFlop: {
+        loop: true,
+        fn: (o, t, _p, _d) => {
+            const s = sin(t * 14) * 0.08;
+            hipsRest(o, 0, 0, 0, 0);
+            torso(o, -0.25, -0.2, 0.3, 0.3);
+            arm(o, "L", 1.4 + s, 1.3, 0.3);
+            arm(o, "R", 1.4 - s, 1.3, 0.3);
+            leg(o, "L", -0.3, 0.6, 0.5, 0.5);
+            leg(o, "R", -0.3, 0.6, 0.5, 0.5);
+        },
+    },
+
     /** Treading water at the wall after a race (head above water, arms sculling). */
     tread: {
         loop: true,
