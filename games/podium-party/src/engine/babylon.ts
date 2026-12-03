@@ -50,6 +50,8 @@ export type { UniformBuffer } from "core/Materials/uniformBuffer";
 export { Texture } from "core/Materials/Textures/texture";
 export { DynamicTexture } from "core/Materials/Textures/dynamicTexture";
 export { RawTexture } from "core/Materials/Textures/rawTexture";
+export { RenderTargetTexture } from "core/Materials/Textures/renderTargetTexture";
+export type { BaseTexture } from "core/Materials/Textures/baseTexture";
 export { ImageProcessingConfiguration } from "core/Materials/imageProcessingConfiguration";
 
 export { ParticleSystem } from "core/Particles/particleSystem";

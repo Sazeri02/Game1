@@ -5,7 +5,8 @@ import { AudioSystem } from "../core/audio";
 import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
 import { Controls, Input } from "../core/input";
-import { Renderer } from "../core/renderer";
+import { Renderer, SUN } from "../core/renderer";
+import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import type { SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
@@ -123,6 +124,7 @@ export class Game {
         this.stadium = new Stadium(this.scene);
         if (this.debug.get("crowd") === "0") for (const m of this.stadium.crowd.meshes) m.setEnabled(false);
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
+        this._bakeShade();
         progress(0.55, "Letting the crowd in");
         await step();
         progress(0.7, "Athletes warming up");
@@ -230,6 +232,11 @@ export class Game {
         if (!seats.length) return;
         for (let i = 0; i < count; i++) {
             setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
+        }
+        // the photographers' pit fires off a rattle of its own
+        const lenses = this.stadium.photoLenses;
+        for (let i = 0; i < Math.ceil(count / 6); i++) {
+            setTimeout(() => this.fx.burst("flash", lenses[(Math.random() * lenses.length) | 0], 1, 0.01), Math.random() * seconds * 600);
         }
     }
 
@@ -364,6 +371,20 @@ export class Game {
     }
 
     // ------------------------------------------------------------------ venues
+    /** Debug/tuning: moves the sun and re-bakes the shade. */
+    public setSun(azDeg: number, elDeg: number): void {
+        this.renderer.setSun(azDeg, elDeg);
+        this.sky.material.setVector3("sunDir", this.renderer.sunDir.scale(-1));
+        this._bakeShade();
+    }
+
+    /** Re-bakes the sun shade for the current venue's architecture. */
+    private _bakeShade(): void {
+        const shade = this.renderer.sunShade;
+        if (this.venue === "pool" && this.pool) shade.setArea({ center: new Vector3(0, 12, 0), half: new Vector3(46, 16, 36) }, this.pool.shadeCasters);
+        else shade.setArea({ center: new Vector3(0, 12, 0), half: new Vector3(140, 20, 100) }, this.stadium.shadeCasters);
+    }
+
     public async setVenue(v: Venue): Promise<void> {
         if (v === "pool" && !this.pool) {
             this.pool = new Pool(this.scene);
@@ -372,10 +393,16 @@ export class Game {
         this.venue = v;
         this.pool?.root.setEnabled(v === "pool");
         this.stadium.root.setEnabled(v === "stadium");
-        this.sky.dome.setEnabled(v === "stadium");
-        for (const c of this.sky.clouds) c.setEnabled(v === "stadium");
+        // the hall is glazed: keep the sky (and its clouds) outside the windows
+        this.sky.dome.setEnabled(true);
+        for (const c of this.sky.clouds) c.setEnabled(true);
+        // each venue has its own afternoon sun: in the hall it comes in low through the glass
+        const sun = v === "pool" ? HALL_SUN : SUN;
+        this.renderer.setSun(sun.azimuth, sun.elevation);
+        this.sky.material.setVector3("sunDir", this.renderer.sunDir.scale(-1));
         this.scene.fogEnabled = v === "stadium";
         this.renderer.shadowRadius = v === "pool" ? 30 : 22;
+        this._bakeShade();
     }
 
     // ------------------------------------------------------------------ flow

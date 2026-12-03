@@ -1,4 +1,4 @@
-# Podium Party — Summer Games (alpha)
+# Podium Party — Summer Games (beta 0.4)
 
 A multi-event summer sports game that looks like a 1970s games broadcast printed onto paper:
 sprints, hurdles, long jump, javelin, hammer, swimming, 10 m platform diving and archery, against a
@@ -12,8 +12,8 @@ in front of a crowd you have to win over.
   grade), one print palette shared by the 3D world and the interface, and the five-band
   *podium stripe* as the single signature motif.
 
-> Alpha: every mode is feature-complete and playable end to end. Balance, audio and performance are
-> still being tuned.
+> Beta: every mode is complete, stable and playable end to end, and the venues, crowd and athletes
+> are at their intended look. Balance, audio and performance are still being tuned.
 
 ---
 
@@ -46,6 +46,7 @@ Node 20+ is required.
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
 | Showboat (100 m, when clear late) | hold `Space` | hold `X` | hold ACTION |
+| Celebrate (top three in a race) | `←` / `→` / `Space` | `A` / `B` / `X` | L / R / ACTION |
 | Pause | `Esc` / `P` | Start | pause button |
 
 **2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
@@ -62,7 +63,10 @@ programme and the TV broadcast graphics.
 |---|---|
 | **Palette** | Ink `#1f1a2e`, paper `#f6eedc`, and the stripe: vermilion `#e4472f`, tangerine `#f2913a`, butter `#f5c54a`, teal `#2a9d8f`, cobalt `#2f58b8`. Defined once in `engine/look.ts` (`PALETTE`) and mirrored as CSS tokens. |
 | **Rendering** | `PrintPass` draws ink lines from a geometry buffer (depth Laplacian for silhouettes, normal creases, near-side only, fading with distance), prints the frame onto paper (whites become stock, blacks become ink), adds grain and an uneven-press vignette. Before the ink goes down, a paired-sample ambient occlusion pass (6 symmetric depth pairs, so flat walls never self-occlude) darkens creases and contact points towards a violet ink rather than grey. `ToonPlugin` gives a crisp two-tone terminator, a cool violet shade side with 45° halftone dots, and a camera-biased key light for characters so faces stay readable. |
-| **World** | The stands are painted in the five stripe bands with the crowd dressed by section, so the bowl reads as one giant stripe. Fictional period sponsors on the boards, a lamp-matrix finish clock, a modernist skyline with a broadcast tower, lollipop and poplar trees, a banded poster sky with a flat sun. |
+| **Stadium** | An oval bowl (`world/bowl.ts`) with a lower and an upper tier painted in the five stripe bands, so the bowl reads as one giant stripe: vomitories and aisles, a marathon gate, a cantilevered roof hung from crown fins, nation flags on the rim, floodlight pylons and hand-painted fan banners on the balcony. The infield (`world/infield.ts`) holds the high-jump fan and bed, the shot circle, the pole-vault runway and the steeplechase water jump; photographers kneel past the finish line and fire flashes. Fictional period sponsors on the boards, a lamp-matrix finish clock, a modernist skyline with a broadcast tower, poplar trees and a banded poster sky. |
+| **Sun shade** | `engine/sunShade.ts` renders each venue's architecture once into a sun-space depth map; every toon material samples it, so the roof, the stands and the hall's mullions throw crisp printed shadows (violet, halftoned) over the track, the deck and the athletes. Re-baked when the venue changes. |
+| **Crowd** | `world/crowd.ts`: thin-instanced fans animated on the GPU (bob, clap when warm, jump when it boils over, a travelling wave), with printed dot eyes, sun hats and nation flags. Every seat holds a card: a 2D mosaic texture spans the bowl and fans lower, swap and raise their cards to print *SHOWTIME*, *NEW RECORD*, the winner's flag and nation code, or a turning sunburst on the title screen. Text is laid out per tier in a bold 5×7 pixel face so it reads from the broadcast cameras. |
+| **Aquatics hall** | `world/natatorium.ts`: a 1970s natatorium with a folded-plate concrete roof and ridge skylights, clerestory glass between deep fins (the low sun lays mullion stripes across the deck and the water), bucket-seat bleachers with aisles, nation bunting, dish lamps, ticking pace clocks and a sunrise supergraphic behind the diving tower. The water shader (`WaterPlugin` in `world/pool.ts`) prints an animated Voronoi caustic net on the floor and a grazing sheen with sun glints on the surface, only where the sun reaches. |
 | **Type** | Barlow Condensed heavy italic for display (the slant is speed), Barlow Semi Condensed for text, Doto dot-matrix only for clocks and marks. |
 | **Interface** | Menus are the programme: paper cards, slanted bars, hard ink shadows, the stripe tab marking focus, an accreditation pass, event tickets. In-event graphics are broadcast: scorebug, lamp clock, LED segment meters, lower thirds, results board. Screen changes wipe across in the five stripe bands. |
 | **Callouts** | One centre slot, one voice at a time. A small director (`Hud._showCallout`) queues and prioritises: starter's lamps (*On your marks / Set / GO*), rubber stamps (*Foul*, *Photo finish*), mark plates (big lamp digits with a tag: *Takes the lead*, *New game record*), place plates (gold / silver / bronze ordinal), programme slates (*Round 2 of 3*). The rainbow hero banner is kept for SHOWTIME alone, so it still means something. |
@@ -70,7 +74,7 @@ programme and the TV broadcast graphics.
 | **Print press** | The print pass also misregisters: a big moment knocks the colour plate a few pixels off the ink plate for a beat (`print.slip`), with an optional paper flash; the press inks unevenly (low-frequency mottle) and the stock has fibre and tooth. Combined with a short hit-stop and an FOV kick, impacts feel like they were printed hard. |
 | **Pictograms** | Eight event pictograms and the interface icons are drawn for this game on one rule (100-unit grid, solid head, 11-unit round-capped limbs) in `ui/icons.ts`. No emoji anywhere. |
 | **Athletes** | Chibi athletes sculpted as one continuous skinned body: knees, elbows, hips and shoulders bend as one surface, and builds and heights are real changes to the sculpt. Heads are sculpted too: full cheeks and a soft jaw, a button nose, ears, and blush painted into the skin. The kit is drawn per pixel (`engine/kit.ts`) from signed distances to every garment edge, so hems, armholes, sock tops and the nation's chest pattern print as crisp anti-aliased lines at any distance. Race bibs and ink outlines on top. |
-| **Cameras** | Each event has directed shots: lane intros, a low tracking shot that widens with speed, a finish-line long lens, a rigid side-on tracking shot for javelin and hammer flights (cut to after a beat on the release), a follow cam that tracks a dive down the tower and cuts to a low shot on the water for the entry, landing close-ups, and a staged champion shot with the field applauding behind. |
+| **Cameras** | Each event has directed shots: lane intros, a low tracking shot that widens with speed, a finish-line long lens, a rigid side-on tracking shot for javelin and hammer flights (cut to after a beat on the release), a follow cam that tracks a dive down the tower and cuts to a low shot on the water for the entry, landing close-ups, and a staged champion shot with the field applauding behind. After a race the finishers turn to the main stand and a raised telephoto from beyond the line catches the winner (or you, celebrating) from the front. |
 
 ## Game design
 
@@ -92,6 +96,11 @@ programme and the TV broadcast graphics.
 * **Something to beat** — every field attempt is laid out against the game record, the leader and your
   best, drawn on the ground; crossing one gets a call and a crowd reaction. Rival attempts can be
   fast-forwarded (`Space`), so a three-round final keeps moving.
+* **Celebrations** — finish in the top three of a race and you get a few seconds on the camera:
+  `←`, `→` and `Space` pick a celebration, the crowd cheers and the photographers fire, and a little
+  hype carries into the next event. Win, and the stands print your nation's flag.
+* **The stadium reacts** — the crowd's card stunts answer the race: SHOWTIME, a new record, the
+  winner's flag during the anthem.
 * **Coach's notes** — three goals per event (a mark, a technique, a style goal) earn stars once each.
   Stars unlock shades, gold spikes, sweatbands, a laurel wreath and the Legend rivals.
 
@@ -137,6 +146,7 @@ src/
                               paper grade, press misregistration, mottle and paper fibre)
                 kit.ts      – per-pixel kit painting from per-vertex signed distances
                 toon.ts     – cel-shading MaterialPlugin: violet shade, halftone, character key light
+                sunShade.ts – the venue's baked sun-space depth map, sampled by every toon material
   characters/   sculpt/sdf.ts, surfaceNets.ts – signed-distance sculpting kit and a surface-nets mesher
                 sculpt/body.ts – the skinned body (one skin, 17-joint weights, per-vertex kit distances),
                               sculpted hands and shoes
@@ -151,8 +161,10 @@ src/
                 rig.ts, appearance.ts
   anim/         pose.ts (pose buffers + analytic two-bone IK), clips.ts (procedural + Catmull-Rom keyed
                 clips), animator.ts (crossfade stack + masked overlay layers), spring.ts
-  world/        stadium.ts, crowd.ts (GPU-animated thin-instanced spectators), pool.ts (aquatics hall,
-                wave shader, the 10 m diving tower), sky.ts (banded poster sky), props.ts, layout.ts, geo.ts,
+  world/        stadium.ts, bowl.ts (stands, roof, gate, banners), infield.ts (field apparatus,
+                photographers), crowd.ts (GPU-animated spectators and card stunts), natatorium.ts
+                (the hall), pool.ts (water and caustics, the 10 m diving tower), sky.ts (banded poster
+                sky), props.ts, layout.ts, geo.ts,
                 paint.ts (fonts, stripe, lamp dot-matrix for in-world canvases),
                 broadcast.ts (target lines, pace bands)
   events/       base.ts (coroutine-style event scripts), fieldBase.ts, trackRace.ts, longJump.ts,
@@ -219,7 +231,7 @@ ponytails swing on springs; landings squash & stretch.
 Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?n=6&view=close`),
 `icons.html` shows the pictogram and icon sheet.
 
-## Known alpha limitations
+## Known beta limitations
 
 * AI rivals in field events and diving are mostly simulated (one rival per round is shown live).
 * No online play yet (local 2-player only); audio is synthesised placeholders.

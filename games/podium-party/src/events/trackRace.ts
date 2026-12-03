@@ -1,6 +1,6 @@
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
-import { CELEBRATIONS, DISAPPOINTMENTS } from "../anim/clips";
+import { CELEBRATIONS, DISAPPOINTMENTS, type ClipName } from "../anim/clips";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
@@ -34,6 +34,10 @@ interface Runner {
     stumble: number;
     dip: number;
     celebrated: boolean;
+    /** the player picked a celebration after the line: it owns the clip from here */
+    posed?: boolean;
+    /** Heading to turn toward once finished (to the cameras and the main stand). */
+    turnTo?: number;
     lastFoot: number;
     /** humans only: mash -> speed */
     mash: MashRunner | null;
@@ -230,18 +234,55 @@ export class TrackRace extends SportEvent {
         this._phase = "post";
         // celebrate & show results
         const winner = this._finishOrder[0];
+        // your moment: a podium finish earns a few seconds to play to the crowd
+        const mine = this._humans.find((h) => this.isP1(h.c) && !h.dq && h.finished);
+        const myPlace = mine ? this._finishOrder.indexOf(mine) : -1;
+        const celebrate = !!mine && !g.party && myPlace >= 0 && myPlace < 3;
+        const star = celebrate ? mine! : winner;
+        // the broadcast cuts to the star from in front, the crowd behind them
         g.cam.follow(
             () => {
-                const p = winner.a.position;
-                return { position: new Vector3(p.x - 4.5, 1.6, p.z + 3.5), target: new Vector3(p.x, 1.1, p.z), fov: 0.7 };
+                const p = star.a.position;
+                // a raised telephoto from beyond the line: the rest of the field stays beside, not in front
+                return { position: new Vector3(p.x + 7.5, 2.1, p.z + 1.6), target: new Vector3(p.x, 1.0, p.z), fov: 0.46 };
             },
-            false,
+            true,
             2.2,
             4
         );
         const board = this._finishOrder.map((r) => ({ name: this.short(r.c), value: r.time.toFixed(2), color: r.c.isPlayer ? TONE.great : undefined }));
         g.stadium.drawScreensList(`${this.info.name} RESULTS`, board);
-        await this.wait(3.2);
+        if (celebrate) g.hud.prompt(["\u2190", "\u2192", "SPACE"], myPlace === 0 ? "Celebrate! Play to the crowd" : "Wave to the crowd");
+        const t0 = this.time;
+        let moves = 0;
+        await this.until(() => {
+            if (celebrate && moves < 4) {
+                const ctl = g.controls(mine!.c);
+                const pick: ClipName | null = ctl.pressed("left") ? "celebrateFlex" : ctl.pressed("right") ? "celebrateDance" : ctl.pressed("action") ? (moves % 2 ? "celebrateJump" : "celebrateAirplane") : null;
+                if (pick) {
+                    const a = mine!.a;
+                    // stop jogging it out and turn to the cameras, so the move is not overridden
+                    mine!.posed = true;
+                    mine!.celebrated = true;
+                    if (mine!.turnTo === undefined) mine!.turnTo = 1.2;
+                    a.play(myPlace === 0 ? pick : moves % 2 ? "wave" : pick, { fade: 0.18 });
+                    a.setExpression("joy");
+                    a.squash(0.14);
+                    g.stadium.crowd.cheer(0.9 + 0.15 * moves, 0.5);
+                    g.audio.cheer(1 + 0.1 * moves, 2);
+                    g.cameraFlashes(18 + moves * 8, 1.2);
+                    if (moves === 0) {
+                        // the crowd remembers: a little momentum carried into the next event
+                        g.hype.add(myPlace === 0 ? 0.6 : 0.3);
+                        g.hud.popup(myPlace === 0 ? "CROWD PLEASER!" : "THEY LOVE YOU!", 50, 38, TONE.great);
+                        g.commentary.say(g.commentary.pick(["Listen to them!", "Soak it up!", "The crowd is with you!"]), 2.5);
+                    }
+                    moves++;
+                }
+            }
+            return this.time - t0 > (celebrate ? 3.8 : 3.2);
+        });
+        if (celebrate) g.hud.hidePrompt();
         const rows = this._runners.map((r) => ({
             competitor: r.c,
             value: r.dq ? NaN : r.time,
@@ -564,6 +605,12 @@ export class TrackRace extends SportEvent {
             return;
         }
         const raceT = this.time - this._gun;
+        // finished and slowing down: turn to the cameras and the main stand
+        if (r.turnTo !== undefined) {
+            let dh = r.turnTo - a.heading;
+            dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+            a.heading += dh * (1 - Math.exp(-dt * 3.2));
+        }
         // ----- speed
         if (!r.finished && this._phase === "race") {
             if (r.c.isPlayer) {
@@ -655,7 +702,7 @@ export class TrackRace extends SportEvent {
                 }
             }
         } else if (r.finished) {
-            r.speed *= Math.exp(-dt * 0.75);
+            r.speed *= Math.exp(-dt * (r.posed ? 5 : 0.75));
             if (r.speed < 0.6) r.speed = 0;
         }
         r.stumble = Math.max(0, r.stumble - dt);
@@ -705,11 +752,12 @@ export class TrackRace extends SportEvent {
                 a.squash(-0.08);
                 if (r.c.isPlayer) g.audio.step(1.2);
             }
-        } else if (r.speed > 0.3) {
+        } else if (r.speed > 0.3 && !r.posed) {
             if (r.stumble > 0.25) a.play("stumble", { fade: 0.1 });
             else a.play("run", { fade: r.finished ? 0.5 : 0.2 });
         } else if (r.finished && !r.celebrated) {
             r.celebrated = true;
+            r.turnTo = 1.2 + (Math.random() - 0.5) * 0.5;
             const rank = this._finishOrder.indexOf(r);
             if (rank === 0) {
                 a.play(CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)], { fade: 0.4 });
@@ -823,6 +871,8 @@ export class TrackRace extends SportEvent {
             g.audio.applause(4, 1);
             g.stadium.crowd.cheer(1.2, 0.5);
             g.stadium.drawClock(g.stadium.finishClock, r.time.toFixed(2));
+            // the home crowd prints the winner's flag (louder still when it is you)
+            if (r.c.isPlayer) g.stadium.crowd.cardStunt({ kind: "nation", nation: r.c.nation }, 7);
         }
         if (r.c.isPlayer) {
             const humansLeft = this._humans.some((h) => !h.finished && !h.dq);
