@@ -99,6 +99,12 @@ export class Athlete {
     private readonly _tailX = new Spring(0, 9, 0.22);
     private readonly _tailZ = new Spring(0, 9, 0.22);
     private readonly _headSmooth = new Float32Array(6);
+    // inertia: the upper body lags behind changes of speed and overshoots as it settles
+    private readonly _inertia = new Spring(0, 8.5, 0.3);
+    private readonly _prevRoot = new Vector3();
+    private _prevSpeed = 0;
+    private _rootFrames = 0;
+    private _accel = 0;
     private _lookTarget: Vector3 | null = null;
     private _lookWeight = 0;
     private _lookYaw = 0;
@@ -423,6 +429,9 @@ export class Athlete {
         this.root.position.copyFrom(pos);
         this.heading = heading;
         this._hasPrevHead = false;
+        this._rootFrames = 0;
+        this._accel = 0;
+        this._inertia.snap(0);
         this._tailX.snap(0);
         this._tailZ.snap(0);
     }
@@ -433,6 +442,7 @@ export class Athlete {
         Quaternion.RotationYawPitchRollToRef(this.heading, 0, this.bank, this.root.rotationQuaternion!);
 
         const pose = this.anim.update(dt);
+        this._applyInertia(pose.rot, dt);
 
         // smooth head/neck a touch for follow-through, plus look-at
         this._updateLook(dt);
@@ -461,6 +471,42 @@ export class Athlete {
         this._updateFace(dt);
         this._updateHair(dt, pose.rot);
         this._updateBlob();
+    }
+
+    /**
+     * Follow-through on speed changes: forward acceleration (along the heading) bends the
+     * spine, chest and neck back, braking throws them and the arms forward, and a spring lets
+     * it all overshoot and settle. Starting is damped so a sprinter's drive phase stays low.
+     */
+    private _applyInertia(rot: Float32Array, dt: number): void {
+        if (dt <= 0) return;
+        const p = this.root.position;
+        if (this._rootFrames > 0) {
+            const fx = Math.sin(this.heading);
+            const fz = Math.cos(this.heading);
+            const speed = ((p.x - this._prevRoot.x) * fx + (p.z - this._prevRoot.z) * fz) / dt;
+            if (Math.abs(speed) > 25) {
+                // a jump cut, not motion
+                this._rootFrames = 0;
+            } else {
+                if (this._rootFrames > 1) {
+                    const a = Math.max(-60, Math.min(60, (speed - this._prevSpeed) / dt));
+                    this._accel = damp(this._accel, a, 14, dt);
+                }
+                this._prevSpeed = speed;
+            }
+        }
+        this._prevRoot.copyFrom(p);
+        this._rootFrames++;
+        const a = this._accel;
+        this._inertia.target = Math.max(-0.12, Math.min(0.3, a < 0 ? -a * 0.03 : -a * 0.008));
+        const v = this._inertia.update(dt);
+        rot[J.spine * 3] += v * 0.35;
+        rot[J.chest * 3] += v * 0.45;
+        rot[J.neck * 3] += v * 0.2;
+        // the arms swing on: forward when braking
+        rot[J.shoulderL * 3] -= v * 0.9;
+        rot[J.shoulderR * 3] -= v * 0.9;
     }
 
     private _updateBlob(): void {
