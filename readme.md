@@ -9,7 +9,7 @@
 Sprint, hurdle, jump, throw, swim, dive and shoot against a cast of twelve named rivals,<br>
 in front of a crowd you have to win over.
 
-![Status: alpha](https://img.shields.io/badge/status-alpha-e4472f?style=flat-square)
+![Status: beta](https://img.shields.io/badge/status-beta%200.4-e4472f?style=flat-square)
 ![Platform: web](https://img.shields.io/badge/platform-web%20browser-2f58b8?style=flat-square)
 ![Players: 1-2](https://img.shields.io/badge/players-1%E2%80%932%20local-2a9d8f?style=flat-square)
 ![Engine: Babylon.js](https://img.shields.io/badge/engine-Babylon.js%20(from%20source)-f2913a?style=flat-square)
@@ -49,7 +49,16 @@ Around those events sit four systems that make each run play out differently:
 | **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
 
 A live commentary caption reacts to what actually happens in each event, field events end on a
-staged champion shot, and medal ceremonies and the Games finale play out at dusk.
+staged champion shot, and medal ceremonies and the Games finale play out at dusk. Finish in the top
+three of a race and you get a few seconds to celebrate your way (left, right or action pick the
+move); the crowd answers, and a little hype carries into the next event.
+
+The venues are built to be looked at. The stadium is an oval bowl with vomitories, a marathon gate
+and a cantilevered roof, and the afternoon sun throws its shadows across the stands and the track.
+Every seat holds a card, so the crowd prints pixel mosaics on cue: SHOWTIME, new records, the
+winner's flag. The infield has the high jump, shot circle, pole vault and steeplechase water jump,
+with photographers kneeling past the line. Swimming and diving move to a 1970s aquatics hall with a
+folded concrete roof, sunlit glazing and caustics printed on the pool floor.
 
 The athletes are sculpted, skinned figures: one continuous body with full-cheeked heads and kits
 printed per pixel. They move on a key-posed run cycle with weight shifts and inertia that carries
@@ -169,6 +178,7 @@ whole monorepo.
 | Half twist (diving, when stretched out) | `←` or `→` | `A` or `B` | On-screen L / R |
 | Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
 | Showboat (100 m, when clear late) | Hold `Space` | Hold `X` | Hold ACTION |
+| Celebrate (top three in a race) | `←`, `→` or `Space` | `A`, `B` or `X` | L, R or ACTION |
 | Fast-forward a rival's attempt | `Space` or `Enter` | `X` / `A` | ACTION |
 | Menus | Arrows and `Enter`, `Esc` to go back | D-pad and `A`, `B` to go back | Tap |
 | Pause | `Esc` or `P` | Start | Pause button |
@@ -218,7 +228,20 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   onto paper stock with fibre, grain and uneven press inking. On a big moment the colour plate slips
   off the ink plate for a beat, like a misregistered print. A toon material gives a crisp light/shade
   split, violet shadows with halftone dots, and a dedicated key light that keeps faces readable.
-  Contact shadows are screen-space ambient occlusion printed in violet ink, not grey.
+  Contact shadows are screen-space ambient occlusion printed in violet ink, not grey. Each venue's
+  architecture is baked once into a sun-space depth map, so the roof, the stands and the hall's
+  mullions lay crisp printed shadows across everything below them.
+- **Venues.** The stadium bowl is drawn as one stripe: lower and upper tiers in the five bands,
+  vomitories and aisles, a marathon gate, a roof hung from crown fins, nation flags, floodlight
+  pylons and hand-painted fan banners on the balcony. The aquatics hall is concrete modernism: a
+  folded-plate roof with ridge skylights, deep fins with clerestory glass, bucket-seat bleachers,
+  dish lamps, ticking pace clocks and a sunrise supergraphic behind the diving tower.
+- **Crowd.** Thousands of GPU-animated fans with printed dot eyes, sun hats and real nation flags.
+  They clap when the stadium is warm and jump up when it boils over. Every seat holds a card, and
+  the bowl turns them into animated pixel mosaics: SHOWTIME, records, the winner's flag and code,
+  a turning sunburst on the title screen.
+- **Water.** The pool floor carries an animated caustic net printed like a second ink plate; the
+  surface takes a grazing sheen and sun glints only where the light reaches it.
 - **Athletes.** Each body is sculpted from signed-distance shapes into one continuous skinned
   mesh, so knees, elbows and shoulders bend as one surface. Heads have full cheeks, a button nose
   and blush. Kit edges (hems, armholes, sock tops, chest patterns) are drawn per pixel, so they
@@ -233,7 +256,8 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   mark plates, place plates and programme slates. The rainbow banner is kept for SHOWTIME alone.
 - **Cameras.** Directed shots per event: lane intros, low tracking shots, a finish-line long lens,
   side-on flight shots for the javelin and the hammer, a follow cam down the diving tower, landing
-  close-ups and a champion shot with the field applauding behind.
+  close-ups and a champion shot with the field applauding behind. After a race the finishers turn
+  to the main stand and a raised telephoto from beyond the line catches the winner from the front.
 - **Type.** Barlow Condensed heavy italic for display, Barlow Semi Condensed for text, Doto
   dot-matrix for clocks and marks.
 - **Interface.** Slanted bars, hard ink shadows, event tickets and an accreditation pass in menus;
@@ -277,8 +301,9 @@ skeleton at runtime.
 
 ## Roadmap and known limitations
 
-Podium Party is alpha: every mode is feature-complete and playable end to end; balance, audio and
-performance are still being tuned.
+Podium Party is in beta (0.4): every mode is complete, stable and playable end to end, and the
+venues, crowd and athletes are at their intended look. Balance, audio and performance are still
+being tuned.
 
 - Audio is synthesised placeholder sound effects and music.
 - Difficulty and coach's-note thresholds have been tuned with an automated player and need human
