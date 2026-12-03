@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/title.jpg" alt="Podium Party title screen: the wordmark over a sunlit athletics stadium with athletes warming up" width="100%">
+<img src="docs/screenshots/title.jpg" alt="Podium Party title screen: the wordmark over a sunlit athletics stadium, the crowd holding up cards in rainbow stripes and athletes warming up on the bend" width="100%">
 
 # Podium Party: Summer Games
 
@@ -76,7 +76,7 @@ through the body.
     <td><b>Quick Play.</b> Eight events, each with its own pictogram and three coach's notes.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: sculpted athletes in national kits and race bibs, with a broadcast lower third naming Tomasz Wrona, The Mountain"></td>
+    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: sculpted athletes in national kits and race bibs, with a broadcast lower third naming Desmond Clarke, The Smile"></td>
     <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race late on: the leader mid-stride, the running-order chip in first place, the speed meter and a showboat prompt"></td>
   </tr>
   <tr>
@@ -84,24 +84,32 @@ through the body.
     <td><b>Showboating.</b> Clear late, you can play to the crowd, at a risk. The chip shows your place and the gap.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results-board.jpg" alt="Results board for the 100 m final with times, a new record tag, coach's notes and a rival's quote"></td>
-    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Medal ceremony at dusk with the winner on the podium and three flags raised"></td>
+    <td><img src="docs/screenshots/celebration.jpg" alt="After the 100 m: the winner faces the camera with the field beside them, a 1st 9.67 place plate, and the crowd holding up cards that spell GBR across the stand"></td>
+    <td><img src="docs/screenshots/aquatics-hall.jpg" alt="The aquatics hall: the 10 m diving tower in front of a sunrise supergraphic and the AQUATICS lettering, bleachers under tall glazing and sunlight striping the deck"></td>
+  </tr>
+  <tr>
+    <td><b>Celebrations.</b> Finish in the top three and pick your celebration; the stands print the winner's nation in cards.</td>
+    <td><b>Aquatics hall.</b> A sunrise supergraphic behind the tower, sunlit glazing and caustics printed on the pool floor.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/results-board.jpg" alt="Results board for the 100 m final: gold for the player with the reaction time, every time, three coach's notes earned and a quote from Desmond Clarke, The Smile"></td>
+    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Medal ceremony at dusk: the winner on the podium, three flags raised and the crowd spelling GBR in cards behind"></td>
   </tr>
   <tr>
     <td><b>Results board.</b> Times, records, coach's notes earned and a word from a rival.</td>
     <td><b>Medal ceremony.</b> Podium, flags and anthem, at dusk.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin run-up: the athlete draws the javelin back with the release-angle gauge at 39 degrees, the speed meter and the round leaderboard"></td>
-    <td><img src="docs/screenshots/long-jump.jpg" alt="Long jump landing close-up: a lamp-digit mark plate reading 8.45 m, personal improvement, with distance boards and leader and record lines in the sand"></td>
+    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin run-up: the athlete draws the javelin back with the release-angle gauge at 37 degrees, the speed meter and the round leaderboard"></td>
+    <td><img src="docs/screenshots/long-jump.jpg" alt="Long jump in SHOWTIME: the jumper lands past the 8 m board between the lines for your best, the leader and the game record, the stands spelling SHOWTIME in cards and the print plates knocked out of register"></td>
   </tr>
   <tr>
     <td><b>Javelin.</b> Hold to set the release angle on the run-up, then a side-on tracking shot follows the flight.</td>
-    <td><b>Long Jump.</b> Mark plates, distance boards and the lines to beat, painted in the sand.</td>
+    <td><b>Long Jump.</b> The lines to beat are painted in the sand. Light all five hype bands for SHOWTIME and the stands spell it out in cards.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/hammer.jpg" alt="Hammer thrower spinning inside the cage with the turn rhythm ring at 2 of 4 and the round leaderboard"></td>
-    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle touch: a place plate reading 3rd in 21.11 and the order at the wall"></td>
+    <td><img src="docs/screenshots/hammer.jpg" alt="Hammer thrower spinning inside the cage with the turn rhythm ring at 2 of 4, the field watching and the round leaderboard"></td>
+    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle touch: a place plate reading 3rd in 21.10 and the order at the wall"></td>
   </tr>
   <tr>
     <td><b>Hammer.</b> Four turns in rhythm, then release down the sector. Rivals' throws can be fast-forwarded.</td>
@@ -116,8 +124,8 @@ through the body.
     <td><b>Archery.</b> Aim against breathing sway and wind; the arrow-cam follows every shot to the boss.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/diving.jpg" alt="10 m platform: a diver turning somersaults in mid-air beside the tower, with the round leaderboard"></td>
-    <td><img src="docs/screenshots/diving-judges.jpg" alt="Diving result: the diver surfaces as five judges' cards read 8.0 8.0 8.0 7.5 8.0, the high and low struck out, under an A little splash stamp"></td>
+    <td><img src="docs/screenshots/diving.jpg" alt="10 m platform: a diver tucked mid-somersault in front of the hall's tall glazing and nation flags, with the round leaderboard"></td>
+    <td><img src="docs/screenshots/diving-judges.jpg" alt="Diving result: the diver surfaces as five judges' cards read 7.5, the high and low struck out, under an A little splash stamp for three and a half somersaults with a half twist"></td>
   </tr>
   <tr>
     <td><b>10 m Platform.</b> Hold to tuck and spin, let go to open out, tap left or right for a half twist.</td>
