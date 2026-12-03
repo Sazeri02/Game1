@@ -1,6 +1,20 @@
 import { Color3, Color4, DirectionalLight, Engine, FreeCamera, Scene, ShadowGenerator, Vector3, type AbstractMesh } from "../engine/babylon";
 import { PALETTE, PrintPass } from "../engine/look";
 import { ToonLighting } from "../engine/toon";
+import { SunShade } from "../engine/sunShade";
+
+/**
+ * The afternoon sun: high enough to light the faces of the far stand and the infield, low
+ * enough that the main stand's roof throws its shadow over the outside lanes.
+ * Azimuth is measured from +Z (the main stand) toward +X, in degrees.
+ */
+export const SUN = { azimuth: 38, elevation: 44 };
+
+export function sunDirection(azDeg: number, elDeg: number): Vector3 {
+    const az = (azDeg * Math.PI) / 180;
+    const el = (elDeg * Math.PI) / 180;
+    return new Vector3(-Math.sin(az) * Math.cos(el), -Math.sin(el), -Math.cos(az) * Math.cos(el));
+}
 
 export interface QualitySettings {
     shadows: boolean;
@@ -21,7 +35,10 @@ export class Renderer {
     public readonly sun: DirectionalLight;
     public readonly shadows: ShadowGenerator;
     public print: PrintPass | null = null;
-    public readonly sunDir = new Vector3(-0.45, -1, -0.62).normalize();
+    /** Baked shade of the venue architecture (see engine/sunShade.ts). */
+    public readonly sunShade: SunShade;
+    /** Direction the sunlight travels (from the sun toward the ground). */
+    public readonly sunDir = sunDirection(SUN.azimuth, SUN.elevation);
     /** Point the shadow map is centred on (usually the camera target). */
     public readonly focus = new Vector3();
     private readonly _casters: AbstractMesh[] = [];
@@ -49,6 +66,7 @@ export class Renderer {
         this.camera.inputs.clear();
 
         ToonLighting.sunDir.copyFrom(this.sunDir).scaleInPlace(-1);
+        this.sunShade = new SunShade(scene, ToonLighting.sunDir, quality.shadows ? 3072 : 2048);
         this.sun = new DirectionalLight("sun", this.sunDir.clone(), scene);
         this.sun.intensity = 1;
         this.sun.diffuse = new Color3(1, 1, 1);
@@ -70,6 +88,14 @@ export class Renderer {
 
         this.setPostProcessing(quality.post);
         window.addEventListener("resize", () => this.engine.resize());
+    }
+
+    /** Moves the sun (lighting, dynamic shadows and the baked shade). The caller re-bakes. */
+    public setSun(azDeg: number, elDeg: number): void {
+        this.sunDir.copyFrom(sunDirection(azDeg, elDeg));
+        this.sun.direction.copyFrom(this.sunDir);
+        ToonLighting.sunDir.copyFrom(this.sunDir).scaleInPlace(-1);
+        this.sunShade.setSunDirection(ToonLighting.sunDir);
     }
 
     public setPostProcessing(on: boolean): void {

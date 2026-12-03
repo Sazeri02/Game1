@@ -1,4 +1,5 @@
 import { Color3, MaterialPluginBase, StandardMaterial, Vector3, type Scene, type Material, type UniformBuffer } from "./babylon";
+import { SunShade } from "./sunShade";
 
 /**
  * Global lighting palette shared by every toon material. Tweaking these values re-tints the
@@ -45,15 +46,23 @@ export class ToonPlugin extends MaterialPluginBase {
     /** Character lighting: key light biased toward the camera. */
     public character = false;
 
+    /** Receives the baked venue shade (stands, roof, pylons). */
+    public sunShade = true;
+
     constructor(material: Material) {
-        super(material, "Toon", 250, { TOON: false, TOON_CHAR: false, CUSTOMUSERLIGHTING: false, NDOTL: false }, true, true);
+        super(material, "Toon", 250, { TOON: false, TOON_CHAR: false, TOON_SHADE: false, CUSTOMUSERLIGHTING: false, NDOTL: false }, true, true);
     }
 
     public override prepareDefines(defines: any): void {
         defines.TOON = true;
         defines.TOON_CHAR = this.character;
+        defines.TOON_SHADE = this.sunShade && !!SunShade.current;
         defines.CUSTOMUSERLIGHTING = true;
         defines.NDOTL = true;
+    }
+
+    public override getSamplers(samplers: string[]): void {
+        samplers.push("toonShadeSampler");
     }
 
     public override getClassName(): string {
@@ -71,6 +80,8 @@ export class ToonPlugin extends MaterialPluginBase {
                 { name: "toonDot", size: 3, type: "vec3" },
                 { name: "toonParams", size: 4, type: "vec4" },
                 { name: "toonParams2", size: 4, type: "vec4" },
+                { name: "toonShadeMatrix", size: 16, type: "mat4" },
+                { name: "toonShadeParams", size: 4, type: "vec4" },
             ],
             fragment: `#ifdef TOON
                 uniform vec3 toonSunDir;
@@ -81,6 +92,8 @@ export class ToonPlugin extends MaterialPluginBase {
                 uniform vec3 toonDot;
                 uniform vec4 toonParams;
                 uniform vec4 toonParams2;
+                uniform mat4 toonShadeMatrix;
+                uniform vec4 toonShadeParams;
             #endif`,
         };
     }
@@ -95,7 +108,13 @@ export class ToonPlugin extends MaterialPluginBase {
         ubo.updateColor3("toonRim", ToonLighting.rim);
         ubo.updateColor3("toonDot", ToonLighting.dot);
         ubo.updateFloat4("toonParams", this.threshold, this.softness, this.rimStrength, this.halftone);
-        ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), 0, 0, 0);
+        const shade = SunShade.current;
+        ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), shade?.bias ?? 0.001, 0, 0);
+        if (shade && this.sunShade) {
+            ubo.updateMatrix("toonShadeMatrix", shade.matrix);
+            ubo.updateFloat4("toonShadeParams", shade.enabled, shade.width, shade.height, this.character ? shade.characterStrength : 1);
+            ubo.setTexture("toonShadeSampler", shade.texture);
+        }
     }
 
     public override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
@@ -109,6 +128,30 @@ export class ToonPlugin extends MaterialPluginBase {
                 vec3 toonN = vec3(0., 1., 0.);
                 vec3 toonV = vec3(0., 0., 1.);
                 float toonLit = 0.;
+                float toonShade = 1.;
+                #ifdef TOON_SHADE
+                uniform sampler2D toonShadeSampler;
+                // baked venue shade: 2x2 bilinear depth comparison, 1 = in the sun
+                float toonShadeAt(vec3 posW, vec3 nW) {
+                    if (toonShadeParams.x < 0.5) return 1.;
+                    vec4 sp = toonShadeMatrix * vec4(posW + nW * 0.1, 1.0);
+                    vec3 sc = sp.xyz / sp.w;
+                    vec2 uv = sc.xy * 0.5 + 0.5;
+                    if (uv.x <= 0. || uv.y <= 0. || uv.x >= 1. || uv.y >= 1.) return 1.;
+                    float d = sc.z * 0.5 + 0.5 - toonParams2.y;
+                    vec2 size = toonShadeParams.yz;
+                    vec2 tp = uv * size - 0.5;
+                    vec2 f = fract(tp);
+                    vec2 b = (floor(tp) + 0.5) / size;
+                    vec2 tx = 1.0 / size;
+                    float s00 = step(d, texture2D(toonShadeSampler, b).r);
+                    float s10 = step(d, texture2D(toonShadeSampler, b + vec2(tx.x, 0.)).r);
+                    float s01 = step(d, texture2D(toonShadeSampler, b + vec2(0., tx.y)).r);
+                    float s11 = step(d, texture2D(toonShadeSampler, b + tx).r);
+                    float lit = mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+                    return mix(1., lit, toonShadeParams.w);
+                }
+                #endif
                 vec3 computeCustomDiffuseLighting(lightingInfo info, vec3 diffuseBase, float shadow) {
                     #ifdef TOON_CHAR
                     // key light: the sun, swung toward the viewer and lifted a little
@@ -116,7 +159,7 @@ export class ToonPlugin extends MaterialPluginBase {
                     #else
                     vec3 L = toonSunDir;
                     #endif
-                    float l = max(dot(toonN, L), 0.) * shadow;
+                    float l = max(dot(toonN, L), 0.) * shadow * toonShade;
                     float t = smoothstep(toonParams.x - toonParams.y, toonParams.x + toonParams.y, l);
                     toonLit = max(toonLit, t);
                     return toonSun * t;
@@ -133,6 +176,9 @@ export class ToonPlugin extends MaterialPluginBase {
                 toonN = normalW;
                 toonV = viewDirectionW;
                 toonAmbient = mix(toonGround, toonSky, clamp(normalW.y * 0.5 + 0.5, 0., 1.));
+                #ifdef TOON_SHADE
+                toonShade = toonShadeAt(vPositionW, normalW);
+                #endif
                 #endif
             `,
             // Inject the ambient (shade tint) right where the diffuse light sum is consumed.
@@ -178,6 +224,8 @@ export interface ToonOptions {
     halftone?: number;
     /** Character lighting (camera-biased key light). */
     character?: boolean;
+    /** Receive the baked venue shade (default true). */
+    sunShade?: boolean;
     alpha?: number;
     backFaceCulling?: boolean;
     /** Disable lighting entirely (flat colour). */
@@ -188,7 +236,7 @@ export interface ToonOptions {
 
 /** Creates (or reuses) a toon material. Materials with equal options are shared. */
 export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {}): StandardMaterial {
-    const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}`;
+    const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}|${opts.sunShade ?? true}`;
     const cached = materialCache.get(key);
     if (cached && cached.getScene() === scene) {
         return cached;
@@ -216,6 +264,7 @@ export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {})
         if (opts.softness !== undefined) plugin.softness = opts.softness;
         if (opts.halftone !== undefined) plugin.halftone = opts.halftone;
         plugin.character = !!opts.character;
+        plugin.sunShade = opts.sunShade ?? true;
         (mat as any).toon = plugin;
     }
     materialCache.set(key, mat);

@@ -79,6 +79,12 @@ export interface Seat {
     yaw: number;
     /** stripe band of the seat row (0..4) - fans dress in their section's colour */
     band: number;
+    /** seat row (0 = front) */
+    row?: number;
+    /** position along the row, 0..1 round the bowl */
+    s?: number;
+    /** curb parameter of the seat */
+    u?: number;
 }
 
 /** Per band: the section colour plus tints - the stands read as one big printed stripe. */

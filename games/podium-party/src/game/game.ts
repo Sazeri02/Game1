@@ -123,6 +123,7 @@ export class Game {
         this.stadium = new Stadium(this.scene);
         if (this.debug.get("crowd") === "0") for (const m of this.stadium.crowd.meshes) m.setEnabled(false);
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
+        this._bakeShade();
         progress(0.55, "Letting the crowd in");
         await step();
         progress(0.7, "Athletes warming up");
@@ -364,6 +365,20 @@ export class Game {
     }
 
     // ------------------------------------------------------------------ venues
+    /** Debug/tuning: moves the sun and re-bakes the shade. */
+    public setSun(azDeg: number, elDeg: number): void {
+        this.renderer.setSun(azDeg, elDeg);
+        this.sky.material.setVector3("sunDir", this.renderer.sunDir.scale(-1));
+        this._bakeShade();
+    }
+
+    /** Re-bakes the sun shade for the current venue's architecture. */
+    private _bakeShade(): void {
+        const shade = this.renderer.sunShade;
+        if (this.venue === "pool" && this.pool) shade.setArea({ center: new Vector3(0, 8, 0), half: new Vector3(48, 16, 38) }, this.pool.shadeCasters);
+        else shade.setArea({ center: new Vector3(0, 12, 0), half: new Vector3(140, 20, 100) }, this.stadium.shadeCasters);
+    }
+
     public async setVenue(v: Venue): Promise<void> {
         if (v === "pool" && !this.pool) {
             this.pool = new Pool(this.scene);
@@ -376,6 +391,7 @@ export class Game {
         for (const c of this.sky.clouds) c.setEnabled(v === "stadium");
         this.scene.fogEnabled = v === "stadium";
         this.renderer.shadowRadius = v === "pool" ? 30 : 22;
+        this._bakeShade();
     }
 
     // ------------------------------------------------------------------ flow

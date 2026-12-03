@@ -3,6 +3,7 @@ import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
+import { STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
 import { FONT_BODY, FONT_DISPLAY, dotMatrix, paperFill, stripe } from "./paint";
 
@@ -23,27 +24,6 @@ const COLORS = {
     wall: hex("#e2d5bc"),
     steel: hex("#5d5874"),
     ink: hex(PALETTE.ink),
-};
-
-/** Which stripe band a seat row belongs to (lower tier rows 0-15, upper tier 16-28). */
-function bandOfRow(row: number): number {
-    if (row < 6) return 0;
-    if (row < 11) return 1;
-    if (row < 16) return 2;
-    if (row < 22) return 3;
-    return 4;
-}
-
-/** Radius offsets (from the inner curb) of the stand structure. */
-const STAND = {
-    front: TRACK_WIDTH + 5.2,
-    lowerRows: 16,
-    lowerDepth: 0.85,
-    lowerRise: 0.48,
-    concourse: 2.4,
-    upperRows: 13,
-    upperDepth: 0.85,
-    upperRise: 0.62,
 };
 
 export interface StadiumScreen {
@@ -67,9 +47,11 @@ export class Stadium {
     public readonly finishClock: StadiumScreen;
     /** Meshes that should cast shadows (props near the action). */
     public readonly shadowCasters: Mesh[] = [];
+    /** Architecture baked into the sun shade (stands, roof, pylons...). */
+    public readonly shadeCasters: Mesh[] = [];
     /** Meshes that receive shadows (ground surfaces). */
     public readonly receivers: Mesh[] = [];
-    private readonly _flags: Mesh[] = [];
+    public readonly bowl: BowlBuild;
     private _t = 0;
     /** A sample of seat positions for camera-flash effects. */
     public readonly flashSeats: Vector3[] = [];
@@ -80,12 +62,19 @@ export class Stadium {
         this._buildTrack();
         this._buildInfield();
         this._buildFieldEvents();
-        const seats = this._buildStands();
+        this.bowl = buildBowl(_scene);
+        for (const m of this.bowl.meshes) this._add(m);
+        this.shadeCasters.push(...this.bowl.shadeCasters);
+        const seats = this.bowl.seats.filter((st, i) => {
+            // occupancy: fuller near the front and along the home straight
+            const h = Math.sin(i * 12.9898) * 43758.5453;
+            const r = h - Math.floor(h);
+            const main = st.z > 30 ? 0.08 : 0;
+            return r < (st.row !== undefined && st.row < 16 ? 0.74 : 0.6) + main;
+        });
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats);
         for (const m of this.crowd.meshes) m.parent = this.root;
-        this._buildRoof();
-        this._buildLights();
         this._buildScreens();
         this.finishClock = this._buildFinishClock();
         this._buildSurroundings();
@@ -302,7 +291,10 @@ export class Stadium {
             boards.vertex(x, 0, z, [1, 1, 1], -su, 0);
             boards.vertex(x, 1.1, z, [1, 1, 1], -su, 1);
         }
-        for (let i = 0; i < list.length - 1; i++) boards.quad(i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1);
+        for (let i = 0; i < list.length - 1; i++) {
+            if (inGate(list[i]) || inGate(list[i + 1])) continue;
+            boards.quad(i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1);
+        }
         boards.orient((x, _y, z) => [-x, 0, -z]);
         const boardMat = toonMaterial(s, "boards", { rim: 0, halftone: 0.3 });
         const adTex = canvasTexture(s, "adTex", 2048, 128, (ctx, w, h) => this._paintAds(ctx, w, h));
@@ -594,212 +586,6 @@ export class Stadium {
         }
     }
 
-    // ------------------------------------------------------------------ stands & crowd
-    private _buildStands(): Seat[] {
-        const s = this._scene;
-        const seats: Seat[] = [];
-        const g = new GeoBuilder();
-        // profile (offset, height) of the stepped bowl
-        const prof: { o: number; y: number; seat: boolean; tier: number; row: number }[] = [];
-        let o = STAND.front;
-        let y = 1.1;
-        prof.push({ o, y: 0, seat: false, tier: 0, row: -1 });
-        prof.push({ o, y, seat: false, tier: 0, row: -1 });
-        for (let r = 0; r < STAND.lowerRows; r++) {
-            o += STAND.lowerDepth;
-            prof.push({ o, y, seat: true, tier: 0, row: r });
-            y += STAND.lowerRise;
-            prof.push({ o, y, seat: false, tier: 0, row: r });
-        }
-        o += STAND.concourse;
-        prof.push({ o, y, seat: false, tier: 2, row: -1 });
-        y += 2.2;
-        prof.push({ o, y, seat: false, tier: 2, row: -1 });
-        for (let r = 0; r < STAND.upperRows; r++) {
-            o += STAND.upperDepth;
-            prof.push({ o, y, seat: true, tier: 1, row: STAND.lowerRows + r });
-            y += STAND.upperRise;
-            prof.push({ o, y, seat: false, tier: 1, row: STAND.lowerRows + r });
-        }
-        o += 1.0;
-        prof.push({ o, y, seat: false, tier: 2, row: -1 });
-        const backO = o;
-        const topY = y;
-
-        const samples = ovalSamples(56, 14);
-        // skip the corner where the sprint chute runs into the bowl (marathon gate)
-        const inGate = (u: number) => {
-            const p = ovalAt(u);
-            const x = p.x + p.nx * STAND.front;
-            const z = p.z + p.nz * STAND.front;
-            return x < -40 && z > 22;
-        };
-        const list = [...samples, samples[0]];
-        // Every step face gets its own vertices so colours stay crisp (no tread/riser gradients).
-        // Seat rows are painted in the five stripe bands: the podium stripe wraps the whole bowl.
-        const faceColor = (k: number): Color3 => {
-            const a = prof[k];
-            const b = prof[k + 1];
-            if (k === 0) return COLORS.ink;
-            const tread = a.y === b.y;
-            const row = b.row >= 0 ? b.row : a.row;
-            if (row < 0 || a.tier === 2 || b.tier === 2) return tread ? COLORS.stairs : mixColor(COLORS.stairs, COLORS.ink, 0.12);
-            const band = COLORS.bands[bandOfRow(row)];
-            return tread ? band : mixColor(band, COLORS.ink, 0.28);
-        };
-        for (let i = 0; i < list.length - 1; i++) {
-            if (inGate(list[i]) || inGate(list[i + 1])) continue;
-            const p0 = ovalAt(list[i]);
-            const p1 = ovalAt(list[i + 1]);
-            for (let k = 0; k < prof.length - 1; k++) {
-                const c = faceColor(k);
-                const a = prof[k];
-                const b = prof[k + 1];
-                const v0 = g.vertex(p0.x + p0.nx * a.o, a.y, p0.z + p0.nz * a.o, c);
-                const v1 = g.vertex(p1.x + p1.nx * a.o, a.y, p1.z + p1.nz * a.o, c);
-                const v2 = g.vertex(p1.x + p1.nx * b.o, b.y, p1.z + p1.nz * b.o, c);
-                const v3 = g.vertex(p0.x + p0.nx * b.o, b.y, p0.z + p0.nz * b.o, c);
-                g.quad(v0, v1, v2, v3);
-            }
-        }
-        g.orient((x, _y, z) => {
-            const len = Math.hypot(x, z) || 1;
-            return [(-x / len) * 0.8, 1, (-z / len) * 0.8];
-        });
-        // outer back wall
-        const wallStart = g.vertexCount;
-        for (const u of list) {
-            const p = ovalAt(u);
-            g.vertex(p.x + p.nx * backO, 0, p.z + p.nz * backO, COLORS.wall);
-            g.vertex(p.x + p.nx * backO, topY + 3, p.z + p.nz * backO, COLORS.wall);
-        }
-        for (let i = 0; i < list.length - 1; i++) {
-            const a = wallStart + i * 2;
-            g.quad(a, a + 2, a + 3, a + 1);
-        }
-        g.orient((x, _y, z) => [x, 0, z], (g.indices.length / 1) - (list.length - 1) * 6);
-        const mesh = g.build("stands", s, toonMaterial(s, "stands", { rim: 0.05 }), { flat: true });
-        this._add(mesh);
-
-        // seats for the crowd
-        const seatSamples: number[] = [];
-        const perimeterAt = (off: number) => 2 * TRACK.straight + 2 * Math.PI * (TRACK.radius + off);
-        let seed = 3;
-        const rnd = () => {
-            seed = (seed * 16807) % 2147483647;
-            return seed / 2147483647;
-        };
-        void seatSamples;
-        for (let i = 1; i < prof.length; i++) {
-            const pp = prof[i];
-            if (!pp.seat) continue;
-            const off = pp.o - (pp.tier === 0 ? STAND.lowerDepth : STAND.upperDepth) * 0.45;
-            const per = perimeterAt(off);
-            const spacing = 0.72;
-            const count = Math.floor(per / spacing);
-            for (let k = 0; k < count; k++) {
-                if (rnd() > (pp.tier === 0 ? 0.8 : 0.62)) continue;
-                // walk along the inner curb parameter proportionally
-                const uu = (k / count) * (2 * TRACK.straight + 2 * Math.PI * TRACK.radius);
-                if (inGate(uu)) continue;
-                const p = ovalAt(uu);
-                const x = p.x + p.nx * off;
-                const z = p.z + p.nz * off;
-                // aisles
-                const aisle = Math.floor(uu / 11) !== Math.floor((uu + 0.9) / 11);
-                if (aisle) continue;
-                seats.push({ x, y: pp.y - 0.02, z, yaw: Math.atan2(-p.nx, -p.nz), band: bandOfRow(pp.row) });
-            }
-        }
-        return seats;
-    }
-
-    private _buildRoof(): void {
-        const s = this._scene;
-        const g = new GeoBuilder();
-        const inner = STAND.front + 15;
-        const outer = STAND.front + 44;
-        const samples = ovalSamples(56, 14);
-        this._ribbon(g, [inner, inner + 0.4, outer], [27.5, 27.9, 29], (_u, oi) => (oi === 0 ? COLORS.roof : mixColor(COLORS.roof, hex(PALETTE.paperDeep), 0.6)), samples);
-        g.orient(() => [0, -1, 0]);
-        const roofUnder = g.build("roofUnder", s, toonMaterial(s, "roof", { rim: 0.05 }));
-        this._add(roofUnder);
-        const top = new GeoBuilder();
-        this._ribbon(top, [inner, outer], [27.6, 29.1], () => hex(PALETTE.paperDeep), samples);
-        top.orient(() => [0, 1, 0]);
-        this._add(top.build("roofTop", s, toonMaterial(s, "roofTop", {})));
-        // fascia band with colourful stripes
-        // fascia: the podium stripe runs all the way round the roof edge
-        const fascia = new GeoBuilder();
-        const bands = COLORS.bands;
-        const y0 = 25.6;
-        const bh = 0.4;
-        for (let b = 0; b < bands.length; b++) {
-            const yTop = 27.6 - b * bh;
-            this._ribbon(fascia, [inner, inner], [yTop, yTop - bh], () => bands[b], samples);
-        }
-        this._ribbon(fascia, [inner, inner], [y0 + 0.0, y0 - 0.5], () => COLORS.ink, samples);
-        fascia.orient((x, _y, z) => [-x, 0, -z]);
-        this._add(fascia.build("fascia", s, toonMaterial(s, "fascia", { halftone: 0 })));
-
-        // flags on the roof edge
-        const flagColors = [...PALETTE.stripe, PALETTE.paper, PALETTE.plum, PALETTE.olive].map(hex);
-        const pole = toonMaterial(s, "steel", { color: COLORS.steel });
-        const per = 2 * TRACK.straight + 2 * Math.PI * TRACK.radius;
-        for (let i = 0; i < 28; i++) {
-            const u = (i / 28) * per;
-            const p = ovalAt(u);
-            const x = p.x + p.nx * (inner + 1);
-            const z = p.z + p.nz * (inner + 1);
-            const mast = CreateCylinder("flagMast", { diameter: 0.18, height: 6, tessellation: 6 }, s);
-            mast.position.set(x, 30.5, z);
-            mast.material = pole;
-            this._add(mast);
-            const flag = CreatePlane("flag", { width: 3.2, height: 2, sideOrientation: Mesh.DOUBLESIDE }, s);
-            flag.position.set(x, 32.4, z);
-            flag.rotation.y = Math.atan2(p.nx, p.nz) + Math.PI / 2;
-            flag.setPivotPoint(new Vector3(-1.6, 0, 0));
-            flag.material = toonMaterial(s, `flag${i % 8}`, { color: flagColors[i % 8], backFaceCulling: false, rim: 0.05 });
-            this._add(flag);
-            this._flags.push(flag);
-        }
-    }
-
-    private _buildLights(): void {
-        const s = this._scene;
-        const steel = toonMaterial(s, "steel", { color: COLORS.steel });
-        const glow = toonMaterial(s, "lamp", { color: new Color3(1, 1, 0.92), unlit: true });
-        const LS = TRACK.straight / 2;
-        for (const [x, z] of [
-            [LS + 30, 62],
-            [-LS - 30, 62],
-            [LS + 30, -62],
-            [-LS - 30, -62],
-        ]) {
-            const mast = CreateCylinder("lightMast", { diameterTop: 0.9, diameterBottom: 1.6, height: 52, tessellation: 8 }, s);
-            mast.position.set(x, 26, z);
-            mast.material = steel;
-            this._add(mast);
-            const head = new GeoBuilder();
-            for (let r = 0; r < 3; r++) {
-                for (let c = 0; c < 5; c++) {
-                    head.box((c - 2) * 1.7, r * 1.5, 0, 1.4, 1.2, 0.3, [1, 1, 1]);
-                }
-            }
-            const hm = head.build("lamps", s, glow);
-            hm.position.set(x, 52, z);
-            hm.lookAt(new Vector3(0, 0, 0));
-            hm.rotation.x += 0.5;
-            this._add(hm);
-            const frame = CreateCylinder("frame", { diameter: 9, height: 5, tessellation: 4 }, s);
-            frame.scaling.set(1, 1, 0.08);
-            frame.position.set(x, 53.5, z);
-            frame.material = steel;
-            frame.lookAt(new Vector3(0, 53.5, 0));
-            this._add(frame);
-        }
-    }
-
     private _buildScreens(): void {
         const s = this._scene;
         const LS = TRACK.straight / 2;
@@ -1018,10 +804,6 @@ export class Stadium {
     public update(dt: number): void {
         this._t += dt;
         this.crowd.update(dt);
-        for (let i = 0; i < this._flags.length; i++) {
-            const f = this._flags[i];
-            f.rotation.x = Math.sin(this._t * 2.1 + i) * 0.08;
-            f.scaling.y = 1 + Math.sin(this._t * 3.3 + i * 1.7) * 0.04;
-        }
+        this.bowl.update(dt);
     }
 }

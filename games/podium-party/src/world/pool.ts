@@ -66,6 +66,8 @@ export class Pool {
     private _ropes: Mesh | null = null;
     private readonly _racing: Mesh[] = [];
     private _t = 0;
+    /** Architecture baked into the sun shade. */
+    public readonly shadeCasters: Mesh[] = [];
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("pool", _scene);
