@@ -50,6 +50,9 @@ uniform vec4 gradeParams;
 uniform vec4 extraParams;
 // x: registration slip (px, impacts)  y: ink density mottle  z: paper fibre  w: flash (0..1)
 uniform vec4 pressParams;
+// x: AO radius in px at 1 m  y: strength  z: depth range (m)  w: enabled
+uniform vec4 aoParams;
+uniform vec3 aoTint;
 
 float depthAt(vec2 uv) {
     float d = abs(texture2D(depthSampler, uv).r);
@@ -86,9 +89,34 @@ void main(void) {
         col.b = texture2D(textureSampler, vUV - slip).b;
     }
 
+    float dc = depthAt(vUV);
+
+    // ---------------------------------------------------------------- ambient occlusion
+    // Pairs of samples on opposite sides of the pixel. Inverse depth is affine across any
+    // plane in screen space, so for a flat or convex surface the pair's mean equals the
+    // centre; only creases and contacts (where something stands in front close by) push the
+    // mean nearer. Big depth steps are ignored so nothing haloes against the far stands.
+    if (aoParams.w > 0.5 && dc < 1e4) {
+        float wc = 1.0 / dc;
+        float rpx = clamp(aoParams.x / dc, 2.5, 70.0);
+        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float occ = 0.0;
+        for (int k = 0; k < 6; k++) {
+            float fk = float(k);
+            float ang = (fk + jitter) * 0.5236 + fk * 1.7;
+            float rad = rpx * (0.3 + 0.7 * fract(fk * 0.618 + jitter * 0.5));
+            vec2 o = vec2(cos(ang), sin(ang)) * rad * texel;
+            float w1 = 1.0 / depthAt(vUV + o);
+            float w2 = 1.0 / depthAt(vUV - o);
+            float dz = dc - 2.0 / (w1 + w2);
+            occ += smoothstep(0.0, aoParams.z * 0.35, dz) * (1.0 - smoothstep(aoParams.z, aoParams.z * 3.0, dz));
+        }
+        occ = clamp(occ / 6.0, 0.0, 1.0) * aoParams.y;
+        col *= mix(vec3(1.0), aoTint, occ);
+    }
+
     // ---------------------------------------------------------------- ink lines
     float ink = 0.0;
-    float dc = depthAt(vUV);
     if (extraParams.y > 0.5) {
         // hand-printed line: the stroke swells and thins a little along its length
         float swell = 0.78 + 0.5 * vnoise(pp / 7.0);
@@ -182,6 +210,11 @@ export class PrintPass {
     public slip = 0;
     /** Paper flash 0..1 (set by impacts, decays on its own). */
     public flash = 0;
+    /** Ambient occlusion strength (0 disables it). */
+    public ao = 0.62;
+    /** World radius (m) the occlusion looks around. */
+    public aoRadius = 0.42;
+    public aoTint = paletteColor("#6c5c9a");
     public inkColor = paletteColor(PALETTE.ink);
     public paperColor = paletteColor(PALETTE.paper);
 
@@ -204,7 +237,7 @@ export class PrintPass {
         const pp = new PostProcess(
             "print",
             "printPass",
-            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams"],
+            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "aoParams", "aoTint"],
             ["depthSampler", "normalSampler"],
             1,
             camera,
@@ -237,6 +270,10 @@ export class PrintPass {
             effect.setFloat4("extraParams", this.vignette, hasInk ? 1 : 0, 45, 260);
             const px = Math.max(1, h / 720);
             effect.setFloat4("pressParams", this.slip * px, this.mottle, this.fibre, this.flash);
+            const fov = (camera as any).fov ?? 0.8;
+            const focal = h / (2 * Math.tan(fov / 2));
+            effect.setFloat4("aoParams", focal * this.aoRadius, this.ao, this.aoRadius, hasInk && this.ao > 0 ? 1 : 0);
+            effect.setColor3("aoTint", this.aoTint);
 
         };
         this.postProcess = pp;
