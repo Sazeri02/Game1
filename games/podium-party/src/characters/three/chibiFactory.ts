@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Appearance } from "../appearance";
+import { sculptHead } from "../sculpt/head";
 import { BODY, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type FaceNodeName, type JointName } from "../rig";
 
 // Colours are authored as sRGB hex values and consumed as-is by Babylon's StandardMaterial,
@@ -91,6 +92,60 @@ function finishCrisp(geo: THREE.BufferGeometry, paint: ColorFn): THREE.BufferGeo
         }
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+}
+
+/**
+ * The sculpted head (../sculpt/head.ts) as a vertex-coloured geometry: skin with a soft blush
+ * on the cheeks and a warmer nose tip. The lower face's normals lean forward, the trick
+ * cel-shaded games use so a face stays clean and lit instead of growing a shadow "beard"
+ * under the chin.
+ */
+function sculptedHead(R: number, centre: THREE.Vector3, skin: string): THREE.BufferGeometry {
+    const h = sculptHead(R);
+    const n = h.positions.length / 3;
+    const pos = new Float32Array(n * 3);
+    const nrm = new Float32Array(n * 3);
+    const colors = new Float32Array(n * 3);
+    const base = col(skin);
+    const blush = mix(skin, "#ee5f5a", 0.42);
+    const nose = mix(skin, "#e07f6a", 0.22);
+    const c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+        const x = h.positions[i * 3];
+        const y = h.positions[i * 3 + 1];
+        const z = h.positions[i * 3 + 2];
+        pos[i * 3] = x + centre.x;
+        pos[i * 3 + 1] = y + centre.y;
+        pos[i * 3 + 2] = z + centre.z;
+        let nx = h.normals[i * 3];
+        let ny = h.normals[i * 3 + 1];
+        let nz = h.normals[i * 3 + 2];
+        // the face: front-facing and below the brow
+        const front = Math.max(0, Math.min(1, (z / R - 0.25) / 0.45)) * Math.max(0, Math.min(1, (0.25 - y / R) / 0.4));
+        ny += front * 0.55;
+        nz += front * 0.75;
+        const nl = Math.hypot(nx, ny, nz);
+        nrm[i * 3] = nx / nl;
+        nrm[i * 3 + 1] = ny / nl;
+        nrm[i * 3 + 2] = nz / nl;
+        c.copy(base);
+        for (const ch of h.cheeks) {
+            const d2 = ((x - ch[0]) ** 2) / (0.2 * R) ** 2 + ((y - ch[1]) ** 2) / (0.13 * R) ** 2 + ((z - ch[2]) ** 2) / (0.2 * R) ** 2;
+            const t = Math.exp(-d2 * 1.3);
+            if (t > 0.01) c.lerp(blush, t);
+        }
+        const dn = Math.hypot(x - h.nose[0], y - h.nose[1], z - h.nose[2]) / (0.13 * R);
+        if (dn < 1) c.lerp(nose, (1 - dn) * (1 - dn));
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    g.setIndex(new THREE.BufferAttribute(h.indices, 1));
     return g;
 }
 
@@ -286,7 +341,6 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     };
 
     const skin = app.skin;
-    const skinShade = shade(app.skin, 0.9);
     // The torso, neck and limbs are not built here: the body is one sculpted, skinned surface
     // (../sculpt/body.ts). This factory authors the head, face, hair and attachments.
 
@@ -294,23 +348,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     const R = BODY.headRadius;
     const HC = new THREE.Vector3(0, BODY.headCenter, 0.015);
     const headParts: THREE.BufferGeometry[] = [];
-    headParts.push(finish(place(ellipsoid(R * 1.05, R * 0.97, R, 28, 20), HC), skin));
-    // ears
-    for (const side of [1, -1]) {
-        headParts.push(finish(place(ellipsoid(0.035, 0.055, 0.045, 12, 8), [side * R * 1.03, HC.y - 0.01, HC.z - 0.01]), skin));
-    }
-    // nose
-    headParts.push(finish(place(ellipsoid(0.026, 0.022, 0.022, 10, 8), [0, HC.y - 0.045, HC.z + R * 0.98]), skinShade));
-    // cheeks
-    for (const side of [1, -1]) {
-        const dir = new THREE.Vector3(side * 0.55, -0.35, 0.76).normalize();
-        const p = dir.clone().multiplyScalar(R * 0.99).add(HC);
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-        const g = ellipsoid(0.032, 0.019, 0.01, 12, 8);
-        g.applyQuaternion(q);
-        g.translate(p.x, p.y, p.z);
-        headParts.push(finish(g, mix(skin, "#e8695a", 0.38)));
-    }
+    headParts.push(sculptedHead(R, HC, skin));
 
     // ---------------- hair ----------------
     const hair = app.hair;
@@ -485,10 +523,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- face nodes ----------------
     const face = {} as Record<FaceNodeName, THREE.Object3D>;
-    const faceNode = (name: FaceNodeName, parent: THREE.Object3D, dir: THREE.Vector3, dist: number) => {
+    const headShape = sculptHead(R);
+    // `lift` is how far off the sculpted surface (as a fraction of the head radius) a node sits
+    const faceNode = (name: FaceNodeName, parent: THREE.Object3D, dir: THREE.Vector3, lift: number) => {
         const o = new THREE.Object3D();
         o.name = name;
         dir.normalize();
+        const dist = headShape.surface([dir.x, dir.y, dir.z]) + lift * R;
         o.position.copy(dir.clone().multiplyScalar(dist).add(HC));
         o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
         parent.add(o);
@@ -504,7 +545,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     const mouthDark = "#3a1a24";
 
     for (const side of [1, -1] as const) {
-        const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), R * 0.985);
+        const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new THREE.Vector3(side * 0.34, 0.02, 0.94), -0.012);
         const open = new THREE.Group();
         open.name = "open";
         // a thin rim of eye-white behind the iris keeps eyes readable on every skin tone
@@ -554,7 +595,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             eye.add(ring);
         }
 
-        const brow = faceNode(side === 1 ? "browL" : "browR", joints.head, new THREE.Vector3(side * 0.35, 0.3, 0.9), R * 1.0);
+        const brow = faceNode(side === 1 ? "browL" : "browR", joints.head, new THREE.Vector3(side * 0.35, 0.3, 0.9), 0.0);
         const bm = new THREE.Mesh(capsule(0.012, 0.045, 6, 3).rotateZ(Math.PI / 2), faceMat(app.hairStyle === "bald" ? shade(app.skin, 0.55) : app.hair));
         bm.position.z = 0.006;
         brow.add(bm);
@@ -565,7 +606,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         joints.head.add(bridge);
     }
 
-    const mouth = faceNode("mouth", joints.head, new THREE.Vector3(0, -0.36, 0.93), R * 0.985);
+    const mouth = faceNode("mouth", joints.head, new THREE.Vector3(0, -0.36, 0.93), -0.012);
     const mouthVariant = (name: string, mesh: THREE.Object3D) => {
         mesh.name = name;
         mesh.visible = name === "smile";
