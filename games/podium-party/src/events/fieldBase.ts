@@ -7,6 +7,14 @@ import type { ReplayRequest } from "../game/replay";
 import { SportEvent } from "./base";
 import { flagDataUrl } from "../game/nations";
 import { TONE } from "../ui/tone";
+import { RetakeCard } from "../ui/retake";
+
+/** Crowd bands a retake costs (of five). */
+const RETAKE_COST = 2;
+/** Seconds the offer stays on the table. */
+const RETAKE_TIME = 5;
+/** Test harness: the automated player calls for a retake whenever it is offered (URL flag `?retake=1`). */
+const BOT_RETAKE = new URLSearchParams(location.search).get("retake") === "1";
 
 /**
  * Shared structure for field events (long jump, javelin, hammer): three rounds, the player
@@ -22,6 +30,10 @@ export abstract class FieldEvent extends SportEvent {
     /** Unit after a mark in captions (" m" for distances). */
     protected unitSuffix = " m";
     private _linesCompetitor: Competitor | null = null;
+    /** One retake per event: the director only has so much tape. */
+    private _retaken = false;
+    /** True while the retake offer is on screen (the test harness waits on it). */
+    public offering = false;
     /** Per-event direction for the replay director (e.g. the hammer is filmed from the open side of the cage). */
     protected replayExtra: Partial<ReplayRequest> = {};
     /** The commentator's lines over the broadcast replay of a human attempt. */
@@ -164,7 +176,8 @@ export abstract class FieldEvent extends SportEvent {
             for (const me of humans) {
                 if (this.game.party) this.game.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
                 this.prepareLines(me);
-                const v = await this.attempt(me, false);
+                let v = await this.attempt(me, false);
+                if (await this._offerRetake(me, v)) v = await this.attempt(me, false);
                 this._callMark(me, v);
                 this.addMark(me, v);
                 this.showBoard();
@@ -172,6 +185,56 @@ export abstract class FieldEvent extends SportEvent {
                 this.returnToBench(me);
             }
         }
+    }
+
+    /**
+     * Crowd hype is currency: after a foul or a bust, the director offers a second take for two
+     * of the five bands. Once per event, solo play only (the bands are shared in party mode).
+     * Resolves true if the player took it.
+     */
+    private async _offerRetake(me: Competitor, v: number): Promise<boolean> {
+        const g = this.game;
+        if (g.party || this._retaken || g.hype.value < RETAKE_COST) return false;
+        const mine = this.best(me);
+        const rivals = this.field.filter((o) => o !== me).map((o) => this.best(o)).filter((x) => isFinite(x));
+        const lead = rivals.length ? Math.max(...rivals) : NaN;
+        const bust = (g.input.bot && BOT_RETAKE) || !isFinite(v) || (isFinite(mine) ? v < mine * 0.9 : isFinite(lead) && v < lead * 0.8);
+        if (!bust) return false;
+        const cm = g.commentary;
+        cm.say(cm.pick(["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
+        let take = false;
+        let keep = false;
+        const card = new RetakeCard(`${this.info.name} · ${this.round}/${this.rounds}`, 2, g.hype.value, RETAKE_COST, () => (take = true), () => (keep = true));
+        g.hud.custom("retake", card.el);
+        g.hud.touch(["a"], "RETAKE");
+        const t0 = this.time;
+        this.offering = true;
+        await this.until(() => {
+            const age = this.time - t0;
+            card.setTime(1 - age / RETAKE_TIME);
+            if (g.input.bot) {
+                take = BOT_RETAKE;
+                return age > (BOT_RETAKE ? 1.4 : 0.4);
+            }
+            // a short grace so a mashing thumb doesn't spend the crowd's goodwill by accident
+            if (age > 0.45 && g.input.pressed("action")) take = true;
+            if (age > 0.45 && g.input.pressed("right")) keep = true;
+            return take || keep || age > RETAKE_TIME;
+        });
+        this.offering = false;
+        g.hud.custom("retake", null);
+        g.hud.hidePrompt();
+        g.hud.touch(null);
+        if (!take) return false;
+        this._retaken = true;
+        this.bump("retakes");
+        g.hype.add(-RETAKE_COST);
+        g.audio.bandHit();
+        g.audio.whoosh(0.8, 0.4);
+        g.hud.stamp("Retake", { tone: TONE.info, sub: "The crowd paid for another take", ms: 1500 });
+        g.commentary.say(cm.pick(["Second take. Make it count.", "The crowd has bought you another go.", "From the top."]), 2.4);
+        await this.wait(1.4);
+        return true;
     }
 
     /**

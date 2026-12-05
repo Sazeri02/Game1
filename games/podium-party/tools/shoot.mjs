@@ -54,6 +54,7 @@ await page.evaluate(async (ev) => {
 }, event);
 
 for (let i = 0; i < 60 && !(await page.evaluate(() => !!window.__game._event)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
+if (opt("hype", "")) await page.evaluate((h) => window.__game.hype.add(h), Number(opt("hype", "0")));
 const isField = await page.evaluate(() => !window.__game._event?._runners);
 if (isField) {
     await fieldMode();
@@ -122,6 +123,7 @@ async function fieldMode() {
         const st = await page.evaluate(() => {
             const e = window.__game._event;
             const j = e?._jump ?? e?._throw ?? e?._shot ?? e?._dive;
+            if (e?.offering) return { phase: "retake" };
             return j && (j.c?.isPlayer ?? j.p1) ? { phase: j.phase, speed: +(j.speed ?? 0).toFixed(2), x: +(j.x ?? 0).toFixed(1), mark: j.mark } : { phase: "none" };
         });
         if (st.phase !== cur) {
