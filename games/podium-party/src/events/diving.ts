@@ -64,6 +64,10 @@ interface Dive {
     openErr: number;
     springAt: number;
     human: boolean;
+    /** Replay clock (take seconds) at take-off and at the water. */
+    takeAt: number;
+    entryAt: number;
+    apex: boolean;
 }
 
 /** Judges' marks round to the nearest half point. */
@@ -196,6 +200,9 @@ export class Diving extends FieldEvent {
             openErr: bot ? 0 : noise() * (0.08 + 0.45 * (1 - k)) * (1 - 0.4 * trait(c, "nerve")),
             springAt: bot ? 0.84 : 0.84 + noise() * 0.16 * (1 - k),
             human: human && !bot,
+            takeAt: 0,
+            entryAt: 0,
+            apex: false,
         };
         this._dive = d;
         a.setVisible(true);
@@ -205,6 +212,7 @@ export class Diving extends FieldEvent {
         a.setExpression("determined");
         a.lookAt(null);
         g.hud.custom("judges", null);
+        if (c.isPlayer) g.replay.begin([a]);
         g.hud.lowerThird("", this.flag(c), c.name, this.attemptNote(c, this.round));
         // looking up at the platform, then in close at the edge
         g.cam.shot({ position: new Vector3(TOWER.edgeX + 5.5, TOWER.topY - 2.4, 9.5), target: new Vector3(TOWER.edgeX - 0.6, TOWER.topY + 0.7, 0), fov: 0.58 }, true);
@@ -293,6 +301,8 @@ export class Diving extends FieldEvent {
         }
         g.audio.whoosh(1.1, 0.4);
         if (d.c.isPlayer) {
+            d.takeAt = g.replay.time;
+            g.replay.mark(perfect ? "BIG SPRING" : d.power > 0.6 ? "TAKE-OFF" : "LOST THE SPRING", { cam: "close", slow: 0.4, hold: 1.0, core: 0.5 });
             this.stats.bestSpring = Math.max(this.stats.bestSpring ?? 0, d.power);
             if (perfect) {
                 g.hud.popup("Big spring!", 50, 40, TONE.great);
@@ -336,6 +346,7 @@ export class Diving extends FieldEvent {
                 d.twistTarget += Math.PI;
                 d.halfTwists++;
                 g.audio.swish(1.3);
+                g.replay.mark(d.halfTwists > 1 ? "TWISTING" : "HALF TWIST", { cam: "tele", slow: 0.5, hold: 0.6, core: 0.5 });
             }
         } else {
             // the AI tucks straight away and opens when the rest of the fall, stretched out,
@@ -364,6 +375,10 @@ export class Diving extends FieldEvent {
         a.effort = d.tuck;
         if (d.c.isPlayer && d.human) g.hud.litKey("HOLD SPACE", d.tuckOn);
 
+        if (!d.apex && d.vel.y < 0 && d.c.isPlayer) {
+            d.apex = true;
+            g.replay.mark("", { cam: "tele", slow: 0.55, hold: 0.8, core: 0.5 });
+        }
         // ---- the lowest point of the body, from its pose and angle
         const up = Math.cos(d.theta);
         const headSide = (a.dims.height - a.pivotHeight + 0.32) * (1 - 0.5 * d.tuck);
@@ -398,6 +413,22 @@ export class Diving extends FieldEvent {
             a.setExpression("wince");
         }
         // ---- the splash says it all
+        const splash = (): void => this._splash(at, rip, cannonball, flat, err);
+        splash();
+        if (flat || cannonball) g.impact(flat ? "heavy" : "medium", { stop: true });
+        if (d.c.isPlayer) {
+            d.entryAt = g.replay.time;
+            g.replay.mark(rip ? "RIP ENTRY" : flat ? "SMACK!" : cannonball ? "CANNONBALL" : err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
+        }
+        // a low shot on the water for the entry
+        g.cam.shot({ position: new Vector3(at.x + 2.6, 1.15, 6.2), target: new Vector3(at.x, 0.45, 0), fov: 0.6 });
+        g.cam.stiffness = 3;
+        g.cam.targetStiffness = 4;
+    }
+
+    /** The water's reaction to an entry: a rip barely moves it, a smack throws it. Also re-played by the broadcast replay. */
+    private _splash(at: Vector3, rip: boolean, cannonball: boolean, flat: boolean, err: number): void {
+        const g = this.game;
         if (rip) {
             g.fx.burst("splash", at, 14, 0.12, 0.55);
             g.audio.splash(0.25);
@@ -406,16 +437,22 @@ export class Diving extends FieldEvent {
             g.fx.burst("spray", at, 60, 0.5, 1.2);
             g.audio.splash(1);
             if (flat) g.audio.thud(0.9);
-            g.impact(flat ? "heavy" : "medium", { stop: true });
         } else {
             const n = Math.round(30 + 110 * clamp(err / 0.8, 0, 1));
             g.fx.burst("splash", at, n, 0.2 + 0.35 * clamp(err / 0.8, 0, 1), 0.9 + 0.6 * clamp(err / 0.8, 0, 1));
             g.audio.splash(0.45 + 0.4 * clamp(err / 0.8, 0, 1));
         }
-        // a low shot on the water for the entry
-        g.cam.shot({ position: new Vector3(at.x + 2.6, 1.15, 6.2), target: new Vector3(at.x, 0.45, 0), fov: 0.6 });
-        g.cam.stiffness = 3;
-        g.cam.targetStiffness = 4;
+    }
+
+    protected override replayLines = {
+        ok: ["From the top: spring, spin, and the water. Here it is again.", "The judges got one look. You get a slow one.", "Watch the hands as it comes round. Lovely, or close to it.", "Ten metres is a long way to be wrong. Or right. Replay."],
+        foul: ["That's one for the highlight reel. Not that highlight reel.", "Let's look at exactly where the plan came apart.", "The water won that one. Here's how."],
+    };
+
+    protected override async replayAttempt(c: Competitor, v: number): Promise<void> {
+        const d = this._dive;
+        // from just before the spring to a beat after the water closes over the diver
+        await super.replayAttempt(c, v, d && d.entryAt > 0 ? { from: Math.max(0, d.takeAt - 1.0), to: d.entryAt + 1.0, dist: 9, base: "tele", air: true } : {});
     }
 
     // ------------------------------------------------------------------ results

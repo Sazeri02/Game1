@@ -121,7 +121,7 @@ async function fieldMode() {
         }
         const st = await page.evaluate(() => {
             const e = window.__game._event;
-            const j = e?._jump ?? e?._throw ?? e?._shot;
+            const j = e?._jump ?? e?._throw ?? e?._shot ?? e?._dive;
             return j && (j.c?.isPlayer ?? j.p1) ? { phase: j.phase, speed: +(j.speed ?? 0).toFixed(2), x: +(j.x ?? 0).toFixed(1), mark: j.mark } : { phase: "none" };
         });
         if (st.phase !== cur) {
@@ -166,11 +166,12 @@ async function replayShots(budget) {
         await page.evaluate((d) => window.__game.advance(d, 1 / 30, false), Math.max(0, s - t - 0.1));
         await page.evaluate(() => window.__game.advance(0.1, 1 / 30, true));
         t = s;
+        await page.waitForTimeout(450);
         const file = `${out}/${event}-replay-${String(s).replace(".", "_")}.jpg`;
         await page.screenshot({ path: file, type: "jpeg", quality: 88 });
         const r = await page.evaluate(() => {
             const rp = window.__game.replay;
-            return { tp: +rp._tp.toFixed(2), mode: rp._mode, rate: +rp._rate.toFixed(2), from: +rp._from.toFixed(2), to: +rp._to.toFixed(2), playing: rp.playing };
+            return { tp: +rp._tp.toFixed(2), mode: rp._mode, rate: +rp._rate.toFixed(2), from: +rp._from.toFixed(2), to: +rp._to.toFixed(2), playing: rp.playing, f: [rp._f.x, rp._f.y, rp._f.z].map((v) => +v.toFixed(2)), cam: [window.__game.cam.position, window.__game.cam.target].map((v) => [v.x, v.y, v.z].map((n) => +n.toFixed(1))), hips: (() => { const p = rp._req.focus.root.getAbsolutePosition(); return [p.x, p.y, p.z].map((v) => +v.toFixed(2)); })() };
         });
         console.log("rshot", file, JSON.stringify(r));
     }
