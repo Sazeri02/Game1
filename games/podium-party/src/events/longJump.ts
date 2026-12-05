@@ -5,7 +5,8 @@ import { flagDataUrl } from "../game/nations";
 import type { Competitor } from "../game/types";
 import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
-import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { FieldRunup } from "./runup";
 import { FieldEvent } from "./fieldBase";
 import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
@@ -31,13 +32,19 @@ interface Jump {
     vmax: number;
     err: number;
     lastFoot: number;
+    /** the stride, for the human jumper */
+    runup: FieldRunup | null;
+    /** how far into the flight the legs-out reach was made, and what it was worth (metres) */
+    reachU: number;
+    reachBonus: number;
+    reached: boolean;
 }
 
 export class LongJump extends FieldEvent {
     private _jump: Jump | null = null;
-    private readonly _runner = new MashRunner(11.8);
     private readonly _props: Mesh[] = [];
     private _slowmoDone = false;
+    private _runup: FieldRunup | null = null;
 
     protected setup(): void {
         const half = LJ.pitWidth / 2 + 0.15;
@@ -57,6 +64,7 @@ export class LongJump extends FieldEvent {
 
     public dispose(): void {
         for (const p of this._props) p.dispose();
+        this._runup?.dispose();
         this.lines?.dispose();
         this.game.hud.speedlines(0);
     }
@@ -88,7 +96,8 @@ export class LongJump extends FieldEvent {
         a.teleport(new Vector3(startX, 0, LJ.z), Math.PI / 2);
         a.play("ready", { fade: 0.2 });
         a.setExpression("determined");
-        this._runner.speed = 0;
+        this._runup?.dispose();
+        this._runup = null;
         g.input.resetMash();
         g.input.consumeMash();
         this._slowmoDone = false;
@@ -110,14 +119,20 @@ export class LongJump extends FieldEvent {
             vmax: 9.7 + 1.55 * c.skill + difficultyFactor(g) * 0.25 + noise() * 0.15,
             err: Math.abs(noise()) * (0.12 + 0.35 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             lastFoot: 0,
+            runup: null,
+            reachU: 0,
+            reachBonus: 0,
+            reached: false,
         };
         this._jump = j;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(j), true, 4, 6);
         if (c.isPlayer) {
-            g.hud.prompt(["←", "→"], "Mash to sprint down the runway");
+            this._runup = j.runup = new FieldRunup(g, a, 10.4);
+            g.hud.prompt(["←", "→"], "Tap on the beat down the runway");
             g.hud.touch(["l", "r", "a"], "JUMP");
-            await this.until(() => g.input.consumeMash().good > 0 || g.input.bot);
+            await this.until(() => j.runup!.wantsStart());
+            j.runup.begin();
         } else {
             await this.wait(1.2);
         }
@@ -127,6 +142,8 @@ export class LongJump extends FieldEvent {
         g.hud.hideGauge();
         g.hud.hideMeter();
         g.hud.touch(null);
+        this._runup?.dispose();
+        this._runup = null;
         return j.mark;
     }
 
@@ -150,14 +167,10 @@ export class LongJump extends FieldEvent {
         switch (j.phase) {
             case "run": {
                 if (isP) {
-                    this._runner.update(dt, g.input.consumeMash(), g.input.mashRate(0.55));
-                    j.speed = this._runner.speed;
-                    g.hud.meter(j.speed / this._runner.maxSpeed, `${(j.speed * 3.6).toFixed(0)} km/h`);
+                    j.speed = j.runup!.update(dt);
                     g.hud.speedlines((j.speed - 9) / 3);
-                    a.effort = clamp(this._runner.rate / 12, 0, 1);
-                    if (a.expression !== "effort") a.setExpression("effort");
                     const toBoard = LJ.boardX - (j.x + 0.15);
-                    if (toBoard < 9) g.hud.prompt(["SPACE"], toBoard > 0 ? `Take off at the board, ${toBoard.toFixed(1)} m to go` : "JUMP!");
+                    if (toBoard < 9) g.hud.prompt(["SPACE"], toBoard > 0 ? `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go` : "JUMP!");
                     if (g.input.pressed("action")) this._takeoff(j);
                     else if (g.input.bot && j.x + 0.15 + j.speed * dt >= LJ.boardX - 0.05) {
                         j.x = LJ.boardX - 0.2;
@@ -173,10 +186,9 @@ export class LongJump extends FieldEvent {
                 }
                 j.x += j.speed * dt;
                 a.position.x = j.x;
-                a.anim.params.phase += (j.speed * dt) / runStrideLength(j.speed);
+                if (!isP) a.anim.params.phase += (j.speed * dt) / runStrideLength(j.speed);
                 a.anim.params.speed = clamp(j.speed / 10.5, 0, 1);
-                a.play("run", { fade: 0.2 });
-                this._steps(j);
+                if (!isP) a.play("run", { fade: 0.2 });
                 if (j.phase === "run" && j.x > LJ.pitStartX - 0.6) {
                     // ran through without jumping
                     j.foul = true;
@@ -200,7 +212,10 @@ export class LongJump extends FieldEvent {
             }
             case "air": {
                 const u = clamp(j.t / j.flightT, 0, 1);
-                j.x = j.takeoffX + (j.landX - 0.35 - j.takeoffX) * u;
+                if (isP) this._reach(j, u);
+                // the reach pulls the landing in smoothly rather than snapping it
+                const pull = j.reached ? j.reachBonus * clamp((u - j.reachU) / Math.max(0.08, 1 - j.reachU), 0, 1) : 0;
+                j.x = j.takeoffX + (j.landX + pull - 0.35 - j.takeoffX) * u;
                 a.position.x = j.x;
                 a.position.y = 4 * j.height * u * (1 - u);
                 if (!j.foul) this.trackLines(j.x + 0.35 - LJ.boardX);
@@ -210,6 +225,11 @@ export class LongJump extends FieldEvent {
                     g.slowMo(0.3, 0.45);
                 }
                 if (u >= 1) {
+                    if (j.reached && !j.foul) {
+                        j.landX += j.reachBonus;
+                        j.mark = j.landX - LJ.boardX;
+                    }
+                    g.hud.hidePrompt();
                     a.position.y = 0;
                     j.phase = "land";
                     j.t = 0;
@@ -233,12 +253,44 @@ export class LongJump extends FieldEvent {
         }
     }
 
-    private _steps(j: Jump): void {
-        if (!j.c.isPlayer) return;
-        const step = Math.floor(j.a.anim.params.phase * 2);
-        if (step !== j.lastFoot) {
-            j.lastFoot = step;
-            this.game.audio.step(0.6 + (j.speed / 12) * 0.5);
+    /**
+     * Legs out! Late in the flight (in the slow-mo) SPACE throws the feet forward for the sand. Too
+     * soon and you sit down early; the sand takes the distance back.
+     */
+    private _reach(j: Jump, u: number): void {
+        const g = this.game;
+        if (j.reached || j.foul) return;
+        const w = g.hype.window;
+        const GOOD = 0.72;
+        const PERFECT = 0.84 - 0.02 * (w - 1);
+        const bot = g.input.bot;
+        if (u >= GOOD) g.hud.prompt(["SPACE"], "Legs out!");
+        const press = bot ? u >= 0.88 : g.input.pressed("action");
+        if (!press) return;
+        j.reached = true;
+        g.hud.hidePrompt();
+        j.reachU = u;
+        if (u < GOOD) {
+            j.reachBonus = -0.28;
+            g.hud.popup("Sat down early!", 50, 62, TONE.bad);
+            g.audio.aww();
+            j.a.setExpression("wince", 1.2);
+            g.commentary.say(g.commentary.pick(["Sat down in mid-air! The sand is not impressed.", "Legs out far too soon.", "That was a very early landing."]), 3);
+        } else if (u < PERFECT) {
+            j.reachBonus = 0.1;
+            g.hud.popup("Legs out", 50, 62, TONE.good);
+        } else if (u <= 0.97) {
+            j.reachBonus = 0.3;
+            g.hud.popup("LEGS OUT!", 50, 62, TONE.great);
+            g.audio.perfect();
+            g.impact("light");
+            j.a.squash(0.18);
+            if (this.isP1(j.c)) {
+                g.hype.add(0.7);
+                this.bump("perfectReaches");
+            }
+        } else {
+            j.reachBonus = 0;
         }
     }
 
@@ -249,6 +301,11 @@ export class LongJump extends FieldEvent {
         j.takeoffX = j.x;
         j.foul = j.x + 0.15 > LJ.boardX;
         j.angle = 8;
+        // the plant: did the take-off foot come down on the beat? It decides how much speed survives
+        // into the air (a flat-footed plant bleeds it).
+        const plant = j.runup?.judge();
+        if (plant) j.speed *= plant.quality === "perfect" ? 1.025 : plant.quality === "good" ? 1 : 0.93;
+        j.runup?.dispose();
         g.setTimeScale(0.3);
         j.a.squash(-0.12);
         g.audio.thud(0.4);
@@ -258,6 +315,14 @@ export class LongJump extends FieldEvent {
             const off = LJ.boardX - (j.x + 0.15);
             const perfect = off < 0.08 * g.hype.window;
             if (!j.foul) g.hud.popup(perfect ? "PERFECT BOARD!" : `-${off.toFixed(2)} m`, 50, 60, perfect ? TONE.great : TONE.paper);
+            if (plant && !j.foul) {
+                const line = { perfect: "On the beat!", good: "Solid plant", off: "Flat-footed" }[plant.quality];
+                g.hud.popup(line, 50, 69, plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
+                if (plant.quality === "perfect") {
+                    g.audio.perfect();
+                    if (this.isP1(j.c)) g.hype.add(0.5);
+                }
+            }
             g.impact(perfect && !j.foul ? "medium" : "light");
             if (this.isP1(j.c)) {
                 if (j.foul) {

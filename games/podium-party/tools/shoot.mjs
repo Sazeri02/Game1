@@ -1,6 +1,8 @@
 // Headless playtest + screenshot harness (uses the system Chrome through playwright-core).
 //
 //   node tools/shoot.mjs <eventId> [--bot] [--hq] [--lean-forever] [--out dir] [--at 3,6,9] [--url http://127.0.0.1:5173]
+//   field events (longJump, javelin...): --shots run+2,air+0.4,land+0.3 captures when the player's
+//   attempt has been in <phase> for <n> seconds (the bot plays unless you omit --bot)
 //   --hq: 1920x1080 with shadows and ink outlines (for README screenshots); default is fast/low
 //
 // Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
@@ -44,6 +46,13 @@ await page.evaluate(async (ev) => {
     g.runEvent(ev, field).then((o) => (g.__outcome = o ?? "none"));
 }, event);
 
+for (let i = 0; i < 60 && !(await page.evaluate(() => !!window.__game._event)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
+const isField = await page.evaluate(() => !window.__game._event?._runners);
+if (isField) {
+    await fieldMode();
+    await browser.close();
+    process.exit(0);
+}
 for (let i = 0; i < 60 && !(await page.evaluate(() => window.__game._event?._runners?.length)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
 if (args.includes("--lean-forever")) {
     // test: the bot never lets go of LEAN, so it pitches onto its face
@@ -84,3 +93,49 @@ const info = await page.evaluate(() => {
 });
 console.log(JSON.stringify(info));
 await browser.close();
+
+async function fieldMode() {
+    const wanted = opt("shots", "run+2,air+0.3,land+0.3")
+        .split(",")
+        .map((x) => ({ phase: x.split("+")[0], off: Number(x.split("+")[1] ?? 0), done: false }));
+    const maxSim = Number(opt("max", "120"));
+    const key = (i) => (i % 2 ? "Space" : "Enter");
+    let simT = 0;
+    let cur = "";
+    let inPhase = 0;
+    let tap = 0;
+    while (simT < maxSim && wanted.some((w) => !w.done)) {
+        const st = await page.evaluate(() => {
+            const e = window.__game._event;
+            const j = e?._jump ?? e?._throw;
+            return j && j.c.isPlayer ? { phase: j.phase, speed: +j.speed.toFixed(2), x: +j.x.toFixed(1), mark: j.mark } : { phase: "none" };
+        });
+        if (st.phase !== cur) {
+            cur = st.phase;
+            inPhase = 0;
+            console.log(`t=${simT.toFixed(1)} phase=${cur} v=${st.speed ?? ""} x=${st.x ?? ""} mark=${st.mark ?? ""}`);
+        }
+        for (const w of wanted) {
+            if (!w.done && w.phase === cur && inPhase >= w.off) {
+                w.done = true;
+                await page.evaluate(() => window.__game.advance(0.04));
+                const file = `${out}/${event}-${w.phase}-${w.off}.jpg`;
+                await page.screenshot({ path: file, type: "jpeg", quality: 88 });
+                console.log("shot", file);
+            }
+        }
+        if (cur === "none" || cur === "wait") {
+            // click through intro cards / wait for the attempt
+            const k = key(tap++);
+            await page.keyboard.down(k);
+            await page.evaluate(() => window.__game.advance(0.05, 1 / 30, false));
+            await page.keyboard.up(k);
+            simT += 0.05;
+        }
+        await page.evaluate(() => window.__game.advance(0.1, 1 / 30, false));
+        simT += 0.1;
+        inPhase += 0.1;
+    }
+    const o = await page.evaluate(() => window.__game.__outcome);
+    console.log("done at", simT.toFixed(1), JSON.stringify(o)?.slice(0, 200));
+}
