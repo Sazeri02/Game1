@@ -23,6 +23,7 @@ import { NATIONS, nationByCode, randomName } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save } from "./save";
 import { Hype } from "./hype";
+import { Replay } from "./replay";
 import { Commentary } from "./commentary";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
@@ -45,6 +46,7 @@ export class Game {
     public readonly fx: FX;
     public readonly hype: Hype;
     public readonly commentary: Commentary;
+    public readonly replay: Replay;
     public sky!: Sky;
     public mood!: MoodDirector;
     public stadium!: Stadium;
@@ -91,6 +93,7 @@ export class Game {
         this.fx = new FX(this.renderer.scene);
         this.hype = new Hype(this);
         this.commentary = new Commentary(this);
+        this.replay = new Replay(this);
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
         this.input.bot = this.debug.get("bot") === "1";
@@ -197,9 +200,12 @@ export class Game {
             this.ui.update();
         }
         for (const hook of Array.from(this.frameHooks)) hook(realDt);
-        const steps = this._event && !this._paused ? Math.max(1, Math.round(this.fastForward)) : 1;
+        // a broadcast replay drives the recorded athletes itself: the event's script is parked
+        const replaying = this.replay.playing;
+        if (replaying && !this._paused) this.replay.update(realDt);
+        const steps = this._event && !this._paused && !replaying ? Math.max(1, Math.round(this.fastForward)) : 1;
         for (let k = 0; k < steps; k++) {
-            if (!this._paused) {
+            if (!this._paused && !replaying) {
                 try {
                     this._event?.update(dt, realDt);
                 } catch (e) {
@@ -212,9 +218,10 @@ export class Game {
                 this._ceremony?.update(dt, realDt);
                 this._attract?.update(dt, realDt);
             }
-            for (const a of this._athletes.values()) a.update(dt);
+            for (const a of this._athletes.values()) if (!(replaying && this.replay.owns(a))) a.update(dt);
+            if (!replaying && dt > 0) this.replay.capture(dt);
             this.stadium.update(dt);
-            if (this._event) {
+            if (this._event && !replaying) {
                 this.hype.update(dt);
                 this.audio.setBandHype(this.hype.value / Hype.MAX, this.hype.active);
             }
@@ -224,6 +231,7 @@ export class Game {
         this.commentary.update(realDt);
         this.mood?.update(realDt);
         this.cam.update(this._paused ? 0 : realDt * steps);
+        this.replay.late();
         this.renderer.print?.tick(realDt);
         this.renderer.focus.copyFrom(this.cam.target);
         this.renderer.updateShadows();
@@ -449,6 +457,7 @@ export class Game {
 
     /** Called after results to clean up the event scene. */
     public endEvent(): void {
+        this.replay.cancel();
         if (this._event) {
             this._event.abort();
             this._event.dispose();

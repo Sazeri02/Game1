@@ -43,6 +43,10 @@ export class Javelin extends FieldEvent {
     private _runup: FieldRunup | null = null;
     private readonly _javelin: Mesh;
     private readonly _props: Mesh[] = [];
+    protected override replayLines = {
+        ok: ["Watch the block, then the hand. Everything comes through the arm.", "Spear's-eye view of that one.", "Another look at the release. That's textbook, or close to it.", "And away it goes, one more time."],
+        foul: ["Over the line. The replay doesn't lie.", "The arc is lovely; the foot is not.", "Let's see how far past the line that was.", "Right, that's a foul in high definition."],
+    };
     private _slow = false;
     private _trail: TrailMesh | null = null;
 
@@ -142,6 +146,7 @@ export class Javelin extends FieldEvent {
             await this.until(() => runup.wantsStart());
             t.runup = runup;
             runup.begin();
+            g.replay.begin([a], [this._javelin]);
         } else {
             await this.wait(1.2);
         }
@@ -300,6 +305,7 @@ export class Javelin extends FieldEvent {
                 }
             }
         }
+        if (plant && !t.foul) g.replay.mark(plant.quality === "perfect" ? "SOLID BLOCK" : plant.quality === "off" ? "ARM ONLY" : "", { cam: "close", slow: 0.4 });
         t.runup?.dispose();
         g.setTimeScale(0.35);
         g.hud.speedlines(0);
@@ -334,6 +340,9 @@ export class Javelin extends FieldEvent {
             } else if (inZone) g.hype.add(0.3);
         }
         g.audio.whoosh(1.6, 0.5);
+        const clean = Math.abs(t.angle - 40) <= 1.5 * g.hype.window;
+        g.replay.mark(t.foul ? "OVER THE LINE" : clean ? "PERFECT RELEASE" : inZone ? "RELEASE" : "RELEASE?", { cam: "close", slow: 0.25 });
+        g.replay.mark("", { cam: "prop", slow: 0.6, at: 0.45 });
         // rigid tracking in flight (it is fast-forwarded), soften again on landing
         g.cam.follow(() => this._shot(t), false, 40, 50);
         this._trail?.dispose();

@@ -3,6 +3,8 @@
 //   node tools/shoot.mjs <eventId> [--bot] [--hq] [--lean-forever] [--out dir] [--at 3,6,9] [--url http://127.0.0.1:5173]
 //   field events (longJump, javelin...): --shots run+2,air+0.4,land+0.3 captures when the player's
 //   attempt has been in <phase> for <n> seconds (the bot plays unless you omit --bot)
+//   --rshots 1,2.5,4: when the player's broadcast replay starts, capture at those seconds of replay
+//   (real time; also prints the playhead, camera mode and playback rate)
 //   --hq: 1920x1080 with shadows and ink outlines (for README screenshots); default is fast/low
 //
 // Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
@@ -23,6 +25,10 @@ const hq = args.includes("--hq");
 const out = resolve(opt("out", "tools/out"));
 const base = opt("url", "http://127.0.0.1:5173");
 const at = opt("at", "2,5,8").split(",").map(Number);
+const rshots = opt("rshots", "")
+    .split(",")
+    .filter(Boolean)
+    .map(Number);
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({
@@ -88,6 +94,7 @@ for (const s of at) {
     await page.screenshot({ path: file, type: "jpeg", quality: 88 });
     console.log("shot", file);
 }
+if (rshots.length) await replayShots(2000);
 console.log("band:", await page.evaluate(() => { const a = window.__game.audio; return JSON.stringify({ state: a._ctx?.state, band: a._band?.name, level: +(a._band?.level ?? 0).toFixed(2) }); }));
 const info = await page.evaluate(() => {
     const e = window.__game._event;
@@ -106,7 +113,12 @@ async function fieldMode() {
     let cur = "";
     let inPhase = 0;
     let tap = 0;
-    while (simT < maxSim && wanted.some((w) => !w.done)) {
+    if (rshots.length) wanted.length = 0;
+    while (simT < maxSim && (rshots.length || wanted.some((w) => !w.done))) {
+        if (rshots.length && (await page.evaluate(() => window.__game.replay.playing))) {
+            await replayShots(0);
+            return;
+        }
         const st = await page.evaluate(() => {
             const e = window.__game._event;
             const j = e?._jump ?? e?._throw;
@@ -140,4 +152,26 @@ async function fieldMode() {
     }
     const o = await page.evaluate(() => window.__game.__outcome);
     console.log("done at", simT.toFixed(1), JSON.stringify(o)?.slice(0, 200));
+}
+
+// waits (up to `budget` steps of 0.1 s) for the replay to begin, then writes the requested shots
+async function replayShots(budget) {
+    for (let i = 0; i < budget && !(await page.evaluate(() => window.__game.replay.playing)); i++) await page.evaluate(() => window.__game.advance(0.1, 1 / 30, false));
+    if (!(await page.evaluate(() => window.__game.replay.playing))) {
+        console.log("no replay started");
+        return;
+    }
+    let t = 0;
+    for (const s of rshots) {
+        await page.evaluate((d) => window.__game.advance(d, 1 / 30, false), Math.max(0, s - t - 0.1));
+        await page.evaluate(() => window.__game.advance(0.1, 1 / 30, true));
+        t = s;
+        const file = `${out}/${event}-replay-${String(s).replace(".", "_")}.jpg`;
+        await page.screenshot({ path: file, type: "jpeg", quality: 88 });
+        const r = await page.evaluate(() => {
+            const rp = window.__game.replay;
+            return { tp: +rp._tp.toFixed(2), mode: rp._mode, rate: +rp._rate.toFixed(2), from: +rp._from.toFixed(2), to: +rp._to.toFixed(2), playing: rp.playing };
+        });
+        console.log("rshot", file, JSON.stringify(r));
+    }
 }

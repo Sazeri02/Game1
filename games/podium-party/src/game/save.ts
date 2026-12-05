@@ -15,7 +15,7 @@ export interface SaveData {
     profile: { name: string; nation: string; appearance: Appearance };
     /** Second player for party mode. */
     profile2: { name: string; nation: string; appearance: Appearance };
-    settings: { master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean };
+    settings: { master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
     medals: { gold: number; silver: number; bronze: number };
@@ -41,7 +41,7 @@ function defaults(): SaveData {
         version: 1,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
-        settings: { master: 0.8, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true },
+        settings: { master: 0.8, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
         records: {},
         personalBests: {},
         medals: { gold: 0, silver: 0, bronze: 0 },

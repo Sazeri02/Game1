@@ -3,6 +3,7 @@ import type { ClipName } from "../anim/clips";
 import { PALETTE } from "../engine/look";
 import { FieldLines, type TargetSpec } from "../world/broadcast";
 import type { Competitor } from "../game/types";
+import type { ReplayRequest } from "../game/replay";
 import { SportEvent } from "./base";
 import { flagDataUrl } from "../game/nations";
 import { TONE } from "../ui/tone";
@@ -21,6 +22,10 @@ export abstract class FieldEvent extends SportEvent {
     /** Unit after a mark in captions (" m" for distances). */
     protected unitSuffix = " m";
     private _linesCompetitor: Competitor | null = null;
+    /** Per-event direction for the replay director (e.g. the hammer is filmed from the open side of the cage). */
+    protected replayExtra: Partial<ReplayRequest> = {};
+    /** The commentator's lines over the broadcast replay of a human attempt. */
+    protected replayLines: { ok: string[]; foul: string[] } = { ok: ["Another look at that."], foul: ["Let's see where that went wrong."] };
 
     /** Simulated mark for an AI competitor (NaN = foul). */
     protected abstract simulate(c: Competitor): number;
@@ -163,9 +168,31 @@ export abstract class FieldEvent extends SportEvent {
                 this._callMark(me, v);
                 this.addMark(me, v);
                 this.showBoard();
+                await this.replayAttempt(me, v);
                 this.returnToBench(me);
             }
         }
+    }
+
+    /**
+     * The director's replay of a human attempt (the recorder was started by the event when the
+     * athlete began to move). Skippable; the world is handed back exactly as it was.
+     */
+    protected async replayAttempt(c: Competitor, v: number, extra: Partial<ReplayRequest> = {}): Promise<void> {
+        const g = this.game;
+        if (!c.isPlayer || !g.replay.hasTake) {
+            g.replay.cancel();
+            return;
+        }
+        const cm = g.commentary;
+        await g.replay.play({
+            focus: this.ath(c),
+            title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
+            sub: cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
+            last: 8,
+            ...this.replayExtra,
+            ...extra,
+        });
     }
 
     /**

@@ -45,6 +45,10 @@ export class LongJump extends FieldEvent {
     private readonly _props: Mesh[] = [];
     private _slowmoDone = false;
     private _runup: FieldRunup | null = null;
+    protected override replayLines = {
+        ok: ["The plant is the whole jump. Watch the foot.", "And again, from the side-on camera.", "Look at the feet at the board. That's the distance.", "Another look, because the sand deserves one."],
+        foul: ["The board has opinions. Here they are again.", "Let's see exactly how far over that was.", "Red flag, replayed in loving detail.", "A toe on the wrong side of history."],
+    };
 
     protected setup(): void {
         const half = LJ.pitWidth / 2 + 0.15;
@@ -133,6 +137,7 @@ export class LongJump extends FieldEvent {
             g.hud.touch(["l", "r", "a"], "JUMP");
             await this.until(() => j.runup!.wantsStart());
             j.runup.begin();
+            g.replay.begin([a]);
         } else {
             await this.wait(1.2);
         }
@@ -236,6 +241,7 @@ export class LongJump extends FieldEvent {
                     a.play("sandLand", { fade: 0.08, restart: true });
                     a.squash(-0.3);
                     g.audio.sand();
+                    g.replay.mark("", { cam: "close", slow: 0.35 });
                     g.fx.burst("sand", new Vector3(j.landX, 0.1, LJ.z), 90, 0.35, 1);
                     g.impact(j.foul ? "light" : j.mark >= 8.2 ? "heavy" : "medium", { stop: false });
                     this._pin(j);
@@ -270,6 +276,7 @@ export class LongJump extends FieldEvent {
         j.reached = true;
         g.hud.hidePrompt();
         j.reachU = u;
+        g.replay.mark(u < GOOD ? "SAT DOWN EARLY" : u < PERFECT ? "LEGS OUT" : u <= 0.97 ? "LEGS OUT!" : "", { cam: "lead", slow: 0.3 });
         if (u < GOOD) {
             j.reachBonus = -0.28;
             g.hud.popup("Sat down early!", 50, 62, TONE.bad);
@@ -324,6 +331,7 @@ export class LongJump extends FieldEvent {
                 }
             }
             g.impact(perfect && !j.foul ? "medium" : "light");
+            g.replay.mark(j.foul ? "OVER THE BOARD" : plant?.quality === "perfect" ? "ON THE BEAT" : plant?.quality === "off" ? "FLAT-FOOTED" : perfect ? "PERFECT BOARD" : "TAKE-OFF", { cam: "close", slow: 0.25 });
             if (this.isP1(j.c)) {
                 if (j.foul) {
                     this.bump("fouls");

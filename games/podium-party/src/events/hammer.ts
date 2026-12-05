@@ -57,6 +57,11 @@ export class Hammer extends FieldEvent {
     private readonly _ball: Mesh;
     private readonly _wire: Mesh;
     private readonly _handle: Mesh;
+    protected override replayExtra = { base: "lead" as const };
+    protected override replayLines = {
+        ok: ["Three turns, all of it in the hips. Watch the release.", "Here's the spin again, from the cheap seats.", "Let go at exactly the right moment, and the hammer does the rest.", "The wire never lies. Another look."],
+        foul: ["Into the net, or near enough. Again, slower.", "The hammer went where the hammer wanted.", "Let's see where that left the cage.", "Officials, look away. Replay, look closer."],
+    };
     private _trail: TrailMesh | null = null;
     private readonly _props: Mesh[] = [];
     private _slow = false;
@@ -153,6 +158,7 @@ export class Hammer extends FieldEvent {
             await this.wait(1.0);
         }
         g.hud.hideLowerThird();
+        if (c.isPlayer) g.replay.begin([a], [this._ball, this._wire, this._handle]);
         s.phase = "spin";
         s.omega = 4.5;
         this._trail?.dispose();
@@ -369,6 +375,8 @@ export class Hammer extends FieldEvent {
             const q = Math.abs(dev);
             g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 55, q < SECTOR_HALF ? TONE.good : TONE.bad);
             g.impact(q < 0.06 ? "medium" : "light");
+            g.replay.mark(q < 0.06 ? "PERFECT RELEASE" : q < SECTOR_HALF ? "RELEASE" : "WIDE!", { cam: "lead", slow: 0.25 });
+            g.replay.mark("", { cam: "prop", slow: 0.55, at: 0.35 });
             if (this.isP1(s.c)) {
                 if (q >= SECTOR_HALF) {
                     this.bump("fouls");

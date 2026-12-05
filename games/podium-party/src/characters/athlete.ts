@@ -449,6 +449,27 @@ export class Athlete {
         this._tailZ.snap(0);
     }
 
+    /**
+     * Every node whose transform makes up the athlete's pose on screen (root, body, the joints and
+     * the hair tail): what the broadcast replay records and plays back.
+     */
+    public replayNodes(): TransformNode[] {
+        const tail = this._nodes.get("hairTail");
+        const list: TransformNode[] = [this.root, this.body, ...this.joints];
+        if (tail) list.push(tail);
+        return list;
+    }
+
+    /** Blinks and expression easing only: lets a replayed athlete keep a living face. */
+    public tickFace(dt: number): void {
+        if (this._visible) this._updateFace(dt);
+    }
+
+    /** Re-seats the blob shadow under a pose that was set from outside (replay playback). */
+    public syncBlob(): void {
+        if (this._visible) this._updateBlob();
+    }
+
     public update(dt: number): void {
         if (!this._visible) return;
         dt = Math.min(dt, 1 / 20);
