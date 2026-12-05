@@ -106,8 +106,9 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Hit the board, hold the angle, land deep.",
         controls: [
-            { keys: ["←", "→"], text: "Alternate to sprint down the runway" },
+            { keys: ["←", "→"], text: "Tap on the beat down the runway; plant the take-off on a beat" },
             { keys: ["HOLD SPACE"], text: "Take off at the board, release at ~45°" },
+            { keys: ["SPACE"], text: "In the air, late: legs out for the sand" },
         ],
         better: "high",
         unit: "distance",
@@ -121,7 +122,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Carry it in fast and let it go high.",
         controls: [
-            { keys: ["←", "→"], text: "Alternate to run up" },
+            { keys: ["←", "→"], text: "Tap on the beat to run up; plant the block step on a beat" },
             { keys: ["HOLD SPACE"], text: "Before the line: hold, release at ~40°" },
         ],
         better: "high",

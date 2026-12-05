@@ -6,7 +6,8 @@ import type { Competitor } from "../game/types";
 import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
 import { buildJavelin } from "../world/props";
-import { MashRunner, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { FieldRunup } from "./runup";
 import { FieldEvent } from "./fieldBase";
 import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
@@ -34,11 +35,12 @@ interface Throw {
     wobble: number;
     lastFoot: number;
     pitch: number;
+    runup: FieldRunup | null;
 }
 
 export class Javelin extends FieldEvent {
     private _throw: Throw | null = null;
-    private readonly _runner = new MashRunner(10);
+    private _runup: FieldRunup | null = null;
     private readonly _javelin: Mesh;
     private readonly _props: Mesh[] = [];
     private _slow = false;
@@ -75,6 +77,7 @@ export class Javelin extends FieldEvent {
         this.lines?.dispose();
         for (const p of this._props) p.dispose();
         this.game.hud.speedlines(0);
+        this._runup?.dispose();
         for (const c of this.field) this.ath(c).anim.overlay("carry", null, { fade: 0 });
     }
 
@@ -103,7 +106,8 @@ export class Javelin extends FieldEvent {
         a.play("ready", { fade: 0.2 });
         a.anim.overlay("carry", "javelinCarry", { mask: "upper", ik: "armR", fade: 0.3 });
         a.setExpression("determined");
-        this._runner.speed = 0;
+        this._runup?.dispose();
+        this._runup = null;
         g.input.resetMash();
         g.input.consumeMash();
         this._slow = false;
@@ -126,14 +130,18 @@ export class Javelin extends FieldEvent {
             wobble: 0,
             lastFoot: 0,
             pitch: 0.15,
+            runup: null,
         };
         this._throw = t;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(t), true, 4, 6);
         if (c.isPlayer) {
-            g.hud.prompt(["←", "→"], "Mash to run up");
+            const runup = (this._runup = new FieldRunup(g, a, 10));
+            g.hud.prompt(["←", "→"], "Tap on the beat to run up");
             g.hud.touch(["l", "r", "a"], "THROW");
-            await this.until(() => g.input.consumeMash().good > 0 || g.input.bot);
+            await this.until(() => runup.wantsStart());
+            t.runup = runup;
+            runup.begin();
         } else {
             await this.wait(1.2);
         }
@@ -144,6 +152,8 @@ export class Javelin extends FieldEvent {
         g.hud.hideGauge();
         g.hud.hideMeter();
         g.hud.touch(null);
+        this._runup?.dispose();
+        this._runup = null;
         return t.mark;
     }
 
@@ -184,14 +194,10 @@ export class Javelin extends FieldEvent {
         switch (t.phase) {
             case "run": {
                 if (isP) {
-                    this._runner.update(dt, g.input.consumeMash(), g.input.mashRate(0.55));
-                    t.speed = this._runner.speed;
-                    g.hud.meter(t.speed / this._runner.maxSpeed, `${(t.speed * 3.6).toFixed(0)} km/h`);
+                    t.speed = this._runup!.update(dt);
                     g.hud.speedlines((t.speed - 8) / 2.5);
-                    a.effort = clamp(this._runner.rate / 12, 0, 1);
-                    if (a.expression !== "effort") a.setExpression("effort");
                     const toLine = JV.lineX - t.x;
-                    if (toLine < 10) g.hud.prompt(["HOLD SPACE"], `Throw before the line! ${toLine.toFixed(1)} m`);
+                    if (toLine < 10) g.hud.prompt(["HOLD SPACE"], `Block on the beat before the line! ${toLine.toFixed(1)} m`);
                     if (g.input.pressed("action") || (g.input.bot && t.x + t.speed * dt > JV.lineX - 4.5)) this._windup(t);
                 } else {
                     t.speed = t.vmax * (1 - Math.exp(-t.t / 1.1));
@@ -202,16 +208,9 @@ export class Javelin extends FieldEvent {
                 }
                 t.x += t.speed * dt;
                 a.position.x = t.x;
-                a.anim.params.phase += (t.speed * dt) / runStrideLength(t.speed);
+                if (!isP) a.anim.params.phase += (t.speed * dt) / runStrideLength(t.speed);
                 a.anim.params.speed = clamp(t.speed / 11, 0, 0.85);
-                a.play("run", { fade: 0.2 });
-                if (isP) {
-                    const step = Math.floor(a.anim.params.phase * 2);
-                    if (step !== t.lastFoot) {
-                        t.lastFoot = step;
-                        g.audio.step(0.7);
-                    }
-                }
+                if (!isP) a.play("run", { fade: 0.2 });
                 if (t.phase === "run" && t.x > JV.lineX + 0.3) {
                     t.foul = true;
                     this._windup(t);
@@ -286,6 +285,22 @@ export class Javelin extends FieldEvent {
         t.t = 0;
         t.angle = 10;
         t.a.play("javelinThrow", { fade: 0.15, restart: true });
+        // the block: the last foot plants on the beat and the run turns into the throw. A flat plant
+        // leaves you throwing with the arm alone.
+        const plant = t.runup?.judge();
+        if (plant && !t.foul) {
+            t.speed *= plant.quality === "perfect" ? 1.07 : plant.quality === "good" ? 1 : 0.88;
+            const line = { perfect: "SOLID BLOCK!", good: "Block", off: "Arm only" }[plant.quality];
+            g.hud.popup(line, 50, 69, plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
+            if (plant.quality === "perfect") {
+                g.audio.perfect();
+                if (this.isP1(t.c)) {
+                    g.hype.add(0.6);
+                    this.bump("perfectBlocks");
+                }
+            }
+        }
+        t.runup?.dispose();
         g.setTimeScale(0.35);
         g.hud.speedlines(0);
         if (t.c.isPlayer) g.hud.prompt(["HOLD SPACE"], "Release inside the marked angle");

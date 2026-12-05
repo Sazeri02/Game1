@@ -110,8 +110,8 @@ programme and the TV broadcast graphics.
 |---|---|
 | **100m Dash** | Lane introductions, *On your marks / Set*, false-start rule (2nd one = DQ), reaction time, the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below), `Space` to dip at the line, photo-finish slow motion. |
 | **110m Hurdles** | Tap on the beat to run, `Space` to jump: perfect take-offs give a boost, mistimed ones clip or crash through the barrier. |
-| **Long Jump** | 3 rounds. Sprint down the runway, take off on the board (foul if you overstep), hold `Space` for the angle (~45°), hitch-kick flight, sand landing. |
-| **Javelin** | Run-up with the javelin carried overhead, hold to set the release angle (~40°) before the foul line, side-on tracking flight against the skyline, javelin sticks and wobbles. |
+| **Long Jump** | 3 rounds. Run down the runway on the beat, plant the take-off foot on the board *and* on a beat (a flat-footed plant bleeds speed; foul if you overstep), hold `Space` for the angle (~45°), then in the slow-mo of the flight press `Space` again for **Legs out!** to reach for the sand (too soon and you sit down early). |
+| **Javelin** | Run-up on the beat with the javelin carried overhead, plant the **block** step on a beat (a solid block adds speed to the throw, a flat one is arm only), hold to set the release angle (~40°) before the foul line, side-on tracking flight against the skyline, javelin sticks and wobbles. |
 | **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector. |
 | **50m Freestyle** | Dive on the horn, stroke in rhythm with the timing ring (mashing too fast splashes), breathe before your oxygen runs out, touch the wall. |
 | **10m Platform** | 3 dives. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
@@ -137,6 +137,13 @@ per second), so you keep re-finding the groove.
 
 ![Stride ribbon](../../docs/screenshots/sprint-stride.jpg)
 ![Faceplant](../../docs/screenshots/sprint-faceplant.jpg)
+
+The long jump and javelin run-ups use the same stride (`src/events/runup.ts`), and each ends in its own
+plant: the long jump's take-off foot and the javelin's *block* step are graded against the beat, and
+the long jump adds **Legs out!**, a second press in the flight's slow-mo.
+
+![Long jump: legs out](../../docs/screenshots/longjump-legs-out.jpg)
+![Javelin run-up](../../docs/screenshots/javelin-run-up.jpg)
 
 The model lives in `src/events/stride.ts` (pure logic); `npm run simulate:stride` prints how a bot, a
 sloppy tapper and a masher fare over 100 m.
