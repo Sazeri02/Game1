@@ -1,0 +1,86 @@
+// Headless playtest + screenshot harness (uses the system Chrome through playwright-core).
+//
+//   node tools/shoot.mjs <eventId> [--bot] [--hq] [--lean-forever] [--out dir] [--at 3,6,9] [--url http://127.0.0.1:5173]
+//   --hq: 1920x1080 with shadows and ink outlines (for README screenshots); default is fast/low
+//
+// Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
+// and seven rivals, steps the simulation and writes a JPEG at each requested second.
+// With --bot the built-in test bot plays; without it the harness only watches.
+import { chromium } from "playwright-core";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+
+const args = process.argv.slice(2);
+const event = args.find((a) => !a.startsWith("--")) ?? "sprint";
+const opt = (name, def) => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : def;
+};
+const bot = args.includes("--bot");
+const hq = args.includes("--hq");
+const out = resolve(opt("out", "tools/out"));
+const base = opt("url", "http://127.0.0.1:5173");
+const at = opt("at", "2,5,8").split(",").map(Number);
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch({
+    executablePath: "/usr/bin/google-chrome",
+    headless: true,
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
+});
+const page = await browser.newPage({ viewport: hq ? { width: 1920, height: 1080 } : { width: 1600, height: 900 } });
+page.on("console", (m) => {
+    if (m.type() === "error" || m.type() === "warning") console.log(`[page ${m.type()}]`, m.text().slice(0, 300));
+});
+page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+await page.goto(`${base}/?manual=1${bot ? "&bot=1" : ""}${hq ? "" : "&quality=low"}`);
+await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
+console.log("booted");
+
+await page.evaluate(async (ev) => {
+    const g = window.__game;
+    g.__outcome = null;
+    const field = [g.playerCompetitor(), ...g.makeOpponents(7, 1234)];
+    g.runEvent(ev, field).then((o) => (g.__outcome = o ?? "none"));
+}, event);
+
+for (let i = 0; i < 60 && !(await page.evaluate(() => window.__game._event?._runners?.length)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
+if (args.includes("--lean-forever")) {
+    // test: the bot never lets go of LEAN, so it pitches onto its face
+    await page.evaluate(() => {
+        const me = window.__game._event._runners.find((r) => r.c.isPlayer);
+        const bot = me.stride._bot;
+        const orig = bot.step.bind(bot);
+        bot.step = (r, dt) => ({ ...orig(r, dt), lean: true });
+    });
+}
+
+// get through the intro card and lane introductions until the gun
+const press = async (key) => {
+    await page.keyboard.down(key);
+    await page.evaluate(() => window.__game.advance(0.05, 1 / 30, false));
+    await page.keyboard.up(key);
+};
+for (let i = 0; i < 160; i++) {
+    const phase = await page.evaluate(() => window.__game._event?._phase ?? "none");
+    if (phase === "race") break;
+    await press(i % 2 ? "Space" : "Enter");
+    await page.evaluate(() => window.__game.advance(0.4, 1 / 30, false));
+}
+
+// then step relative to the gun, writing shots at the requested times
+let t = 0;
+for (const s of at) {
+    await page.evaluate((d) => window.__game.advance(d, 1 / 30, false), Math.max(0, s - t - 0.1));
+    await page.evaluate(() => window.__game.advance(0.1));
+    t = s;
+    const file = `${out}/${event}-${String(s).padStart(2, "0")}.jpg`;
+    await page.screenshot({ path: file, type: "jpeg", quality: 88 });
+    console.log("shot", file);
+}
+const info = await page.evaluate(() => {
+    const e = window.__game._event;
+    return { phase: e?._phase, runners: e?._runners?.map((r) => ({ n: r.c.name, d: +r.dist.toFixed(1), v: +r.speed.toFixed(2), t: +r.time.toFixed(2), me: r.c.isPlayer, f: r.finished })) };
+});
+console.log(JSON.stringify(info));
+await browser.close();

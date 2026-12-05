@@ -3293,3 +3293,232 @@ input[type="range"]::-moz-range-thumb {
         transform: rotate(-14deg) scaleX(1);
     }
 }
+
+/* ---------------------------------------------------------------- stride ribbon
+   The athlete's footfalls as broadcast graphics: foot strikes slide in from the right and are
+   tapped as they cross the plant line. Same ink plate as the speed meter it replaces. */
+.stride {
+    position: absolute;
+    left: 50%;
+    bottom: 96px;
+    width: 440px;
+    max-width: 70vw;
+    transform: translateX(-50%);
+    padding: 22px 0 0;
+    pointer-events: none;
+}
+
+.stride.seat1,
+.stride.seat2 {
+    bottom: 150px;
+    width: 300px;
+    transform: translateX(-50%) scale(0.72);
+    transform-origin: 50% 100%;
+}
+
+.stride.seat1 {
+    left: 25%;
+}
+
+.stride.seat2 {
+    left: 75%;
+}
+
+.stride .st-track {
+    position: relative;
+    height: 50px;
+    overflow: hidden;
+    background: var(--ink);
+    border: 4px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+}
+
+.stride.groove .st-track {
+    box-shadow: 0 -5px 0 transparent, var(--shadow-sm);
+    border-image: var(--stripe-h) 1;
+}
+
+.stride .zone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+.stride .zone.good {
+    background: rgba(42, 157, 143, 0.28);
+}
+
+.stride .zone.perfect {
+    background: rgba(245, 197, 74, 0.34);
+}
+
+.stride .line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    margin-left: -2px;
+    background: var(--paper);
+}
+
+.stride .mk {
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 30px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--paper);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    border-radius: 8px 8px 12px 12px;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 20px;
+    line-height: 1;
+    box-shadow: 0 3px 0 rgba(246, 238, 220, 0.35);
+    will-change: transform, opacity;
+}
+
+.stride .mk.next {
+    border-color: var(--butter);
+    box-shadow: 0 0 0 2px var(--ink), 0 3px 0 rgba(246, 238, 220, 0.35);
+}
+
+.stride .mk.perfect {
+    background: var(--butter);
+    box-shadow: 0 0 0 3px var(--paper), 0 0 14px 3px var(--butter);
+}
+
+.stride .mk.good {
+    background: var(--teal);
+}
+
+.stride .mk.early,
+.stride .mk.late {
+    background: var(--tangerine);
+}
+
+.stride .mk.miss,
+.stride .mk.double {
+    background: var(--vermilion);
+    color: var(--paper);
+}
+
+.stride .st-tag {
+    position: absolute;
+    left: 0;
+    top: -6px;
+    padding: 0 10px 2px;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: 22px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    transform: skewX(var(--slant));
+    opacity: 0;
+}
+
+.stride .st-tag.on {
+    opacity: 1;
+}
+
+.stride .st-tag.perfect {
+    color: var(--butter);
+}
+
+.stride .st-tag.good {
+    color: #6fd3c5;
+}
+
+.stride .st-tag.early,
+.stride .st-tag.late {
+    color: var(--tangerine);
+}
+
+.stride .st-tag.miss,
+.stride .st-tag.double {
+    color: var(--vermilion);
+}
+
+.stride .st-speed {
+    position: absolute;
+    right: 0;
+    top: -6px;
+    padding: 1px 10px 2px;
+    background: var(--ink);
+    color: var(--lamp);
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t0);
+}
+
+.stride .st-lean {
+    position: relative;
+    height: 12px;
+    margin-top: 8px;
+    background: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+}
+
+.stride .st-lean .band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+.stride .st-lean .sweet {
+    background: var(--butter);
+}
+
+.stride .st-lean .danger {
+    background: var(--vermilion);
+}
+
+.stride .st-lean .cur {
+    position: absolute;
+    top: -6px;
+    bottom: -6px;
+    width: 4px;
+    margin-left: -2px;
+    background: var(--paper);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+
+.stride .st-lean span {
+    position: absolute;
+    left: 0;
+    top: 100%;
+    margin-top: 4px;
+    padding: 0 8px 1px;
+    background: var(--ink);
+    color: var(--paper-2, var(--paper));
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t-1);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.stride.danger .st-lean {
+    animation: stride-shake 0.12s linear infinite;
+}
+
+@keyframes stride-shake {
+    0% {
+        transform: translateX(-2px);
+    }
+    50% {
+        transform: translateX(2px);
+    }
+    100% {
+        transform: translateX(-2px);
+    }
+}

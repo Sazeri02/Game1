@@ -8,7 +8,9 @@ import { EVENTS_LAYOUT, TRACK, TRACK_WIDTH, laneZ } from "../world/layout";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
 import { buildHurdle, buildStartingBlock } from "../world/props";
-import { MashRunner, SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { StrideRunner, type StrideEvent } from "./stride";
+import { StrideRibbon } from "../ui/stride";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
@@ -39,8 +41,11 @@ interface Runner {
     /** Heading to turn toward once finished (to the cameras and the main stand). */
     turnTo?: number;
     lastFoot: number;
-    /** humans only: mash -> speed */
-    mash: MashRunner | null;
+    /** humans only: the beat, the lean and the momentum they build */
+    stride: StrideRunner | null;
+    ribbon: StrideRibbon | null;
+    /** the animation phase when the run began (the stride then drives it) */
+    phase0: number;
     falseStarts: number;
     /** playing to the crowd (player hold-to-showboat, or the Showboat rival) */
     showing: boolean;
@@ -129,7 +134,9 @@ export class TrackRace extends SportEvent {
                 dip: 0,
                 celebrated: false,
                 lastFoot: 0,
-                mash: c.isPlayer ? new MashRunner(this._hurdles ? 10.6 : 12.4) : null,
+                stride: c.isPlayer ? new StrideRunner(this._hurdles ? 10.2 : 11.9, game.controls(c).bot) : null,
+                ribbon: null,
+                phase0: 0,
                 falseStarts: 0,
                 showing: false,
             });
@@ -316,8 +323,14 @@ export class TrackRace extends SportEvent {
         this._phase = "set";
         hud.cue("Set", 2, 0);
         g.audio.beep(false);
-        this._racePrompt("Hands on the keys");
-        hud.touch(["l", "r", "a"], "DIP");
+        this._racePrompt(this._hurdles ? "Feet on the beat" : "Feet on the beat. Hold to lean");
+        hud.touch(["l", "r", "a"], this._hurdles ? "JUMP" : "LEAN");
+        for (const h of this._humans) {
+            if (h.ribbon || h.dq) continue;
+            const seat = g.party ? ((h.c.playerIndex ?? 1) as 1 | 2) : null;
+            h.ribbon = new StrideRibbon({ leanGauge: !this._hurdles, seat });
+            hud.custom(`stride${h.c.playerIndex ?? 1}`, h.ribbon.el);
+        }
         for (const h of this._humans) g.controls(h.c).consumeMash();
         // rise into "set"
         const riseStart = this.time;
@@ -380,7 +393,7 @@ export class TrackRace extends SportEvent {
         g.impact("medium", { flash: true, stop: false });
         hud.cue("GO!", 3, 800, true);
         g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
-        this._racePrompt(this._hurdles ? "Mash to run, jump the hurdles" : "Mash, then dip at the line");
+        this._racePrompt(this._hurdles ? "Tap on the beat, jump the hurdles" : "Tap on the beat. Stand up in the gold");
         if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
@@ -542,6 +555,19 @@ export class TrackRace extends SportEvent {
             if (this._phase === "race") this._raceTime = this.time - this._gun;
             this._pace?.update(this._raceTime);
             for (const r of this._runners) this._updateRunner(r, dt);
+            // the lens sits just off the outside lane: anyone passing right under it would fill the
+            // frame with a head, so athletes inside its near zone step out of the picture
+            if (this._phase === "race") {
+                const cam = g.cam.position;
+                for (const r of this._runners) {
+                    if (r.dq) continue;
+                    const p = r.a.position;
+                    const d = Math.hypot(p.x - cam.x, p.z - cam.z);
+                    r.a.setVisible(d > 2.1 || Math.abs(cam.y - 1.0) > 3);
+                }
+            } else {
+                for (const r of this._runners) r.a.setVisible(true);
+            }
             const me = this._me;
             const t = !this.game.party && me && me.finished && !me.dq ? me.time : this._raceTime;
             const text = t.toFixed(2);
@@ -550,25 +576,18 @@ export class TrackRace extends SportEvent {
                 g.hud.clock(text, "TIME");
                 if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) g.stadium.drawClock(g.stadium.finishClock, t.toFixed(1));
             }
-            // speed meter & lines
+            // stride ribbons & speed lines
             const running = this._humans.filter((h) => !h.dq && !h.finished);
             if (running.length && this._phase === "race") {
-                if (g.party) {
-                    g.hud.hideMeter();
-                    for (const h of this._humans) {
-                        const v = h.finished || h.dq ? 0 : h.speed / h.mash!.maxSpeed;
-                        g.hud.duoMeter(h.c.playerIndex ?? 1, v, `P${h.c.playerIndex} ${(h.speed * 3.6).toFixed(0)} km/h`);
-                    }
-                } else {
-                    g.hud.meter(running[0].speed / running[0].mash!.maxSpeed, `${(running[0].speed * 3.6).toFixed(0)} km/h`);
+                for (const h of running) {
+                    h.ribbon?.update(dt, h.stride!, `${(h.speed * 3.6).toFixed(0)} km/h`);
+                    if (!this._hurdles && h.dist > 40) h.ribbon?.showLean(false);
                 }
                 const fastest = running.reduce((a, b) => (b.speed > a.speed ? b : a));
                 g.hud.speedlines((fastest.speed - 9) / 3);
-                for (const h of running) h.a.effort = clamp(h.mash!.rate / 12, 0, 1);
+                for (const h of running) h.a.effort = clamp((h.speed / 10) * (0.4 + 0.6 * h.stride!.eff), 0, 1);
             } else {
                 g.hud.speedlines(0);
-                g.hud.duoMeter(1, -1, "");
-                g.hud.duoMeter(2, -1, "");
             }
             if (this._phase === "race") {
                 this._commentate();
@@ -615,12 +634,15 @@ export class TrackRace extends SportEvent {
         if (!r.finished && this._phase === "race") {
             if (r.c.isPlayer) {
                 const ctl = g.controls(r.c);
-                const runner = r.mash!;
-                const mash = ctl.consumeMash();
-                if (!r.started && (mash.good > 0 || mash.bad > 0)) {
+                const stride = r.stride!;
+                const tapL = !ctl.bot && ctl.pressed("left");
+                const tapR = !ctl.bot && ctl.pressed("right");
+                ctl.consumeMash();
+                if (!r.started && (ctl.bot ? raceT >= r.reaction : tapL || tapR)) {
                     r.started = true;
                     r.reaction = raceT;
-
+                    stride.begin();
+                    r.phase0 = a.anim.params.phase;
                     if (this.isP1(r.c)) {
                         this.stats.reaction = raceT;
                         g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0);
@@ -649,11 +671,15 @@ export class TrackRace extends SportEvent {
                     g.stadium.crowd.cheer(0.9, 0.55);
                 }
                 if (r.started) {
-                    const rate = ctl.mashRate(0.55);
-                    runner.update(dt, mash, rate, (r.stumble > 0 ? 0.6 : 1) * (r.showing ? 0.9 : 1));
+                    const evs = stride.update(
+                        dt,
+                        { left: tapL, right: tapR, lean: ctl.down("action") },
+                        { airborne: r.jumping, effort: (r.stumble > 0 && stride.tumbling <= 0 ? 0.6 : 1) * (r.showing ? 0.9 : 1), leanAllowed: !this._hurdles && r.dist < 45 && !r.showing }
+                    );
+                    for (const e of evs) this._onStride(r, e);
                     // nobody left on the track: jog it home rather than stalling the race
-                    if (othersDone && runner.speed < 4.5) runner.speed = Math.min(4.5, runner.speed + dt * 4);
-                    r.speed = runner.speed;
+                    if (othersDone && stride.speed < 4.5) stride.speed = Math.min(4.5, stride.speed + dt * 4);
+                    r.speed = stride.speed;
                     if (!g.party) {
                         g.hud.litKey("←", ctl.down("left"));
                         g.hud.litKey("→", ctl.down("right"));
@@ -737,8 +763,14 @@ export class TrackRace extends SportEvent {
 
         // ----- animation
         if (!r.started) return;
-        const stride = runStrideLength(r.speed);
-        a.anim.params.phase += (r.speed * dt) / stride;
+        const st = r.stride;
+        if (st && !r.finished && !r.jumping && st.tumbling <= 0) {
+            // humans: the feet land on the beat, so the animation is driven by the stride itself
+            a.anim.params.phase = r.phase0 + (st.steps - 0.97) / 2;
+        } else {
+            a.anim.params.phase += (r.speed * dt) / runStrideLength(r.speed);
+        }
+        if (st) a.tumble = r.finished ? 0 : this._pitch(st);
         const drive = clamp(1 - r.dist / 18, 0, 1);
         a.anim.params.speed = clamp(r.speed / 10.5, 0, 1) * (1 - drive * 0.2) + drive * 0.35;
         if (r.jumping) {
@@ -750,6 +782,7 @@ export class TrackRace extends SportEvent {
                 a.position.y = 0;
                 a.play("run", { fade: 0.12 });
                 a.squash(-0.08);
+                r.stride?.land();
                 if (r.c.isPlayer) g.audio.step(1.2);
             }
         } else if (r.speed > 0.3 && !r.posed) {
@@ -793,6 +826,76 @@ export class TrackRace extends SportEvent {
         }
     }
 
+    /** Body pitch for a human runner: a drive lean out of the blocks, or the faceplant. */
+    private _pitch(st: StrideRunner): number {
+        if (st.tumbling > 0) {
+            const e = clamp(1 - st.tumbling, 0, 1);
+            const down = clamp(e / 0.28, 0, 1);
+            const up = clamp((e - 0.62) / 0.38, 0, 1);
+            return 1.45 * down * down * (3 - 2 * down) * (1 - up * up * (3 - 2 * up));
+        }
+        return 0.3 * st.lean + 0.18 * st.balance * Math.sin(this.time * 38);
+    }
+
+    private _onStride(r: Runner, e: StrideEvent): void {
+        const g = this.game;
+        const p1 = this.isP1(r.c);
+        const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
+        switch (e.kind) {
+            case "plant":
+                r.ribbon?.result(e.beat, e.grade, e.err);
+                if (e.grade === "perfect" && p1) this.bump("perfectSteps");
+                if (e.grade === "miss" || e.grade === "double") g.audio.step(0.18);
+                break;
+            case "groove":
+                if (e.on) {
+                    g.hud.popup(`${this._tag(r)}In the groove!`, px, 70, TONE.great);
+                    if (p1) g.hype.add(0.5);
+                    if (p1) this.bump("grooves");
+                    g.stadium.crowd.cheer(0.7, 0.35);
+                }
+                break;
+            case "stand": {
+                r.ribbon?.showLean(false);
+                if (!g.party) this._racePrompt("Tap on the beat. Dip at the line");
+                const text = { perfect: "Clean drive!", good: "Good drive", early: "Stood early", late: "Late!" }[e.grade];
+                g.hud.popup(`${this._tag(r)}${text}`, px, 55, e.grade === "perfect" ? TONE.great : e.grade === "good" ? TONE.good : TONE.warn);
+                if (e.grade === "perfect") {
+                    g.audio.perfect();
+                    g.impact("light");
+                    g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
+                    if (p1) {
+                        g.hype.add(0.6);
+                        this.bump("cleanDrives");
+                    }
+                }
+                break;
+            }
+            case "warn":
+                g.hud.popup(`${this._tag(r)}Stand up!`, px, 55, TONE.warn);
+                g.audio.blip(0.6);
+                break;
+            case "tumble": {
+                r.ribbon?.showLean(false);
+                if (!g.party) this._racePrompt("Find the beat again");
+                r.stumble = Math.max(r.stumble, 1.0);
+                g.hud.popup(`${this._tag(r)}Faceplant!`, px, 55, TONE.bad);
+                g.audio.clank();
+                g.audio.aww();
+                g.impact("medium");
+                g.fx.burst("dust", new Vector3(r.a.position.x + 0.8, 0.2, r.a.position.z), 14, 0.25);
+                r.a.setExpression("wince", 1.0, "effort");
+                const cm = g.commentary;
+                cm.say(cm.pick([`${cm.name(r.c)} pitches straight onto the track!`, "Too much lean! Down she goes.", "Over-balanced out of the blocks!"]), 3);
+                if (p1) {
+                    g.hype.add(-0.8);
+                    this.bump("tumbles");
+                }
+                break;
+            }
+        }
+    }
+
     private _jump(r: Runner): void {
         const H = EVENTS_LAYOUT.hurdles;
         r.jumping = true;
@@ -816,7 +919,8 @@ export class TrackRace extends SportEvent {
                 g.audio.perfect();
                 g.impact("light");
                 g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
-                r.mash!.speed *= 1.03;
+                r.stride!.speed *= 1.02;
+                r.stride!.boost(0.1);
             }
             r.speed *= 1.01;
         } else if (hd < r.dist + 0.7 || hd > r.dist + 2.9) {
@@ -826,7 +930,8 @@ export class TrackRace extends SportEvent {
                 r.next++;
             } else if (r.c.isPlayer) {
                 g.hud.popup("TOO EARLY", 50, 55, TONE.warn);
-                r.mash!.speed *= 0.93;
+                r.stride!.speed *= 0.93;
+                r.stride!.boost(-0.1);
             }
         } else if (r.c.isPlayer) {
             g.hud.popup("GOOD", 50, 55, TONE.good);
@@ -844,7 +949,8 @@ export class TrackRace extends SportEvent {
             g.hype.add(crash ? -1 : -0.5);
         }
         if (r.c.isPlayer) {
-            r.mash!.speed = r.speed;
+            r.stride!.speed = r.speed;
+            r.stride!.rattle(crash);
             g.audio.clank();
             g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
             g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, TONE.bad);
@@ -881,6 +987,8 @@ export class TrackRace extends SportEvent {
                 g.hud.custom("prompt1", null);
                 g.hud.custom("prompt2", null);
                 g.hud.hideMeter();
+                g.hud.custom("stride1", null);
+                g.hud.custom("stride2", null);
                 g.hud.touch(null);
             }
             g.hud.hideRacePos();
