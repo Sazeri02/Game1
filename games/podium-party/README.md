@@ -156,6 +156,15 @@ the long jump adds **Legs out!**, a second press in the flight's slow-mo.
 The model lives in `src/events/stride.ts` (pure logic); `npm run simulate:stride` prints how a bot, a
 sloppy tapper and a masher fare over 100 m.
 
+### The hurdles' risk play: the skim
+
+Hold the jump key through the flight instead of tapping it and you commit to **skimming** the barrier:
+a take-off inside a tight window (0.22 m) turns into a flat, low clearance that gains real ground (about
+0.04 s a hurdle), pays the crowd and tapes **SKIMMED IT** on the replay; anything worse and the hurdle
+wins (**TOO GREEDY!**, a full crash). `?skim=1` / `?skim=2` make the test bot skim cleanly / greedily.
+
+![Skimmed it, on the replay](../../docs/screenshots/replay-hurdles-skim.jpg)
+
 ## The house band
 
 Every event is played live by a synthesised 1970s broadcast band (`src/core/band.ts`): funk bass, drum
