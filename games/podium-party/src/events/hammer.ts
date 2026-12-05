@@ -63,6 +63,7 @@ function wrap(a: number): number {
 }
 
 export class Hammer extends FieldEvent {
+    protected override reactSide: 1 | -1 = -1;
     private _spin: Spin | null = null;
     private readonly _ball: Mesh;
     private readonly _wire: Mesh;

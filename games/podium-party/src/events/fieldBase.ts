@@ -8,6 +8,7 @@ import { SportEvent } from "./base";
 import { flagDataUrl } from "../game/nations";
 import { TONE } from "../ui/tone";
 import { RetakeCard } from "../ui/retake";
+import { bustLine, pickLine } from "../game/rivals";
 
 /** Crowd bands a retake costs (of five). */
 const RETAKE_COST = 2;
@@ -34,6 +35,10 @@ export abstract class FieldEvent extends SportEvent {
     private _retaken = false;
     /** True while the retake offer is on screen (the test harness waits on it). */
     public offering = false;
+    /** Which flank the reaction and winner shots are taken from (hammer's cage is in the way on one). */
+    protected reactSide: 1 | -1 = 1;
+    /** Diving has no bench to step out of: it only gets the card. */
+    protected reactShots = true;
     /** Per-event direction for the replay director (e.g. the hammer is filmed from the open side of the cage). */
     protected replayExtra: Partial<ReplayRequest> = {};
     /** The commentator's lines over the broadcast replay of a human attempt. */
@@ -153,9 +158,23 @@ export abstract class FieldEvent extends SportEvent {
             // pick a rival to show live: the current AI leader (or strongest) - rotates per round
             const sorted = ai.slice().sort((a, b) => (this.best(b) || b.skill * 10) - (this.best(a) || a.skill * 10));
             const showcase = sorted[(this.round - 1) % Math.max(1, Math.min(3, sorted.length))];
+            // from round 2 the cameras also stay with whoever is closest to the player's best mark
+            const mine = Math.max(-Infinity, ...humans.map((h) => this.best(h)).filter((x) => isFinite(x)));
+            const pool = sorted.filter((c) => c !== showcase);
+            const chaser =
+                this.round > 1 && pool.length >= 3 && isFinite(mine)
+                    ? pool.slice().sort((a, b) => Math.abs((this.best(a) || -99) - mine) - Math.abs((this.best(b) || -99) - mine))[0]
+                    : null;
+            const live = [showcase, chaser].filter((c): c is Competitor => !!c);
+            const elsewhere: { c: Competitor; v: number; why: "bust" | "lead" }[] = [];
+            let lead = Math.max(-Infinity, ...this.field.map((c) => this.best(c)).filter((x) => isFinite(x)));
             for (const c of ai) {
-                if (c === showcase) continue;
-                this.addMark(c, this.simulate(c));
+                if (live.includes(c)) continue;
+                const v = this.simulate(c);
+                if (!isFinite(v) && c.rival) elsewhere.push({ c, v, why: "bust" });
+                else if (isFinite(v) && v > lead) elsewhere.push({ c, v, why: "lead" });
+                if (isFinite(v) && v > lead) lead = v;
+                this.addMark(c, v);
             }
             this.showBoard();
             this.game.hud.slate(this.round === this.rounds ? "Final round" : `Round ${this.round}`, this.round === this.rounds ? "" : `of ${this.rounds}`, 1400);
@@ -165,13 +184,14 @@ export abstract class FieldEvent extends SportEvent {
                 if (top && isFinite(this.best(top))) cm.say(top.isPlayer ? `${cm.name(top)} leads with ${this.formatMark(this.best(top))}.` : `${cm.call(top)} leads with ${this.formatMark(this.best(top))}.`, 1, 2.4);
             }
             await this.wait(1.2);
-            if (showcase) {
-                this.prepareLines(showcase);
-                const v = await this._watchRival(() => this.attempt(showcase, true));
-                this._callMark(showcase, v);
-                this.addMark(showcase, v);
+            await this._cutaways(elsewhere);
+            for (const rv of live) {
+                this.prepareLines(rv);
+                const v = await this._watchRival(() => this.attempt(rv, true));
+                this._callMark(rv, v);
+                this.addMark(rv, v);
                 this.showBoard();
-                this.returnToBench(showcase);
+                this.returnToBench(rv);
             }
             for (const me of humans) {
                 if (this.game.party) this.game.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
@@ -183,6 +203,39 @@ export abstract class FieldEvent extends SportEvent {
                 this.showBoard();
                 await this.replayAttempt(me, v);
                 this.returnToBench(me);
+            }
+        }
+    }
+
+    /**
+     * The rivals the cameras didn't stay on: a foul from someone with a personality, or a new lead,
+     * gets a short "elsewhere" card with their own line. At most two per round, personalities first.
+     */
+    private async _cutaways(list: { c: Competitor; v: number; why: "bust" | "lead" }[]): Promise<void> {
+        const g = this.game;
+        const cm = g.commentary;
+        const picks = list.sort((a, b) => Number(!!b.c.rival) - Number(!!a.c.rival)).slice(0, 2);
+        for (const { c, v, why } of picks) {
+            const note = why === "bust" ? bustLine(c.rival) : c.rival ? pickLine(c.rival.lines.win) : "";
+            // reaction shot: the rival steps out front of the bench and reacts, the camera cuts to them
+            const cam = this.reactShots ? g.cam.save() : null;
+            if (this.reactShots) {
+                const a = this.ath(c);
+                const front = this.benchPosition(0).pos;
+                const spot = new Vector3(this.benchPosition(this.field.indexOf(c)).pos.x, 0, front.z + 2.4);
+                const side = this.reactSide;
+                a.teleport(spot, 0);
+                a.lookAt(null);
+                a.play(why === "bust" ? "sadHands" : (pickLine(["celebrateFlex", "celebrateDance", "celebrateJump"]) as ClipName), { fade: 0.2 });
+                a.setExpression(why === "bust" ? "sad" : "joy");
+                g.cam.shot({ position: spot.add(new Vector3(2.6 * side, 1.5, 5.6)), target: spot.add(new Vector3(0.75 * side, 1.0, 0)), fov: 0.6 }, true);
+            }
+            g.hud.cutaway(this.flag(c), this.short(c), this.formatMark(v), note, why === "bust" ? TONE.bad : TONE.great);
+            cm.say(why === "bust" ? `${cm.name(c)} has fouled out of that one.` : `${cm.call(c)} goes top with ${this.formatMark(v)}!`, why === "bust" ? 2 : 3, 2.2);
+            await this.wait(2.3);
+            if (cam) {
+                this.returnToBench(c);
+                g.cam.restore(cam);
             }
         }
     }

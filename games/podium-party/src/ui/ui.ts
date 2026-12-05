@@ -336,6 +336,29 @@ export class Hud {
         );
     }
 
+    /**
+     * "Elsewhere in the stadium": a small card for an attempt the cameras didn't stay on - a rival's
+     * foul, a new lead - with their own line. Bottom right, mirroring the lower-third.
+     */
+    public cutaway(flag: string, name: string, value: string, note: string, tone: string, ms = 2300): void {
+        this._remove("cutaway");
+        const el = this._part("cutaway", () =>
+            h(
+                "div",
+                { class: "cutaway" },
+                h("div", { class: "ct-tag" }, "Elsewhere"),
+                h("div", { class: "ct-row" }, flag ? h("img", { src: flag, alt: "" }) : null, h("b", {}, name), h("span", { class: "ct-val" }, value)),
+                note ? h("div", { class: "ct-note" }, note) : null
+            )
+        );
+        el.style.setProperty("--tone", tone);
+        setTimeout(() => {
+            if (this._parts.get("cutaway") !== el) return;
+            el.classList.add("out");
+            setTimeout(() => this._parts.get("cutaway") === el && this._remove("cutaway"), 220);
+        }, ms);
+    }
+
     public hideClock(): void {
         this._remove("clock");
     }
