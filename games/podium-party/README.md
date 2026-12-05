@@ -398,7 +398,11 @@ Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?
 
 * AI rivals in field events and diving are still partly simulated: one or two per round are shown live, the rest
   appear as cutaway cards when something happens (a foul, a new lead).
-* No online play yet (local 2-player only); audio is synthesised placeholders.
+* Party mode (two players, one keyboard) runs all eight events (`node tools/partycheck.mjs` smoke-tests it) but is
+  the plain version: no warm-ups, no Babs in the booth, no highlight reel, no Director's Retake.
+* Nothing in the audio (the house band, the booth mumbles, the heartbeat) has been auditioned by a human ear yet;
+  every tempo, window and gain is a first guess verified only through the headless bot.
+* No online play yet (local 2-player only); audio is synthesised, there is no recorded sound.
 * Balance has been tuned with the automated player; it needs human playtesting.
 * Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
 
