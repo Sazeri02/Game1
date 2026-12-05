@@ -445,6 +445,7 @@ export class Game {
         for (const c of field) this.athleteFor(c).setBib(bibNumber(c));
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
+        this.commentary.beginEvent(id);
         this._event = ev;
         ev.start();
         if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);

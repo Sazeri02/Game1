@@ -2409,9 +2409,9 @@ input[type="range"]::-moz-range-thumb {
 /* commentary caption */
 .caption {
     position: absolute;
-    left: 24px;
-    bottom: 150px;
-    max-width: min(520px, 60vw);
+    left: 5vw;
+    bottom: calc(11vh + 112px); /* sits on top of the lower-third */
+    max-width: min(560px, 60vw);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2427,13 +2427,29 @@ input[type="range"]::-moz-range-thumb {
     transform: skewX(var(--unslant));
 }
 
-.caption .air {
+.caption .who {
     flex: none;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    margin: -6px 0 -7px -12px;
     background: var(--vermilion);
-    box-shadow: 0 0 0 3px rgba(228, 71, 47, 0.3);
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: var(--t-1);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.caption.babs .who {
+    background: var(--butter);
+    color: var(--ink);
+}
+
+.caption.babs {
+    box-shadow: 3px 3px 0 var(--butter);
 }
 
 .caption .txt {
