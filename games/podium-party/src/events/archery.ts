@@ -258,6 +258,8 @@ export class Archery extends SportEvent {
             }
             case "aim": {
                 s.hold += dt;
+                // the band holds its breath while the archer is at full draw
+                g.audio.bandHush(0.35);
                 const speed = 0.35;
                 if (g.input.down("aimLeft")) s.aim.x += speed * dt;
                 if (g.input.down("aimRight")) s.aim.x -= speed * dt;
@@ -362,6 +364,7 @@ export class Archery extends SportEvent {
         const tp = this._targetPos;
         g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
         const x = s.score > 0 && r < FACE_R / 20;
+        if (x) g.audio.bandHit();
         if (s.score >= 9) g.impact(x ? "heavy" : s.score >= 10 ? "medium" : "light", { flash: x });
         if (s.p1) {
             if (x) this.bump("innerTens");
