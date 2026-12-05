@@ -159,7 +159,7 @@ export class Game {
      * Steps the simulation by `seconds` in fixed `step`s, yielding between steps so async event
      * scripts keep running, then renders one frame.
      */
-    public async advance(seconds: number, step = 1 / 30): Promise<void> {
+    public async advance(seconds: number, step = 1 / 30, render = true): Promise<void> {
         let t = 0;
         while (t < seconds - 1e-6) {
             const dt = Math.min(step, seconds - t);
@@ -168,7 +168,7 @@ export class Game {
             t += dt;
             await new Promise((r) => setTimeout(r, 0));
         }
-        this.scene.render();
+        if (render) this.scene.render();
     }
 
     private _simulate(realDt: number): void {

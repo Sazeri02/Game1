@@ -76,8 +76,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Eight lanes, one gun, about ten seconds.",
         controls: [
-            { keys: ["←", "→"], text: "Alternate as fast as you can to run" },
-            { keys: ["SPACE"], text: "Dip at the line for a few hundredths" },
+            { keys: ["←", "→"], text: "Tap on the beat: your feet are the metronome" },
+            { keys: ["SPACE"], text: "Hold to lean out of the blocks, let go in the gold. Dip at the line" },
         ],
         better: "low",
         unit: "time",
@@ -91,7 +91,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Ten barriers. Find the rhythm between them.",
         controls: [
-            { keys: ["←", "→"], text: "Alternate to run" },
+            { keys: ["←", "→"], text: "Tap on the beat to run" },
             { keys: ["SPACE"], text: "Jump just before each hurdle" },
         ],
         better: "low",

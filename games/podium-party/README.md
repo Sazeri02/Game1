@@ -39,8 +39,8 @@ Node 20+ is required.
 
 | | Keyboard | Gamepad | Touch |
 |---|---|---|---|
-| Mash (run / swim) | `←` `→` (or `A` `D`, `J` `K`) alternately | `A` `B` / triggers | on-screen L / R |
-| Action (jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
+| Stride (run on the beat) / mash (swim) | `←` `→` (or `A` `D`, `J` `K`) alternately | `A` `B` / triggers | on-screen L / R |
+| Action (lean, jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
 | Diving: spring, tuck, open | hold / let go `Space` | hold / let go `X` | hold / let go ACTION |
 | Diving: half twist (when stretched out) | `←` / `→` | `A` / `B` | on-screen L / R |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
@@ -108,8 +108,8 @@ programme and the TV broadcast graphics.
 
 | Event | How it plays |
 |---|---|
-| **100m Dash** | Lane introductions, *On your marks / Set*, false-start rule (2nd one = DQ), reaction time, mash to sprint, `Space` to dip at the line, photo-finish slow motion. |
-| **110m Hurdles** | Mash to run, `Space` to jump: perfect take-offs give a boost, mistimed ones clip or crash through the barrier. |
+| **100m Dash** | Lane introductions, *On your marks / Set*, false-start rule (2nd one = DQ), reaction time, the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below), `Space` to dip at the line, photo-finish slow motion. |
+| **110m Hurdles** | Tap on the beat to run, `Space` to jump: perfect take-offs give a boost, mistimed ones clip or crash through the barrier. |
 | **Long Jump** | 3 rounds. Sprint down the runway, take off on the board (foul if you overstep), hold `Space` for the angle (~45°), hitch-kick flight, sand landing. |
 | **Javelin** | Run-up with the javelin carried overhead, hold to set the release angle (~40°) before the foul line, side-on tracking flight against the skyline, javelin sticks and wobbles. |
 | **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector. |
@@ -120,6 +120,26 @@ programme and the TV broadcast graphics.
 Rivals come from the named cast (see *Game design*); field events show one rival's attempt live each
 round (fast-forwardable) and keep a live leaderboard. Difficulty: Easy / Normal / Hard, and Legend once
 earned.
+
+## The stride (sprint and hurdles)
+
+Mashing is gone. **Your feet are the metronome**: every foot strike is a beat, shown on the *stride
+ribbon* sliding in from the right towards the plant line. Tap the opposite key to the last one as a
+foot comes down. A clean plant builds momentum; a scuffed, doubled or missed one leaks it, and
+mashing is slower than running to the beat. The beat quickens as you accelerate (2.4 to 3.6 steps
+per second), so you keep re-finding the groove.
+
+* **Lean** (`Space`, sprint only): hold it out of the blocks to drive hard, then **let go while the
+  cursor is in the gold band**. Let go early and you give up acceleration; hold on and you
+  pitch onto your face (a faceplant costs about two and a half seconds).
+* **Groove**: eight clean plants in a row light the ribbon and add a little top speed.
+* **Hurdles**: clearing one resets your footfalls, so you land and find the beat again.
+
+![Stride ribbon](../../docs/screenshots/sprint-stride.jpg)
+![Faceplant](../../docs/screenshots/sprint-faceplant.jpg)
+
+The model lives in `src/events/stride.ts` (pure logic); `npm run simulate:stride` prints how a bot, a
+sloppy tapper and a masher fare over 100 m.
 
 ## Modes
 
@@ -223,7 +243,7 @@ ponytails swing on springs; landings squash & stretch.
 
 * `?quality=low` — no shadows or ink lines, half resolution
 * `?crowd=0` — hide the crowd
-* `?bot=1` — auto-mash / auto-time, used by the automated playtests
+* `?bot=1` — an expert bot taps the beat, leans and times jumps; used by the automated playtests
 * `?maxdt=0.2` — larger frame-time cap for very slow machines
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
