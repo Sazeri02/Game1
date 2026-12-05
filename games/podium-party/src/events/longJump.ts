@@ -232,7 +232,7 @@ export class LongJump extends FieldEvent {
                 if (u >= 1) {
                     if (j.reached && !j.foul) {
                         j.landX += j.reachBonus;
-                        j.mark = j.landX - LJ.boardX;
+                        j.mark = Math.max(0.3, j.landX - LJ.boardX);
                     }
                     g.hud.hidePrompt();
                     a.position.y = 0;
@@ -353,7 +353,7 @@ export class LongJump extends FieldEvent {
         d *= 1 - 0.25 * Math.pow((j.angle - 44) / 30, 2);
         d = Math.max(1.5, d);
         j.landX = j.takeoffX + 0.15 + d;
-        j.mark = j.foul ? NaN : j.landX - LJ.boardX;
+        j.mark = j.foul ? NaN : Math.max(0.3, j.landX - LJ.boardX); // a leap from the car park is still a (tiny) mark
         j.flightT = 0.5 + d * 0.065;
         j.height = clamp(d * Math.tan(th) * 0.12, 0.3, 1.3);
         j.phase = "air";

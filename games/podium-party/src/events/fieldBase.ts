@@ -248,8 +248,17 @@ export abstract class FieldEvent extends SportEvent {
             return;
         }
         const cm = g.commentary;
+        // how replayable was it? a win, a record, or a proper disaster all make the reel
+        const rec = g.save.record(this.info.id).value;
+        let score = 1 + Math.min(1, g.hype.value * 0.15);
+        if (!isFinite(v)) score += 1.6;
+        else {
+            if (this.standings()[0] === c) score += 1.5;
+            if (isFinite(rec) && v > rec) score += 2;
+        }
         await g.replay.play({
             focus: this.ath(c),
+            reel: { event: this.info.id, score },
             title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
             sub: cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
             last: 8,

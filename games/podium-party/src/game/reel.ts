@@ -1,0 +1,95 @@
+import { EVENT_ORDER } from "./types";
+import type { EventId } from "./types";
+import type { Clip } from "./replay";
+import type { Game } from "./game";
+import { EVENT_INFOS } from "./types";
+
+/**
+ * The end-of-Games highlight reel. During a Summer Games every broadcast replay of your own
+ * attempts is offered here with a score for how replayable the moment was (a win, a record, a
+ * spectacular failure); the best one per event is kept. When the last medal is handed out the
+ * broadcast cuts the Games together: your five best moments, in running order, in whichever
+ * venue they happened.
+ */
+export class HighlightReel {
+    private readonly _clips = new Map<EventId, Clip>();
+
+    public get size(): number {
+        return this._clips.size;
+    }
+
+    /** Is a clip with this score worth keeping for this event? (Checked first: keeping costs memory.) */
+    public wants(event: EventId, score: number): boolean {
+        const old = this._clips.get(event);
+        return !old || old.score < score;
+    }
+
+    public add(clip: Clip): void {
+        this._dispose(this._clips.get(clip.event));
+        this._clips.set(clip.event, clip);
+    }
+
+    public clear(): void {
+        for (const c of this._clips.values()) this._dispose(c);
+        this._clips.clear();
+    }
+
+    private _dispose(c?: Clip): void {
+        if (!c) return;
+        for (const n of c.clones) n.dispose();
+        c.clones.length = 0;
+    }
+
+    /** The best moments, one per event, in the order the Games ran them. */
+    public pick(n: number): Clip[] {
+        const best = Array.from(this._clips.values())
+            .sort((a, b) => b.score - a.score)
+            .slice(0, n);
+        return best.sort((a, b) => EVENT_ORDER.indexOf(a.event) - EVENT_ORDER.indexOf(b.event));
+    }
+
+    /**
+     * Plays the reel. Resolves when it has run (or been skipped with Esc) and the stadium is
+     * handed back for the final table.
+     */
+    public async run(game: Game, count = 5): Promise<void> {
+        const clips = this.pick(count);
+        if (!clips.length) return;
+        const g = game;
+        let skipAll = false;
+        const hook = () => {
+            if (g.input.pressed("back") || g.input.pressed("pause")) {
+                skipAll = true;
+                g.replay.endNow();
+            }
+        };
+        g.frameHooks.add(hook);
+        try {
+            // let the caller's own fade-in land first, then take the picture back to black
+            await new Promise((r) => setTimeout(r, 60));
+            await g.ui.fadeOut();
+            g.ui.show(null);
+            g.hud.clear();
+            g.audio.playBand("highlights");
+            g.audio.setCrowd(0.45);
+            g.setTimeScale(1);
+            for (let i = 0; i < clips.length && !skipAll; i++) {
+                const clip = clips[i];
+                const venue = EVENT_INFOS[clip.event].venue;
+                g.hideAllAthletes();
+                if (g.venue !== venue || i === 0) await g.setVenue(venue);
+                for (const e of clip.take.athletes) e.athlete.setVisible(true);
+                g.ui.fadeIn();
+                await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${EVENT_INFOS[clip.event].name}. ${clip.req.sub ?? ""}`.trim());
+                if (i < clips.length - 1 && g.venue !== EVENT_INFOS[clips[i + 1].event].venue) await g.ui.fadeOut();
+            }
+        } finally {
+            g.frameHooks.delete(hook);
+            g.audio.playBand(null);
+            g.hideAllAthletes();
+            await g.ui.fadeOut();
+            await g.setVenue("stadium");
+            this.clear();
+        }
+    }
+}
