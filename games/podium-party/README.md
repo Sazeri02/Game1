@@ -164,6 +164,22 @@ inner ten get a brass hit and crash, and the band holds its breath while an arch
 Nothing is a recording. `node tools/render-band.mjs <theme>` renders a theme offline at several levels
 and writes a spectrogram, so the arrangement can be checked without speakers.
 
+## The booth
+
+Two voices call the Games (`src/game/commentary.ts`). **Ray Dunmore** does the play-by-play: breathless,
+statistical, never quiet. **Babs Pryce** is the colour commentator: three Olympic silvers, no bronze, a dry
+tongue. Before each event they trade a line ("Eight lanes, one gun, and about ten seconds of everyone's
+life." / "Nine if they're any good."); during it Ray calls the race (rivals by nickname) and Babs, now and
+then, reacts to what he just said, with an event-specific line when it was a great or a terrible one ("The
+hurdle won. The hurdle always wins eventually."). Each voice has its own speaker tag and its own
+synthesised mumble (`audio.mumble`: formant-filtered buzzes with a sentence's pitch contour, no speech
+samples). Babs stays out of party games; the room is already talking.
+
+![Ray calls the field](../../docs/screenshots/booth-ray.jpg)
+![Babs on the false start](../../docs/screenshots/booth-babs.jpg)
+
+`node tools/booth.mjs sprint --hq` captures the banter and the reactions.
+
 ## The broadcast replay
 
 The Games are a TV broadcast, so your big moments come back as an instant replay

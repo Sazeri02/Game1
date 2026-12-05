@@ -153,6 +153,7 @@ export abstract class SportEvent {
         await this.until(() => go || this.game.input.pressed("action") || this.game.input.pressed("confirm"));
         this.game.audio.select();
         this.game.ui.hud.hideIntro();
+        this.game.commentary.banter(this.info.id);
     }
 
     /** Ranks the rows, checks records/PBs and completes the event. */

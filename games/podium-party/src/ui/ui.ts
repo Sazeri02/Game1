@@ -321,7 +321,7 @@ export class Hud {
     }
 
     /** Commentary caption (null hides it). */
-    public caption(text: string | null): void {
+    public caption(text: string | null, who: "ray" | "babs" = "ray"): void {
         if (!text) {
             const el = this._parts.get("caption");
             if (el) {
@@ -331,7 +331,9 @@ export class Hud {
             return;
         }
         this._remove("caption");
-        this._part("caption", () => h("div", { class: "caption" }, h("span", { class: "air" }), h("span", { class: "txt" }, text)));
+        this._part("caption", () =>
+            h("div", { class: `caption ${who}` }, h("span", { class: "who" }, who === "ray" ? "Ray" : "Babs"), h("span", { class: "txt" }, text)),
+        );
     }
 
     public hideClock(): void {

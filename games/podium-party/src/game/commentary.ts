@@ -1,6 +1,51 @@
 import { shortName } from "./nations";
 import type { Game } from "./game";
-import type { Competitor } from "./types";
+import type { Competitor, EventId } from "./types";
+
+export type Voice = "ray" | "babs";
+type Mood = "great" | "bad" | "pass" | "close" | "crowd";
+
+/**
+ * The booth. RAY DUNMORE calls the play-by-play (breathless, loves a statistic, has never once
+ * been quiet). BABS PRYCE is the colour commentator: three Olympic silvers, no bronze, a dry
+ * tongue and a long memory. Ray calls it; Babs, now and then, says what everyone at home is thinking.
+ */
+const BABS: Record<Mood, string[]> = {
+    great: ["Oh, that's lovely. I hate it.", "I never did that in four Games. Not once.", "Textbook. Frame it.", "That's what we call making it look easy. I never made it look easy."],
+    bad: ["Ooh. I felt that in my knees.", "Well. That's one way to do it.", "Somebody put that in the highlights. Reluctantly.", "I'd say unlucky, Ray, but I've seen the replay.", "We don't say 'oh dear' on air. Oh dear."],
+    pass: ["There it is. Never underestimate hunger.", "That gap was always going to close.", "Nobody's safe. Nobody's ever safe."],
+    close: ["Don't blink, Ray. I mean it.", "I've had two new hips and I'm on my feet.", "This is why I didn't retire sooner. Actually I did."],
+    crowd: ["Hear that? That's rent money.", "A crowd like that is a dangerous thing.", "Lovely noise. Used to be for me."],
+};
+const BABS_EVENT: Record<EventId, { great: string; bad: string }> = {
+    sprint: { great: "Out of those blocks like it owed them money.", bad: "Ten seconds of preparation, undone by one foot." },
+    hurdles: { great: "That's rhythm. You can't teach it. I've tried.", bad: "The hurdle won. The hurdle always wins eventually." },
+    longJump: { great: "The sand's going to need a minute.", bad: "The board is not a suggestion." },
+    javelin: { great: "That one is still travelling.", bad: "Pointy end forward. That's the whole sport, Ray." },
+    hammer: { great: "Somebody check the car park.", bad: "Physics: undefeated." },
+    swim: { great: "That's a lot of water moved.", bad: "Breathing. Optional, until it isn't." },
+    dive: { great: "Barely a ripple. Disgusting.", bad: "Gravity ten, judges nil." },
+    archery: { great: "Straight through the heart of it.", bad: "Wind. Always the wind. Never the archer." },
+};
+/** Two-hander before each event: Ray sets the scene, Babs lets the air out. */
+const BANTER: Record<EventId, [string, string][]> = {
+    sprint: [["Eight lanes, one gun, and about ten seconds of everyone's life.", "Nine if they're any good."], ["The fastest ten seconds in sport, Babs!", "Longest ten seconds in the false-start box."]],
+    hurdles: [["Ten barriers, ninety-one centimetres each, and not one of them moves.", "That's the cruel thing about them."], ["It's all about rhythm over these barriers, Babs.", "It's all about not hitting them, Ray."]],
+    longJump: [["The runway, the board, and the sand beyond it.", "Two of those are friendly."], ["Hit the board, hold the angle, land deep!", "Or hit the board, hold the angle, land in the stands."]],
+    javelin: [["Carry it fast and let it go high!", "And keep it pointing away from me."], ["A javelin leaves the hand at nearly ninety kilometres an hour.", "Which is why I sit behind the glass."]],
+    hammer: [["Four turns, then send it down the sector.", "Hammer throwers are the only people who spin on purpose."], ["Seven and a quarter kilos of steel on a wire.", "I've got a handbag that heavy. Different sport."]],
+    swim: [["One length, flat out, no place to hide.", "Fifty metres of other people's feet."], ["Stroke in time, breathe on cue, Babs!", "Same as the rest of life, Ray. Badly."]],
+    dive: [["Ten metres up. Nothing between them and the water but nerve.", "And a very small towel."], ["Spin hard, open late, slip in clean.", "Or spin soft, open early, slap in loud."]],
+    archery: [["Seventy metres, six arrows, and a flag that won't sit still.", "The flag's got the best seat in the house."], ["Total silence, please, for the archers.", "We'll try. Ray's contractually unable."]],
+};
+/** What counts as a good, bad, ... line from Ray (the colour man listens for the shape of it). */
+const MOOD_RULES: [Mood, RegExp][] = [
+    ["bad", /oh dear|false start|pitches|down she goes|over-balanced|clatter|heavy contact|missed|tying up|will want that one back|faceplant|foul|no throw|bust/i],
+    ["close", /too close|neck and neck|photo finish/i],
+    ["pass", /past|catches|surges|reeled|edges|takes the lead|hits the front|comes through|goes top/i],
+    ["great", /stunning|flier|record|touches first|dead centre|inner ten|perfect|love it|gets the touch|a ten/i],
+    ["crowd", /crowd|stadium is on its feet|soak it up|listen to/i],
+];
 
 /**
  * The broadcast's voice: short caption lines reacting to what actually happens - who got the start,
@@ -15,33 +60,74 @@ export class Commentary {
     private _priority = 0;
     private _clock = 0;
     private _last = "";
+    private _queue: { at: number; text: string; voice: Voice; priority: number }[] = [];
+    private _colourAt = 0;
+    private _event: EventId | null = null;
 
     constructor(private readonly _game: Game) {}
 
     public update(realDt: number): void {
         this._clock += realDt;
-        if (this._until && this._clock > this._until) {
+        if (this._queue.length && this._clock >= this._queue[0].at) {
+            const q = this._queue.shift()!;
+            this.say(q.text, q.priority, 3, q.voice);
+        }
+        if (this._until && this._clock > this._until && !this._queue.length) {
             this._until = 0;
             this._priority = 0;
             this._game.hud.caption(null);
         }
     }
 
+    /** The event the booth is calling (so Babs can be specific). */
+    public beginEvent(id: EventId): void {
+        this._event = id;
+        this._colourAt = this._clock + 12;
+    }
+
+    /** Pre-event two-hander. Skipped in party games - the room is already talking. */
+    public banter(id: EventId): void {
+        if (this._game.party) return;
+        const pair = this.pick(BANTER[id]);
+        this._queue.length = 0;
+        this.say(pair[0], 1, 3.6, "ray");
+        this._queue.push({ at: this._clock + 3.4, text: pair[1], voice: "babs", priority: 1 });
+        this._colourAt = this._clock + 14;
+    }
+
     /** Shows a line. `hold` in seconds; higher `priority` wins over a line still on screen. */
-    public say(text: string, priority = 1, hold = 2.6): void {
+    public say(text: string, priority = 1, hold = 2.6, voice: Voice = "ray"): void {
         if (!text || text === this._last) return;
         const busy = this._until && this._clock < this._until - hold * 0.45;
         if (busy && priority < this._priority) return;
+        if (voice === "ray") this._queue.length = 0; // a fresh call from Ray cancels any pending quip
         this._last = text;
         this._priority = priority;
         this._until = this._clock + hold;
-        this._game.hud.caption(text);
+        this._game.hud.caption(text, voice);
+        this._game.audio.mumble(voice, text);
+        // Ray's big calls get a reaction from the colour man, now and then
+        if (voice === "ray" && priority >= 2 && !this._game.party && this._clock > this._colourAt) {
+            const mood = MOOD_RULES.find(([, re]) => re.test(text))?.[0];
+            if (mood && Math.random() < (priority >= 3 ? 0.7 : 0.35)) this._react(mood, hold);
+        }
+    }
+
+    private _react(mood: Mood, delay: number): void {
+        let line: string | null = null;
+        const ev = this._event ? BABS_EVENT[this._event] : null;
+        if (ev && (mood === "great" || mood === "bad") && Math.random() < 0.5) line = ev[mood];
+        if (!line) line = this.pick(BABS[mood]);
+        this._queue.length = 0;
+        this._queue.push({ at: this._clock + delay + 0.25, text: line, voice: "babs", priority: 2 });
+        this._colourAt = this._clock + 14;
     }
 
     public clear(): void {
         this._until = 0;
         this._priority = 0;
         this._last = "";
+        this._queue.length = 0;
         this._game.hud.caption(null);
     }
 
@@ -60,7 +146,7 @@ export class Commentary {
         return this.name(c);
     }
 
-    public pick(lines: string[]): string {
+    public pick<T>(lines: T[]): T {
         return lines[Math.floor(Math.random() * lines.length)];
     }
 }

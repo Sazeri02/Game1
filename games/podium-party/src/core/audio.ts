@@ -311,6 +311,55 @@ export class AudioSystem {
         this._tone(660 * pitch, 0.06, "triangle", 0.12, this._sfx, this.t, 880 * pitch);
     }
 
+    /**
+     * The booth, as a muffled TV mumble: one short formant-filtered buzz per syllable, with the pitch
+     * contour of a sentence (up for a question, up-then-down for an exclamation). Two distinct voices;
+     * there is no speech, just the sound of someone talking in the next room.
+     */
+    public mumble(voice: "ray" | "babs", text: string): void {
+        if (!this.ok) return;
+        const ctx = this._ctx!;
+        const base = voice === "ray" ? 118 : 214;
+        const vowels = voice === "ray" ? [[640, 1190], [400, 1700], [300, 870], [520, 1100]] : [[760, 1300], [330, 2200], [450, 1000], [590, 1650]];
+        const words = text.split(/\s+/).filter(Boolean).slice(0, 14);
+        const q = /\?$/.test(text);
+        const ex = /!$/.test(text);
+        let t = this.t + 0.02;
+        let n = 0;
+        const total = words.reduce((a, w) => a + Math.max(1, Math.round(w.length / 3.4)), 0);
+        for (const w of words) {
+            const syl = Math.max(1, Math.round(w.length / 3.4));
+            for (let i = 0; i < syl; i++, n++) {
+                const u = n / Math.max(1, total - 1);
+                const contour = q ? 1 + 0.35 * u : ex ? 1 + 0.25 * Math.sin(u * Math.PI) : 1.1 - 0.22 * u;
+                const f0 = base * contour * (0.92 + Math.random() * 0.16);
+                const v = vowels[(w.charCodeAt(i % w.length) + n) % vowels.length];
+                const dur = 0.07 + Math.random() * 0.03;
+                const o = ctx.createOscillator();
+                o.type = "sawtooth";
+                o.frequency.setValueAtTime(f0, t);
+                o.frequency.linearRampToValueAtTime(f0 * 0.96, t + dur);
+                const g = ctx.createGain();
+                for (const fr of v) {
+                    const f = ctx.createBiquadFilter();
+                    f.type = "bandpass";
+                    f.frequency.value = fr * (voice === "babs" ? 1.05 : 0.95);
+                    f.Q.value = 5;
+                    o.connect(f);
+                    f.connect(g);
+                }
+                g.connect(this._sfx);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.start(t);
+                o.stop(t + dur + 0.02);
+                t += dur + 0.025;
+            }
+            t += 0.07;
+        }
+    }
+
     public select(): void {
         if (!this.ok) return;
         this._tone(784, 0.08, "square", 0.06, this._sfx, this.t);
