@@ -22,6 +22,12 @@ const LOW_ANGLE = Math.PI / 2;
 const WINDOW = 0.42;
 const PERFECT = 0.16;
 const TURNS = 4;
+/** The greed turn: press at the bottom of the swing instead of letting go at the top. */
+const GREED_WINDOW = 0.34;
+const GREED_MAX = 3;
+const GREED_BOOST = 0.55;
+/** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
+const BOT_GREED = Number(new URLSearchParams(location.search).get("greed") ?? 0);
 const TIME_SQUEEZE = 2.0;
 
 interface Spin {
@@ -44,6 +50,10 @@ interface Spin {
     releaseLoops: number;
     /** perfect turns this attempt (player) */
     perfects: number;
+    /** extra turns the player gambled on after the fourth (each narrows the window, each pays speed and hype) */
+    extra: number;
+    /** release-phase loop on which the last greed turn was taken (one per loop) */
+    greedLoop: number;
 }
 
 function wrap(a: number): number {
@@ -144,6 +154,8 @@ export class Hammer extends FieldEvent {
             releaseErr: noise() * (0.08 + 0.3 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             releaseLoops: 0,
             perfects: 0,
+            extra: 0,
+            greedLoop: -1,
         };
         this._spin = s;
         this._placeHammer(s);
@@ -280,7 +292,7 @@ export class Hammer extends FieldEvent {
                             s.phase = "release";
                             if (isP) {
                                 g.hud.stamp("Release!", { tone: TONE.great, size: "md", ms: 900 });
-                                g.hud.prompt(["SPACE"], "Let go while the dot is in the zone");
+                                g.hud.prompt(["SPACE"], "Top: let go  ·  Bottom: one more turn (greedy)");
                                 g.hud.touch(["a"], "RELEASE");
                             }
                         }
@@ -289,7 +301,7 @@ export class Hammer extends FieldEvent {
                         g.audio.swish(1);
                     }
                 }
-                s.omega = Math.min(s.omega, 17.5);
+                s.omega = Math.min(s.omega, 17.5 + GREED_BOOST * s.extra);
                 this._placeHammer(s);
                 // HUD ring: dot = hammer angle, zone = timing window
                 if (isP) {
@@ -308,12 +320,16 @@ export class Hammer extends FieldEvent {
                     const before = wrap(prev - RELEASE_ANGLE - aim);
                     const after = wrap(s.angle - RELEASE_ANGLE - aim);
                     const crossed = before < 0 && after >= 0 && after - before < Math.PI;
-                    if (isP && g.input.pressed("action")) this._release(s, dRel);
-                    else if ((!isP || g.input.bot) && crossed) {
+                    const greedWin = GREED_WINDOW * Math.pow(0.78, s.extra) * g.hype.window;
+                    if (isP && g.input.bot && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops && Math.abs(dLow) < 0.1) this._greed(s, dLow);
+                    if (isP && !g.input.bot && g.input.pressed("action")) {
+                        if (s.extra < GREED_MAX && s.greedLoop !== s.releaseLoops && Math.abs(dLow) < greedWin) this._greed(s, dLow);
+                        else this._release(s, dRel);
+                    } else if ((!isP || g.input.bot) && crossed && !(isP && s.extra < BOT_GREED)) {
                         s.angle = RELEASE_ANGLE + aim;
                         this._placeHammer(s);
                         this._release(s, aim);
-                    } else if (s.releaseLoops >= 3) this._release(s, Math.PI);
+                    } else if (s.releaseLoops >= 3 + s.extra) this._release(s, Math.PI);
                 }
                 break;
             }
@@ -340,6 +356,25 @@ export class Hammer extends FieldEvent {
                 break;
             }
         }
+    }
+
+    /** One more turn: more speed, more hype, a narrower window next time, and a hammer that is harder to let go of cleanly. */
+    private _greed(s: Spin, dLow: number): void {
+        const g = this.game;
+        s.extra++;
+        s.greedLoop = s.releaseLoops;
+        s.omega = Math.min(s.omega + GREED_BOOST, 17.5 + GREED_BOOST * GREED_MAX);
+        // the greed turn has to complete before the next judging window, so the loop counter keeps up
+        const tight = Math.abs(dLow) < 0.1;
+        g.hud.popup(tight ? "ONE MORE!" : "GREEDY!", 50, 46, TONE.great);
+        g.audio.perfect();
+        g.impact("light", { stop: false });
+        g.stadium.crowd.cheer(0.5 + 0.2 * s.extra, 0.3);
+        if (this.isP1(s.c)) {
+            g.hype.add(tight ? 0.6 : 0.4);
+            this.stats.greedTurns = Math.max(this.stats.greedTurns ?? 0, s.extra);
+        }
+        g.replay.mark(s.extra > 1 ? "GREEDY AGAIN" : "ONE MORE TURN", { cam: "lead", slow: 0.45, hold: 0.8, core: 0.4 });
     }
 
     private _release(s: Spin, dev: number): void {

@@ -1,6 +1,6 @@
 // Headless playtest + screenshot harness (uses the system Chrome through playwright-core).
 //
-//   node tools/shoot.mjs <eventId> [--bot] [--hq] [--lean-forever] [--out dir] [--at 3,6,9] [--url http://127.0.0.1:5173]
+//   node tools/shoot.mjs <eventId> [--bot] [--hq] [--lean-forever] [--out dir] [--at 3,6,9] [--query &greed=2] [--url http://127.0.0.1:5173]
 //   field events (longJump, javelin...): --shots run+2,air+0.4,land+0.3 captures when the player's
 //   attempt has been in <phase> for <n> seconds (the bot plays unless you omit --bot)
 //   --rshots 1,2.5,4: when the player's broadcast replay starts, capture at those seconds of replay
@@ -41,7 +41,7 @@ page.on("console", (m) => {
     if (m.type() === "error" || m.type() === "warning") console.log(`[page ${m.type()}]`, m.text().slice(0, 300));
 });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
-await page.goto(`${base}/?manual=1${bot ? "&bot=1" : ""}${hq ? "" : "&quality=low"}`);
+await page.goto(`${base}/?manual=1${bot ? "&bot=1" : ""}${hq ? "" : "&quality=low"}${opt("query", "")}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 console.log("booted");
 await page.evaluate(() => window.__game.audio.unlock());
