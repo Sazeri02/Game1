@@ -6,6 +6,18 @@ export interface Shot {
     fov?: number;
 }
 
+export interface CameraState {
+    position: Vector3;
+    target: Vector3;
+    fov: number;
+    desiredPos: Vector3;
+    desiredTarget: Vector3;
+    desiredFov: number;
+    shotFn: ((dt: number) => Shot) | null;
+    stiffness: number;
+    targetStiffness: number;
+}
+
 /**
  * Cinematic camera: critically damped follow of a desired position/target, screen shake and
  * FOV kicks. Gameplay code either sets static shots or provides a shot function every frame.
@@ -50,6 +62,33 @@ export class CameraDirector {
         this._desiredTarget.copyFrom(s.target);
         if (s.fov) this._desiredFov = s.fov;
         if (cut) this.snap();
+    }
+
+    /** Everything needed to put the camera back exactly as a broadcast cutaway found it. */
+    public save(): CameraState {
+        return {
+            position: this.position.clone(),
+            target: this.target.clone(),
+            fov: this.fov,
+            desiredPos: this._desiredPos.clone(),
+            desiredTarget: this._desiredTarget.clone(),
+            desiredFov: this._desiredFov,
+            shotFn: this._shotFn,
+            stiffness: this.stiffness,
+            targetStiffness: this.targetStiffness,
+        };
+    }
+
+    public restore(s: CameraState): void {
+        this.position.copyFrom(s.position);
+        this.target.copyFrom(s.target);
+        this.fov = s.fov;
+        this._desiredPos.copyFrom(s.desiredPos);
+        this._desiredTarget.copyFrom(s.desiredTarget);
+        this._desiredFov = s.desiredFov;
+        this._shotFn = s.shotFn;
+        this.stiffness = s.stiffness;
+        this.targetStiffness = s.targetStiffness;
     }
 
     public snap(): void {

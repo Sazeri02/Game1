@@ -3522,3 +3522,283 @@ input[type="range"]::-moz-range-thumb {
         transform: translateX(-2px);
     }
 }
+
+/* ---------------------------------------------------------------- broadcast replay */
+.hud.replaying > :not(.rp) {
+    visibility: hidden !important;
+}
+
+.rp {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    overflow: hidden;
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+/* tape look: a pinch of vignette and fine scanlines over the picture */
+.rp-tint {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(31, 26, 46, 0.5) 100%), repeating-linear-gradient(180deg, rgba(31, 26, 46, 0.07) 0 2px, transparent 2px 4px);
+    mix-blend-mode: multiply;
+}
+
+.rp-svg,
+.rp-tags {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.rp-svg path {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.rp-svg .ink {
+    stroke: var(--ink);
+    stroke-width: 11;
+}
+
+.rp-svg .chalk {
+    stroke: var(--paper);
+    stroke-width: 5;
+}
+
+.rp-tag {
+    position: absolute;
+    padding: 0.12em 0.55em 0.08em;
+    background: var(--butter);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: 4px 4px 0 var(--ink);
+    font-size: clamp(22px, 2.5vw, 38px);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    transform-origin: 0 100%;
+    transition: transform 0.12s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+/* REPLAY bug */
+.rp-bug {
+    position: absolute;
+    left: clamp(14px, 2.4vw, 40px);
+    top: clamp(14px, 2.4vw, 40px);
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.18em 0.7em 0.18em 0.5em;
+    background: var(--vermilion);
+    color: var(--paper);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    transform: skewX(-8deg);
+    font-size: clamp(24px, 2.8vw, 44px);
+    line-height: 1;
+}
+
+.rp-bug > * {
+    transform: skewX(8deg);
+}
+
+.rp-bug b {
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    -webkit-text-stroke: 0.035em var(--ink);
+    paint-order: stroke fill;
+}
+
+.rp-bug .rp-rate {
+    font-style: normal;
+    font-size: 0.5em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 0.15em 0.5em;
+    background: var(--ink);
+    color: var(--paper);
+    min-width: 5em;
+    text-align: center;
+}
+
+.rp.slow .rp-bug .rp-rate {
+    background: var(--butter);
+    color: var(--ink);
+}
+
+.rp-reel {
+    position: relative;
+    width: 1em;
+    height: 0.6em;
+    display: inline-block;
+}
+
+.rp-reel i {
+    position: absolute;
+    top: 0;
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    border: 0.1em solid var(--paper);
+    background: conic-gradient(var(--paper) 0 25%, transparent 0 50%, var(--paper) 0 75%, transparent 0);
+    animation: rp-spin 1.1s linear infinite;
+}
+
+.rp-reel i:first-child {
+    left: -0.15em;
+}
+
+.rp-reel i:last-child {
+    left: 0.4em;
+}
+
+.rp.slow .rp-reel i {
+    animation-duration: 3.2s;
+}
+
+@keyframes rp-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* caption plate */
+.rp-cap {
+    position: absolute;
+    left: clamp(14px, 2.4vw, 40px);
+    bottom: clamp(30px, 4.6vh, 56px);
+    display: grid;
+    gap: 0;
+    max-width: min(62vw, 880px);
+    background: var(--paper) var(--grain);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    transform: rotate(-0.6deg);
+}
+
+.rp-cap::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    top: -3px;
+    bottom: -3px;
+    width: 0.5em;
+    background: var(--stripe-v);
+    border: 3px solid var(--ink);
+    border-right: 0;
+}
+
+.rp-title {
+    padding: 0.1em 0.8em 0 1.1em;
+    font-size: clamp(26px, 3vw, 48px);
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    line-height: 1.05;
+}
+
+.rp-sub {
+    padding: 0 1em 0.35em 1.6em;
+    font-family: var(--font-body);
+    font-size: clamp(15px, 1.5vw, 24px);
+    font-weight: 600;
+    text-transform: none;
+    color: var(--ink-3);
+}
+
+.rp-skip {
+    position: absolute;
+    right: clamp(14px, 2.4vw, 40px);
+    bottom: clamp(30px, 4.6vh, 56px);
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.2em 0.7em;
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--paper);
+    font-size: clamp(16px, 1.6vw, 26px);
+    letter-spacing: 0.08em;
+    opacity: 0.9;
+}
+
+.rp-skip kbd {
+    font-family: inherit;
+    padding: 0 0.45em;
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 4px;
+}
+
+/* scrub bar with the flagged moments */
+.rp-scrub {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 10px;
+    background: rgba(31, 26, 46, 0.85);
+    border-top: 3px solid var(--ink);
+}
+
+.rp-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: var(--vermilion);
+}
+
+.rp-ticks u {
+    position: absolute;
+    top: -9px;
+    width: 4px;
+    height: 20px;
+    margin-left: -2px;
+    background: var(--butter);
+    border: 2px solid var(--ink);
+}
+
+/* the sponsor stripe wipes across on the way in and out */
+.rp-wipe {
+    position: absolute;
+    inset: 0;
+    background: var(--stripe-h);
+    transform: translateX(-101%);
+    animation: rp-wipe-in 0.62s cubic-bezier(0.7, 0, 0.3, 1) forwards;
+    border-right: 6px solid var(--ink);
+}
+
+.rp-wipe.out {
+    animation: rp-wipe-out 0.4s cubic-bezier(0.7, 0, 0.3, 1) forwards;
+    transform: translateX(-101%);
+}
+
+@keyframes rp-wipe-in {
+    0% {
+        transform: translateX(-101%);
+    }
+    45%,
+    55% {
+        transform: translateX(0);
+    }
+    100% {
+        transform: translateX(101%);
+    }
+}
+
+@keyframes rp-wipe-out {
+    0% {
+        transform: translateX(-101%);
+    }
+    100% {
+        transform: translateX(0);
+    }
+}

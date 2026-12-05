@@ -239,6 +239,7 @@ export class TrackRace extends SportEvent {
         await this.until(() => this._runners.every((r) => r.finished || r.dq));
         await this.wait(1.2);
         this._phase = "post";
+        await this._raceReplay();
         // celebrate & show results
         const winner = this._finishOrder[0];
         // your moment: a podium finish earns a few seconds to play to the crowd
@@ -296,6 +297,39 @@ export class TrackRace extends SportEvent {
             note: r.dq ? "DQ" : r.c.isPlayer ? `Reaction ${r.reaction.toFixed(3)}s` : undefined,
         }));
         this.finish(rows);
+    }
+
+    /** Marks the taped runner's faceplant (take time), so the replay can lead with the funny failure. */
+    private _plantAt: number | null = null;
+
+    /**
+     * The director's replay of your race: the finish if it went to plan, or the pratfall if it
+     * didn't (a faceplant out of the blocks is the more replayable moment).
+     */
+    private async _raceReplay(): Promise<void> {
+        const g = this.game;
+        const mine = this._humans.find((h) => this.isP1(h.c) && !h.dq && h.finished);
+        if (!mine || !g.replay.hasTake) {
+            g.replay.cancel();
+            return;
+        }
+        const place = this._finishOrder.indexOf(mine);
+        const cm = g.commentary;
+        const planted = this._plantAt !== null;
+        const lines = planted
+            ? ["Too much lean, too soon. Gravity wins the first round.", "Out of the blocks and straight into the lane. We'll go again, slowly.", "That's the drive phase, and that is the drive phase going wrong."]
+            : place === 0
+              ? ["Stride for stride, then the lean. That is how you win a race.", "Every foot on the beat. Watch the last three strides.", "And that's the gold. Here's the lean at the line."]
+              : place < 3
+                ? ["Close at the line. Watch the finish again.", "A podium, and a story. Here's how it unfolded.", "The last ten metres, one more time."]
+                : ["Another look at the finish.", "The wind-down is the best part. Here it is again.", "Not your day, but a lovely stride. Replay."];
+        await g.replay.play({
+            focus: mine.a,
+            title: `${this.info.name} · ${mine.time.toFixed(2)}`,
+            sub: cm.pick(lines),
+            dist: 9,
+            ...(planted ? { from: this._plantAt! - 1.4, to: this._plantAt! + 3.6 } : { last: 6.5, tail: 0.7 }),
+        });
     }
 
     private async _startProcedure(): Promise<boolean> {
@@ -397,6 +431,10 @@ export class TrackRace extends SportEvent {
         if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
+        // the broadcast tapes the whole field, plus your lane's hurdles (they get knocked about)
+        const taped = this._me;
+        this._plantAt = null;
+        g.replay.begin(this._runners.map((r) => r.a), taped ? (this._hurdleMeshes[taped.lane] ?? []) : []);
         return true;
     }
 
@@ -883,6 +921,10 @@ export class TrackRace extends SportEvent {
                 g.audio.clank();
                 g.audio.aww();
                 g.impact("medium");
+                if (p1) {
+                    this._plantAt = g.replay.time;
+                    g.replay.mark("FACEPLANT", { cam: "close", slow: 0.3, at: 0.15 });
+                }
                 g.fx.burst("dust", new Vector3(r.a.position.x + 0.8, 0.2, r.a.position.z), 14, 0.25);
                 r.a.setExpression("wince", 1.0, "effort");
                 const cm = g.commentary;
@@ -948,6 +990,7 @@ export class TrackRace extends SportEvent {
             this.bump("knocks");
             g.hype.add(crash ? -1 : -0.5);
         }
+        if (this.isP1(r.c)) g.replay.mark(crash ? "CLATTERED IT" : "CLIPPED IT", { cam: "close", slow: 0.32 });
         if (r.c.isPlayer) {
             r.stride!.speed = r.speed;
             r.stride!.rattle(crash);
@@ -980,6 +1023,7 @@ export class TrackRace extends SportEvent {
             // the home crowd prints the winner's flag (louder still when it is you)
             if (r.c.isPlayer) g.stadium.crowd.cardStunt({ kind: "nation", nation: r.c.nation }, 7);
         }
+        if (this.isP1(r.c)) g.replay.mark(place === 0 ? "FIRST OVER THE LINE" : place === 1 ? "SECOND, BY THIS MUCH" : "THE LINE", { cam: "lead", slow: 0.3, at: -0.1 });
         if (r.c.isPlayer) {
             const humansLeft = this._humans.some((h) => !h.finished && !h.dq);
             if (!humansLeft) {

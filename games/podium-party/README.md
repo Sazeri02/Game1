@@ -158,6 +158,28 @@ inner ten get a brass hit and crash, and the band holds its breath while an arch
 Nothing is a recording. `node tools/render-band.mjs <theme>` renders a theme offline at several levels
 and writes a spectrogram, so the arrangement can be checked without speakers.
 
+## The broadcast replay
+
+The Games are a TV broadcast, so your big moments come back as an instant replay
+(`src/game/replay.ts`, graphics in `src/ui/replay.ts`). While you play, the recorder keeps a rolling take
+of every athlete's pose and the flying props (spear, hammer, your lane's hurdles). Afterwards a
+director cuts it: a side-on telephoto for the run, a low close-up as each flagged moment lands, a head-on
+cut at the line, a rigid chase on the spear or hammer in flight, all slowed to a crawl around the
+moments the event marked. A telestrator circles you in chalk and tapes a label on the shoulder:
+**ON THE BEAT**, **FLAT-FOOTED**, **LEGS OUT!**, **SOLID BLOCK**, **PERFECT RELEASE**, **OVER THE LINE**,
+**CLIPPED IT**, **FACEPLANT**... A faceplant out of the blocks replays instead of the finish, because it is
+the better replay. Space / Enter / tap skips; *Settings -> Instant replays* turns it off.
+
+Playback only moves the recorded nodes while the event's script waits, so a replay can never change a
+result, and the world is handed back exactly as the attempt left it. Events call
+`game.replay.begin(athletes, props)` when the athlete starts to move and `game.replay.mark(label, opts)`
+at the moments that matter; `tools/shoot.mjs <event> --bot --rshots 1,3,5` captures frames of the replay.
+
+![The telestrator circles the plant and tapes the call on it](../../docs/screenshots/replay-telestrator.jpg)
+![Head-on cut at the line, in slow motion](../../docs/screenshots/replay-finish.jpg)
+![A faceplant replays instead of the finish](../../docs/screenshots/replay-faceplant.jpg)
+![Javelin release, close cut](../../docs/screenshots/replay-javelin.jpg)
+
 ## Modes
 
 * **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 8

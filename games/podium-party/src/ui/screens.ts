@@ -732,6 +732,7 @@ export function settings(game: Game): void {
             toggle("Shadows", () => s.shadows, (v) => (s.shadows = v)),
             toggle("Ink outlines", () => s.post, (v) => (s.post = v)),
             toggle("Camera shake", () => s.cameraShake, (v) => (s.cameraShake = v)),
+            toggle("Instant replays", () => s.replays, (v) => (s.replays = v)),
             res,
             h("div", { class: "row", style: { marginTop: "18px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
         )
