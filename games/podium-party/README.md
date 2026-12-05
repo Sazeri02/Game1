@@ -17,6 +17,20 @@ in front of a crowd you have to win over.
 
 ---
 
+## The eight events, as they play (beta 0.4)
+
+| | |
+| --- | --- |
+| ![100 m: the stride ribbon](../../docs/screenshots/gallery-sprint.jpg) | ![Hurdles: the skim](../../docs/screenshots/gallery-hurdles.jpg) |
+| ![Long jump](../../docs/screenshots/gallery-longjump.jpg) | ![Javelin run-up](../../docs/screenshots/gallery-javelin.jpg) |
+| ![Hammer: the throw lands](../../docs/screenshots/gallery-hammer.jpg) | ![Swimming](../../docs/screenshots/gallery-swim.jpg) |
+| ![10 m platform](../../docs/screenshots/gallery-dive.jpg) | ![Archery](../../docs/screenshots/gallery-archery.jpg) |
+
+(Captured from the real game with the headless bot at 1920×1080. The title screen, the Summer Games hub and the
+medal ceremony are in the *Modes* section below.)
+
+---
+
 ## Quick start
 
 ```bash
