@@ -28,7 +28,7 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({
     executablePath: "/usr/bin/google-chrome",
     headless: true,
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
 });
 const page = await browser.newPage({ viewport: hq ? { width: 1920, height: 1080 } : { width: 1600, height: 900 } });
 page.on("console", (m) => {
@@ -38,6 +38,7 @@ page.on("pageerror", (e) => console.log("[pageerror]", e.message));
 await page.goto(`${base}/?manual=1${bot ? "&bot=1" : ""}${hq ? "" : "&quality=low"}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 console.log("booted");
+await page.evaluate(() => window.__game.audio.unlock());
 
 await page.evaluate(async (ev) => {
     const g = window.__game;
@@ -87,6 +88,7 @@ for (const s of at) {
     await page.screenshot({ path: file, type: "jpeg", quality: 88 });
     console.log("shot", file);
 }
+console.log("band:", await page.evaluate(() => { const a = window.__game.audio; return JSON.stringify({ state: a._ctx?.state, band: a._band?.name, level: +(a._band?.level ?? 0).toFixed(2) }); }));
 const info = await page.evaluate(() => {
     const e = window.__game._event;
     return { phase: e?._phase, runners: e?._runners?.map((r) => ({ n: r.c.name, d: +r.dist.toFixed(1), v: +r.speed.toFixed(2), t: +r.time.toFixed(2), me: r.c.isPlayer, f: r.finished })) };

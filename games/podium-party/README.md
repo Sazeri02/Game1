@@ -148,6 +148,16 @@ the long jump adds **Legs out!**, a second press in the flight's slow-mo.
 The model lives in `src/events/stride.ts` (pure logic); `npm run simulate:stride` prints how a bot, a
 sloppy tapper and a masher fare over 100 m.
 
+## The house band
+
+Every event is played live by a synthesised 1970s broadcast band (`src/core/band.ts`): funk bass, drum
+machine, clavinet chops, Leslie organ, brass stabs and a solo line, with a different vamp, tempo and
+swing per event. The crowd conducts it: the band plays at a low level at zero hype (archery is a shaker
+and an organ) and layers in kick, snare, clav, brass and finally the solo as hype climbs; SHOWTIME and an
+inner ten get a brass hit and crash, and the band holds its breath while an archer is at full draw.
+Nothing is a recording. `node tools/render-band.mjs <theme>` renders a theme offline at several levels
+and writes a spectrogram, so the arrangement can be checked without speakers.
+
 ## Modes
 
 * **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 8
@@ -200,7 +210,7 @@ src/
   game/         game.ts (loop, slow-motion, hit-stop, fast-forward, venues, flow), attract.ts, ceremony.ts, championship.ts,
                 rivals.ts (the named cast), hype.ts (crowd hype / SHOWTIME), notes.ts (coach's notes,
                 unlocks), nations.ts, save.ts, types.ts
-  core/         renderer.ts, camera.ts, input.ts, audio.ts (fully synthesised WebAudio sfx + music), fx.ts
+  core/         renderer.ts, camera.ts, input.ts, audio.ts (fully synthesised WebAudio sfx + menu songs), band.ts (the house band), fx.ts
   ui/           ui.ts (screen manager, spatial navigation, HUD, callout director), screens.ts, styles.css (design system),
                 icons.ts (pictograms + icons), tone.ts (semantic feedback colours)
 ```

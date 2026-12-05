@@ -2,6 +2,8 @@
  * Procedural audio. No sound files: every effect and the music are synthesised with WebAudio,
  * which keeps the game self-contained.
  */
+import { Band, type ThemeName } from "./band";
+
 type SongName = "menu" | "results" | "ceremony" | "finale";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
@@ -18,6 +20,9 @@ export class AudioSystem {
     private _crowdLevel = 0;
     private _song: SongName | null = null;
     private _songTimer: number | null = null;
+    private _band: Band | null = null;
+    private _bandTimer: number | null = null;
+    private _bandWant: ThemeName | null = null;
     private _nextStep = 0;
     private _step = 0;
     public volumes = { master: 0.8, music: 0.55, sfx: 0.9 };
@@ -55,6 +60,7 @@ export class AudioSystem {
             this._song = null;
             this.playMusic(s);
         }
+        if (this._bandWant) this.playBand(this._bandWant);
     }
 
     public applyVolumes(): void {
@@ -402,6 +408,7 @@ export class AudioSystem {
 
     // ------------------------------------------------------------------ music sequencer
     public playMusic(song: SongName | null): void {
+        if (song) this.playBand(null);
         if (this._song === song) return;
         this._song = song;
         if (this._songTimer !== null) {
@@ -412,6 +419,41 @@ export class AudioSystem {
         this._step = 0;
         this._nextStep = this.t + 0.1;
         this._songTimer = window.setInterval(() => this._schedule(), 25);
+    }
+
+    // ------------------------------------------------------------------ the broadcast band
+    /** The house band for an event (null stops it). It is the music of a live event; menus keep the songs. */
+    public playBand(theme: ThemeName | null): void {
+        this._bandWant = theme;
+        if (theme) this.playMusic(null);
+        if (!this._ctx) return;
+        if (this._bandTimer !== null) {
+            clearInterval(this._bandTimer);
+            this._bandTimer = null;
+        }
+        if (!theme) {
+            this._band?.stop(0.8);
+            return;
+        }
+        if (!this._band) this._band = new Band(this._ctx, this._music);
+        const band = this._band;
+        band.start(theme, this.t + 0.15);
+        this._bandTimer = window.setInterval(() => band.schedule(this.t + 0.15), 25);
+    }
+
+    /** The crowd's mood (0..1) and SHOWTIME lift the band. */
+    public setBandHype(h: number, showtime = false): void {
+        this._band?.setHype(h, showtime);
+    }
+
+    /** A moment: brass hit and crash. */
+    public bandHit(): void {
+        if (this.ok) this._band?.hit();
+    }
+
+    /** Pull the band back (an archer at full draw, a diver on the edge). */
+    public bandHush(seconds: number): void {
+        this._band?.hush(seconds);
     }
 
     private _schedule(): void {

@@ -214,7 +214,10 @@ export class Game {
             }
             for (const a of this._athletes.values()) a.update(dt);
             this.stadium.update(dt);
-            if (this._event) this.hype.update(dt);
+            if (this._event) {
+                this.hype.update(dt);
+                this.audio.setBandHype(this.hype.value / Hype.MAX, this.hype.active);
+            }
             this.pool?.update(dt);
             this.sky.update(dt);
         }
@@ -423,7 +426,7 @@ export class Game {
         this._attract?.exit();
         this._menuActive = false;
         this.ui.show(null);
-        this.audio.playMusic(null);
+        this.audio.playBand(id);
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
         this.audio.setCrowd(0.45);
@@ -451,6 +454,7 @@ export class Game {
             this._event.dispose();
             this._event = null;
         }
+        this.audio.playBand(null);
         this.hud.clear();
         this.commentary.clear();
         this.setTimeScale(1);

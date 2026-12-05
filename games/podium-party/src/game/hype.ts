@@ -56,6 +56,7 @@ export class Hype {
         g.commentary.say(g.commentary.pick(["Listen to this crowd!", "The whole stadium is on its feet!", "They're loving this!"]), 3);
         g.audio.cheer(1.3, 4);
         g.audio.fanfare("short");
+        g.audio.bandHit();
         g.stadium.crowd.cheer(1.4, 0.6);
         g.stadium.crowd.waving = true;
         g.stadium.crowd.cardStunt({ kind: "showtime" }, 7.5);
