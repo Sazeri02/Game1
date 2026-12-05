@@ -16,6 +16,8 @@ export class Championship {
     public readonly events: EventId[] = EVENT_ORDER.slice();
     public readonly results = new Map<EventId, EventOutcome>();
     public index = 0;
+    /** The closing highlight reel has run. */
+    public reelShown = false;
 
     constructor(game: Game) {
         this.field = [game.playerCompetitor(), ...game.makeOpponents(7)];

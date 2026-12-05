@@ -1,8 +1,9 @@
-import { Matrix, Quaternion, Vector3, Viewport, type TransformNode } from "../engine/babylon";
+import { InstancedMesh, Matrix, Quaternion, TransformNode, Vector3, Viewport } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import type { CameraState } from "../core/camera";
 import { ReplayOverlay, type Chalk } from "../ui/replay";
 import type { Game } from "./game";
+import type { EventId } from "./types";
 
 /**
  * The broadcast replay. While an attempt is live the recorder keeps a rolling take of every
@@ -63,6 +64,20 @@ export interface ReplayRequest {
     chalkScale?: number;
     /** Seconds to trim off the end of the take (the athlete standing around after the result). */
     tail?: number;
+    /** Offer this replay to the end-of-Games highlight reel, with how replayable the moment was. */
+    reel?: { event: EventId; score: number };
+    /** The corner bug's text (default "Replay"). */
+    bug?: string;
+}
+
+/** A replay kept for the highlight reel: a trimmed copy of the take and how to direct it. */
+export interface Clip {
+    event: EventId;
+    score: number;
+    take: Take;
+    req: ReplayRequest;
+    /** Stand-ins for the event's props (the event disposes the originals). */
+    clones: TransformNode[];
 }
 
 const FLOATS = 11;
@@ -73,7 +88,7 @@ const smooth = (x: number): number => {
     return k * k * (3 - 2 * k);
 };
 
-interface Take {
+export interface Take {
     nodes: TransformNode[];
     hasQ: boolean[];
     athletes: { athlete: Athlete; from: number; count: number }[];
@@ -82,6 +97,8 @@ interface Take {
     times: number[];
     marks: ReplayMark[];
     t: number;
+    /** A copy kept for the highlight reel (never recorded into). */
+    isClip?: boolean;
 }
 
 export class Replay {
@@ -209,6 +226,7 @@ export class Replay {
         let to = req.to ?? end - (req.tail ?? 0);
         from = Math.max(start, Math.min(from, end - 0.5));
         to = Math.max(from + 0.5, Math.min(to, end));
+        if (req.reel && g.championship && !take.isClip && g.reel.wants(req.reel.event, req.reel.score)) g.reel.add(this._clip(take, req, from, to));
         this._req = req;
         this._from = from;
         this._to = to;
@@ -236,6 +254,7 @@ export class Replay {
         const overlay = new ReplayOverlay(() => this._skip());
         this._overlay = overlay;
         overlay.setCaption(req.title, req.sub ?? "");
+        if (req.bug) overlay.setBug(req.bug);
         overlay.setMarks(this._marks.map((m) => (m.t - from) / (to - from)));
         g.hud.custom("replay", overlay.el);
         g.audio.bandHit();
@@ -246,6 +265,47 @@ export class Replay {
         return new Promise<void>((resolve) => {
             this._done = resolve;
         });
+    }
+
+    /** A trimmed, thinned copy of the take for the highlight reel (props are cloned: the event disposes them). */
+    private _clip(take: Take, req: ReplayRequest, from: number, to: number): Clip {
+        const pad = 0.25;
+        const keep: number[] = [];
+        for (let i = 0; i < take.times.length; i++) if (take.times[i] >= from - pad && take.times[i] <= to + pad) keep.push(i);
+        // a long window is thinned to every other frame: playback interpolates anyway
+        const step = keep.length > 260 ? 2 : 1;
+        const picked = keep.filter((_, k) => k % step === 0 || k === keep.length - 1);
+        const clones: TransformNode[] = [];
+        const nodes = take.nodes.map((n, i) => {
+            if (i < take.propFrom) return n;
+            let c: TransformNode | null = null;
+            if (!(n instanceof InstancedMesh)) c = n.clone(`${n.name}-hl`, null);
+            const stand = c ?? new TransformNode(`${n.name}-hl`, this._game.scene);
+            stand.setEnabled(false);
+            clones.push(stand);
+            return stand;
+        });
+        const clip: Take = {
+            ...take,
+            nodes,
+            frames: picked.map((i) => take.frames[i]),
+            times: picked.map((i) => take.times[i]),
+            marks: take.marks.filter((m) => m.t >= from - 0.5 && m.t <= to + 0.3),
+            isClip: true,
+        };
+        return { event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
+    }
+
+    /** Plays a kept clip as part of the highlight reel. */
+    public playClip(clip: Clip, bug: string, sub?: string): Promise<void> {
+        if (this.playing) return Promise.resolve();
+        this._take = clip.take;
+        return this.play({ ...clip.req, bug, sub: sub ?? clip.req.sub });
+    }
+
+    /** Ends the current replay at once (the highlight reel's own skip). */
+    public endNow(): void {
+        if (this.playing && this._ending < 0) this._beginEnding();
     }
 
     private _skip(): void {

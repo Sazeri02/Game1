@@ -193,6 +193,20 @@ at the moments that matter; `tools/shoot.mjs <event> --bot --rshots 1,3,5` captu
 ![Dive replay: a head-first entry in slow motion](../../docs/screenshots/replay-dive-entry.jpg)
 ![Swim replay: the last stretch into the wall](../../docs/screenshots/replay-swim-finish.jpg)
 
+### The highlight reel
+
+Every replay in a Summer Games is also quietly clipped (trimmed, thinned, props cloned) into
+`src/game/reel.ts`. After the final event and before the final standings the broadcast signs off with
+**Highlights**: the five best moments of your Games, one per event at most, ranked by drama (fouls and
+faceplants, lead changes, records and hype all score) and played back in running order, across the
+stadium and the pool, under the house band's "highlights" theme. ESC skips the reel;
+*Settings -> Instant replays* off skips it entirely. It only exists in Summer Games, so party and quick
+play stay snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs events with the bot and captures it.
+
+![Highlights: the long jump clip](../../docs/screenshots/highlight-reel-longjump.jpg)
+![Highlights: the swim finish](../../docs/screenshots/highlight-reel-swim.jpg)
+![Highlights: a dive from the board](../../docs/screenshots/highlight-reel-dive.jpg)
+
 ## Modes
 
 * **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 8

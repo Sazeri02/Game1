@@ -323,8 +323,10 @@ export class TrackRace extends SportEvent {
               : place < 3
                 ? ["Close at the line. Watch the finish again.", "A podium, and a story. Here's how it unfolded.", "The last ten metres, one more time."]
                 : ["Another look at the finish.", "The wind-down is the best part. Here it is again.", "Not your day, but a lovely stride. Replay."];
+        const close = this._finishOrder[1] && Math.abs(this._finishOrder[1].time - this._finishOrder[0].time) < 0.08;
         await g.replay.play({
             focus: mine.a,
+            reel: { event: this.info.id, score: 1 + (planted ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.value * 0.15) },
             title: `${this.info.name} · ${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,

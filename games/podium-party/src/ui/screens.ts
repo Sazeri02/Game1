@@ -477,6 +477,7 @@ export function championshipStart(game: Game): void {
     const ch = new Championship(game);
     const begin = () => {
         game.championship = ch;
+        game.reel.clear();
         game.save.data.championships.played++;
         game.save.write();
         championshipHub(game);
@@ -537,7 +538,19 @@ function medalTableEl(ch: Championship): HTMLElement {
 export function championshipHub(game: Game): void {
     const ch = game.championship;
     if (!ch) return mainMenu(game);
-    if (ch.finished) return championshipFinal(game);
+    if (ch.finished) {
+        // the broadcast cuts the Games together before the final table
+        if (!ch.reelShown && game.reel.size > 0 && game.save.data.settings.replays) {
+            ch.reelShown = true;
+            void game.reel.run(game).then(() => {
+                game.enterMenus();
+                championshipFinal(game);
+                game.ui.fadeIn();
+            });
+            return;
+        }
+        return championshipFinal(game);
+    }
     game.setAttractMode("events");
     const next = ch.next!;
     const cards = ch.events.map((id, i) => {

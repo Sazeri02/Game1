@@ -271,6 +271,7 @@ export class Swimming extends SportEvent {
         const touch = this._touchAt;
         await g.replay.play({
             focus: mine.a,
+            reel: { event: this.info.id, score: 1 + (gasp ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.value * 0.15) },
             title: `50m freestyle · ${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,

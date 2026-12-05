@@ -50,6 +50,8 @@ interface ChalkEl {
  */
 export class ReplayOverlay {
     public readonly el: HTMLElement;
+    private readonly _bugText = h("b", {}, "Replay");
+    private readonly _skipText = h("span", {}, "Skip replay");
     private readonly _title = h("b", { class: "rp-title" });
     private readonly _sub = h("span", { class: "rp-sub" });
     private readonly _rate = h("em", { class: "rp-rate" }, "1.00×");
@@ -67,9 +69,9 @@ export class ReplayOverlay {
             h("div", { class: "rp-tint" }),
             this._svg,
             this._tags,
-            h("div", { class: "rp-bug" }, h("span", { class: "rp-reel" }, h("i"), h("i")), h("b", {}, "Replay"), this._rate),
+            h("div", { class: "rp-bug" }, h("span", { class: "rp-reel" }, h("i"), h("i")), this._bugText, this._rate),
             h("div", { class: "rp-cap" }, this._title, this._sub),
-            h("div", { class: "rp-skip" }, h("kbd", {}, "SPACE"), h("span", {}, "Skip replay")),
+            h("div", { class: "rp-skip" }, h("kbd", {}, "SPACE"), this._skipText),
             h("div", { class: "rp-scrub" }, this._bar, this._ticks),
             this._wipe
         );
@@ -79,6 +81,12 @@ export class ReplayOverlay {
         this._title.textContent = title;
         this._sub.textContent = sub;
         this._sub.style.display = sub ? "" : "none";
+    }
+
+    public setBug(text: string): void {
+        this._bugText.textContent = text;
+        // only the highlight reel renames the bug, and it can be skipped whole
+        this._skipText.textContent = "Next clip  ·  ESC skips the reel";
     }
 
     public setMarks(positions: number[]): void {

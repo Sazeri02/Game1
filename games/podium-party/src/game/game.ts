@@ -18,6 +18,7 @@ import { MoodDirector } from "../world/mood";
 import { Pool } from "../world/pool";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
+import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
 import { NATIONS, nationByCode, randomName } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
@@ -47,6 +48,8 @@ export class Game {
     public readonly hype: Hype;
     public readonly commentary: Commentary;
     public readonly replay: Replay;
+    /** The best moments of the Summer Games so far, for the closing highlight reel. */
+    public readonly reel = new HighlightReel();
     public sky!: Sky;
     public mood!: MoodDirector;
     public stadium!: Stadium;
