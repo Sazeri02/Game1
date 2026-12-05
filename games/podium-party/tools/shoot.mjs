@@ -121,8 +121,8 @@ async function fieldMode() {
         }
         const st = await page.evaluate(() => {
             const e = window.__game._event;
-            const j = e?._jump ?? e?._throw;
-            return j && j.c.isPlayer ? { phase: j.phase, speed: +j.speed.toFixed(2), x: +j.x.toFixed(1), mark: j.mark } : { phase: "none" };
+            const j = e?._jump ?? e?._throw ?? e?._shot;
+            return j && (j.c?.isPlayer ?? j.p1) ? { phase: j.phase, speed: +(j.speed ?? 0).toFixed(2), x: +(j.x ?? 0).toFixed(1), mark: j.mark } : { phase: "none" };
         });
         if (st.phase !== cur) {
             cur = st.phase;
