@@ -30,6 +30,8 @@ export interface ReplayMark {
     hold: number;
     /** How long the slow-motion lasts after the moment, seconds. */
     core: number;
+    /** Fired when the playhead reaches the moment (particles and sounds are not recorded, so the replay re-creates them). */
+    fx?: () => void;
 }
 
 export interface ReplayRequest {
@@ -51,6 +53,14 @@ export interface ReplayRequest {
     /** Or an explicit window in take time. */
     from?: number;
     to?: number;
+    /** Frame the athlete at their own height (tall dives) instead of near the ground. */
+    air?: boolean;
+    /** Lifts every shot by this many metres (the swimmers sit below the deck; the cameras don't). */
+    raise?: number;
+    /** Where the telestrator circle sits on the body, as a fraction of its height from the feet (default 0.5; a swimmer lies low). */
+    chalkMid?: number;
+    /** Scales the telestrator circle (a swimmer is long and low, not tall). */
+    chalkScale?: number;
     /** Seconds to trim off the end of the take (the athlete standing around after the result). */
     tail?: number;
 }
@@ -139,11 +149,11 @@ export class Replay {
     }
 
     /** Flags a moment in the live take: the replay slows down here, cuts in and (with a label) draws on it. */
-    public mark(label = "", opts: { cam?: ReplayCam; slow?: number; at?: number; hold?: number; core?: number } = {}): void {
+    public mark(label = "", opts: { cam?: ReplayCam; slow?: number; at?: number; hold?: number; core?: number; fx?: () => void } = {}): void {
         if (!this.recording || !this._take) return;
         const cam = opts.cam ?? "close";
         // a shot that follows a flying prop needs to stay on it for the whole flight
-        this._take.marks.push({ t: this._take.t + (opts.at ?? 0), label, cam, slow: opts.slow ?? 0.28, hold: opts.hold ?? (cam === "prop" ? 2.6 : 1.0), core: opts.core ?? (cam === "prop" ? 1.3 : 0.55) });
+        this._take.marks.push({ t: this._take.t + (opts.at ?? 0), label, cam, slow: opts.slow ?? 0.28, hold: opts.hold ?? (cam === "prop" ? 2.6 : 1.0), core: opts.core ?? (cam === "prop" ? 1.3 : 0.55), fx: opts.fx });
     }
 
     /** Called by the game after every simulation step with the step's duration. */
@@ -263,7 +273,9 @@ export class Replay {
             return;
         }
         this._rate = this._rateAt(this._tp);
+        const before = this._tp;
         this._tp += realDt * this._rate;
+        for (const m of this._marks) if (m.fx && before < m.t && this._tp >= m.t) m.fx();
         if (this._tp >= this._to) {
             this._tp = this._to;
             this._beginEnding();
@@ -343,19 +355,21 @@ export class Replay {
         const side = this._side;
         const dir = this._dir;
         const dist = req.dist ?? 11;
-        const lift = f.y * 0.6;
+        // tall, airborne subjects (the diver) are framed at their own height; jumpers and throwers keep the ground-referenced shots
+        const fy = req.air ? 0 : f.y;
+        const lift = fy * 0.6;
         let pos: Vector3;
         let target: Vector3;
         let fov: number;
         switch (mode) {
             case "close":
-                pos = f.add(side.scale(4.3)).addInPlace(dir.scale(3.3)).addInPlace(new Vector3(0, 0.85 + lift, 0));
-                target = f.add(new Vector3(0, 1.1 + f.y * 0.4, 0)).addInPlace(dir.scale(0.25));
+                pos = f.add(side.scale(req.air ? 5.2 : 4.3)).addInPlace(dir.scale(req.air ? 0.8 : 3.3)).addInPlace(new Vector3(0, req.air ? 0.4 : 0.85 + lift, 0));
+                target = f.add(new Vector3(0, req.air ? (f.y < 4 ? -0.45 : 0.2) : 1.1 + fy * 0.4, 0)).addInPlace(dir.scale(req.air ? 0 : 0.25));
                 fov = 0.64;
                 break;
             case "lead":
                 pos = f.add(dir.scale(8.5)).addInPlace(side.scale(2.6)).addInPlace(new Vector3(0, 0.75, 0));
-                target = f.add(new Vector3(0, 1.1 + f.y * 0.4, 0));
+                target = f.add(new Vector3(0, 1.1 + fy * 0.4, 0));
                 fov = 0.56;
                 break;
             case "prop": {
@@ -366,13 +380,25 @@ export class Replay {
                 break;
             }
             default:
+                if (req.air) {
+                    // a falling body is framed dead centre, not led like a runner
+                    pos = f.add(side.scale(dist)).addInPlace(new Vector3(0, 0.6, 0));
+                    target = f.add(new Vector3(0, 0.25, 0));
+                    fov = 0.5;
+                    break;
+                }
                 pos = f.add(side.scale(dist)).addInPlace(dir.scale(3.2)).addInPlace(new Vector3(0, 1.7 + lift, 0));
-                target = f.add(new Vector3(0, 1.0 + f.y * 0.5, 0)).addInPlace(dir.scale(2.2));
+                target = f.add(new Vector3(0, 1.0 + fy * 0.5, 0)).addInPlace(dir.scale(2.2));
                 fov = 0.5;
         }
-        // a flying prop is tracked rigidly; everything else is smoothed
-        g.cam.stiffness = mode === "prop" ? 20 : 9;
-        g.cam.targetStiffness = mode === "prop" ? 26 : 12;
+        if (req.raise) {
+            pos.y += req.raise;
+            target.y += req.raise * 0.4;
+        }
+        // a flying prop or a falling diver is tracked rigidly; everything else is smoothed
+        const rigid = mode === "prop" || !!req.air;
+        g.cam.stiffness = rigid ? 20 : 9;
+        g.cam.targetStiffness = rigid ? 26 : 12;
         const cut = mode !== this._mode;
         if (cut && this._mode !== "") {
             g.audio.blip(1.4);
@@ -411,7 +437,7 @@ export class Replay {
             up.rotateByQuaternionToRef(root.rotationQuaternion!, up);
             const feet = this._f;
             const head = feet.add(up);
-            const mid = feet.add(up.scale(0.5));
+            const mid = feet.add(up.scale(req.chalkMid ?? 0.5));
             const pm = Vector3.Project(mid, Matrix.IdentityReadOnly, matrix, vp);
             const ph = Vector3.Project(head, Matrix.IdentityReadOnly, matrix, vp);
             const pf = Vector3.Project(feet, Matrix.IdentityReadOnly, matrix, vp);
@@ -422,7 +448,7 @@ export class Replay {
                 const p = (this._tp - (m.t - 0.15)) / 0.38;
                 const out = (m.t + 1.9 - this._tp) / 0.3;
                 if (p <= 0 || out <= 0) continue;
-                chalks.push({ id: i, label: m.label, draw: Math.min(1, p), alpha: Math.min(1, out), cx: pm.x * sx, cy: pm.y * sy, ry: Math.max(46, hpx * 0.62), w: hud.width, h: hud.height });
+                chalks.push({ id: i, label: m.label, draw: Math.min(1, p), alpha: Math.min(1, out), cx: pm.x * sx, cy: pm.y * sy, ry: Math.max(46, hpx * 0.62 * (req.chalkScale ?? 1)), w: hud.width, h: hud.height });
             }
         }
         overlay.setChalks(chalks);

@@ -50,6 +50,9 @@ export class Swimming extends SportEvent {
     private _slowDone = false;
     private _posT = 0;
     private _lastPlace = 0;
+    /** Take times (seconds into the recorded race) of the moments the replay can be built around. */
+    private _gaspAt: number | null = null;
+    private _touchAt: number | null = null;
 
     constructor(game: Game, info: EventInfo, field: Competitor[]) {
         super(game, info, field);
@@ -160,6 +163,8 @@ export class Swimming extends SportEvent {
         await this.until(() => this._swimmers.every((s) => s.phase === "done"));
         await this.wait(1.5);
         this._state = "post";
+        g.hud.hideRacePos();
+        await this._raceReplay();
         const w = this._finishOrder[0];
         g.cam.shot({ position: new Vector3(POOL.endX - 3.5, 1.8, poolLaneZ(w.lane) + 3), target: new Vector3(POOL.endX - 0.5, 0, poolLaneZ(w.lane)), fov: 0.7 });
         this.pool.drawBoard("50m FREESTYLE", "RESULTS", this._finishOrder.map((s) => ({ name: this.short(s.c), value: s.time.toFixed(2) })));
@@ -225,6 +230,7 @@ export class Swimming extends SportEvent {
         }
         this._horn = this.time;
         this._state = "race";
+        g.replay.begin(this._swimmers.map((s) => s.a));
         g.audio.horn();
         g.audio.cheer(0.8, 2.5);
         this.pool.crowd.cheer(0.9, 0.55);
@@ -232,6 +238,49 @@ export class Swimming extends SportEvent {
         g.hud.cue("GO!", 3, 800, true);
         g.cam.follow(() => this._shot(), false, 3, 5);
         return true;
+    }
+
+    /**
+     * The director's replay of your swim: the last stretch into the wall, or, if you ran out of
+     * air on the way, the gasp that cost you the race.
+     */
+    private async _raceReplay(): Promise<void> {
+        const g = this.game;
+        const mine = this._swimmers.find((s) => this.isP1(s.c) && isFinite(s.time));
+        if (!mine || !g.replay.hasTake || this._touchAt === null) {
+            g.replay.cancel();
+            return;
+        }
+        const cm = g.commentary;
+        const place = this._finishOrder.indexOf(mine);
+        const ahead = this._finishOrder[place === 0 ? 1 : 0];
+        const margin = ahead ? Math.abs(ahead.time - mine.time) : 0;
+        const gasp = this._gaspAt !== null && this._touchAt - this._gaspAt < 15;
+        const close = margin < 0.1;
+        const lines = gasp
+            ? ["Out of air, and the pool knows it. Watch the shoulders go.", "That is the moment the lungs filed a complaint.", "Never breathe late. Here is why."]
+            : place === 0
+              ? close
+                  ? [`By ${margin.toFixed(2)} seconds. That is a fingernail.`, "Touch it and pray. They did both.", "Look at that finish. Nobody breathes in the last five metres."]
+                  : ["Clean from the dive to the wall. Textbook.", "Stroke after stroke, on the beat. That's a swimmer.", "And the breath, right where you want it."]
+                : place < 3
+                  ? close
+                      ? [`${margin.toFixed(2)} seconds. One more stroke and it is a different story.`, "So close. The wall does not care how close.", "The last stretch again. Count the strokes."]
+                      : ["A podium swim. Here is the closing stretch.", "Well swum. Let's look at the last length again.", "Not the win, but look at that rhythm."]
+                  : ["Another look at the last lap.", "The stroke rhythm is the whole race. Watch it again.", "We'll leave the lane lines out of it. Replay."];
+        const touch = this._touchAt;
+        await g.replay.play({
+            focus: mine.a,
+            title: `50m freestyle · ${mine.time.toFixed(2)}`,
+            sub: cm.pick(lines),
+            dist: 9,
+            air: true,
+            raise: 5,
+            chalkMid: 0.45,
+            chalkScale: 0.55,
+            from: gasp ? this._gaspAt! - 2.2 : touch - 6.5,
+            to: touch + 1.6,
+        });
     }
 
     private _shot(): { position: Vector3; target: Vector3; fov: number } {
@@ -303,6 +352,7 @@ export class Swimming extends SportEvent {
             if (place < this._lastPlace) {
                 g.audio.blip(place === 1 ? 1.5 : 1.25);
                 const passed = order[place];
+                if (this.isP1(me.c)) g.replay.mark(passed?.c.rival ? `PAST ${last(passed).toUpperCase()}` : "MOVING UP", { cam: "tele", slow: 0.6, hold: 0.8, core: 0.7 });
                 if (passed?.c.rival) cm.say(cm.pick([`${cm.name(me.c)} edges past ${cm.call(passed.c)}!`, `${cm.call(passed.c)} has been reeled in!`]), 3);
             } else {
                 const passer = order[place - 2];
@@ -448,6 +498,8 @@ export class Swimming extends SportEvent {
                 s.gasped = true;
                 this.bump("outOfAir");
                 g.hype.add(-0.4);
+                this._gaspAt = g.replay.time;
+                g.replay.mark("OUT OF AIR", { cam: "tele", slow: 0.45, hold: 1.2, core: 0.8 });
             }
             if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup(`${this._tag(s)}NEED AIR!`, slot.x, 52, TONE.bad);
         }
@@ -497,6 +549,10 @@ export class Swimming extends SportEvent {
         this._finishOrder.push(s);
         const place = this._finishOrder.length;
         g.fx.burst("splash", new Vector3(POOL.endX - 0.5, 0.1, poolLaneZ(s.lane)), 30, 0.3);
+        if (this.isP1(s.c)) {
+            this._touchAt = g.replay.time;
+            g.replay.mark(place === 1 ? "FIRST TO THE WALL" : "THE TOUCH", { cam: "tele", slow: 0.3, hold: 1.4, core: 0.9, fx: () => g.audio.splash(0.5) });
+        }
         if (place === 1) {
             g.audio.cheer(1.1, 3.5);
             g.audio.applause(4, 1);

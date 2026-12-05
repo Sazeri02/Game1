@@ -168,7 +168,11 @@ cut at the line, a rigid chase on the spear or hammer in flight, all slowed to a
 moments the event marked. A telestrator circles you in chalk and tapes a label on the shoulder:
 **ON THE BEAT**, **FLAT-FOOTED**, **LEGS OUT!**, **SOLID BLOCK**, **PERFECT RELEASE**, **OVER THE LINE**,
 **CLIPPED IT**, **FACEPLANT**... A faceplant out of the blocks replays instead of the finish, because it is
-the better replay. Space / Enter / tap skips; *Settings -> Instant replays* turns it off.
+the better replay. Dives replay from the board to the entry: the camera frames the diver at their own
+height as they tumble (**BIG SPRING**, **HALF TWIST**, **RIP ENTRY**, **SMACK!**), and the splash is
+re-made at the entry because particles aren't recorded. A swim replays the closing stretch into the wall
+(**PAST <rival>**, **FIRST TO THE WALL**), or the gasp that cost you the race (**OUT OF AIR**).
+Space / Enter / tap skips; *Settings -> Instant replays* turns it off.
 
 Playback only moves the recorded nodes while the event's script waits, so a replay can never change a
 result, and the world is handed back exactly as the attempt left it. Events call
@@ -179,6 +183,9 @@ at the moments that matter; `tools/shoot.mjs <event> --bot --rshots 1,3,5` captu
 ![Head-on cut at the line, in slow motion](../../docs/screenshots/replay-finish.jpg)
 ![A faceplant replays instead of the finish](../../docs/screenshots/replay-faceplant.jpg)
 ![Javelin release, close cut](../../docs/screenshots/replay-javelin.jpg)
+![Dive replay: the tumble, chalked and taped](../../docs/screenshots/replay-dive-tumble.jpg)
+![Dive replay: a head-first entry in slow motion](../../docs/screenshots/replay-dive-entry.jpg)
+![Swim replay: the last stretch into the wall](../../docs/screenshots/replay-swim-finish.jpg)
 
 ## Modes
 
