@@ -2712,7 +2712,67 @@ input[type="range"]::-moz-range-thumb {
     margin-top: 16px;
     display: flex;
     justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
     padding-right: 10px;
+}
+
+.intro-card .go .bar.warm {
+    background: var(--paper);
+    color: var(--ink);
+    gap: 10px;
+}
+
+/* warm-up chip, top centre: what you're rehearsing and how to bail */
+.warm-chip {
+    position: absolute;
+    top: 14vh;
+    left: 50%;
+    transform: translateX(-50%) skewX(var(--slant, -6deg));
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 18px 8px 0;
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--ink);
+    box-shadow: 6px 6px 0 var(--vermilion);
+    font-family: var(--font-display);
+    font-style: italic;
+    animation: card-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
+.warm-chip > * {
+    transform: skewX(var(--unslant, 6deg));
+}
+
+.warm-chip .k {
+    background: var(--butter);
+    color: var(--ink);
+    font-weight: 900;
+    font-size: var(--t0);
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    margin-right: 2px;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+}
+
+.warm-chip b {
+    font-size: var(--t3);
+    font-weight: 900;
+    letter-spacing: 0.02em;
+}
+
+.warm-chip .skip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--t0);
+    opacity: 0.8;
+    font-style: normal;
+    margin-left: 10px;
 }
 
 /* sprint speed lines */

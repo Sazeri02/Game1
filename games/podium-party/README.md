@@ -165,6 +165,32 @@ wins (**TOO GREEDY!**, a full crash). `?skim=1` / `?skim=2` make the test bot sk
 
 ![Skimmed it, on the replay](../../docs/screenshots/replay-hurdles-skim.jpg)
 
+## Warm-ups
+
+Every intro card has an optional **Warm up first** button (or ↑ / W). It cuts to a close shot of your athlete,
+Babs gives the cue from the booth, and a ring asks you to rehearse that event's own verb, once, with nothing at
+stake. Each clean rep banks up to 1.6 bands of crowd for the real thing; a miss costs nothing. **Enter** skips it
+at any time. Solo play only (party mode shares one keyboard).
+
+| Event | Drill | What it rehearses |
+| --- | --- | --- |
+| 100 m | *Build the cadence* | alternate feet on a beat that keeps speeding up |
+| Hurdles | *Three to the hurdle* | three strides, then SPACE, over and over |
+| Long jump | *Find the board* | hold, let go in the gold (the 45° release) |
+| Javelin | *The throwing arm* | hold, release near 40°; the window wanders |
+| Hammer | *The swing* | one tap as the marker crosses a window that keeps moving |
+| Swimming | *Stroke, stroke, breathe* | alternate, then SPACE to breathe on every fourth |
+| Diving | *Hold the tuck* | hold, let go at the very top |
+| Archery | *Settle the breath* | draw, let go on the empty lung |
+
+Each ends with a verdict in the event's voice (*"Hamstrings: informed. Gun: bring it."*, *"Red flag. Practice flag.
+Still a flag."*). `?warmup=1` opens the warm-up automatically and `?warmup=bot` lets the test bot play it.
+
+![The warm-up button on the intro card](../../docs/screenshots/warmup-intro.jpg)
+![Build the cadence](../../docs/screenshots/warmup-sprint.jpg)
+![The swing](../../docs/screenshots/warmup-hammer.jpg)
+![Find the board](../../docs/screenshots/warmup-longjump.jpg)
+
 ## The house band
 
 Every event is played live by a synthesised 1970s broadcast band (`src/core/band.ts`): funk bass, drum
@@ -345,6 +371,7 @@ ponytails swing on springs; landings squash & stretch.
 
 * `?quality=low` — no shadows or ink lines, half resolution
 * `?crowd=0` — hide the crowd
+* `?warmup=1` / `?warmup=bot` — open each event's warm-up straight away (bot plays it for the screenshots)
 * `?bot=1` — an expert bot taps the beat, leans and times jumps; used by the automated playtests
 * `?maxdt=0.2` — larger frame-time cap for very slow machines
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
