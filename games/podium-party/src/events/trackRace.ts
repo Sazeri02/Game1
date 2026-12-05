@@ -14,6 +14,9 @@ import { StrideRibbon } from "../ui/stride";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
+/** Test harness: the bot holds its jumps (`?skim=1` clean take-offs, `?skim=2` greedy ones). */
+const BOT_SKIM = Number(new URLSearchParams(location.search).get("skim") ?? 0);
+
 interface Runner {
     c: Competitor;
     a: Athlete;
@@ -33,6 +36,9 @@ interface Runner {
     jumping: boolean;
     jumpFrom: number;
     jumpLen: number;
+    /** hurdles risk play: 1 = still holding the jump key, 2 = skimming, 0 = off */
+    skim: number;
+    skimErr: number;
     stumble: number;
     dip: number;
     celebrated: boolean;
@@ -130,6 +136,8 @@ export class TrackRace extends SportEvent {
                 jumping: false,
                 jumpFrom: 0,
                 jumpLen: 3.4,
+                skim: 0,
+                skimErr: 9,
                 stumble: 0,
                 dip: 0,
                 celebrated: false,
@@ -429,7 +437,7 @@ export class TrackRace extends SportEvent {
         g.impact("medium", { flash: true, stop: false });
         hud.cue("GO!", 3, 800, true);
         g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
-        this._racePrompt(this._hurdles ? "Tap on the beat, jump the hurdles" : "Tap on the beat. Stand up in the gold");
+        this._racePrompt(this._hurdles ? "Tap on the beat, jump the hurdles. Hold through a clean one to skim it" : "Tap on the beat. Stand up in the gold");
         if (this._hurdles) hud.touch(["l", "r", "a"], "JUMP");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
@@ -733,6 +741,15 @@ export class TrackRace extends SportEvent {
                         this._jump(r);
                     }
                 }
+                // hurdles risk play: keep holding the jump key through the flight to SKIM the barrier -
+                // a flat, fast clearance if the take-off was clean, a crash if it was greedy
+                if (this._hurdles && r.skim === 1 && r.jumping) {
+                    if (!ctl.down("action") && !(ctl.bot && BOT_SKIM > 0)) r.skim = 0;
+                    else if ((r.dist - r.jumpFrom) / r.jumpLen >= 0.45) {
+                        r.skim = 2;
+                        this._skim(r);
+                    }
+                }
                 // dip / jump
                 if (ctl.pressed("action")) {
                     if (this._hurdles && !r.jumping && r.started) this._jump(r);
@@ -945,6 +962,8 @@ export class TrackRace extends SportEvent {
         r.jumping = true;
         r.jumpFrom = r.dist;
         r.jumpLen = 3.5;
+        r.skim = r.c.isPlayer && this._hurdles ? 1 : 0;
+        r.skimErr = 9;
         r.a.anim.params.side = r.lane % 2 ? 1 : -1;
         r.a.anim.params.amount = 0;
         r.a.play("hurdle", { fade: 0.08 });
@@ -953,6 +972,7 @@ export class TrackRace extends SportEvent {
         const hd = H.first + r.next * H.spacing;
         const err = r.dist - (hd - 2.0);
         const g = this.game;
+        r.skimErr = BOT_SKIM === 2 && r.c.isPlayer ? 1 : Math.abs(err) / (r.c.isPlayer ? g.hype.window : 1);
         if (Math.abs(err) <= 0.38 * (r.c.isPlayer ? g.hype.window : 1)) {
             if (this.isP1(r.c)) {
                 this.bump("perfectHurdles");
@@ -979,6 +999,37 @@ export class TrackRace extends SportEvent {
             }
         } else if (r.c.isPlayer) {
             g.hud.popup("GOOD", 50, 55, TONE.good);
+        }
+    }
+
+    /**
+     * The hurdles' opt-in risk: held through the flight, a take-off inside the tight window turns into
+     * a skim (speed, crowd, a flat low clearance); any worse and the hurdle wins.
+     */
+    private _skim(r: Runner): void {
+        const g = this.game;
+        if (r.stumble > 0 || r.next >= EVENTS_LAYOUT.hurdles.count) return;
+        if (r.skimErr <= 0.22) {
+            r.speed *= 1.035;
+            r.dist += 0.3; // the flat clearance gains real ground (about 0.04 s a barrier)
+            if (r.stride) {
+                r.stride.speed = r.speed;
+                r.stride.boost(0.2);
+            }
+            if (this.isP1(r.c)) {
+                this.bump("skims");
+                g.hype.add(1.1);
+                g.replay.mark("SKIMMED IT", { cam: "close", slow: 0.3 });
+            }
+            g.hud.popup("SKIMMED!", 50, 52, TONE.great);
+            g.audio.perfect();
+            g.impact("medium", { stop: false });
+            g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 0.6, 0)), 18, 0.35);
+            g.commentary.say(g.commentary.pick(["Skimmed it! Barely a gap!", "That barrier hardly noticed.", "Low and flat. Lovely."]), 3);
+        } else {
+            this._knock(r, true);
+            g.hud.popup("TOO GREEDY!", 50, 52, TONE.bad);
+            g.commentary.say(g.commentary.pick(["Too greedy! The hurdle wins.", "He wanted it flat. The hurdle disagreed."]), 3);
         }
     }
 
