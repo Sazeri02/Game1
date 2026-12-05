@@ -88,6 +88,12 @@ programme and the TV broadcast graphics.
   take-offs, boards, releases, turns, strokes, tens) and cools on fouls and crashes. Five bands is
   **SHOWTIME**: the crowd roars and for a few seconds every timing window is more forgiving and the bow
   arm steadies. In a Summer Games, half the hype carries into the next event as momentum.
+* **The retake** — hype is also money. After a foul or a bust in the long jump, javelin, hammer or
+  diving, a clapperboard slate (*Director's call: RETAKE?*) offers a second take for two crowd bands:
+  `Space` to roll it again, `→` to keep it, or let the five seconds run out. Once per event, solo play only.
+  So the risky plays (the hammer's greedy turn, showboating) don't just score: they buy insurance.
+
+![The director's retake slate](../../docs/screenshots/retake-slate.jpg)
 * **Showboating** — clear of the field late in the 100 m, hold action to play to the crowd: big hype,
   but you slow down and the rivals can catch you.
 * **Races stay races** — mid-race the solo field is drawn gently towards you (runners ahead ease off a

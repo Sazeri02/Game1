@@ -1,0 +1,37 @@
+import { h, keycaps } from "./ui";
+
+/**
+ * The director's call: a clapperboard slate offering a second take for crowd bands. The bands
+ * that would be spent flash; a strip along the bottom runs down the time left to decide.
+ * Tapping the slate (touch) takes it.
+ */
+export class RetakeCard {
+    public readonly el: HTMLElement;
+    private readonly _fill = h("i", { class: "rt-fill" });
+
+    constructor(scene: string, take: number, bands: number, cost: number, onTake: () => void, onKeep: () => void) {
+        const pips: HTMLElement[] = [];
+        for (let i = 0; i < 5; i++) {
+            const lit = i < Math.floor(bands);
+            const spent = lit && i >= Math.floor(bands) - cost;
+            pips.push(h("u", { class: `rt-pip${lit ? " lit" : ""}${spent ? " spend" : ""}` }));
+        }
+        this.el = h(
+            "div",
+            { class: "rt" },
+            h("div", { class: "rt-slate", onPointerDown: onTake },
+                h("div", { class: "rt-clapper" }),
+                h("div", { class: "rt-row" }, h("span", {}, "DIRECTOR'S CALL"), h("span", {}, `TAKE ${take}`)),
+                h("b", { class: "rt-big" }, "RETAKE?"),
+                h("div", { class: "rt-row rt-scene" }, h("span", {}, scene), h("span", { class: "rt-pips" }, ...pips)),
+                h("div", { class: "rt-keys" }, h("span", {}, keycaps(["SPACE"]), `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, keycaps(["→"]), "Keep it")),
+                h("div", { class: "rt-time" }, this._fill)
+            )
+        );
+    }
+
+    /** 1 = all the time left, 0 = out of time. */
+    public setTime(k: number): void {
+        this._fill.style.width = `${Math.max(0, Math.min(1, k)) * 100}%`;
+    }
+}
