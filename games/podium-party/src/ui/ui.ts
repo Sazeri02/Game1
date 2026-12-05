@@ -662,7 +662,7 @@ export class Hud {
         this._remove("lt");
     }
 
-    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = []): void {
+    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = [], onWarm?: () => void): void {
         this._remove("intro");
         const card = h(
             "div",
@@ -676,7 +676,12 @@ export class Hud {
                 ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
                 notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
                 h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, "Your best", h("b", {}, pbText)) : null),
-                h("div", { class: "go" }, h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next)))
+                h(
+                    "div",
+                    { class: "go" },
+                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, keycaps(this._deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
+                    h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next))
+                )
             )
         );
         this._part("intro", () => card);
@@ -684,6 +689,13 @@ export class Hud {
 
     public hideIntro(): void {
         this._remove("intro");
+    }
+
+    /** The warm-up chip: what you're rehearsing, and how to bail out of it. */
+    public warmup(title: string | null, skipKeys = "ENTER"): void {
+        this._remove("warm");
+        if (title === null) return;
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), h("span", { class: "skip" }, keycaps(this._deviceKeys([skipKeys])), h("i", {}, "skip"))));
     }
 
     public speedlines(v: number): void {

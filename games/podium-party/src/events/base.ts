@@ -1,7 +1,10 @@
+import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl, shortName } from "../game/nations";
 import { NOTES } from "../game/notes";
+import { Drill, DRILLS } from "../game/warmup";
+import { TONE } from "../ui/tone";
 import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 
 export class EventAborted extends Error {}
@@ -146,14 +149,90 @@ export abstract class SportEvent {
         const rec = this.game.save.record(this.info.id);
         const pb = this.game.save.data.personalBests[this.info.id];
         let go = false;
+        let warm = false;
+        // warm-ups are a solo thing: in party mode two people share one keyboard
+        const warmable = !this.game.party;
+        const queryWarm = new URLSearchParams(location.search).get("warmup");
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
         const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
-        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pb !== undefined ? formatValue(this.info, pb) : "", () => (go = true), notes);
+        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pb !== undefined ? formatValue(this.info, pb) : "", () => (go = true), notes, warmable ? () => (warm = true) : undefined);
         await this.wait(0.3, true);
-        await this.until(() => go || this.game.input.pressed("action") || this.game.input.pressed("confirm"));
+        if (warmable && queryWarm) warm = true;
+        await this.until(() => go || warm || this.game.input.pressed("action") || this.game.input.pressed("confirm") || (warmable && this.game.input.pressed("up")));
+        if (warmable && !warm && !go && this.game.input.pressed("up")) warm = true;
         this.game.audio.select();
         this.game.ui.hud.hideIntro();
+        if (warm) await this.warmUp(queryWarm === "bot" ? 0.6 : 0);
         this.game.commentary.banter(this.info.id);
+    }
+
+    /**
+     * The optional warm-up: one short rehearsal of this event's verb with the athlete in a close
+     * shot. A miss costs nothing; every clean rep banks a little crowd for the real thing.
+     */
+    protected async warmUp(botSkill = 0): Promise<void> {
+        const g = this.game;
+        const spec = DRILLS[this.info.id];
+        const p = this.player;
+        const a = p ? this.ath(p) : null;
+        const cam = g.cam.save();
+        // clear the line-up: it's just you and the coach for a minute
+        const hidden: Athlete[] = [];
+        const playerWasVisible = !!a?.visible;
+        for (const c of this.field) {
+            const o = this.ath(c);
+            if (o !== a && o.visible) {
+                o.setVisible(false);
+                hidden.push(o);
+            }
+        }
+        if (a) {
+            a.setVisible(true);
+            a.play("ready", { fade: 0.2 });
+            const pos = a.position;
+            const fx = Math.sin(a.heading);
+            const fz = Math.cos(a.heading);
+            // the pool deck is cramped: come in from the other side, a little closer
+            const side = this.info.venue === "pool" ? -1 : 1;
+            const d = this.info.venue === "pool" ? 3.8 : 4.6;
+            g.cam.shot({ position: new Vector3(pos.x + fx * d + fz * 1.9 * side, pos.y + 1.15, pos.z + fz * d - fx * 1.9 * side), target: new Vector3(pos.x - fz * 0.5 * side, pos.y + 0.85, pos.z + fx * 0.5 * side), fov: 0.7 }, true);
+        }
+        g.hud.warmup(spec.title);
+        g.commentary.say(spec.coach, 3, 3.2, "babs");
+        g.hud.prompt(spec.keys, spec.prompt);
+        let skipped = false;
+        await this.wait(spec.mode === "hold" ? 1.3 : 1.6, true);
+        const drill = new Drill(g, spec, botSkill);
+        drill.onJudge = (ok) => {
+            if (!a) return;
+            a.squash(ok ? 0.14 : -0.1);
+            a.setExpression(ok ? "determined" : "wince", 0.6, "neutral");
+        };
+        await this.until(() => {
+            if (g.input.pressed("confirm")) {
+                skipped = true;
+                return true;
+            }
+            drill.update(g.realDt);
+            const inWin = drill.dot >= drill.winStart && drill.dot <= drill.winEnd;
+            g.hud.ring(drill.dot, drill.winStart, drill.winEnd, drill.label, inWin, "", 76);
+            return drill.done;
+        });
+        g.hud.hideRing();
+        g.hud.hidePrompt();
+        g.hud.warmup(null);
+        if (!skipped) {
+            const [word, line] = spec.verdict[drill.result];
+            const bank = (drill.hits / spec.reps) * 1.6;
+            if (bank > 0.2) g.hype.add(bank);
+            g.hud.stamp(word, { sub: line, tone: drill.result === "cold" ? TONE.bad : TONE.great, ms: 2200 });
+            if (drill.result !== "cold") g.audio.perfect();
+            this.stats.warm = drill.result === "tight" ? 2 : drill.result === "ok" ? 1 : 0;
+            await this.wait(1.9, true);
+        }
+        for (const o of hidden) o.setVisible(true);
+        if (a && !playerWasVisible) a.setVisible(false);
+        g.cam.restore(cam);
     }
 
     /** Ranks the rows, checks records/PBs and completes the event. */
