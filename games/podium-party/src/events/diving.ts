@@ -76,6 +76,7 @@ function half(v: number): number {
 }
 
 export class Diving extends FieldEvent {
+    protected override reactShots = false;
     private _dive: Dive | null = null;
 
     protected override unitSuffix = " pts";

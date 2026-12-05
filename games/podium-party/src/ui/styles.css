@@ -3940,3 +3940,75 @@ input[type="range"]::-moz-range-thumb {
     height: 100%;
     background: var(--vermilion);
 }
+
+/* "Elsewhere" cutaway card (rival attempts the cameras didn't stay on) */
+.cutaway {
+    position: absolute;
+    right: 5vw;
+    bottom: 11vh;
+    width: min(380px, 34vw);
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow);
+    border-top: 5px solid var(--tone, var(--paper));
+    transform: skewX(var(--slant));
+    animation: caption-in 0.28s ease-out both;
+}
+
+.cutaway > * {
+    transform: skewX(var(--unslant));
+}
+
+.cutaway.out {
+    animation: caption-out 0.2s ease-in both;
+}
+
+.cutaway .ct-tag {
+    display: inline-block;
+    margin: -5px 0 0 14px;
+    padding: 1px 9px 2px;
+    background: var(--tone, var(--paper));
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: var(--t-1);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.cutaway .ct-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 14px 2px;
+}
+
+.cutaway .ct-row img {
+    width: 33px;
+    height: 22px;
+    flex: none;
+}
+
+.cutaway .ct-row b {
+    flex: 1;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: var(--t2);
+    text-transform: uppercase;
+    line-height: 1.05;
+}
+
+.cutaway .ct-val {
+    font-family: var(--font-lamp);
+    font-size: var(--t2);
+    color: var(--tone, var(--lamp));
+}
+
+.cutaway .ct-note {
+    padding: 0 14px 9px;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 600;
+    font-size: var(--t0);
+    opacity: 0.85;
+}

@@ -163,6 +163,26 @@ export const RIVALS: Rival[] = [
     },
 ];
 
+/** What a rival says when a throw or jump doesn't count - one line each, in character. */
+const BUST_LINES: Record<string, string> = {
+    vance: "I was already gone. The throw wasn't.",
+    okafor: "Slow start. Slow everything. Next one.",
+    lund: "Statistically, that was unlikely.",
+    wrona: "Hm. The ground moved.",
+    ferran: "I was waving. That's on you.",
+    arata: "Okay. Okay. I'll fix that.",
+    duval: "Ah. The judges and I have history.",
+    whitlock: "Dry land. Never my friend.",
+    desta: "Off the beat. Once. It happens.",
+    quintero: "Too much sky. Not enough landing.",
+    halvorsen: "...Noted.",
+    clarke: "The crowd distracted me. I forgive them!",
+};
+
+export function bustLine(r: Rival | undefined): string {
+    return (r && BUST_LINES[r.id]) || "";
+}
+
 export function rivalById(id: string): Rival | undefined {
     return RIVALS.find((r) => r.id === id);
 }

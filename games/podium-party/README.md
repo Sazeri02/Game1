@@ -123,8 +123,10 @@ programme and the TV broadcast graphics.
 | **10m Platform** | 3 dives. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
 | **Archery** | 2 ends × 3 arrows at 70 m. Draw, aim through the scope against breathing sway and wind, release; arrow-cam to the target. **Your heartbeat is the clock:** every beat thumps and knocks the sight (the ring swells and goes red), then it settles; loose the arrow in the quiet between beats with the sight still for a *BETWEEN BEATS* call and hype. Hold too long and you tire. |
 
-Rivals come from the named cast (see *Game design*); field events show one rival's attempt live each
-round (fast-forwardable) and keep a live leaderboard. Difficulty: Easy / Normal / Hard, and Legend once
+Rivals come from the named cast (see *Game design*); field events show a rival's attempt live each
+round (two from round 2: the leader and whoever is closest to you; fast-forwardable), and the cameras cut
+away to the rest: a foul or a new lead from anyone gets an **Elsewhere** card and a reaction shot at the
+bench, with the rival's own line ("I was waving. That's on you."). A live leaderboard keeps the score. Difficulty: Easy / Normal / Hard, and Legend once
 earned.
 
 ## The stride (sprint and hurdles)
@@ -179,6 +181,15 @@ samples). Babs stays out of party games; the room is already talking.
 ![Babs on the false start](../../docs/screenshots/booth-babs.jpg)
 
 `node tools/booth.mjs sprint --hq` captures the banter and the reactions.
+
+### Elsewhere
+
+When a rival the cameras didn't stay on fouls or takes the lead, a small **Elsewhere** card and a
+reaction shot at the bench (`FieldEvent._cutaways`) give them a voice: each of the twelve rivals has a
+line for blowing it. `node tools/cutaway.mjs javelin --hq` captures them.
+
+![Ferrán, waving](../../docs/screenshots/rival-cutaway-ferran.jpg)
+![Quintero, too much sky](../../docs/screenshots/rival-cutaway-quintero.jpg)
 
 ## The broadcast replay
 
@@ -335,7 +346,8 @@ Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?
 
 ## Known beta limitations
 
-* AI rivals in field events and diving are mostly simulated (one rival per round is shown live).
+* AI rivals in field events and diving are still partly simulated: one or two per round are shown live, the rest
+  appear as cutaway cards when something happens (a foul, a new lead).
 * No online play yet (local 2-player only); audio is synthesised placeholders.
 * Balance has been tuned with the automated player; it needs human playtesting.
 * Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
