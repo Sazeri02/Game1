@@ -1,8 +1,8 @@
 // 1920x1080 feature shots the bot never shows: the screens a human sees before and during a
 // verb. Archery (sight windage dialled, the beat and the lull at full draw), the Dive Sheet, and
-// the Crowd stripe banked and ready to call SHOWTIME.
+// the Crowd stripe banked and ready to call SHOWTIME; a field event's rival inset and ghost.
 //
-//   node tools/features.mjs [--out tools/out/features] [--only archery,dive,showtime]
+//   node tools/features.mjs [--out tools/out/features] [--only archery,dive,showtime,ghost]
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -45,10 +45,10 @@ const tap = async (key) => {
     await adv(0.05);
 };
 /** Steps the game until `fn` (evaluated in the page) is true; false after `limit` seconds. */
-const until = async (fn, limit = 40) => {
+const until = async (fn, limit = 40, render = false) => {
     for (let t = 0; t < limit; t += 0.1) {
         if (await page.evaluate(fn)) return true;
-        await adv(0.1);
+        await adv(0.1, render);
     }
     return false;
 };
@@ -109,6 +109,38 @@ if (want("showtime")) {
     await adv(0.6);
     await shot("showtime-called");
     await page.evaluate(() => window.__game.endEvent());
+}
+
+if (want("ghost")) {
+    // the bot plays; watch a live rival's release inset, then the player's throw against the ghost
+    await page.evaluate(() => (window.__game.input.bot = true));
+    await start("javelin");
+    // the inset is cut from rendered frames: render once the rival is on the runway
+    await until(() => {
+        const t = window.__game._event._throw;
+        return !!t && !t.c?.isPlayer && t.phase === "run";
+    }, 90);
+    if (await until(() => !!document.querySelector(".pip canvas"), 15, true)) {
+        await adv(0.6);
+        await shot("field-pip");
+    } else console.log("ghost: no inset");
+    const flying = await until(() => {
+        const t = window.__game._event._throw;
+        return !!t && t.c?.isPlayer && t.phase === "flight";
+    }, 120);
+    if (flying) {
+        await adv(1.2);
+        console.log(await page.evaluate(() => {
+            const e = window.__game._event;
+            const gh = e._ghost;
+            return gh ? `ghost ${gh.c.name} at ${gh.mesh.position.toString()} enabled=${gh.mesh.isEnabled()}; javelin ${e._throw.pos.toString()}` : "no ghost";
+        }));
+        await shot("field-ghost");
+    } else console.log("ghost: player never threw");
+    await page.evaluate(() => {
+        window.__game.input.bot = false;
+        window.__game.endEvent();
+    });
 }
 
 console.log(errors.length ? `PAGE ERRORS (${errors.length}):\n  ${errors.slice(0, 8).join("\n  ")}` : "no page errors");

@@ -180,7 +180,7 @@ export class Hammer extends FieldEvent {
     public dispose(): void {
         this.game.renderer.removeShadowCaster(this._ball);
         this._trail?.dispose();
-        this.lines?.dispose();
+        this.disposeField();
         for (const m of [this._ball, this._wire, this._handle, this._cone, ...this._props]) m.dispose();
         this._coneMat.diffuseTexture?.dispose();
         this._coneMat.dispose();
@@ -462,7 +462,7 @@ export class Hammer extends FieldEvent {
                     this._slow = true;
                     g.slowMo(0.35, 0.55);
                 }
-                if (!s.foul) this.trackLines(Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z));
+                if (!s.foul) this.trackLines(Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z), s.pos);
                 if (s.pos.y <= 0.12) this._land(s);
                 break;
             }

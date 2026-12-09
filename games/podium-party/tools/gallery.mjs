@@ -29,7 +29,7 @@ const EVENTS = {
     sprint: [{ phase: "set", off: 0.6, name: "blocks" }, { phase: "race", off: 3.2, name: "race" }],
     hurdles: [{ phase: "race", off: 2.9, name: "race" }],
     longJump: [{ phase: "air", off: 0.25, name: "air" }, { phase: "land", off: 0.35, name: "land" }],
-    javelin: [{ phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }],
+    javelin: [{ phase: "rival", off: 4.2, name: "pip" }, { phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }],
     hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release", off: 0.42, name: "greed" }, { phase: "release", off: 0.9, name: "greed2" }, { phase: "release", off: 1.3, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }],
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
@@ -63,6 +63,8 @@ async function shot(name) {
             .filter((e) => {
                 // full-frame print overlays (speed/focus lines, flashes) sit under everything by design
                 if (e.matches(".speedlines, .showtime-lines, .flash, .vignette")) return false;
+                // cards on their way out run on wall-clock timers, which the stepped clock outlasts
+                if (e.matches(".out")) return false;
                 const r = e.getBoundingClientRect();
                 const cs = getComputedStyle(e);
                 return r.width > 8 && r.height > 8 && cs.visibility !== "hidden" && cs.display !== "none" && +cs.opacity > 0.05;

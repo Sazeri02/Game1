@@ -8,7 +8,7 @@ import { EVENTS_LAYOUT, TRACK, TRACK_WIDTH, laneZ } from "../world/layout";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
 import { buildHurdle, buildStartingBlock } from "../world/props";
-import { SportEvent, clamp, difficultyFactor, noise, runStrideLength } from "./base";
+import { SportEvent, clamp, difficultyFactor, noise, pureRacing, runStrideLength } from "./base";
 import { StrideRunner, type StrideEvent } from "./stride";
 import { StrideRibbon } from "../ui/stride";
 import { TONE } from "../ui/tone";
@@ -374,6 +374,8 @@ export class TrackRace extends SportEvent {
 
     /** Marks the taped runner's faceplant (take time), so the replay can lead with the funny failure. */
     private _plantAt: number | null = null;
+    /** Replay time the replayed human crossed the line (a party waits on the slower player, so the take runs on). */
+    private _lineAt: number | null = null;
     /** a human who started inside MIN_REACTION of the gun (handled by the start procedure) */
     private _recall: Runner | null = null;
 
@@ -383,7 +385,9 @@ export class TrackRace extends SportEvent {
      */
     private async _raceReplay(): Promise<void> {
         const g = this.game;
-        const mine = this._humans.find((h) => this.isP1(h.c) && !h.dq && h.finished);
+        // a party replays the head-to-head: the camera stays with whichever player got there first
+        const done = this._humans.filter((h) => !h.dq && h.finished).sort((a, b) => this._finishOrder.indexOf(a) - this._finishOrder.indexOf(b));
+        const mine = g.party ? done[0] : done.find((h) => this.isP1(h.c));
         if (!mine || !g.replay.hasTake) {
             g.replay.cancel();
             return;
@@ -391,7 +395,12 @@ export class TrackRace extends SportEvent {
         const place = this._finishOrder.indexOf(mine);
         const cm = g.commentary;
         const planted = this._plantAt !== null;
-        const lines = planted
+        const other = g.party ? done[1] : undefined;
+        const w = mine.c.playerIndex ?? 1;
+        const gap = other ? (other.time - mine.time).toFixed(2) : "";
+        const lines = other
+            ? [`Player ${w} by ${gap} seconds. Watch the lean.`, `Here's where Player ${w} got the better of Player ${3 - w}.`, `Two lanes, one sofa. Player ${w} has the bragging rights.`]
+            : planted
             ? ["Too much lean, too soon. Gravity wins the first round.", "Out of the blocks and straight into the lane. We'll go again, slowly.", "That's the drive phase, and that is the drive phase going wrong."]
             : place === 0
               ? ["Stride for stride, then the lean. That is how you win a race.", "Every foot on the beat. Watch the last three strides.", "And that's the gold. Here's the lean at the line."]
@@ -402,10 +411,14 @@ export class TrackRace extends SportEvent {
         await g.replay.play({
             focus: mine.a,
             reel: { event: this.info.id, score: 1 + (planted ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.value * 0.15) },
-            title: `${this.info.name} · ${mine.time.toFixed(2)}`,
+            title: `${this.info.name} · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
-            ...(planted ? { from: this._plantAt! - 1.4, to: this._plantAt! + 3.6 } : { last: 6.5, tail: 0.7 }),
+            ...(planted
+                ? { from: this._plantAt! - 1.4, to: this._plantAt! + 3.6 }
+                : g.party && this._lineAt !== null
+                  ? { from: this._lineAt - 5.8, to: this._lineAt + 0.7 }
+                  : { last: 6.5, tail: 0.7 }),
         });
     }
 
@@ -537,6 +550,7 @@ export class TrackRace extends SportEvent {
         // the broadcast tapes the whole field, plus your lane's hurdles (they get knocked about)
         const taped = this._me;
         this._plantAt = null;
+        this._lineAt = null;
         g.replay.begin(this._runners.map((r) => r.a), taped ? (this._hurdleMeshes[taped.lane] ?? []) : []);
         // anticipation: a start inside a tenth of a second of the gun is a guess, and it is recalled
         await this.until(() => !!this._recall || this.time - this._gun > MIN_REACTION + 0.02);
@@ -645,13 +659,14 @@ export class TrackRace extends SportEvent {
     }
 
     /**
-     * A little drama for the solo player: mid-race the pack is drawn gently towards you (runners
-     * ahead ease up a touch, runners behind find a little more), so races arrive at the line as
-     * races. The last 12 metres are left untouched: the finish is always earned.
+     * A little drama for the solo player on Easy and Normal: mid-race the pack is drawn gently
+     * towards you (runners ahead ease up a touch, runners behind find a little more), so races
+     * arrive at the line as races. The last 12 metres are left untouched: the finish is always
+     * earned. Hard and Legend run pure: starts, finishes and nerve decide them.
      */
     private _packDrama(r: Runner): number {
         const me = this._me;
-        if (this.game.party || !me || me.dq || me.finished || !me.started) return 1;
+        if (this.game.party || pureRacing(this.game) || !me || me.dq || me.finished || !me.started) return 1;
         const k = clamp((r.dist - 15) / 20, 0, 1) * clamp((this._length - 12 - r.dist) / 10, 0, 1);
         return 1 + k * clamp((me.dist - r.dist) * 0.006, -0.012, 0.018);
     }
@@ -740,6 +755,8 @@ export class TrackRace extends SportEvent {
     // ------------------------------------------------------------------ tick
     protected tick(dt: number): void {
         const g = this.game;
+        // a party waits on the slower player: keep the winner's finish inside the replay buffer
+        if (g.party && this._lineAt !== null && g.replay.recording && g.replay.time > this._lineAt + 1) g.replay.stop();
         if (this._phase === "race" || this._phase === "post") {
             if (this._phase === "race") this._raceTime = this.time - this._gun;
             this._pace?.update(this._raceTime);
@@ -1355,7 +1372,10 @@ export class TrackRace extends SportEvent {
             // the home crowd prints the winner's flag (louder still when it is you)
             if (r.c.isPlayer) g.stadium.crowd.cardStunt({ kind: "nation", nation: r.c.nation }, 7);
         }
-        if (this.isP1(r.c)) g.replay.mark(place === 0 ? "FIRST OVER THE LINE" : place === 1 ? "SECOND, BY THIS MUCH" : "THE LINE", { cam: "lead", slow: 0.3, at: -0.1 });
+        if (g.party ? r.c.isPlayer && this._lineAt === null : this.isP1(r.c)) {
+            this._lineAt = g.replay.time;
+            g.replay.mark(place === 0 ? "FIRST OVER THE LINE" : place === 1 ? "SECOND, BY THIS MUCH" : "THE LINE", { cam: "lead", slow: 0.3, at: -0.1 });
+        }
         if (r.c.isPlayer) {
             const humansLeft = this._humans.some((h) => !h.finished && !h.dq);
             if (!humansLeft) {

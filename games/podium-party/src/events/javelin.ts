@@ -100,7 +100,7 @@ export class Javelin extends FieldEvent {
         this.game.renderer.removeShadowCaster(this._javelin);
         this._javelin.dispose();
         this._trail?.dispose();
-        this.lines?.dispose();
+        this.disposeField();
         for (const p of this._props) p.dispose();
         this.game.hud.speedlines(0);
         this._runup?.dispose();
@@ -323,7 +323,7 @@ export class Javelin extends FieldEvent {
                     this._slow = true;
                     g.slowMo(0.3, 0.6);
                 }
-                if (!t.foul) this.trackLines(Math.hypot(t.pos.x - ARC_CX, t.pos.z - JV.z) - JV.arcRadius);
+                if (!t.foul) this.trackLines(Math.hypot(t.pos.x - ARC_CX, t.pos.z - JV.z) - JV.arcRadius, t.pos);
                 if (t.pos.y <= 0.35 && t.vel.y < 0) this._land(t, pitch);
                 break;
             }

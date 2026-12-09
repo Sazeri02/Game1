@@ -54,6 +54,9 @@ export class LongJump extends FieldEvent {
     private readonly _props: Mesh[] = [];
     private _slowmoDone = false;
     private _runup: FieldRunup | null = null;
+    protected override ghostSize = 0.75;
+    protected override ghostOffset = new Vector3(0, 0.45, 0);
+    protected override pipLabel = "Take-off";
     protected override replayLines = {
         ok: ["The plant is the whole jump. Watch the foot.", "And again, from the side-on camera.", "Look at the feet at the board. That's the distance.", "Another look, because the sand deserves one."],
         foul: ["The board has opinions. Here they are again.", "Let's see exactly how far over that was.", "Red flag, replayed in loving detail.", "A toe on the wrong side of history."],
@@ -78,7 +81,7 @@ export class LongJump extends FieldEvent {
     public dispose(): void {
         for (const p of this._props) p.dispose();
         this._runup?.dispose();
-        this.lines?.dispose();
+        this.disposeField();
         this.game.hud.speedlines(0);
     }
 
@@ -248,7 +251,7 @@ export class LongJump extends FieldEvent {
                 j.x = j.takeoffX + (j.landX + pull - 0.35 - j.takeoffX) * u;
                 a.position.x = j.x;
                 a.position.y = 4 * j.height * u * (1 - u);
-                if (!j.foul) this.trackLines(j.x + 0.35 - LJ.boardX);
+                if (!j.foul) this.trackLines(j.x + 0.35 - LJ.boardX, a.position.add(new Vector3(0, 1, 0)));
                 a.anim.params.amount = u;
                 if (u > 0.72 && !this._slowmoDone) {
                     this._slowmoDone = true;

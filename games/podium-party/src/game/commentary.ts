@@ -38,6 +38,14 @@ const BANTER: Record<EventId, [string, string][]> = {
     dive: [["Ten metres up. Nothing between them and the water but nerve.", "And a very small towel."], ["Spin hard, open late, slip in clean.", "Or spin soft, open early, slap in loud."]],
     archery: [["Seventy metres, six arrows, and a flag that won't sit still.", "The flag's got the best seat in the house."], ["Total silence, please, for the archers.", "We'll try. Ray's contractually unable."]],
 };
+/** Party games: the booth calls a head-to-head between two people on one sofa. */
+const PARTY_BANTER: [string, string][] = [
+    ["Two players, one sofa, and only one of them gets the remote afterwards.", "I've seen friendships end over less, Ray."],
+    ["Player One against Player Two. A rivalry for the ages, or at least the evening.", "Somebody's making the tea after this."],
+    ["They share a screen and nothing else today, Babs.", "Elbows off the controller, please. We can see you."],
+    ["It's head to head, and both heads are in the living room.", "And both of them think they're the favourite."],
+];
+
 /** What counts as a good, bad, ... line from Ray (the colour man listens for the shape of it). */
 const MOOD_RULES: [Mood, RegExp][] = [
     ["bad", /oh dear|false start|pitches|down she goes|over-balanced|clatter|heavy contact|missed|tying up|will want that one back|faceplant|foul|no throw|bust/i],
@@ -85,10 +93,9 @@ export class Commentary {
         this._colourAt = this._clock + 12;
     }
 
-    /** Pre-event two-hander. Skipped in party games - the room is already talking. */
+    /** Pre-event two-hander; in a party game, half the time the booth talks about the two of you. */
     public banter(id: EventId): void {
-        if (this._game.party) return;
-        const pair = this.pick(BANTER[id]);
+        const pair = this.pick(this._game.party && Math.random() < 0.5 ? PARTY_BANTER : BANTER[id]);
         this._queue.length = 0;
         this.say(pair[0], 1, 3.6, "ray");
         this._queue.push({ at: this._clock + 3.4, text: pair[1], voice: "babs", priority: 1 });
@@ -107,7 +114,7 @@ export class Commentary {
         this._game.hud.caption(text, voice);
         this._game.audio.mumble(voice, text);
         // Ray's big calls get a reaction from the colour man, now and then
-        if (voice === "ray" && priority >= 2 && !this._game.party && this._clock > this._colourAt) {
+        if (voice === "ray" && priority >= 2 && this._clock > this._colourAt) {
             const mood = MOOD_RULES.find(([, re]) => re.test(text))?.[0];
             if (mood && Math.random() < (priority >= 3 ? 0.7 : 0.35)) this._react(mood, hold);
         }

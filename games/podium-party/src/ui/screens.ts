@@ -471,7 +471,6 @@ function rivalQuote(game: Game, o: EventOutcome): HTMLElement | null {
 // Summer Games (championship)
 // ======================================================================================
 export function championshipStart(game: Game): void {
-    game.party = false;
     game.setAttractMode("events");
     // the field is drawn now, so you meet your rivals before the Games begin
     const ch = new Championship(game);
@@ -507,9 +506,16 @@ export function championshipStart(game: Game): void {
         h(
             "div",
             { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "78vh" } },
-            h("p", { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } }, `You compete for ${game.save.nation.name} in all eight events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`),
+            h(
+                "p",
+                { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } },
+                ch.party
+                    ? "Player 1 and Player 2 go head to head in all eight events against these six. Each of you keeps your own row on the medal table; the higher of you takes the bragging rights, the top of the table takes the Games."
+                    : `You compete for ${game.save.nation.name} in all eight events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`
+            ),
             field,
-            h("div", { class: "options-bar", style: { justifyContent: "flex-start", marginTop: "0" } }, difficultyGroup(game)),
+            // re-draw the field for the other player count
+            h("div", { class: "options-bar", style: { justifyContent: "flex-start", marginTop: "0" } }, playersGroup(game, () => championshipStart(game)), difficultyGroup(game)),
             h("div", { class: "row", style: { marginTop: "24px", justifyContent: "space-between", paddingLeft: "10px" } }, backBar(() => mainMenu(game)), go)
         )
     );
@@ -525,7 +531,7 @@ function medalTableEl(ch: Championship): HTMLElement {
                 "tr",
                 { class: r.isPlayer ? "player" : "" },
                 h("td", {}, String(i + 1)),
-                h("td", { class: "nm" }, h("div", { class: "row", style: { gap: "8px" } }, h("img", { class: "flag", src: flagDataUrl(r.nation), alt: "" }), r.nation.name)),
+                h("td", { class: "nm" }, h("div", { class: "row", style: { gap: "8px" } }, h("img", { class: "flag", src: flagDataUrl(r.nation), alt: "" }), r.label)),
                 h("td", {}, String(r.gold)),
                 h("td", {}, String(r.silver)),
                 h("td", {}, String(r.bronze))
@@ -554,10 +560,16 @@ export function championshipHub(game: Game): void {
     game.setAttractMode("events");
     const next = ch.next!;
     const cards = ch.events.map((id, i) => {
-        const medal = ch.playerMedal(id);
+        // in a two-player Games the better medal of the two shows on the ticket
+        const medals = (ch.party ? [1, 2] : [1]).map((p) => ch.playerMedal(id, p)).filter((m) => !!m);
+        const medal = medals.sort((a, b) => ["gold", "silver", "bronze"].indexOf(a!) - ["gold", "silver", "bronze"].indexOf(b!))[0];
         const badge = medal ? h("span", { class: `medal-badge medal-dot ${medal}`, title: medal }) : null;
         const res = ch.results.get(id);
-        const meta = res?.playerRow ? h("span", {}, "You ", h("b", {}, res.playerRow.display), isFinite(res.playerRow.value) ? `, ${ordinal(res.playerRow.rank)}` : "") : i === ch.index ? "Up next" : `Event ${i + 1}`;
+        const said = (p: number, who: string) => {
+            const r = ch.row(id, p);
+            return r ? h("span", {}, `${who} `, h("b", {}, r.display), isFinite(r.value) ? `, ${ordinal(r.rank)}` : "") : null;
+        };
+        const meta = res ? (ch.party ? h("span", {}, said(1, "P1"), " · ", said(2, "P2")) : (said(1, "You") ?? "Done")) : i === ch.index ? "Up next" : `Event ${i + 1}`;
         const c = ticket(game, id, () => (i === ch.index ? void playChampionship(game) : game.audio.bad()), { badge, done: !!res, meta, no: i + 1 });
         if (i === ch.index) c.classList.add("current");
         return c;
@@ -593,8 +605,10 @@ async function playChampionship(game: Game): Promise<void> {
     const ch = game.championship;
     if (!ch || ch.finished) return;
     const id = ch.next!;
-    // keep the player's look in sync with the editor
+    // keep the players' looks in sync with the editor
     ch.field[0] = game.playerCompetitor();
+    if (ch.party) ch.field[1] = game.player2Competitor();
+    game.party = ch.party;
     const outcome = await game.runEvent(id, ch.field);
     if (!outcome) return;
     ch.record(outcome);
@@ -615,7 +629,8 @@ export function championshipFinal(game: Game): void {
     const ch = game.championship!;
     const table = ch.medalTable();
     const myRank = table.findIndex((r) => r.isPlayer) + 1;
-    if (myRank === 1) {
+    const top = table[myRank - 1];
+    if (myRank === 1 && !ch.party) {
         game.save.data.championships.won++;
         game.save.write();
     }
@@ -631,7 +646,10 @@ export function championshipFinal(game: Game): void {
     const el = h(
         "div",
         {},
-        pageTitle(myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`, "Final medal table"),
+        pageTitle(
+            ch.party ? (myRank === 1 ? `Player ${top.player} wins the Games` : `Player ${top.player} wins the head to head`) : myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`,
+            ch.party ? `Final medal table · the better human finished ${ordinal(myRank)}` : "Final medal table"
+        ),
         h("div", { class: "panel", style: { width: "min(560px, 92vw)" } }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, finish))
     );
     game.ui.show(el, { focus: finish });

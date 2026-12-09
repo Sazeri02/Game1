@@ -318,6 +318,11 @@ export function difficultyFactor(game: Game): number {
     return d === "easy" ? 0 : d === "hard" ? 1 : d === "legend" ? 1.25 : 0.5;
 }
 
+/** Hard and Legend are pure contests: no pack drama in the races, the rivals' traits decide them. */
+export function pureRacing(game: Game): boolean {
+    return difficultyFactor(game) >= 1;
+}
+
 export function runStrideLength(speed: number): number {
     return 1.5 + speed * 0.22;
 }

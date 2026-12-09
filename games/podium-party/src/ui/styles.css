@@ -4618,3 +4618,98 @@ input[type="range"]::-moz-range-thumb {
     color: var(--lamp);
     min-width: 4.2em;
 }
+
+/* field events: the ghost being chased, and the freeze-frame inset of a live rival's release */
+.ghost-chip {
+    position: absolute;
+    left: 18px;
+    top: 100px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 14px 4px 10px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow-sm);
+}
+
+.ghost-chip .lbl {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+    color: var(--butter);
+}
+
+.ghost-chip img {
+    width: 30px;
+    height: 20px;
+    border: 2px solid var(--paper);
+}
+
+.ghost-chip .nm {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: var(--t1);
+}
+
+.ghost-chip .v,
+.pip-cap .tag {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t1);
+    color: var(--lamp);
+}
+
+.pip {
+    position: absolute;
+    right: 18px;
+    bottom: 14vh;
+    width: 24vw;
+    padding: 6px;
+    background: var(--paper);
+    box-shadow: 8px 8px 0 var(--ink);
+    transform: rotate(-1deg);
+    animation: pip-in 0.28s ease-out both;
+}
+
+.pip canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.pip-cap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px;
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.pip-cap img {
+    width: 30px;
+    height: 20px;
+    border: 2px solid var(--paper);
+}
+
+.pip-cap .nm {
+    flex: 1;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+    text-transform: uppercase;
+}
+
+.pip-cap .tag.foul {
+    color: var(--vermilion);
+}
+
+@keyframes pip-in {
+    from {
+        opacity: 0;
+        transform: rotate(-1deg) translateX(40px);
+    }
+}
