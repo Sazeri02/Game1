@@ -22,8 +22,14 @@ const TWIST_TIME = 0.3;
 const RING_TIME = 1.15;
 const SWEET_LO = 0.76;
 const SWEET_HI = 0.92;
-/** Degree of difficulty by somersaults, head first (0.5, 1.5, ... 4.5). */
-const DD_HEAD = [1.4, 1.9, 2.6, 3.1, 3.7];
+/**
+ * Degree of difficulty by somersaults, head first (0.5, 1.5, ... 4.5). The 2½ (the Balanced
+ * sheet) is 2.8: three clean rips with the half twist make 270, above what a Legend field scores
+ * (its live divers rip the 3½ for 90+ a dive), so a clean Balanced diver can win. At 2.6 its
+ * ceiling was 252 and the Risky sheet was the only way to win on Legend. A clean Risky dive with the
+ * twist still pays more (297).
+ */
+const DD_HEAD = [1.4, 1.9, 2.8, 3.1, 3.7];
 const DD_TWIST = 0.2;
 
 /**
@@ -57,9 +63,11 @@ const SHEET_TIME = 9;
  * The field pays for difficulty as a human does: a rival going for the Risky sheet (3½
  * somersaults) is marked down for it (simulated dives), opens less precisely (live dives) and
  * misses it more often. Without it a Legend field turned the 3½ as cleanly as the 2½, and no
- * Balanced sheet could win.
+ * Balanced sheet could win. The live spread matches the simulated cost: at 0.45 a live Legend rival
+ * ripped the 3½ (twist and all, 99 a dive) in about one dive in four and averaged ~82 a dive against
+ * the simulated ~77, so whoever the cameras followed outscored the rest of the field.
  */
-const RIVAL_RISKY = { cost: 1.5, spread: 0.45, fail: 0.09 } as const;
+const RIVAL_RISKY = { cost: 1.5, spread: 0.7, fail: 0.09 } as const;
 /** Judges' cap for a dive that is not the one on the sheet, and the deduction for an undeclared (or missing) twist. */
 const WRONG_DIVE_CAP = 2;
 const TWIST_DEDUCT = 2;

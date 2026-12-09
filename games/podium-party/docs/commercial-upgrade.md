@@ -41,7 +41,7 @@ distinct, learnable skill.
 | Events | Javelin: crossover steps in the final metres; wind vane; pitch control with lift and stall | Done |
 | Events | Hammer: greedy-turn camera push and bass build; sector beam on the grass | Done |
 | Events | 50 m free: flip turn, streamline breakout, breath-hold surge over the last 10 m | Done; rival pace rebalanced in §2.7 (balance probe, bot only) |
-| Events | 10 m dive: Dive Sheet before each round (Safe / Balanced / Risky DD) | Done (§2.7); Balanced DD 2.6 and rivals pay for the Risky sheet (§2.8) |
+| Events | 10 m dive: Dive Sheet before each round (Safe / Balanced / Risky DD) | Done (§2.7); Balanced DD 2.8 and rivals pay for the Risky sheet, live as well as simulated (§2.8) |
 | Events | Archery: wind flags and ribbon, manual windage hold, diastolic heartbeat cue | Done (§2.7) |
 | Hype | Player-triggered SHOWTIME, or a higher ceiling (+3 % speed, +0.25 DD, inner 10, fanfare), competing with spending 2 bands on Director's Retake | Done: both. SHOWTIME is banked and called by the player, with the higher ceiling (§2.7) |
 | Rivals | Remove rubber-banding on Hard and Legend; field ghosts and picture-in-picture throws | Done (§2.7) |
@@ -50,7 +50,7 @@ distinct, learnable skill.
 | 2P | Warm-ups and Director's Retake in Party mode, each player spending their own bands; booth race gap capped | Done (§2.8) |
 | Saves | Reset a stored swim record still on the old long-course seed; keep player-set records | Done (§2.8): save format v2 |
 | Balance | Swim turn and surge, hammer greed, javelin aero, rival wind handling | Done (§2.7), checked with `tools/balance.mjs` (bot only) |
-| Balance | Test bot as a skilled-human stand-in (four javelin crossovers, clean block); every event winnable on Legend without hammer greed or a Risky sheet | Done (§2.8), bot-measured (§3.1). The dive is the tightest: a Balanced sheet wins about one Legend final in five and is second in the rest |
+| Balance | Test bot as a skilled-human stand-in (four javelin crossovers, clean block); every event winnable on Legend without hammer greed or a Risky sheet | Done (§2.8), bot-measured (§3.1): a clean Balanced dive with the twist won all 13 Legend finals probed, and the hammer without greed 6 of 8 |
 
 ---
 
@@ -188,7 +188,7 @@ distinct, learnable skill.
   warns when taking it would spend a banked SHOWTIME, so the two compete for the same bands.
 
 **10 m platform (`diving.ts`).** Before each round the diver fills in the **Dive Sheet**
-(`SHEET_TIME` 9 s): Safe (103C, DD 1.9), Balanced (105C, 2.5; 2.6 since §2.8) or Risky (107C, 3.1), optionally with a
+(`SHEET_TIME` 9 s): Safe (103C, DD 1.9), Balanced (105C, 2.5; 2.8 since §2.8) or Risky (107C, 3.1), optionally with a
 half twist (+0.2, solo). The sheet sets the DD and the somersaults to turn; a chip counts them in the
 air. A different dive caps every judge at `WRONG_DIVE_CAP` 2; an undeclared or missing twist is two
 off every card. AI divers declare what they plan and are marked down when they settle for less.
@@ -323,13 +323,21 @@ be won on Legend without greed or the Risky sheet, and were tuned:
   and lost on Normal as well as Legend. It now goes 9.25–9.43 m, and Legend rivals land just past the
   8.95 m record.
 * Hammer: `RELEASE_K` 0.955 → 0.975. A perfect throw with no greed went 83.6 m and came 5th or 6th on
-  Legend. It now goes 87.1 m and wins two Legend finals in three (third in the other). Each greedy
+  Legend. It now goes 87.1 m and won 6 Legend finals in 8 (third in the other two, under a metre back). Each greedy
   turn adds about 3 m (three give 96.1 m), so greed is a margin, not the entry fee.
-* Dive: Balanced DD 2.5 → 2.6 (`DD_HEAD[2]`). Rivals who declare the Risky sheet now pay for it as a
-  human does (`RIVAL_RISKY`): −1.5 on the simulated judges' mark, +0.45 on the live opening spread and
+* Dive: Balanced DD 2.5 → 2.8 (`DD_HEAD[2]`). Rivals who declare the Risky sheet now pay for it as a
+  human does (`RIVAL_RISKY`): −1.5 on the simulated judges' mark, +0.7 on the live opening spread and
   +9 % misses. Before, a Legend field turned the 3½ as cleanly as the 2½. AI divers also turned two
   half twists when the sheet declared one, and were marked down for the undeclared one. They now turn
   what they declared.
+* The dive took two rounds. The first try (DD 2.6, live spread 0.45) left a perfect Balanced dive
+  with the twist at its ceiling, 3 × 84 = 252. That won one Legend final in five and was second in the
+  rest. A per-dive probe showed why: the rivals the cameras follow live ripped the 3½ with a twist for
+  94–99 a dive. Over 25 live Risky dives they averaged 81.6 with 7 rips, against about 76 for the same
+  rivals simulated off camera. DD 2.8 raises the Balanced ceiling to 270 (3 wins in 5). A live spread
+  of 0.7 brings the live divers into line with the simulated ones: 78.0 a dive over 40 dives, 9 rips.
+  After both changes the clean Balanced diver won 13 of 13 Legend finals. A clean Risky sheet still
+  scores more (289–295).
 * Javelin: no rival change. The wider crossover zone is what lets a skilled thrower take all four
   steps, and that is worth about 13 m over the old bot.
 * Sprint, hurdles, swim and archery: no change. The stand-in wins on Legend. The swim's 5th–6th
@@ -400,10 +408,10 @@ be won on Legend without greed or the Risky sheet, and were tuned:
 |---|---|
 | `npm run typecheck` | Pass |
 | `npm run build` | Pass. Main chunk **2,196.43 kB** at the start of the pass (2,203.06 kB with this pass's party, save and balance code, still on `three`) → **2,046.55 kB** final (gzip 581.56 → 542.77 kB). Dropping `three` saved 156.6 kB (41.6 kB gzip). |
-| `npm run simulate:stride` | Bot 9.85 s (perfect 99 %; was 9.89 s, now that its tap lands on the frame like a key press). Human models unchanged within noise: sd 25 ms 9.91, 45 ms 10.07, 70 ms 10.39, 100 ms 10.88, never leans 10.14, leans 4 s 12.62 (1 tumble), mash 8 Hz 13.20, 12 Hz 16.18, 5 Hz 11.73, 3 Hz 10.85, nobody taps 30.17. |
-| `node tools/gallery.mjs` (1920×1080, HQ) | All 33 shots in one run (Title, Menu, sprint ×2, hurdles, long jump ×3 with the marshal, Replay, javelin ×5, hammer ×6, swim ×4, dive ×3, archery ×3, ceremony ×3). **No page errors, and the overlap check reports nothing.** Every frame was looked at: bare feet in the pool and on the platform, crisp cap stripes and silhouettes, smooth shadows, clear podium faces and *1/2/3*, readable targets and card stunts. The athletes, now built on the kit, look as they did on `three`. Marks in the shots: long jump 9.21 m and javelin 100.24 m (both new game records, the javelin with four crossovers), hammer 96.13 m with three greedy turns. |
-| `node tools/partycheck.mjs` (alone) | **8/8 pass in 2P, zero errors** (sprint 91 s, hurdles 93, long jump 106, javelin 112, hammer 107, swim 53, dive 123, archery 113 s simulated). Run alone after the gallery finished. |
-| `node tools/gamescheck.mjs --events sprint,swim` | Two-player Games to the end: highlight reel (2 clips), final medal table (*Player 1 wins the Games*), no page errors |
+| `npm run simulate:stride` | Bot 9.85 s (perfect 99 %; was 9.89 s, now that its tap lands on the frame like a key press). Human models unchanged within noise: sd 25 ms 9.90, 45 ms 10.08, 70 ms 10.38, 100 ms 10.85, never leans 10.13, leans 4 s 12.56 (1 tumble), mash 8 Hz 13.20, 12 Hz 16.18, 5 Hz 11.73, 3 Hz 10.85, nobody taps 30.17. |
+| `node tools/gallery.mjs` (1920×1080, HQ) | All 33 shots in one run (Title, Menu, sprint ×2, hurdles, long jump ×3 with the marshal, Replay, javelin ×5, hammer ×6, swim ×4, dive ×3, archery ×3, ceremony ×3). **No page errors, and the overlap check reports nothing.** Every frame was looked at: bare feet in the pool and on the platform, crisp cap stripes and silhouettes, smooth shadows, clear podium faces and *1/2/3*, readable targets and card stunts. The athletes, now built on the kit, look as they did on `three`. Marks in the shots: long jump 9.32 m and javelin 100.87 m (both new game records, the javelin with four crossovers), hammer 96.13 m with three greedy turns; the dive enters a 5171D as a rip. Run twice, before and after the final dive tuning, with the same result. |
+| `node tools/partycheck.mjs` (alone) | **8/8 pass in 2P, zero errors** (sprint 91 s, hurdles 93, long jump 91, javelin 112, hammer 111, swim 53, dive 123, archery 113 s simulated). Run alone after the gallery finished, before and after the final dive tuning. |
+| `node tools/gamescheck.mjs --events sprint,swim` | Two-player Games to the end: highlight reel (2 clips), final medal table (*Player 1 wins the Games*), no page errors (run before and after the final dive tuning) |
 | Swim record migration | Offline with a storage shim (§2.8): the old seed and a rival's mark are reset to the 19.90 seed. A player 1 record (matched by personal best) and a player 2 record (by name and nation) are kept, as is an already-v2 save. |
 | Party capture (javelin, 2P, final code) | The warm-up shows both athletes, P1 and P2 rings with *HOLD W* / *HOLD ↑*, both hype stripes, and the booth caption above the rings. The Retake slate reads *P1 · JAVELIN THROW · 2/3*, *W Roll it again, −2 bands*, *D Keep it*, and Ray says *Player 1, two of your bands buys a retake.* The capture never unlocks audio and ran clean (the audio clock fix). |
 
@@ -417,17 +425,20 @@ the new bot where it matters (four crossovers, steering, opening).
 | 110 m hurdles | 11.78–11.89 s (#1) vs 12.51–12.72 | unchanged | No |
 | Long jump | 8.10–8.22 m (#8) vs 9.33–9.61 (30 fps, bot steering; 7.85–7.86 without). Normal: 8.11–8.25 (#5–7) vs 8.56–8.87 | **9.25–9.43 m (#1)** vs 8.92–9.16. Normal: 9.18–9.43 (#1) vs 8.09–8.35 | `RUNUP_TOP` 10.4 → 11.4, `RIVAL_VMAX` 9.7 → 9.42 |
 | Javelin | 89.2–89.5 m (#8) vs 93.6–95.2, old bot with 1–2 crossovers (§3.2) | **101.9–103.8 m (#1)** vs 93.3–96.9: four clean crossovers, block 10–18 ms off the beat | `CROSS.from` 11 → 13 (room for four) |
-| Hammer, no greed | 83.57 m (#5–6) vs 85.2–87.9 | **87.10 m (#1, #3, #1)** vs 85.1–87.7. Normal: 87.10 (#1) vs 77.5–79.6. Three greedy turns: 96.13 m | `RELEASE_K` 0.955 → 0.975 |
+| Hammer, no greed | 83.57 m (#5–6) vs 85.2–87.9 | **87.10 m: #1 in 6 of 8** (#3 in the others) vs 85.1–87.7; the final 5-run probe: #3, #1, #1, #1, #1 vs a top rival on 85.87–87.45. Normal: 87.10 (#1) vs 77.5–79.6. Three greedy turns: 96.13 m | `RELEASE_K` 0.955 → 0.975 |
 | 50 m free | 20.49–20.50 s (#5–6) at 30 fps | **19.92 s (#1)** vs 20.20–20.44 at 60 fps | No (the probe's frame rate) |
 | Archery | 60 (#1) vs 59–60 | unchanged | No |
-| Dive, Balanced + half twist | 160–163 (#8); Balanced without the twist 174–188 (#8) | **250.6–252: #1 once, #2 four times in five**, vs a top rival on 251–267. Balanced without the twist about 234 (#4–7) | Bot opening; `DD_HEAD[2]` 2.5 → 2.6; `RIVAL_RISKY`; AI divers turn only the declared twist |
-| Dive, Risky | 261–277 (#7, #1, #3) vs 268–286 | 268–295 (#1) vs 235–262. Normal: 271–283 (#1) vs 190–243 | (as above) |
+| Dive, Balanced + half twist | 160–163 (#8); Balanced without the twist 174–188 (#8) | First try (DD 2.6, live spread 0.45): 250.6–252, #1 once and #2 four times in five, vs a top rival on 251–267. With DD 2.8 alone: 268.5–270, 3 wins in 5, both losses to live 5171D rips (275.0, 282.1). **Final (DD 2.8, spread 0.7): 267.0–270.0, #1 in 13 of 13** (8-run probe and a 5-run `balance.mjs`) vs a top rival on 240.7–267.5. Normal: 270 (#1) vs 203–232.5 | Bot opening; `DD_HEAD[2]` 2.5 → 2.8; `RIVAL_RISKY` (live spread 0.7); AI divers turn only the declared twist |
+| Dive, Balanced, no twist | (as above) | 250.6–252: #1, #3, #1 vs 242.0–268.8 | (as above) |
+| Dive, Risky + twist | 261–277 (#7, #1, #3) vs 268–286 | 288.8–295.4 (#1) vs 236.0–265.7 | (as above) |
 
 Each event can be won on Legend by a clean player without a greedy hammer turn or a Risky sheet. The
-dive is the closest call: a Balanced dive with the twist is a medal and sometimes gold, and Risky is
-the stronger sheet when it is turned cleanly, which is the intended trade (§5.1 asks for a hand check).
-Most of the dive's jump came from the bot opening on time; the DD and `RIVAL_RISKY` changes closed the
-rest. Long jump and hammer were checked on Normal as well, where the stand-in wins clearly.
+two closest are the hammer (no greed won 6 of 8; greed is the margin) and the dive. The dive's
+Balanced sheet wins on Legend with three rips (270, against fields up to 267.5); a dive short of a rip
+can lose. A Risky sheet turned cleanly scores more, which is the intended trade (§5.1 asks for a hand
+check). Most of the dive's first jump came from the bot opening on time; the DD and `RIVAL_RISKY`
+changes did the rest (§2.8). Long jump, hammer and dive were checked on Normal as well, where the
+stand-in wins clearly.
 
 ### 3.2 Continuation pass (`claude/laughing-rubin-zqjtnz`, final run)
 
@@ -492,7 +503,7 @@ Gallery and probe harness fixes found during the run:
 | `javelin.ts` | `simulate`: `71 + 19·skill + 3·difficulty − wind·(0.05 + 0.25·skill) ± 3.5`; `windDraw` ±2.4 m/s | Simulated rival marks, in the same wind as live throws |
 | `officials.ts` | Marshal yaw: long jump 0.52, javelin −0.55, hammer −0.6 | Each faces its event's intro camera |
 | `archery.ts` | `BEAT 0.85`, `DUB 0.3`, `LULL_FROM 0.42`, `LULL_TO 0.97`, `DRIFT 0.035`, `SIGHT_MAX 4` | Heartbeat, lull window, wind drift per m/s, sight dial range |
-| `diving.ts` | `DD_HEAD [1.4, 1.9, 2.6, 3.1, 3.7]`, `DD_TWIST 0.2`, `SHEET_TIME 9`, `WRONG_DIVE_CAP 2`, `RIVAL_RISKY {cost 1.5, spread 0.45, fail 0.09}` | Dive Sheet, and what a rival's Risky sheet costs them |
+| `diving.ts` | `DD_HEAD [1.4, 1.9, 2.8, 3.1, 3.7]`, `DD_TWIST 0.2`, `SHEET_TIME 9`, `WRONG_DIVE_CAP 2`, `RIVAL_RISKY {cost 1.5, spread 0.7, fail 0.09}` | Dive Sheet, and what a rival's Risky sheet costs them |
 | `trackRace.ts`, `swimming.ts` | `MARGIN_CAP` 2 s (track), 4 s (pool) | Largest head-to-head gap the booth quotes in hundredths |
 | `save.ts` | `VERSION 2`, `OLD_SWIM_SEED 20.91` | Save format; the long-course swim seed the v2 migration resets |
 | `stride.ts` | `StrideRunner.focus` (bot noise ±0.015 instead of ±0.045 of a beat), `botAim` | The test bot's timing on the steps that matter |
@@ -505,9 +516,9 @@ Gallery and probe harness fixes found during the run:
 ## 5. Known issues and follow-ups
 
 1. **Balance is bot-measured only.** §3.1 shows that the stand-in, playing clean, wins every event on
-   Legend without hammer greed or a Risky sheet. It is still a bot. The dive is the tightest: a
-   Balanced sheet with the half twist won one Legend final in five and came second in the other four,
-   up to about 15 points behind, while a Risky sheet won every final. Nobody has played the javelin
+   Legend without hammer greed or a Risky sheet. It is still a bot. The two tightest are the hammer
+   (no greed won 6 Legend finals of 8) and the dive: a Balanced sheet with the half twist won 13 of 13,
+   but only with three rips (270 against fields up to 267.5), and a Risky sheet scores more. Nobody has played the javelin
    aero, the archery lull and windage, the Dive Sheet or the hammer greed curve by hand. §5.1 is the
    checklist.
 2. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the limiter
@@ -592,8 +603,8 @@ the event, the moment and the speaker for anything that needs a change.
 >
 > 1. **Act on the §5.1 playtest and §5.2 listening notes** once a person has filled them in. Tune the
 >    §4 constants only where the notes, or `tools/balance.mjs`, show a problem, and record before and
->    after in §3. Watch the dive first: if a skilled player cannot win on Legend with a Balanced sheet,
->    close the gap (the Balanced DD, or `RIVAL_RISKY`).
+>    after in §3. Watch the dive first: a Legend win on the Balanced sheet takes three rips. If a skilled
+>    player finds that out of reach by hand, ease it (the Balanced DD, or `RIVAL_RISKY`).
 > 2. **Optional:** code-split the build (events and the natatorium on demand) to shrink the 2,046 kB
 >    main chunk. Log the size before and after.
 > 3. **Release:** once both checklists pass, move the version to 1.0 (`package.json`, the README title and
