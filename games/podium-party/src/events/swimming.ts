@@ -671,6 +671,9 @@ export class Swimming extends SportEvent {
         const dw = TURN_X - s.x;
         const toGo = TOUCH_X - s.x;
         const holdZone = s.turned && toGo < HOLD_ZONE;
+        // the stroke ring's metronome: a dry tock on the instant the next stroke is due, scheduled
+        // on the audio clock so it is never a frame late
+        if (!ctl.bot) g.beat(`stroke:${s.c.id}:${s.lastStroke.toFixed(4)}`, s.lastStroke + IDEAL - this.time, (at) => g.audio.tock(s.c.playerIndex === 2 ? 0.84 : 1, 0.07, at));
         // the final stretch: no breathing from the 10 m mark and the stroke surges while the air lasts
         if (holdZone && !s.surgeCalled) {
             s.surgeCalled = true;

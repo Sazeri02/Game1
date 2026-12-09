@@ -899,7 +899,11 @@ export class TrackRace extends SportEvent {
                         if (n !== r.cadence) {
                             r.cadence = n;
                             r.ribbon?.pips(n, r.rhythm);
-                            if (n === 3 && r.next < EVENTS_LAYOUT.hurdles.count) g.audio.blip(1.5);
+                        }
+                        // the "UP" pip lands on the third strike itself: scheduled on the audio clock
+                        if (n < 3 && r.next < EVENTS_LAYOUT.hurdles.count) {
+                            const up = r.landStep + 3;
+                            g.beat(`pip:${r.c.id}:${up}`, (up - stride.steps) / stride.cadence, (at) => g.audio.blip(1.5, at));
                         }
                     }
                     // nobody left on the track: jog it home rather than stalling the race
@@ -1095,11 +1099,18 @@ export class TrackRace extends SportEvent {
             // teeth gritted through the drive, a gulp of air into the last metres
             const want = r.dist > this._length - 12 ? "gasp" : "grit";
             if (a.expression !== want && a.expression !== "wince" && r.speed > 2 && !r.showing) a.setExpression(want);
-            // footsteps
+            // footsteps: the stride is the metronome, so each strike is scheduled on the audio clock
+            // for the instant the foot lands (no frame latency); the dust comes off the frame
+            const st = r.stride;
+            if (st && !r.jumping && st.tumbling <= 0) {
+                const n = Math.floor(st.steps) + 1;
+                const v = 0.6 + (r.speed / 12) * 0.6;
+                g.beat(`step:${r.c.id}:${n}`, (n - st.steps) / st.cadence, (at) => g.audio.step(v, at));
+            }
             const step = Math.floor(a.anim.params.phase * 2);
             if (step !== r.lastFoot && !r.jumping) {
                 r.lastFoot = step;
-                g.audio.step(0.6 + (r.speed / 12) * 0.6);
+                if (!st) g.audio.step(0.6 + (r.speed / 12) * 0.6);
                 if (r.dist < 12) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
             }
         }

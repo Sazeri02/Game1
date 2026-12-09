@@ -41,7 +41,7 @@ function defaults(): SaveData {
         version: 1,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
-        settings: { master: 0.8, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
+        settings: { master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
         records: {},
         personalBests: {},
         medals: { gold: 0, silver: 0, bronze: 0 },

@@ -3,13 +3,17 @@
  * which keeps the game self-contained.
  */
 import { Band, type ThemeName } from "./band";
+import { buildMaster, type MasterBus } from "./master";
 
 type SongName = "menu" | "results" | "ceremony" | "finale";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
 export class AudioSystem {
-    private _ctx: AudioContext | null = null;
+    private _ctx: BaseAudioContext | null = null;
+    /** Rendering offline (tools/loudness.mjs): every sound plays, there is no "running" state. */
+    private _offline = false;
+    private _bus!: MasterBus;
     private _master!: GainNode;
     private _sfx!: GainNode;
     private _music!: GainNode;
@@ -25,24 +29,34 @@ export class AudioSystem {
     private _bandWant: ThemeName | null = null;
     private _nextStep = 0;
     private _step = 0;
-    public volumes = { master: 0.8, music: 0.55, sfx: 0.9 };
+    public volumes = { master: 1, music: 0.55, sfx: 0.9 };
 
     /** Must be called from a user gesture before anything plays. */
     public unlock(): void {
         if (this._ctx) {
-            if (this._ctx.state === "suspended") void this._ctx.resume();
+            if (this._ctx instanceof AudioContext && this._ctx.state === "suspended") void this._ctx.resume();
             return;
         }
         const Ctx = window.AudioContext ?? (window as any).webkitAudioContext;
         if (!Ctx) return;
-        const ctx = new Ctx() as AudioContext;
+        this._attach(new Ctx({ latencyHint: "interactive" }) as AudioContext);
+    }
+
+    /**
+     * Renders the game's real mix into an OfflineAudioContext (tools/loudness.mjs measures it).
+     * Resolves once the master limiter is in the chain.
+     */
+    public async attachOffline(ctx: OfflineAudioContext): Promise<void> {
+        this._offline = true;
+        this._attach(ctx);
+        await this._bus.ready;
+    }
+
+    private _attach(ctx: BaseAudioContext): void {
         this._ctx = ctx;
-        this._master = ctx.createGain();
-        const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -14;
-        comp.ratio.value = 4;
-        this._master.connect(comp);
-        comp.connect(ctx.destination);
+        // buses -> trim -> glue compressor -> brickwall limiter -> master volume (see master.ts)
+        this._bus = buildMaster(ctx);
+        this._master = this._bus.input;
         this._sfx = ctx.createGain();
         this._music = ctx.createGain();
         this._crowdBus = ctx.createGain();
@@ -55,6 +69,7 @@ export class AudioSystem {
         const d = this._noise.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
         this._startCrowdBed();
+        if (this._offline) return;
         if (this._song) {
             const s = this._song;
             this._song = null;
@@ -63,16 +78,52 @@ export class AudioSystem {
         if (this._bandWant) this.playBand(this._bandWant);
     }
 
+    /** The band engine (tools drive it directly offline). */
+    public get band(): Band | null {
+        if (!this._band && this._ctx) this._band = new Band(this._ctx, this._music);
+        return this._band;
+    }
+
     public applyVolumes(): void {
         if (!this._ctx) return;
-        this._master.gain.value = this.volumes.master;
+        this._bus.volume.gain.value = this.volumes.master;
         this._sfx.gain.value = this.volumes.sfx;
-        this._music.gain.value = this.volumes.music * 0.5;
+        this._music.gain.value = this.volumes.music * 0.8;
         this._crowdBus.gain.value = this.volumes.sfx * 0.8;
     }
 
     private get ok(): boolean {
-        return !!this._ctx && this._ctx.state === "running";
+        return !!this._ctx && (this._offline || this._ctx.state === "running");
+    }
+
+    // ------------------------------------------------------------------ the audio clock
+    private readonly _cued = new Map<string, number>();
+
+    /**
+     * Audio-clock time for a moment `ahead` seconds of game time from now (at `timeScale`), moved
+     * earlier by the output latency so the sound reaches the speaker on the frame that shows it.
+     */
+    public when(ahead: number, timeScale = 1): number {
+        const ctx = this._ctx!;
+        const late = ctx instanceof AudioContext ? (ctx.outputLatency || ctx.baseLatency || 0) : 0;
+        return Math.max(ctx.currentTime, ctx.currentTime + Math.max(0, ahead) / Math.max(0.05, timeScale) - late);
+    }
+
+    /**
+     * A rhythm cue on the audio clock: the caller knows a beat lands `ahead` seconds of game time
+     * from now; once it is inside the lookahead the cue is scheduled sample-accurately for that
+     * instant (zero latency), once per `key`. Returns true when it was scheduled this call.
+     */
+    public cue(key: string, ahead: number, timeScale: number, play: (at: number) => void, lookahead = 0.12): boolean {
+        if (!this.ok || ahead > lookahead * Math.max(0.05, timeScale) || this._cued.has(key)) return false;
+        const at = this.when(ahead, timeScale);
+        this._cued.set(key, at);
+        play(at);
+        if (this._cued.size > 64) {
+            const now = this.t;
+            for (const [k, v] of this._cued) if (v < now - 1) this._cued.delete(k);
+        }
+        return true;
     }
 
     private get t(): number {
@@ -234,8 +285,8 @@ export class AudioSystem {
     // ------------------------------------------------------------------ sfx
     public gun(): void {
         if (!this.ok) return;
-        this._burst(0.35, 1.0, "lowpass", 6000, 300, this._sfx, this.t, 0.7, 0.001);
-        this._tone(140, 0.25, "sine", 0.8, this._sfx, this.t, 40);
+        this._burst(0.35, 0.55, "lowpass", 6000, 300, this._sfx, this.t, 0.7, 0.001);
+        this._tone(140, 0.25, "sine", 0.5, this._sfx, this.t, 40);
         this._burst(1.2, 0.12, "lowpass", 1400, 200, this._sfx, this.t + 0.05, 0.5, 0.05);
     }
 
@@ -244,9 +295,16 @@ export class AudioSystem {
         for (const f of [440, 554, 659]) this._tone(f, 0.55, "square", 0.08, this._sfx, this.t, undefined, 0.01);
     }
 
-    public step(intensity = 1): void {
+    public step(intensity = 1, at = this.t): void {
         if (!this.ok) return;
-        this._burst(0.045, 0.12 * intensity, "lowpass", 1800, 300, this._sfx, this.t, 0.6, 0.001);
+        this._burst(0.045, 0.12 * intensity, "lowpass", 1800, 300, this._sfx, at, 0.6, 0.001);
+    }
+
+    /** A dry woodblock tock: the metronome of a rhythm (stroke ring, crossover steps). */
+    public tock(pitch = 1, vol = 0.1, at = this.t): void {
+        if (!this.ok) return;
+        this._tone(1180 * pitch, 0.05, "sine", vol, this._sfx, at, 900 * pitch, 0.001);
+        this._burst(0.02, vol * 0.6, "bandpass", 2600 * pitch, 2000 * pitch, this._sfx, at, 2, 0.001);
     }
 
     public whoosh(pitch = 1, vol = 0.35): void {
@@ -254,10 +312,10 @@ export class AudioSystem {
         this._burst(0.45, vol, "bandpass", 300 * pitch, 2400 * pitch, this._sfx, this.t, 1.4, 0.08);
     }
 
-    public thud(vol = 0.6): void {
+    public thud(vol = 0.6, at = this.t): void {
         if (!this.ok) return;
-        this._tone(110, 0.22, "sine", vol, this._sfx, this.t, 45);
-        this._burst(0.12, vol * 0.4, "lowpass", 900, 200);
+        this._tone(110, 0.22, "sine", vol, this._sfx, at, 45);
+        this._burst(0.12, vol * 0.4, "lowpass", 900, 200, this._sfx, at);
     }
 
     public sand(): void {
@@ -364,14 +422,14 @@ export class AudioSystem {
     }
 
     /** A low thump on a beat of the build. */
-    public boom(level = 1): void {
+    public boom(level = 1, at = this.t): void {
         if (!this.ok) return;
-        this._tone(NOTE(31 + 2 * level), 0.32, "sine", 0.32 + 0.06 * level, this._sfx, this.t, NOTE(24), 0.002);
+        this._tone(NOTE(31 + 2 * level), 0.32, "sine", 0.32 + 0.06 * level, this._sfx, at, NOTE(24), 0.002);
     }
 
-    public blip(pitch = 1): void {
+    public blip(pitch = 1, at = this.t): void {
         if (!this.ok) return;
-        this._tone(660 * pitch, 0.06, "triangle", 0.12, this._sfx, this.t, 880 * pitch);
+        this._tone(660 * pitch, 0.06, "triangle", 0.12, this._sfx, at, 880 * pitch);
     }
 
     /**
@@ -413,7 +471,7 @@ export class AudioSystem {
                 }
                 g.connect(this._sfx);
                 g.gain.setValueAtTime(0.0001, t);
-                g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+                g.gain.linearRampToValueAtTime(1.1, t + 0.012);
                 g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
                 o.start(t);
                 o.stop(t + dur + 0.02);

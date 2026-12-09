@@ -404,12 +404,16 @@ export class Hammer extends FieldEvent {
                     } else {
                         s.releaseLoops++;
                         g.audio.swish(1);
-                        // the build thumps on every pass through the bottom once greed is in play
-                        if (isP && s.extra > 0) {
-                            g.audio.boom(s.extra);
-                            g.cam.shake(0.03 * s.extra, 0.2);
-                        }
+                        if (isP && s.extra > 0) g.cam.shake(0.03 * s.extra, 0.2);
                     }
+                }
+                // the build thumps on every pass through the bottom once greed is in play: each pass
+                // is predicted from the spin and scheduled on the audio clock, so it lands on the ball
+                if (isP && s.phase === "release" && s.extra > 0 && s.releaseLoops > s.greedLoop) {
+                    const lap = Math.floor((s.angle - LOW_ANGLE) / (Math.PI * 2)) + 1;
+                    const ahead = (LOW_ANGLE + lap * Math.PI * 2 - s.angle) / Math.max(1, s.omega);
+                    const lv = s.extra;
+                    g.beat(`boom:${s.c.id}:${lap}`, ahead, (at) => g.audio.boom(lv, at));
                 }
                 s.omega = Math.min(s.omega, 17.5 + GREED_BOOST * s.extra);
                 this._placeHammer(s);

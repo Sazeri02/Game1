@@ -275,6 +275,15 @@ export class Game {
         }
     }
 
+    /**
+     * A rhythm cue on the audio clock (zero latency): `ahead` is game time until the beat lands.
+     * It is scheduled sample-accurately once it comes inside the audio lookahead, once per `key`.
+     */
+    public beat(key: string, ahead: number, play: (at: number) => void): void {
+        if (this._paused || this._hitStop > 0 || this.replay.playing || ahead < 0) return;
+        this.audio.cue(key, ahead, this.timeScale * Math.max(1, this.fastForward), play);
+    }
+
     /** Briefly slow time (e.g. photo finishes, big landings). */
     public slowMo(scale: number, seconds: number): void {
         this._timeTarget = scale;
