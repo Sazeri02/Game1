@@ -107,17 +107,23 @@ export class KitPlugin extends MaterialPluginBase {
                     vec3 sockCol = kitSock;
                     sockCol = mix(sockCol, kitSockA, kitIn(0.0065 - abs(sockD - 0.022)));
                     sockCol = mix(sockCol, kitSockB, kitIn(0.0065 - abs(sockD - 0.044)));
-                    kc = mix(kc, sockCol, kitIn(sockD));
-                    // wristbands
-                    kc = mix(kc, kitBand, kitIn(vKitB.z));
+                    float cSock = kitIn(sockD);
+                    kc = mix(kc, sockCol, cSock);
+                    // wristbands / armguard
+                    float cBand = kitIn(vKitB.z);
+                    kc = mix(kc, kitBand, cBand);
                     // shorts with contrast binding round the split hem
                     vec3 shortsCol = mix(kitShorts, kitShortsTrim, kitIn(0.0105 - vKitB.y));
-                    kc = mix(kc, shortsCol, kitIn(vKitA.x));
+                    float cShorts = kitIn(vKitA.x);
+                    kc = mix(kc, shortsCol, cShorts);
                     // singlet: chest pattern, then binding at the neck and armholes
                     vec3 topCol = mix(kitTop, kitAccent, kitIn(-vKitA.w));
                     topCol = mix(topCol, kitTrim, kitIn(0.0095 - vKitB.x));
-                    kc = mix(kc, topCol, kitIn(vKitA.y));
+                    float cTop = kitIn(vKitA.y);
+                    kc = mix(kc, topCol, cTop);
                     baseColor.rgb = kc;
+                    // whatever the kit leaves bare is skin: it takes the warm shadow ramp
+                    toonSkinMask = 1.0 - max(max(cSock, cBand), max(cShorts, cTop));
                 }
                 #endif
             `,
@@ -163,7 +169,7 @@ export function kitMaterial(scene: Scene, name: string, colors: KitColors): Stan
     mat.specularColor = new Color3(0, 0, 0);
     const toon = new ToonPlugin(mat);
     toon.character = true;
-    toon.halftone = 0.45;
+    toon.halftone = 0.38;
     toon.rimStrength = 0.14;
     toon.threshold = 0.2;
     (mat as any).toon = toon;

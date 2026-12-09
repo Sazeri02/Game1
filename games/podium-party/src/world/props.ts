@@ -1,6 +1,8 @@
 import { Color3, CreateCylinder, CreatePlane, CreateSphere, CreateTorus, DynamicTexture, Mesh, StandardMaterial, TransformNode, Vector3, type Scene } from "../engine/babylon";
-import { PALETTE } from "../engine/look";
+import { INK_WEIGHT, PALETTE, setInk } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
+import { ClothWave } from "../engine/wave";
+import { FONT_DISPLAY } from "./paint";
 import { drawFlag, type Nation } from "../game/nations";
 import { GeoBuilder, hex } from "./geo";
 
@@ -20,7 +22,13 @@ export function buildStartingBlock(scene: Scene): Mesh {
         g.box(x, 0.11, z, 0.06, 0.18, 0.16, hex(PALETTE.vermilion));
         g.box(x - 0.06, 0.07, z, 0.12, 0.08, 0.16, STEEL_LIGHT);
     }
-    return g.build("block", scene, toonMaterial(scene, "propVC", {}));
+    return hero(g.build("block", scene, toonMaterial(scene, "propVC", {})));
+}
+
+/** Hero props (the thing the athlete holds, jumps or stands on) print at full ink weight. */
+function hero<T extends Mesh>(m: T): T {
+    setInk(m, INK_WEIGHT.hero);
+    return m;
 }
 
 /** Hurdle: two legs with feet and a striped bar. Origin at the bar centre on the ground. */
@@ -38,7 +46,7 @@ export function buildHurdle(scene: Scene, height: number, width = 1.1): Mesh {
         g.box(0, height / 2, z, 0.035, height, 0.035, STEEL_LIGHT);
         g.box(-0.3, 0.02, z, 0.7, 0.04, 0.05, STEEL);
     }
-    return g.build("hurdle", scene, toonMaterial(scene, "propVC", {}));
+    return hero(g.build("hurdle", scene, toonMaterial(scene, "propVC", {})));
 }
 
 /** Javelin pointing along +X, origin at the grip. */
@@ -68,7 +76,7 @@ export function buildJavelin(scene: Scene): Mesh {
     shaft(len * 0.45, len * 0.55, r, 0.001, STEEL);
     shaft(-len * 0.55, -len * 0.45, 0.001, r * 0.7, STEEL);
     g.orient((_x, y, z) => [0, y, z]);
-    return g.build("javelin", scene, toonMaterial(scene, "propVC", {}));
+    return hero(g.build("javelin", scene, toonMaterial(scene, "propVC", {})));
 }
 
 /** Hammer: steel ball on a wire with a handle. Returns parts so the wire can stretch. */
@@ -79,6 +87,9 @@ export function buildHammer(scene: Scene): { ball: Mesh; wire: Mesh; handle: Mes
     wire.material = toonMaterial(scene, "wire", { color: hex("#cfc8d8"), rim: 0 });
     const handle = CreateTorus("hammerHandle", { diameter: 0.12, thickness: 0.025, tessellation: 12 }, scene);
     handle.material = toonMaterial(scene, "hammerHandle", { color: hex(PALETTE.butter) });
+    hero(ball);
+    hero(handle);
+    setInk(wire, INK_WEIGHT.light);
     return { ball, wire, handle };
 }
 
@@ -99,7 +110,7 @@ export function buildBow(scene: Scene): { bow: Mesh; stringTop: Mesh; stringBott
         const c: [number, number, number] = Math.abs(i - seg / 2) < 1.5 ? DARK : [0.894, 0.278, 0.184];
         g.box((x0 + x1) / 2, (y0 + y1) / 2, 0, 0.04, Math.hypot(x1 - x0, y1 - y0) + 0.01, 0.035, c);
     }
-    const bow = g.build("bow", scene, toonMaterial(scene, "propVC", {}));
+    const bow = hero(g.build("bow", scene, toonMaterial(scene, "propVC", {})));
     const smat = toonMaterial(scene, "string", { color: hex(PALETTE.paper), unlit: true });
     const mk = (name: string) => {
         const s = CreateCylinder(name, { diameter: 0.006, height: 1, tessellation: 3 }, scene);
@@ -117,54 +128,74 @@ export function buildArrow(scene: Scene): Mesh {
     g.box(0.06, 0.02, 0, 0.1, 0.035, 0.004, hex(PALETTE.vermilion));
     g.box(0.06, -0.012, 0.016, 0.1, 0.004, 0.03, hex(PALETTE.butter));
     g.box(0.06, -0.012, -0.016, 0.1, 0.004, 0.03, hex(PALETTE.butter));
-    return g.build("arrow", scene, toonMaterial(scene, "propVC", {}));
+    return hero(g.build("arrow", scene, toonMaterial(scene, "propVC", {})));
 }
 
-/** Archery target face texture (122 cm, 10 rings). */
+/**
+ * Archery target: a 122 cm FITA face on a straw boss. The face is printed flat (unlit, out of the
+ * sun shade and the ambient occlusion) so its rings keep their true colours from 70 m away, in
+ * sun or shade, with bold ink rings between the scoring zones.
+ */
 export function buildTarget(scene: Scene): TransformNode {
     const root = new TransformNode("target", scene);
     const tex = new DynamicTexture("targetFace", { width: 512, height: 512 }, scene, true);
     const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-    ctx.fillStyle = "#e3cf9c";
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.clearRect(0, 0, 512, 512);
     const P = PALETTE;
     const colors = [P.paper, P.paper, P.ink, P.ink, P.cobalt, P.cobalt, P.vermilion, P.vermilion, P.butter, P.butter];
+    // paper square behind the round face (the face is pinned to the boss)
+    ctx.fillStyle = "#efe3c4";
+    ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 10; i++) {
-        const r = 250 * (1 - i / 10);
+        const r = 252 * (1 - i / 10);
         ctx.beginPath();
         ctx.arc(256, 256, r, 0, Math.PI * 2);
         ctx.fillStyle = colors[i];
         ctx.fill();
-        ctx.lineWidth = 2;
+        // colour changes get a heavy line, the inner line of each colour a fine one
+        ctx.lineWidth = i % 2 === 0 ? 5 : 2.5;
         ctx.strokeStyle = i === 2 || i === 3 ? P.paper : P.ink;
         ctx.stroke();
     }
+    // the X ring and the centre cross
     ctx.beginPath();
-    ctx.arc(256, 256, 12, 0, Math.PI * 2);
+    ctx.arc(256, 256, 12.6, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
     ctx.strokeStyle = P.ink;
     ctx.stroke();
+    ctx.fillStyle = P.ink;
+    ctx.fillRect(254, 250, 4, 12);
+    ctx.fillRect(250, 254, 12, 4);
     tex.update(true);
+    tex.anisotropicFilteringLevel = 8;
     const face = CreatePlane("targetFace", { size: 1.22 }, scene);
     const mat = new StandardMaterial("targetMat", scene);
     mat.diffuseTexture = tex;
-    mat.emissiveColor = new Color3(0.35, 0.35, 0.35);
+    mat.disableLighting = true;
+    mat.emissiveColor = new Color3(1, 1, 1);
     mat.specularColor = new Color3(0, 0, 0);
     face.material = mat;
     face.parent = root;
     face.position.z = 0.12;
     face.rotation.y = Math.PI; // plane front faces local +Z (out of the boss)
-    // straw boss + stand
+    face.metadata = { inkWeight: INK_WEIGHT.hero, noAO: true };
+    face.receiveShadows = false;
+    // straw boss + stand: kept out of the shade crush too, so the face never sits in a black box
     const g = new GeoBuilder();
     g.box(0, 0, 0, 1.3, 1.3, 0.22, hex("#d8bb78"));
     g.box(0, -0.95, -0.35, 0.08, 1.4, 0.08, hex("#8b5a2b"));
     g.box(0.5, -0.9, 0.2, 0.08, 1.2, 0.08, hex("#8b5a2b"));
     g.box(-0.5, -0.9, 0.2, 0.08, 1.2, 0.08, hex("#8b5a2b"));
-    const boss = g.build("boss", scene, toonMaterial(scene, "propVC", {}));
+    const boss = g.build("boss", scene, toonMaterial(scene, "targetBoss", { sunShade: false, halftone: 0.2, threshold: 0.12 }));
     boss.parent = root;
+    boss.metadata = { inkWeight: INK_WEIGHT.hero, noAO: true };
     return root;
 }
 
-/** Three-step podium; returns step tops (1st, 2nd, 3rd) relative heights. */
+/**
+ * Three-step podium: paper blocks with a 1970s trim (the five stripe bands round the top of each
+ * step, an ink cap) and big numerals on metal plates, readable from the stands and the cameras.
+ */
 export function buildPodium(scene: Scene): { root: TransformNode; heights: [number, number, number] } {
     const root = new TransformNode("podium", scene);
     const g = new GeoBuilder();
@@ -177,12 +208,49 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
     for (const [x, hgt, c] of steps) {
         g.box(x, hgt / 2, 0, 1.55, hgt, 1.4, hex(PALETTE.paper));
         g.box(x, hgt - 0.04, 0, 1.6, 0.08, 1.45, hex(PALETTE.ink));
-        g.box(x, hgt / 2 + 0.02, 0.71, 0.7, 0.42, 0.02, hex(c));
+        // trim: the stripe wrapped round the step under the cap
+        PALETTE.stripe.forEach((sc, i) => g.box(x, hgt - 0.1 - i * 0.032, 0, 1.565, 0.032, 1.415, hex(sc)));
+        // plate for the numeral, ink-edged
+        g.box(x, hgt / 2 - 0.04, 0.705, 0.66, Math.min(0.5, hgt - 0.3), 0.02, hex(PALETTE.ink));
+        g.box(x, hgt / 2 - 0.04, 0.712, 0.6, Math.min(0.44, hgt - 0.36), 0.02, hex(c));
     }
     // base skirt in the five stripe bands
     PALETTE.stripe.forEach((c, i) => g.box(0, 0.012 + i * 0.012, 0, 6.2 - i * 0.12, 0.012, 2.6 - i * 0.05, hex(c)));
     const m = g.build("podiumMesh", scene, toonMaterial(scene, "propVC", {}));
     m.parent = root;
+    hero(m);
+    // numerals, printed flat on the plates (planes face -Z in a right-handed scene: flip them)
+    steps.forEach(([x, hgt], i) => {
+        const tex = new DynamicTexture(`podiumNum${i}`, { width: 128, height: 128 }, scene, true);
+        const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+        c.clearRect(0, 0, 128, 128);
+        c.font = `italic 900 118px ${FONT_DISPLAY}`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.lineWidth = 10;
+        c.strokeStyle = PALETTE.paper;
+        c.strokeText(String(i + 1), 66, 70);
+        c.fillStyle = PALETTE.ink;
+        c.fillText(String(i + 1), 66, 70);
+        tex.hasAlpha = true;
+        tex.wrapU = 1;
+        tex.uScale = -1;
+        tex.update(true);
+        const mat = new StandardMaterial(`podiumNumMat${i}`, scene);
+        mat.diffuseTexture = tex;
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.transparencyMode = 1;
+        mat.alphaCutOff = 0.4;
+        mat.disableLighting = true;
+        mat.emissiveColor = new Color3(1, 1, 1);
+        const size = Math.min(0.46, hgt - 0.32);
+        const p = CreatePlane(`podiumNum${i}`, { size }, scene);
+        p.material = mat;
+        p.rotation.y = Math.PI;
+        p.position.set(x, hgt / 2 - 0.04, 0.726);
+        p.parent = root;
+        p.metadata = { noInk: true };
+    });
     return { root, heights: [1.0, 0.7, 0.45] };
 }
 
@@ -212,15 +280,28 @@ export function buildFlagPole(scene: Scene, nation: Nation, poleHeight = 6): { r
     const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
     drawFlag(ctx, nation, 0, 0, 192, 128);
     tex.update(true);
-    const flag = CreatePlane(`flag-${nation.code}`, { width: 1.5, height: 1.0, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    // a subdivided cloth (uv.x runs hoist -> fly) so the wave can travel along it
+    const cloth = new GeoBuilder();
+    const nx = 14;
+    const ny = 4;
+    const W = 1.5;
+    const H = 1.0;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) cloth.vertex((i / nx) * W, (j / ny - 0.5) * H, 0, [1, 1, 1], i / nx, j / ny);
+    for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++) {
+            const a = j * (nx + 1) + i;
+            cloth.quad(a, a + 1, a + nx + 2, a + nx + 1);
+        }
     const mat = new StandardMaterial(`flagMat-${nation.code}`, scene);
     mat.diffuseTexture = tex;
     mat.emissiveColor = new Color3(0.45, 0.45, 0.45);
     mat.specularColor = new Color3(0, 0, 0);
     mat.backFaceCulling = false;
-    flag.material = mat;
+    new ClothWave(mat, 0.14, poleHeight * 1.7);
+    const flag = cloth.build(`flag-${nation.code}`, scene, mat);
+    flag.hasVertexAlpha = false;
     flag.parent = root;
-    flag.setPivotPoint(new Vector3(-0.75, 0, 0));
-    flag.position.set(0.78, 1, 0);
+    flag.position.set(0.04, 1, 0);
+    flag.metadata = { inkWeight: INK_WEIGHT.light };
     return { root, flag };
 }

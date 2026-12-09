@@ -66,7 +66,7 @@ export class Renderer {
         this.camera.inputs.clear();
 
         ToonLighting.sunDir.copyFrom(this.sunDir).scaleInPlace(-1);
-        this.sunShade = new SunShade(scene, ToonLighting.sunDir, quality.shadows ? 3072 : 2048);
+        this.sunShade = new SunShade(scene, ToonLighting.sunDir, quality.shadows ? 2048 : 1024);
         this.sun = new DirectionalLight("sun", this.sunDir.clone(), scene);
         this.sun.intensity = 1;
         this.sun.diffuse = new Color3(1, 1, 1);
@@ -131,6 +131,8 @@ export class Renderer {
 
     /** Re-centres the shadow frustum on `focus` and keeps only nearby casters. */
     public updateShadows(): void {
+        // the sun shade's near cascade follows the action (re-bakes only on an 8 m snap)
+        this.sunShade.follow(this.focus);
         const r = this._shadowRadius;
         this.sun.position.copyFrom(this.focus).subtractInPlace(this.sunDir.scale(80));
         this.sun.orthoLeft = -r;

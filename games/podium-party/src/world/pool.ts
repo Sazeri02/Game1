@@ -1,5 +1,6 @@
 import { Color3, CreateCylinder, CreateGround, CreatePlane, DynamicTexture, MaterialPluginBase, Matrix, Mesh, StandardMaterial, TransformNode, Vector3, type Material, type Scene, type UniformBuffer } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
+import { ClothWave } from "../engine/wave";
 import { toonMaterial } from "../engine/toon";
 import { Crowd } from "./crowd";
 import { HALL, buildNatatorium, type NatatoriumBuild } from "./natatorium";
@@ -424,6 +425,7 @@ export class Pool {
         if (!this.root.isEnabled()) return;
         this._t += dt;
         WaterPlugin.time = this._t;
+        ClothWave.time += dt;
         this.crowd.update(dt);
         this._hall.update(dt);
     }

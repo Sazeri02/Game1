@@ -86,6 +86,9 @@ class CrowdPlugin extends MaterialPluginBase {
             vertex: `#ifdef CROWD
                 uniform vec4 crowdParams;
             #endif`,
+            fragment: `#ifdef CROWD
+                uniform vec4 crowdParams;
+            #endif`,
         };
     }
 
@@ -98,6 +101,7 @@ class CrowdPlugin extends MaterialPluginBase {
         if (shaderType === "fragment") {
             return {
                 CUSTOM_FRAGMENT_DEFINITIONS: `
+                    float crowdLetter = 1.0;
                     #ifdef CROWD_TEX
                     uniform sampler2D crowdTexSampler;
                     varying vec2 vCrowdUV;
@@ -107,7 +111,14 @@ class CrowdPlugin extends MaterialPluginBase {
                     #endif`,
                 CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
                     #ifdef CROWD_TEX
-                    if (vCrowdUV.x >= 0.) baseColor.rgb = texture2D(crowdTexSampler, vCrowdUV).rgb;
+                    if (vCrowdUV.x >= 0.) {
+                        vec4 ct = texture2D(crowdTexSampler, vCrowdUV);
+                        baseColor.rgb = ct.rgb;
+                        #ifdef CROWD_CARD
+                        // the mosaic's alpha marks the letters (and flags): the rest steps back a little
+                        crowdLetter = step(0.8, ct.a);
+                        #endif
+                    }
                     #endif
                     #ifdef CROWD_FACE
                     {
@@ -116,6 +127,18 @@ class CrowdPlugin extends MaterialPluginBase {
                         float eye = (1.0 - smoothstep(0.019, 0.026, length(e))) * step(0.08, vCrowdLocal.z);
                         baseColor.rgb = mix(baseColor.rgb, vec3(0.12, 0.1, 0.18), eye);
                     }
+                    #endif`,
+                CUSTOM_FRAGMENT_BEFORE_FOG: `
+                    #ifdef CROWD
+                    #ifdef CROWD_CARD
+                    color.rgb *= mix(0.84, 1.04, crowdLetter);
+                    #else
+                    // the crowd isn't in the ink pass: it prints its own hairline silhouette
+                    float cRim = 1.0 - smoothstep(0.1, 0.34, abs(dot(normalW, viewDirectionW)));
+                    color.rgb = mix(color.rgb, vec3(0.122, 0.102, 0.18), cRim * 0.34);
+                    // while the cards are up, everyone not holding a letter steps back into the shade
+                    color.rgb = mix(color.rgb, color.rgb * vec3(0.56, 0.54, 0.66), crowdParams.w * 0.6);
+                    #endif
                     #endif`,
             };
         }
@@ -302,6 +325,13 @@ const GLYPHS: Record<string, string> = {
     " ": "00000000000000000000000000000000000",
 };
 
+/** Seats that print a letter (or a flag) in the current design: 1 = letter, 0 = background. */
+let letterMask: Uint8Array | null = null;
+function markLetter(x: number, y: number, w: number, h: number): void {
+    if (!letterMask) return;
+    for (let yy = Math.max(0, y); yy < Math.min(CARD_H, y + h); yy++) for (let xx = Math.max(0, x); xx < Math.min(CARD_W, x + w); xx++) letterMask[yy * CARD_W + xx] = 1;
+}
+
 function pixelText(ctx: CanvasRenderingContext2D, text: string, cx: number, top: number, sx: number, color: string, sy = sx): number {
     const chars = text.toUpperCase().split("");
     const w = chars.length * 6 * sx - sx;
@@ -311,7 +341,11 @@ function pixelText(ctx: CanvasRenderingContext2D, text: string, cx: number, top:
         const g = GLYPHS[ch] ?? GLYPHS[" "];
         // bold: strokes one seat wider than the grid, so letters survive empty seats and aisles
         const bw = sx >= 2 ? sx + 1 : sx;
-        for (let i = 0; i < 35; i++) if (g[i] === "1") ctx.fillRect(x + (i % 5) * sx, top + Math.floor(i / 5) * sy, bw, sy);
+        for (let i = 0; i < 35; i++)
+            if (g[i] === "1") {
+                ctx.fillRect(x + (i % 5) * sx, top + Math.floor(i / 5) * sy, bw, sy);
+                markLetter(x + (i % 5) * sx, top + Math.floor(i / 5) * sy, bw, sy);
+            }
         x += 6 * sx;
     }
     return w;
@@ -388,6 +422,7 @@ function drawPanel(ctx: CanvasRenderingContext2D, d: CardDesign, t: number, x0: 
             return true;
         }
         case "sunburst": {
+            markLetter(x0, 0, W, H);
             // rays spin round a paper sun rising behind the front rows
             const cx = W / 2;
             const cy = H - 2;
@@ -406,6 +441,7 @@ function drawPanel(ctx: CanvasRenderingContext2D, d: CardDesign, t: number, x0: 
             return true;
         }
         case "rainbow": {
+            markLetter(x0, 0, W, H);
             const shift = t * 18;
             fillPixels(ctx, x0, 0, W, H, (x, y) => SRGB[Math.floor((x0 + x + y * 1.4 + shift) / 9) % 5]);
             return true;
@@ -413,6 +449,7 @@ function drawPanel(ctx: CanvasRenderingContext2D, d: CardDesign, t: number, x0: 
         case "nation": {
             // the flag across the upper tier, the code flashing on the lower
             drawFlag(ctx, d.nation, x0, UPPER.top, W, UPPER.rows);
+            markLetter(x0, UPPER.top, W, UPPER.rows);
             ctx.fillStyle = PALETTE.ink;
             ctx.fillRect(x0, LOWER.top, W, LOWER.rows);
             const on = Math.floor(t * 2.5) % 2 === 0;
@@ -437,8 +474,14 @@ function drawPanel(ctx: CanvasRenderingContext2D, d: CardDesign, t: number, x0: 
 /** Draws the whole panorama. Returns whether the design animates. */
 function drawDesign(ctx: CanvasRenderingContext2D, d: CardDesign, t: number): boolean {
     ctx.clearRect(0, 0, CARD_W, CARD_H);
+    letterMask = new Uint8Array(CARD_W * CARD_H);
     let animated = false;
     for (const p of PANELS) animated = drawPanel(ctx, d, t, p.x0, p.w, p.straight) || animated;
+    // pack the letter mask into alpha (the card shader dims the background cards a touch)
+    const img = ctx.getImageData(0, 0, CARD_W, CARD_H);
+    for (let i = 0; i < CARD_W * CARD_H; i++) img.data[i * 4 + 3] = letterMask[i] ? 255 : 160;
+    ctx.putImageData(img, 0, 0);
+    letterMask = null;
     return animated;
 }
 
@@ -711,6 +754,11 @@ export class Crowd {
         CrowdPlugin.excite = this._excite;
         CrowdPlugin.wave = this._wave;
         CrowdPlugin.cards = this._cards;
+    }
+
+    /** How far the cards are up, 0..1. */
+    public get cardsLevel(): number {
+        return this._cards;
     }
 }
 

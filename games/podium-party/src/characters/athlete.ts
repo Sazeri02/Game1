@@ -229,7 +229,8 @@ export class Athlete {
 
         // mitts and spikes
         const limbW = 0.92 + app.build * 0.18;
-        const partMat = toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.45, rim: 0.14, threshold: 0.2 });
+        const partMat = toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.4, rim: 0.14, threshold: 0.2 });
+        const skinMat = toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
         const skin = Color3.FromHexString(app.skin);
         const shoe = Color3.FromHexString(app.shoes);
         const shoeAccent = Color3.FromHexString(app.shoeAccent);
@@ -248,7 +249,7 @@ export class Athlete {
             return shoe;
         };
         for (const side of ["L", "R"] as const) {
-            const hand = this._rigidPart(scene, `hand${side}`, sculptHand(side === "L" ? 1 : -1, limbW), () => skin, partMat);
+            const hand = this._rigidPart(scene, `hand${side}`, sculptHand(side === "L" ? 1 : -1, limbW), () => skin, skinMat);
             hand.parent = this._nodes.get(`hand${side}`)!;
             const foot = this._rigidPart(scene, `shoe${side}`, sculptShoe(limbW), shoePaint, partMat);
             foot.parent = this._nodes.get(`foot${side}`)!;

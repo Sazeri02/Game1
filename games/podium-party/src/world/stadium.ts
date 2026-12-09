@@ -1,5 +1,6 @@
 import { Color3, CreateCylinder, CreatePlane, DynamicTexture, Mesh, StandardMaterial, Texture, TransformNode, Vector3, Vector4, type Scene } from "../engine/babylon";
-import { PALETTE } from "../engine/look";
+import { INK_WEIGHT, PALETTE } from "../engine/look";
+import { ClothWave } from "../engine/wave";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
@@ -552,6 +553,7 @@ export class Stadium {
             const pole = CreateCylinder("cagePole", { diameter: 0.12, height: H, tessellation: 8 }, s);
             pole.position.set(hm.x + Math.cos(a) * hm.cageRadius, H / 2, hm.z + Math.sin(a) * hm.cageRadius);
             pole.material = poleMat;
+            pole.metadata = { inkWeight: INK_WEIGHT.thin, clutter: true };
             this._add(pole);
             this.shadowCasters.push(pole);
         }
@@ -809,9 +811,18 @@ export class Stadium {
         this._add(trees.build("trees", s, toonMaterial(s, "trees", { rim: 0.06 })));
     }
 
+    private _seatMat: StandardMaterial | null | undefined;
+
     public update(dt: number): void {
         this._t += dt;
+        ClothWave.time += dt;
         this.crowd.update(dt);
         this.bowl.update(dt);
+        // empty seats (aisles, the gaps between fans) step back while the cards print a stunt
+        const seatMat = this._seatMat ??= this._scene.getMaterialByName("seatMat") as StandardMaterial | null;
+        if (seatMat) {
+            const k = this.crowd.cardsLevel * 0.5;
+            seatMat.diffuseColor.set(1 - 0.44 * k, 1 - 0.46 * k, 1 - 0.34 * k);
+        }
     }
 }

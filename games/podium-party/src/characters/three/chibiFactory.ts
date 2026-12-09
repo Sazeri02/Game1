@@ -347,8 +347,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     // ---------------- head ----------------
     const R = BODY.headRadius;
     const HC = new THREE.Vector3(0, BODY.headCenter, 0.015);
+    // the sculpted head is its own (skin) mesh; hair and headwear are merged into another
+    const headSkin = sculptedHead(R, HC, skin);
     const headParts: THREE.BufferGeometry[] = [];
-    headParts.push(sculptedHead(R, HC, skin));
 
     // ---------------- hair ----------------
     const hair = app.hair;
@@ -519,7 +520,23 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         place(g, [0, HC.y + 0.07, HC.z - 0.01], [Math.PI / 2 + 0.18, 0, 0]);
         headParts.push(finish(g, app.accessoryColor));
     }
-    add("head", mergeGeometries(headParts)!);
+    {
+        const m = new THREE.Mesh(headSkin, new THREE.MeshToonMaterial({ vertexColors: true }));
+        m.material.userData.skin = true;
+        m.name = "headSkinMesh";
+        m.userData.outline = true;
+        m.userData.body = true;
+        m.userData.skin = true;
+        joints.head.add(m);
+    }
+    if (headParts.length) {
+        const m = new THREE.Mesh(mergeGeometries(headParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, new THREE.MeshToonMaterial({ vertexColors: true }));
+        m.name = "hairMesh";
+        m.userData.outline = true;
+        m.userData.body = true;
+        m.userData.hair = true;
+        joints.head.add(m);
+    }
 
     // ---------------- face nodes ----------------
     const face = {} as Record<FaceNodeName, THREE.Object3D>;
