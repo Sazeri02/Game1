@@ -203,7 +203,8 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
     const steps: [number, number, string][] = [
         [0, 1.0, PALETTE.gold],
         [-1.6, 0.7, PALETTE.silver],
-        [1.6, 0.45, PALETTE.bronze],
+        // tall enough that the 3 plate reads from the wide shot
+        [1.6, 0.55, PALETTE.bronze],
     ];
     for (const [x, hgt, c] of steps) {
         g.box(x, hgt / 2, 0, 1.55, hgt, 1.4, hex(PALETTE.paper));
@@ -251,7 +252,7 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
         p.parent = root;
         p.metadata = { noInk: true };
     });
-    return { root, heights: [1.0, 0.7, 0.45] };
+    return { root, heights: [1.0, 0.7, 0.55] };
 }
 
 /** Medal on a ribbon. */

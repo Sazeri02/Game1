@@ -59,7 +59,7 @@ export class Ceremony {
     public async run(): Promise<void> {
         const g = this._game;
         const P = EVENTS_LAYOUT.podium;
-        const heights = [1.0, 0.7, 0.45];
+        const heights = [1.0, 0.7, 0.55];
         const xs = [0, -1.6, 1.6];
         const center = new Vector3(P.x, 1.4, P.z);
         g.cam.shot({ position: new Vector3(P.x + 1, 2.6, P.z + 10), target: center, fov: 0.75 }, true);

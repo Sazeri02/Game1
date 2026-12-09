@@ -29,8 +29,8 @@ const EVENTS = {
     sprint: [{ phase: "set", off: 0.6, name: "blocks" }, { phase: "race", off: 3.2, name: "race" }],
     hurdles: [{ phase: "race", off: 2.9, name: "race" }],
     longJump: [{ phase: "air", off: 0.25, name: "air" }, { phase: "land", off: 0.35, name: "land" }],
-    javelin: [{ phase: "rival", off: 4.2, name: "pip" }, { phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }],
-    hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release", off: 0.42, name: "greed" }, { phase: "release", off: 0.9, name: "greed2" }, { phase: "release", off: 1.3, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }],
+    javelin: [{ phase: "rival", off: 5.6, name: "pip" }, { phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }],
+    hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release1", off: 0.1, name: "greed" }, { phase: "release2", off: 0.1, name: "greed2" }, { phase: "release3", off: 0, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }],
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
     archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
@@ -47,7 +47,7 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => {
     if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 300));
 });
-await page.goto(`${base}/?manual=1&bot=1&greed=${opt("greed", "2")}${low ? "&quality=low" : ""}`);
+await page.goto(`${base}/?manual=1&bot=1&greed=${opt("greed", "3")}${low ? "&quality=low" : ""}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 240000 });
 await page.evaluate(() => window.__game.audio.unlock());
 const adv = (s, render = false) => page.evaluate(([s, r]) => window.__game.advance(s, 1 / 30, r), [s, render]);
@@ -109,7 +109,8 @@ const probe = () =>
         const j = cands[0];
         if (!j) return { phase: "none" };
         const mine = j.c ? j.c.isPlayer : !!j.p1;
-        return { phase: mine ? j.phase : "rival" };
+        // the hammer's release loops are split by greedy turn taken (release1..3)
+        return { phase: mine ? (j.phase === "release" && j.extra ? `release${j.extra}` : j.phase) : "rival" };
     });
 
 let outcome = null;
@@ -153,7 +154,8 @@ for (const [ev, targets] of Object.entries(EVENTS)) {
             await adv(0.05);
             await page.keyboard.up(k);
         }
-        await adv(0.1);
+        // the PiP inset is cut from rendered frames: render while a rival shot is still to come
+        await adv(0.1, cur === "rival" && todo.some((t) => !t.done && t.phase === "rival"));
         simT += 0.1;
         inPhase += 0.1;
     }
