@@ -186,7 +186,7 @@ export class Archery extends SportEvent {
         a.anim.params.amount = 0;
         a.anim.params.aux = 0;
         a.play("bowDraw", { fade: 0.3 });
-        a.setExpression("determined");
+        a.setExpression("squint");
         a.lookAt(null);
         const bow = this._bow!;
         bow.bow.parent = null;

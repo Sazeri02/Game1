@@ -410,7 +410,7 @@ export class TrackRace extends SportEvent {
             fs.a.anim.params.speed = 0.5;
             await this.wait(0.35);
             fs.a.play("sadHands", { fade: 0.3 });
-            fs.a.setExpression("surprised");
+            fs.a.setExpression("shock");
             const isMe = fs.c.isPlayer;
             fs.falseStarts++;
             if (isMe && fs.falseStarts >= 2) {
@@ -872,7 +872,9 @@ export class TrackRace extends SportEvent {
             a.anim.overlay("show", null, { fade: 0.2 });
         }
         if (r.c.isPlayer && !r.finished && r.started) {
-            if (a.expression !== "effort" && r.speed > 2 && !r.showing) a.setExpression("effort");
+            // teeth gritted through the drive, a gulp of air into the last metres
+            const want = r.dist > this._length - 12 ? "gasp" : "grit";
+            if (a.expression !== want && a.expression !== "wince" && r.speed > 2 && !r.showing) a.setExpression(want);
             // footsteps
             const step = Math.floor(a.anim.params.phase * 2);
             if (step !== r.lastFoot && !r.jumping) {

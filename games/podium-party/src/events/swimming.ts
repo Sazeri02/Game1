@@ -424,7 +424,7 @@ export class Swimming extends SportEvent {
                     s.t = 0;
                     s.lastStroke = this.time;
                     a.play("swim", { fade: 0.35 });
-                    if (isP) a.setExpression("effort");
+                    if (isP) a.setExpression("grit");
                 }
                 break;
             }

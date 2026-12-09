@@ -400,7 +400,7 @@ export class Hammer extends FieldEvent {
         s.foul = Math.abs(dev) > SECTOR_HALF;
         s.a.play("hammerRelease", { fade: 0.1, restart: true });
         s.a.heading = Math.PI / 2 - s.angle;
-        s.a.setExpression("effort");
+        s.a.setExpression("grit");
         s.a.effort = 1;
         g.audio.whoosh(1.2, 0.5);
         g.cam.follow(() => this._shot(s), false, 40, 50);

@@ -308,6 +308,7 @@ export class Game {
         for (const a of this._athletes.values()) {
             a.setVisible(false);
             a.reset();
+            a.setKit("track");
         }
     }
 
@@ -442,7 +443,16 @@ export class Game {
         await this.setVenue(EVENT_INFOS[id].venue);
         this.audio.setCrowd(0.45);
         prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
-        for (const c of field) this.athleteFor(c).setBib(bibNumber(c));
+        for (const c of field) {
+            const a = this.athleteFor(c);
+            // the event's kit: swimsuits and bare feet in the pool (caps for the swimmers),
+            // armguard, tab and quiver at the range, spikes everywhere else; throwers chalk up and
+            // the hammer thrower wears a glove on the left hand
+            if (id === "swim" || id === "dive") a.setKit("aquatic", { cap: id === "swim" });
+            else if (id === "archery") a.setKit("archery");
+            else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" });
+            a.setBib(bibNumber(c));
+        }
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);

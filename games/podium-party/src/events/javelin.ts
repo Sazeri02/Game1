@@ -239,7 +239,7 @@ export class Javelin extends FieldEvent {
                     a.play("javelinThrow", { speed: 1.25 });
                     a.anim.overlay("carry", null, { fade: 0.05 });
                     g.audio.whoosh(1.3, 0.4);
-                    a.setExpression("effort");
+                    a.setExpression("grit");
                     a.effort = 1;
                 }
                 break;

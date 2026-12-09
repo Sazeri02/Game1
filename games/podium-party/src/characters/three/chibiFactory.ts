@@ -350,24 +350,34 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     // the sculpted head is its own (skin) mesh; hair and headwear are merged into another
     const headSkin = sculptedHead(R, HC, skin);
     const headParts: THREE.BufferGeometry[] = [];
+    // headbands and laurels: off in the pool, under a swim cap
+    const headwear: THREE.BufferGeometry[] = [];
 
     // ---------------- hair ----------------
+    // Every style is a fitted cap with a clean, tucked hairline plus layers of tapered locks:
+    // each lock swells off the scalp and thins to a point, its underside a shade darker, so
+    // the silhouette reads as cut hair (fringes, feathered sides, spikes, ringlets) in print.
     const hair = app.hair;
-    const hairDark = shade(hair, 0.82);
+    const hairDark = shade(hair, 0.8);
     const hairPaint: ColorFn = (p) => (p.y < HC.y - 0.02 ? hairDark : col(hair));
     const hr = R * 1.06;
     let tailGeo: THREE.BufferGeometry | null = null;
     let tailAnchor = new THREE.Vector3(0, HC.y + 0.12, HC.z - R * 0.95);
 
     const addHair = (g: THREE.BufferGeometry) => headParts.push(finish(g, hairPaint));
-    const cap = (front: number, side: number, back: number, rad: (t: number, p: number) => number = () => hr) => {
+    // the sculpted head is fuller than a sphere low at the back: caps hug its real surface
+    const headShape = sculptHead(R);
+    const scalp = (t: number, p: number) => headShape.surface([Math.sin(t) * Math.sin(p), Math.cos(t), Math.sin(t) * Math.cos(p)]);
+    const cap = (front: number, side: number, back: number, radFn: (t: number, p: number) => number = () => hr) => {
+        const rad = (t: number, p: number) => Math.max(radFn(t, p), scalp(t, p) + 0.014);
         const g = hairShell((phi) => {
             // angle away from the face, 0..2 (front -> side -> back)
             let a = Math.abs(((phi + Math.PI) % (Math.PI * 2)) - Math.PI) / (Math.PI / 2);
             a = Math.min(2, a);
             const sm = (t: number) => t * t * (3 - 2 * t);
-            return (a < 1 ? front + (side - front) * sm(a) : side + (back - side) * sm(a - 1)) + fringe(phi);
-        }, rad, 96, 18);
+            // the nape hairline runs level across the back, dropping just behind the ears
+            return (a < 1 ? front + (side - front) * sm(a) : side + (back - side) * sm(Math.min(1, (a - 1) * 1.9))) + fringe(phi);
+        }, rad, 96, 22);
         place(g, HC.clone().add(new THREE.Vector3(0, 0.004, -0.004)));
         addHair(g);
     };
@@ -388,101 +398,306 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const scallop = 0.55 + 0.45 * Math.cos((phi + fringeSkew * Math.sin(phi)) * fringeCount);
         return fringeDepth * w * scallop;
     };
-    const spike = (dir: THREE.Vector3, len: number, r: number) => {
-        dir.normalize();
-        const g = new THREE.ConeGeometry(r, len, 8, 1);
-        g.translate(0, len / 2, 0);
-        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-        const p = dir.clone().multiplyScalar(hr * 0.86).add(HC);
-        g.translate(p.x, p.y, p.z);
-        addHair(g);
+    /** Unit direction from the head centre: theta from the crown, phi round from the face (+X = left). */
+    const sph = (theta: number, phi: number) => new THREE.Vector3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi));
+    const lockColor = col(hair);
+    /**
+     * A tapered lock along `curve`: an elliptical section `width` wide (across the scalp) and
+     * `thick` deep, swelling a little after the root and closing to a point at the tip. `out(p)`
+     * gives the outward direction at a point (thickness axis); the side facing in is darker.
+     */
+    const taperedLock = (curve: THREE.Curve<THREE.Vector3>, width: number, thick: number, out: (p: THREE.Vector3) => THREE.Vector3, widthAxis?: THREE.Vector3, segs = 10, radial = 8, dark = hairDark): THREE.BufferGeometry => {
+        const positions: number[] = [];
+        const colors: number[] = [];
+        const indices: number[] = [];
+        const T = new THREE.Vector3();
+        const W = new THREE.Vector3();
+        const N = new THREE.Vector3();
+        for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            const c = curve.getPoint(t);
+            curve.getTangent(t, T);
+            if (widthAxis) W.copy(widthAxis).addScaledVector(T, -T.dot(widthAxis)).normalize();
+            else W.crossVectors(T, out(c)).normalize();
+            N.crossVectors(W, T).normalize();
+            const taper = (1 - Math.pow(t, 1.7)) * (0.78 + 0.32 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5));
+            const hw = (width / 2) * taper;
+            const ht = (thick / 2) * taper;
+            for (let k = 0; k < radial; k++) {
+                const a = (k / radial) * Math.PI * 2;
+                const ca = Math.cos(a);
+                const sa = Math.sin(a);
+                // a lens-shaped section: flatter on the outside, fuller underneath
+                const px = c.x + W.x * hw * ca + N.x * ht * sa;
+                const py = c.y + W.y * hw * ca + N.y * ht * sa;
+                const pz = c.z + W.z * hw * ca + N.z * ht * sa;
+                positions.push(px, py, pz);
+                const cc = sa < -0.2 ? dark : lockColor;
+                colors.push(cc.r, cc.g, cc.b);
+            }
+        }
+        for (let i = 0; i < segs; i++) {
+            for (let k = 0; k < radial; k++) {
+                const a = i * radial + k;
+                const b = i * radial + ((k + 1) % radial);
+                const c2 = a + radial;
+                const d = b + radial;
+                indices.push(a, c2, b, b, c2, d);
+            }
+        }
+        let g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+        g.setIndex(indices);
+        g.computeVertexNormals();
+        // the tip ring collapses to a point: weld it so the normals there stay smooth
+        g = mergeVertices(g, 1e-5);
+        g.computeVertexNormals();
+        return g;
+    };
+    const outFromHead = (p: THREE.Vector3) => p.clone().sub(HC).normalize();
+    /** A lock lying on the head from direction d0 to d1 (radii r0 -> r1), tip lifting by `lift`. */
+    const surfaceLock = (d0: THREE.Vector3, d1: THREE.Vector3, width: number, thick: number, r0 = hr * 0.97, r1 = hr * 1.03, lift = 0.0) => {
+        d0 = d0.clone().normalize();
+        d1 = d1.clone().normalize();
+        const ang = d0.angleTo(d1);
+        const rm = ((r0 + r1) / 2) / Math.max(0.35, Math.cos(ang / 2));
+        const p0 = d0.clone().multiplyScalar(r0).add(HC);
+        const p2 = d1.clone().multiplyScalar(r1 + lift).add(HC);
+        const p1 = d0.clone().add(d1).normalize().multiplyScalar(rm).add(HC);
+        headParts.push(taperedLock(new THREE.QuadraticBezierCurve3(p0, p1, p2), width, thick, outFromHead));
+    };
+    /** A lock leaving the scalp at `d0` along `sweep` for `len`, bowing outward by `bow`. */
+    const freeLock = (d0: THREE.Vector3, sweep: THREE.Vector3, len: number, width: number, thick: number, bow = 0.25, r0 = hr * 0.9, widthAxis?: THREE.Vector3) => {
+        d0 = d0.clone().normalize();
+        sweep = sweep.clone().normalize();
+        const p0 = d0.clone().multiplyScalar(r0).add(HC);
+        const p2 = p0.clone().addScaledVector(sweep, len);
+        const p1 = p0.clone().addScaledVector(sweep, len * 0.5).addScaledVector(d0, len * bow);
+        headParts.push(taperedLock(new THREE.QuadraticBezierCurve3(p0, p1, p2), width, thick, outFromHead, widthAxis));
+    };
+    /** Down the scalp from (theta, phi): the surface tangent pointing toward the neck. */
+    const downAt = (theta: number, phi: number) => new THREE.Vector3(Math.cos(theta) * Math.sin(phi), -Math.sin(theta), Math.cos(theta) * Math.cos(phi));
+    /** Feathered layers round the sides and back: rows of short locks lying down the scalp. */
+    const layers = (rows: [number, number, number][], phiFrom: number, phiTo: number, count: number, width: number, thick: number) => {
+        for (const [theta, len, lift] of rows) {
+            for (let i = 0; i < count; i++) {
+                const k = count === 1 ? 0.5 : i / (count - 1);
+                const phi = phiFrom + (phiTo - phiFrom) * k + (theta * 7.3) % 0.2;
+                const d0 = sph(theta, phi);
+                const d1 = sph(theta + len, phi + Math.sin(i * 2.1) * 0.06);
+                surfaceLock(d0, d1, width, thick, hr * 0.98, hr * 1.02, lift);
+            }
+        }
+    };
+    /** Fringe locks over the forehead, swept toward +X by `skew`. */
+    const fringeLocks = (count: number, spread: number, theta0: number, theta1: number, width: number, skew = 0.0, lift = 0.012) => {
+        for (let i = 0; i < count; i++) {
+            const k = count === 1 ? 0 : i / (count - 1) - 0.5;
+            const phi = k * spread;
+            const d0 = sph(theta0, phi * 0.7);
+            const d1 = sph(theta1 - Math.abs(k) * 0.12, phi + skew);
+            surfaceLock(d0, d1, width, 0.03, hr * 0.97, hr * 1.04, lift);
+        }
+    };
+    /** A tail made of a bundle of tapered locks hanging from the tail node. */
+    const tailBundle = (spec: { x: number; z: number; len: number; width: number; thick: number; swing: number }[], ref: THREE.Vector3) => {
+        const geos = spec.map((s) => {
+            const p0 = new THREE.Vector3(s.x * 0.4, 0.02, s.z * 0.4);
+            const p1 = new THREE.Vector3(s.x * 1.1, -s.len * 0.45, s.z - 0.04);
+            const p2 = new THREE.Vector3(s.x * 1.25 + s.swing, -s.len, s.z - 0.02);
+            return taperedLock(new THREE.QuadraticBezierCurve3(p0, p1, p2), s.width, s.thick, (p) => p.clone().sub(ref).setY(0).normalize(), undefined, 12, 8);
+        });
+        tailGeo = mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)))!;
     };
 
     switch (app.hairStyle) {
-        case "crop":
-            bangs(3, 0.9, 0.045);
-            cap(0.9, 1.45, 1.9);
+        case "crop": {
+            // short back and sides, a soft side-swept fringe
+            cap(0.95, 1.55, 2.5);
+            fringeLocks(7, 1.5, 0.42, 0.8, 0.075, 0.22);
+            layers(
+                [
+                    [0.95, 0.42, 0.006],
+                    [1.32, 0.42, 0.004],
+                ],
+                1.0,
+                Math.PI * 2 - 1.0,
+                10,
+                0.07,
+                0.022
+            );
             break;
+        }
         case "spiky": {
-            bangs(3, 0.7, 0.04);
-            cap(0.92, 1.4, 1.85);
-            const dirs: [number, number, number][] = [
-                [0, 1, 0.55],
-                [0.45, 0.95, 0.35],
-                [-0.45, 0.95, 0.35],
-                [0.2, 1, -0.3],
-                [-0.25, 1, -0.25],
-                [0.65, 0.6, -0.2],
-                [-0.65, 0.6, -0.2],
-                [0, 0.7, -0.75],
+            cap(0.94, 1.5, 2.42);
+            // three rows of tapered spikes, the front ones kicking up over the brow
+            const spikes: [number, number, number, number][] = [
+                // theta, phi, length, width
+                [0.55, -0.45, 0.15, 0.085],
+                [0.55, 0.0, 0.17, 0.09],
+                [0.55, 0.45, 0.15, 0.085],
+                [0.25, -1.6, 0.17, 0.09],
+                [0.15, 0.4, 0.19, 0.095],
+                [0.25, 1.6, 0.17, 0.09],
+                [0.6, 2.4, 0.16, 0.09],
+                [0.6, -2.4, 0.16, 0.09],
+                [0.55, Math.PI, 0.17, 0.09],
+                [1.0, 1.4, 0.13, 0.08],
+                [1.0, -1.4, 0.13, 0.08],
+                [1.05, 2.4, 0.13, 0.08],
+                [1.05, -2.4, 0.13, 0.08],
+                [1.0, Math.PI, 0.14, 0.08],
             ];
-            dirs.forEach(([x, y, z], i) => spike(new THREE.Vector3(x, y, z), 0.15 + (i % 3) * 0.025, 0.075));
+            for (const [theta, phi, len, width] of spikes) {
+                const d0 = sph(theta, phi);
+                // up and out, with a little backward rake
+                const sweep = d0.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.55, -0.18));
+                freeLock(d0, sweep, len, width, width * 0.55, 0.12, hr * 0.88);
+            }
             break;
         }
         case "ponytail": {
-            bangs(4, 1.2, 0.05);
-            cap(0.95, 1.5, 1.85);
+            // pulled back off the face: combed locks run from the hairline to the tie
+            cap(0.98, 1.55, 2.45);
             tailAnchor = new THREE.Vector3(0, HC.y + 0.1, HC.z - R * 1.0);
-            const t = smoothLathe(
+            const tie = tailAnchor.clone().sub(HC).normalize();
+            for (let i = 0; i < 9; i++) {
+                const phi = -1.25 + (i / 8) * 2.5;
+                surfaceLock(sph(0.92, phi), tie.clone().lerp(sph(0.9, phi), 0.12), 0.09, 0.022, hr * 0.99, hr * 1.0, 0);
+            }
+            tailBundle(
                 [
-                    [0.0, 0.02],
-                    [0.05, 0.0],
-                    [0.075, -0.08],
-                    [0.07, -0.2],
-                    [0.04, -0.3],
-                    [0.0, -0.33],
+                    { x: 0, z: -0.02, len: 0.34, width: 0.085, thick: 0.06, swing: 0 },
+                    { x: 0.03, z: 0.0, len: 0.3, width: 0.07, thick: 0.05, swing: 0.03 },
+                    { x: -0.03, z: 0.0, len: 0.31, width: 0.07, thick: 0.05, swing: -0.03 },
+                    { x: 0.015, z: -0.04, len: 0.27, width: 0.065, thick: 0.045, swing: 0.015 },
+                    { x: -0.015, z: -0.04, len: 0.28, width: 0.065, thick: 0.045, swing: -0.02 },
                 ],
-                16,
-                12
+                new THREE.Vector3(0, -0.12, -0.05)
             );
-            place(t, [0, 0, -0.04], [0.5, 0, 0]);
-            tailGeo = finish(t, hair);
             // hair tie
             headParts.push(finish(place(new THREE.TorusGeometry(0.045, 0.016, 6, 12), tailAnchor.clone().add(new THREE.Vector3(0, 0, -0.015)), [0.5, 0, 0]), app.accessoryColor));
             break;
         }
-        case "bob":
-            bangs(5, 1.3, 0.042);
-            cap(1.0, 2.15, 2.1, (t) => hr * (1 + 0.1 * THREE.MathUtils.smoothstep(t, 1.3, 2.1)));
-            break;
-        case "afro": {
-            const bump = (t: number, p: number) => R * 1.36 * (1 + 0.045 * Math.sin(p * 9) * Math.sin(t * 7));
-            const g = hairShell((phi) => 1.12 + 1.05 * backness(phi), bump, 48, 20, R * 0.98);
-            place(g, HC.clone().add(new THREE.Vector3(0, 0.05, -0.04)));
-            addHair(g);
+        case "bob": {
+            // jaw-length, straight fringe, the ends turning under all round
+            cap(1.02, 2.0, 2.5, (t) => hr * (1 + 0.08 * THREE.MathUtils.smoothstep(t, 1.2, 2.0)));
+            fringeLocks(8, 1.7, 0.4, 0.88, 0.07, 0.0, 0.006);
+            for (let i = 0; i < 16; i++) {
+                const phi = 1.05 + (i / 15) * (Math.PI * 2 - 2.1);
+                const d0 = sph(1.45, phi);
+                const d1 = sph(2.18, phi);
+                surfaceLock(d0, d1, 0.1, 0.04, hr * 1.05, hr * 1.0, -0.02);
+            }
             break;
         }
-        case "buns":
-            bangs(3, 0.9, 0.05);
-            cap(0.95, 1.5, 1.85);
+        case "afro": {
+            const bump = (t: number, p: number) => R * 1.36 * (1 + 0.045 * Math.sin(p * 9) * Math.sin(t * 7));
+            const g = hairShell((phi) => 1.12 + 1.32 * backness(phi) ** 1.5, bump, 48, 22, R * 0.98);
+            place(g, HC.clone().add(new THREE.Vector3(0, 0.05, -0.04)));
+            addHair(g);
+            // a cloud silhouette: soft puffs round the outline
+            const C2 = HC.clone().add(new THREE.Vector3(0, 0.05, -0.04));
+            for (let i = 0; i < 22; i++) {
+                const phi = (i / 22) * Math.PI * 2;
+                const theta = 0.5 + 0.55 * ((i * 5) % 3) * 0.5 + 0.4 * backness(phi);
+                if (Math.cos(phi) > 0.55 && theta > 0.7) continue;
+                const d = sph(theta, phi);
+                const r = 0.045 + 0.01 * ((i * 7) % 3);
+                addHair(place(ellipsoid(r, r * 0.9, r, 10, 8), d.multiplyScalar(R * 1.27).add(C2)));
+            }
+            break;
+        }
+        case "buns": {
+            cap(0.98, 1.55, 2.48);
+            fringeLocks(5, 1.0, 0.45, 0.78, 0.06, -0.15);
             for (const side of [1, -1]) {
-                addHair(place(ellipsoid(0.085, 0.085, 0.085, 14, 10), [side * 0.15, HC.y + 0.2, HC.z - 0.05]));
+                const c = new THREE.Vector3(side * 0.15, HC.y + 0.2, HC.z - 0.05);
+                addHair(place(ellipsoid(0.072, 0.072, 0.072, 14, 10), c));
+                // the wrapped coil round the bun
+                const coil = new THREE.TorusGeometry(0.062, 0.03, 8, 20);
+                const dir = c.clone().sub(HC).normalize();
+                coil.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir));
+                coil.translate(c.x - dir.x * 0.012, c.y - dir.y * 0.012, c.z - dir.z * 0.012);
+                addHair(coil);
+                // combed up into the bun
+                for (let i = 0; i < 4; i++) {
+                    const phi = side * (0.9 + i * 0.45);
+                    surfaceLock(sph(1.3, phi), dir.clone().lerp(sph(1.3, phi), 0.25), 0.08, 0.02, hr * 0.99, hr * 1.0, 0);
+                }
             }
             break;
-        case "mohawk":
-            cap(0.85, 1.6, 1.9, () => R * 1.012);
-            for (let i = 0; i < 6; i++) {
-                const a = -0.35 + i * 0.38;
-                spike(new THREE.Vector3(0, Math.cos(a), -Math.sin(a)), 0.13 + Math.sin((i / 5) * Math.PI) * 0.06, 0.06);
+        }
+        case "mohawk": {
+            // clipped sides, a crest of tall locks raked back
+            const stubble = mix(hair, app.skin, 0.45);
+            const sides = hairShell(
+                (phi) => {
+                    let a = Math.abs(((phi + Math.PI) % (Math.PI * 2)) - Math.PI) / (Math.PI / 2);
+                    a = Math.min(2, a);
+                    return a < 1 ? 0.85 + 0.75 * a * a : 1.6 + 0.8 * (a - 1);
+                },
+                () => R * 1.012,
+                72,
+                14
+            );
+            place(sides, HC.clone());
+            headParts.push(finish(sides, stubble));
+            for (let i = 0; i < 7; i++) {
+                const theta = -0.55 + i * 0.36;
+                const d0 = new THREE.Vector3(0, Math.cos(theta), Math.sin(theta)).normalize();
+                const len = 0.12 + Math.sin((i / 6) * Math.PI) * 0.07;
+                const sweep = d0.clone().multiplyScalar(0.75).add(new THREE.Vector3(0, 0.25, -0.55));
+                freeLock(d0, sweep, len, 0.11, 0.045, 0.15, R * 0.96, new THREE.Vector3(0, 0, 1));
             }
             break;
+        }
         case "long": {
-            bangs(4, 1.1, 0.045);
-            cap(1.0, 1.8, 1.75);
+            // centre parting, locks framing the face, the length down the back on the spring tail
+            cap(1.0, 1.8, 2.4);
+            for (const side of [1, -1]) {
+                for (let i = 0; i < 4; i++) {
+                    const phi = side * (0.08 + i * 0.22);
+                    surfaceLock(sph(0.25, side * 0.1), sph(1.05 + i * 0.12, phi + side * 0.35), 0.08, 0.026, hr * 0.98, hr * 1.04, 0.01);
+                }
+                // locks falling past the ears
+                for (let i = 0; i < 3; i++) {
+                    const d0 = sph(1.25 + i * 0.12, side * (1.25 + i * 0.25));
+                    freeLock(d0, new THREE.Vector3(side * 0.12, -1, -0.08 - i * 0.08), 0.2 - i * 0.02, 0.09, 0.04, 0.1, hr * 0.98);
+                }
+            }
             tailAnchor = new THREE.Vector3(0, HC.y + 0.02, HC.z - R * 0.72);
-            const t = roundedBox(0.4, 0.42, 0.09, 0.04, 5);
-            place(t, [0, -0.17, -0.03], [0.12, 0, 0]);
-            tailGeo = finish(t, (p) => (p.y < -0.33 ? hairDark : col(hair)));
+            tailBundle(
+                [-0.15, -0.09, -0.03, 0.03, 0.09, 0.15].map((x, i) => ({ x, z: -0.02 - Math.cos(x * 6) * 0.03, len: 0.4 + (i % 2) * 0.04, width: 0.1, thick: 0.05, swing: x * 0.15 })),
+                new THREE.Vector3(0, -0.15, 0.12)
+            );
             break;
         }
         case "curly": {
-            cap(0.95, 1.5, 1.9);
+            cap(0.95, 1.55, 2.5);
+            // ringlets: little helical locks all over, tighter at the front
             for (let i = 0; i < 26; i++) {
                 const phi = (i / 26) * Math.PI * 2 * 3.1;
-                const theta = 0.25 + (i / 26) * 1.35;
-                const dir = new THREE.Vector3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi));
-                if (dir.z > 0.55 && dir.y < 0.75) continue;
-                addHair(place(ellipsoid(0.05, 0.05, 0.05, 10, 8), dir.multiplyScalar(hr * 1.02).add(HC)));
+                const theta = 0.22 + (i / 26) * 1.45;
+                const d = sph(theta, phi);
+                if (d.z > 0.55 && d.y < 0.72) continue;
+                const base = d.clone().multiplyScalar(hr * 0.98).add(HC);
+                const down = downAt(theta, phi).normalize();
+                const side = new THREE.Vector3().crossVectors(down, d).normalize();
+                const pts: THREE.Vector3[] = [];
+                for (let k = 0; k <= 8; k++) {
+                    const u = k / 8;
+                    const a = u * Math.PI * 1.7 + i;
+                    pts.push(
+                        base
+                            .clone()
+                            .addScaledVector(down, u * 0.06)
+                            .addScaledVector(d, 0.024 + Math.sin(a) * 0.02)
+                            .addScaledVector(side, Math.cos(a) * 0.02)
+                    );
+                }
+                headParts.push(taperedLock(new THREE.CatmullRomCurve3(pts), 0.058, 0.046, outFromHead, undefined, 14, 8));
             }
             break;
         }
@@ -510,15 +725,95 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 leaf.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(lat * 0.8, a + Math.PI / 2, side * 0.5, "YXZ")));
                 const p = dir.clone().multiplyScalar(ringR).add(new THREE.Vector3(0, ringY + side * 0.016, HC.z));
                 leaf.translate(p.x, p.y, p.z);
-                headParts.push(finish(leaf, gold));
+                headwear.push(finish(leaf, gold));
             }
         }
     }
     if (app.accessory === "headband" || app.accessory === "sweatbands") {
-        const r = app.hairStyle === "afro" ? R * 1.32 : hr * 0.99;
-        const g = new THREE.TorusGeometry(r, 0.024, 8, 36);
-        place(g, [0, HC.y + 0.07, HC.z - 0.01], [Math.PI / 2 + 0.18, 0, 0]);
-        headParts.push(finish(g, app.accessoryColor));
+        // across the forehead above the brows (never over the eyes), riding up at the back
+        const shell = app.hairStyle === "afro" ? R * 1.3 : hr * 1.0;
+        const dy = 0.1;
+        const r = Math.sqrt(shell * shell - dy * dy) + 0.01;
+        const g = new THREE.TorusGeometry(r, 0.024, 8, 40);
+        place(g, [0, HC.y + dy, HC.z - 0.012], [Math.PI / 2 + 0.1, 0, 0]);
+        headwear.push(finish(g, app.accessoryColor));
+    }
+    if (headwear.length) {
+        const m = new THREE.Mesh(mergeGeometries(headwear.map((g) => (g.index ? g.toNonIndexed() : g)))!, new THREE.MeshToonMaterial({ vertexColors: true }));
+        m.name = "headwearMesh";
+        m.userData.outline = true;
+        m.userData.body = true;
+        joints.head.add(m);
+    }
+    // ---------------- swim kit: a fitted cap (hair tucked in) and goggles pushed up on it ----------------
+    {
+        const big = app.hairStyle === "afro" || app.hairStyle === "curly";
+        const bun = app.hairStyle === "buns" || app.hairStyle === "ponytail" || app.hairStyle === "long" || app.hairStyle === "bob";
+        const capR = (t: number, p: number) => {
+            let r = R * (big ? 1.16 : 1.045);
+            // tucked-in hair makes a soft dome at the back of the crown
+            if (bun) {
+                const b = backness(p);
+                r += R * 0.13 * Math.exp(-((t - 0.95) ** 2) / 0.18) * b * b;
+            }
+            return r;
+        };
+        const capColor = col(app.top);
+        const capStripe = col(app.topAccent).getHex() === capColor.getHex() ? col("#f6eedc") : col(app.topAccent);
+        const g = hairShell(
+            (phi) => {
+                let a = Math.abs(((phi + Math.PI) % (Math.PI * 2)) - Math.PI) / (Math.PI / 2);
+                a = Math.min(2, a);
+                const sm = (t: number) => t * t * (3 - 2 * t);
+                // high on the forehead, over the ears, down to the nape
+                return a < 1 ? 0.86 + (1.55 - 0.86) * sm(a) : 1.55 + (2.3 - 1.55) * sm(Math.min(1, (a - 1) * 1.9));
+            },
+            (t, p) => Math.max(capR(t, p), scalp(t, p) + 0.012),
+            72,
+            16,
+            big ? R * 1.0 : undefined
+        );
+        place(g, HC.clone().add(new THREE.Vector3(0, big ? 0.012 : 0.004, -0.006)));
+        const capGeo = finishCrisp(g, (p) => {
+            const x = p.x - HC.x;
+            // a racing stripe front to back over the crown
+            if (Math.abs(x) < 0.03 && p.y > HC.y + 0.02) return capStripe;
+            return capColor;
+        });
+        const cap = new THREE.Mesh(capGeo, new THREE.MeshToonMaterial({ vertexColors: true }));
+        cap.name = "swimCap";
+        cap.userData.outline = true;
+        cap.userData.body = true;
+        cap.visible = false;
+        joints.head.add(cap);
+
+        // goggles resting on the forehead of the cap, strap round the cap
+        const gParts: THREE.BufferGeometry[] = [];
+        const lensTint = "#3a8fc4";
+        const frame = "#2a2440";
+        const capOut = capR(0.62, 0) + 0.006;
+        for (const side of [1, -1]) {
+            const dir = new THREE.Vector3(side * 0.3, Math.sin(0.62), Math.cos(0.62)).normalize();
+            const p = dir.clone().multiplyScalar(capOut).add(HC);
+            const rim = new THREE.TorusGeometry(0.046, 0.012, 6, 18);
+            rim.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir));
+            rim.translate(p.x, p.y, p.z);
+            gParts.push(finish(rim, frame));
+            const lens = ellipsoid(0.042, 0.034, 0.012, 14, 8);
+            lens.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir));
+            lens.translate(p.x, p.y, p.z);
+            gParts.push(finish(lens, (q) => (q.y > p.y + 0.012 && (q.x - p.x) * side > 0.004 ? col("#e9f4fa") : col(lensTint))));
+        }
+        // high across the forehead, low round the back of the head
+        const strap = new THREE.TorusGeometry(capOut * 0.95, 0.009, 5, 44);
+        place(strap, [0, HC.y + 0.07, HC.z - 0.012], [Math.PI / 2 - 0.3, 0, 0]);
+        gParts.push(finish(strap, frame));
+        const goggles = new THREE.Mesh(mergeGeometries(gParts.map((q) => (q.index ? q.toNonIndexed() : q)))!, new THREE.MeshToonMaterial({ vertexColors: true }));
+        goggles.name = "goggles";
+        goggles.userData.outline = true;
+        goggles.userData.body = true;
+        goggles.visible = false;
+        joints.head.add(goggles);
     }
     {
         const m = new THREE.Mesh(headSkin, new THREE.MeshToonMaterial({ vertexColors: true }));
@@ -540,7 +835,6 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- face nodes ----------------
     const face = {} as Record<FaceNodeName, THREE.Object3D>;
-    const headShape = sculptHead(R);
     // `lift` is how far off the sculpted surface (as a fraction of the head radius) a node sits
     const faceNode = (name: FaceNodeName, parent: THREE.Object3D, dir: THREE.Vector3, lift: number) => {
         const o = new THREE.Object3D();
@@ -597,17 +891,21 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
         // shades: dark lenses over each eye (the face behind them stays expressive via brows/mouth)
         if (app.accessory === "shades") {
+            const shades = new THREE.Group();
+            shades.name = "eyewear";
             const lens = new THREE.Mesh(ellipsoid(0.07, 0.056, 0.008, 18, 8), faceMat("#1f1a2e"));
             lens.position.set(side * 0.004, 0.002, 0.024);
-            eye.add(lens);
+            shades.add(lens);
             const glint = new THREE.Mesh(ellipsoid(0.018, 0.008, 0.003, 8, 4), glintMat);
             glint.position.set(side * 0.022, 0.026, 0.032);
             glint.rotation.z = -0.5;
-            eye.add(glint);
+            shades.add(glint);
+            eye.add(shades);
         }
         // glasses frame around each eye
         if (app.accessory === "glasses") {
             const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.011, 6, 20), faceMat(app.accessoryColor));
+            ring.name = "eyewear";
             ring.position.set(0, 0, 0.022);
             eye.add(ring);
         }
@@ -619,11 +917,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     }
     if (app.accessory === "glasses" || app.accessory === "shades") {
         const bridge = new THREE.Mesh(capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessory === "shades" ? "#1f1a2e" : app.accessoryColor));
+        bridge.name = "eyewear";
         bridge.position.copy(new THREE.Vector3(0, 0.0, 1).normalize().multiplyScalar(R * 1.07).add(HC));
         joints.head.add(bridge);
     }
 
-    const mouth = faceNode("mouth", joints.head, new THREE.Vector3(0, -0.36, 0.93), -0.012);
+    // the face is fuller than the analytic surface by a few mm: sit the mouth decals on top of it
+    const mouth = faceNode("mouth", joints.head, new THREE.Vector3(0, -0.36, 0.93), 0.022);
     const mouthVariant = (name: string, mesh: THREE.Object3D) => {
         mesh.name = name;
         mesh.visible = name === "smile";
@@ -677,6 +977,36 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 const m = new THREE.Mesh(capsule(0.008, 0.04, 6, 3).rotateZ(Math.PI / 2), faceMat(mouthDark));
                 m.position.z = 0.004;
                 mouthVariant(v, m);
+                break;
+            }
+            case "grit": {
+                // clenched teeth: an ink-rimmed bar of teeth with the gaps drawn in
+                const g = new THREE.Group();
+                const rim = new THREE.Mesh(roundedBox(0.086, 0.036, 0.004, 0.012, 3), faceMat(mouthDark));
+                rim.position.z = 0.005;
+                const teeth = new THREE.Mesh(roundedBox(0.074, 0.025, 0.004, 0.008, 3), faceMat("#ffffff"));
+                teeth.position.z = 0.0075;
+                g.add(rim, teeth);
+                const seam = new THREE.Mesh(roundedBox(0.07, 0.0035, 0.004, 0.0015, 1), faceMat(mouthDark));
+                seam.position.z = 0.0095;
+                g.add(seam);
+                for (const x of [-0.024, -0.008, 0.008, 0.024]) {
+                    const gap = new THREE.Mesh(roundedBox(0.003, 0.022, 0.004, 0.0012, 1), faceMat(mouthDark));
+                    gap.position.set(x, 0, 0.0095);
+                    g.add(gap);
+                }
+                mouthVariant(v, g);
+                break;
+            }
+            case "gasp": {
+                // a tall gulp of air
+                const g = new THREE.Group();
+                const hole = new THREE.Mesh(ellipsoid(0.03, 0.05, 0.004, 16, 8), faceMat(mouthDark));
+                hole.position.z = 0.006;
+                const tongue = new THREE.Mesh(ellipsoid(0.018, 0.012, 0.004, 10, 6), faceMat("#ff6f86"));
+                tongue.position.set(0, -0.03, 0.009);
+                g.add(hole, tongue);
+                mouthVariant(v, g);
                 break;
             }
         }
