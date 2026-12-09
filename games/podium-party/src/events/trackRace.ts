@@ -1025,9 +1025,11 @@ export class TrackRace extends SportEvent {
 
         // ----- integrate
         const prev = r.dist;
-        r.dist += r.speed * dt;
+        // SHOWTIME carries the humans: +3 % over the ground
+        const v = r.speed * (r.c.isPlayer ? this.game.hype.speed : 1);
+        r.dist += v * dt;
         if (!r.finished && r.dist >= this._length && this._phase === "race") {
-            const frac = r.speed > 0 ? (this._length - prev) / (r.speed * dt) : 1;
+            const frac = v > 0 ? (this._length - prev) / (v * dt) : 1;
             r.time = this.time - dt + dt * frac - this._gun - this._dipGain(r);
             r.finished = true;
             this._finishOrder.push(r);

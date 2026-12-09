@@ -499,7 +499,8 @@ export class Swimming extends SportEvent {
                 }
                 if (s.phase !== "swim") break;
                 s.v -= DRAG * s.v * s.v * dt * (isP ? 1 : 0);
-                s.x += s.v * dt;
+                // SHOWTIME carries the humans: +3 % through the water
+                s.x += s.v * dt * (isP ? g.hype.speed : 1);
                 if (!s.turned) {
                     const dw = TURN_X - s.x;
                     // rivals flip on their own judgement (skill sets how close they get it)

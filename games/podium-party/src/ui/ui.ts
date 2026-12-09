@@ -343,19 +343,33 @@ export class Hud {
         if (label) c.append(h("span", { class: "label" }, label[0] + label.slice(1).toLowerCase()));
     }
 
-    /** Crowd hype: the stripe under the scorebug, lit band by band (0..1). */
-    public hype(v: number, showtime: boolean, flash: boolean): void {
+    /**
+     * Crowd hype: the stripe under the scorebug, lit band by band (0..1). A full stripe is banked
+     * SHOWTIME: the label turns into the call to make (and a tap on the stripe makes it).
+     */
+    public hype(v: number, showtime: boolean, flash: boolean, ready = false, onCall?: () => void): void {
         const el = this._part("hype", () => {
             const bands = ["var(--vermilion)", "var(--tangerine)", "var(--butter)", "var(--teal)", "var(--cobalt)"];
-            return h("div", { class: "hud-hype", "aria-label": "Crowd" }, ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))), h("span", { class: "lbl" }, "Crowd"));
+            const stripe = h("div", { class: "hud-hype", "aria-label": "Crowd" }, ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))), h("span", { class: "lbl" }, "Crowd"));
+            stripe.addEventListener("pointerdown", (e) => {
+                if (!stripe.classList.contains("ready")) return;
+                e.stopPropagation();
+                this._onHypeCall?.();
+            });
+            return stripe;
         });
+        this._onHypeCall = onCall ?? null;
         const segs = el.querySelectorAll(".seg .fill");
         segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, v * 5 - i)) * 100}%`));
         el.classList.toggle("showtime", showtime);
+        el.classList.toggle("ready", ready);
         el.classList.toggle("flash", flash);
-        (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : "Crowd";
+        const key = this._input.lastDevice === "gamepad" ? "SELECT" : this._input.lastDevice === "touch" ? "TAP" : "SHIFT";
+        (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : ready ? `${key}: Showtime!` : "Crowd";
         this.showtimeLines(showtime);
     }
+
+    private _onHypeCall: (() => void) | null = null;
 
     /** Commentary caption (null hides it). */
     public caption(text: string | null, who: "ray" | "babs" = "ray"): void {

@@ -91,7 +91,8 @@ export class FieldRunup {
             this._lastFoot = foot;
             if (st.speed < 7) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
         }
-        return st.speed;
+        // SHOWTIME carries you down the runway: +3 %
+        return st.speed * g.hype.speed;
     }
 
     /** How well was a press right now timed against the foot strike? */

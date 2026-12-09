@@ -9,9 +9,10 @@ import { flagDataUrl } from "../game/nations";
 import { TONE } from "../ui/tone";
 import { RetakeCard } from "../ui/retake";
 import { bustLine, pickLine } from "../game/rivals";
+import { Hype } from "../game/hype";
 
-/** Crowd bands a retake costs (of five). */
-const RETAKE_COST = 2;
+/** Crowd bands a retake costs (of five): it competes with a banked SHOWTIME, which needs all five. */
+const RETAKE_COST = Hype.RETAKE;
 /** Seconds the offer stays on the table. */
 const RETAKE_TIME = 5;
 /** Test harness: the automated player calls for a retake whenever it is offered (URL flag `?retake=1`). */
@@ -247,7 +248,7 @@ export abstract class FieldEvent extends SportEvent {
      */
     private async _offerRetake(me: Competitor, v: number): Promise<boolean> {
         const g = this.game;
-        if (g.party || this._retaken || g.hype.value < RETAKE_COST) return false;
+        if (g.party || this._retaken || g.hype.active || g.hype.value < RETAKE_COST) return false;
         const mine = this.best(me);
         const rivals = this.field.filter((o) => o !== me).map((o) => this.best(o)).filter((x) => isFinite(x));
         const lead = rivals.length ? Math.max(...rivals) : NaN;
@@ -281,7 +282,7 @@ export abstract class FieldEvent extends SportEvent {
         if (!take) return false;
         this._retaken = true;
         this.bump("retakes");
-        g.hype.add(-RETAKE_COST);
+        g.hype.spend(RETAKE_COST);
         g.audio.bandHit();
         g.audio.whoosh(0.8, 0.4);
         g.hud.stamp("Retake", { tone: TONE.info, sub: "The crowd paid for another take", ms: 1500 });

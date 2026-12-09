@@ -24,7 +24,7 @@ export class RetakeCard {
                 h("div", { class: "rt-row" }, h("span", {}, "DIRECTOR'S CALL"), h("span", {}, `TAKE ${take}`)),
                 h("b", { class: "rt-big" }, "RETAKE?"),
                 h("div", { class: "rt-row rt-scene" }, h("span", {}, scene), h("span", { class: "rt-pips" }, ...pips)),
-                h("div", { class: "rt-keys" }, h("span", {}, keycaps(["SPACE"]), `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, keycaps(["→"]), "Keep it")),
+                h("div", { class: "rt-keys" }, h("span", {}, keycaps(["SPACE"]), bands >= 5 ? `Roll it again: spends your SHOWTIME` : `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, keycaps(["→"]), "Keep it")),
                 h("div", { class: "rt-time" }, this._fill)
             )
         );
