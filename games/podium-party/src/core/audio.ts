@@ -306,6 +306,69 @@ export class AudioSystem {
         this._tone(high ? 1320 : 880, high ? 0.35 : 0.14, "square", 0.08, this._sfx, this.t, undefined, 0.002);
     }
 
+    private _drone: { o: OscillatorNode; sub: OscillatorNode; lfo: OscillatorNode; lp: BiquadFilterNode; g: GainNode; trem: GainNode } | null = null;
+
+    /**
+     * A bass build under a risky run of play (greedy hammer turns): level 0 lets it go, each level
+     * adds weight, pitch and filter, and `rate` (Hz) pulses it in time with the spin.
+     */
+    public build(level: number, rate = 0): void {
+        if (!this.ok) return;
+        const ctx = this._ctx!;
+        const t = this.t;
+        if (level <= 0) {
+            const d = this._drone;
+            if (!d) return;
+            this._drone = null;
+            d.g.gain.cancelScheduledValues(t);
+            d.g.gain.setTargetAtTime(0.0001, t, 0.12);
+            for (const o of [d.o, d.sub, d.lfo]) o.stop(t + 0.9);
+            return;
+        }
+        if (!this._drone) {
+            const o = ctx.createOscillator();
+            o.type = "sawtooth";
+            const sub = ctx.createOscillator();
+            sub.type = "sine";
+            const lp = ctx.createBiquadFilter();
+            lp.type = "lowpass";
+            lp.Q.value = 6;
+            lp.frequency.value = 120;
+            const trem = ctx.createGain();
+            trem.gain.value = 0.7;
+            const lfo = ctx.createOscillator();
+            lfo.type = "sine";
+            const lfoG = ctx.createGain();
+            lfoG.gain.value = 0.3;
+            lfo.connect(lfoG);
+            lfoG.connect(trem.gain);
+            const g = ctx.createGain();
+            g.gain.value = 0.0001;
+            o.connect(lp);
+            sub.connect(lp);
+            lp.connect(trem);
+            trem.connect(g);
+            g.connect(this._sfx);
+            o.start(t);
+            sub.start(t);
+            lfo.start(t);
+            this._drone = { o, sub, lfo, lp, g, trem };
+        }
+        const d = this._drone;
+        const f = NOTE(26 + 3 * level);
+        d.o.frequency.setTargetAtTime(f, t, 0.06);
+        d.sub.frequency.setTargetAtTime(f / 2, t, 0.06);
+        d.lp.frequency.setTargetAtTime(140 + 190 * level, t, 0.15);
+        d.g.gain.setTargetAtTime(Math.min(0.3, 0.09 + 0.06 * level), t, 0.12);
+        d.lfo.frequency.setTargetAtTime(Math.max(0.5, rate), t, 0.1);
+    }
+
+    /** A low thump on a beat of the build. */
+    public boom(level = 1): void {
+        if (!this.ok) return;
+        this._tone(NOTE(31 + 2 * level), 0.32, "sine", 0.32 + 0.06 * level, this._sfx, this.t, NOTE(24), 0.002);
+    }
+
     public blip(pitch = 1): void {
         if (!this.ok) return;
         this._tone(660 * pitch, 0.06, "triangle", 0.12, this._sfx, this.t, 880 * pitch);
