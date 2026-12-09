@@ -70,8 +70,15 @@ export class StrideRunner {
     private _warned = false;
     private _bot: BotPlayer | null = null;
 
-    constructor(maxSpeed = 11.6, bot = false) {
+    /**
+     * Stride length scale. The hurdles run on shorter, quicker steps (about 0.7 of a flat sprint),
+     * so that three strides fit between barriers at race pace: the 3-stride rhythm.
+     */
+    public readonly strideScale: number;
+
+    constructor(maxSpeed = 11.6, bot = false, strideScale = 1) {
         this.maxSpeed = maxSpeed;
+        this.strideScale = strideScale;
         // the first foot strike lands about 0.2 s after the gun: it is the reaction to it
         this.steps = 0.5;
         if (bot) this._bot = new BotPlayer();
@@ -85,7 +92,7 @@ export class StrideRunner {
     /** Steps per second the feet are turning over. */
     public get cadence(): number {
         const v = this.speed;
-        return Math.max(2.4, v / (0.9 + 0.19 * v));
+        return Math.max(2.4, v / ((0.9 + 0.19 * v) * this.strideScale));
     }
 
     /** Seconds until the foot that is next to land comes down. */

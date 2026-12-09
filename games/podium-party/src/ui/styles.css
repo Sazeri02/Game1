@@ -3641,6 +3641,91 @@ input[type="range"]::-moz-range-thumb {
     text-transform: uppercase;
 }
 
+.stride .st-gauge .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: rgba(246, 238, 220, 0.28);
+}
+
+.stride .st-gauge .ok {
+    background: var(--teal);
+}
+
+.stride .st-gauge span {
+    left: auto;
+    right: 0;
+}
+
+.stride .st-gauge.sweet .cur {
+    background: var(--butter);
+}
+
+.stride .st-gauge.danger {
+    animation: stride-shake 0.1s linear infinite;
+}
+
+.stride .st-gauge.danger .cur {
+    background: var(--vermilion);
+}
+
+.stride .st-gauge.go {
+    box-shadow: var(--shadow-sm), 0 0 0 3px var(--butter);
+}
+
+.stride .st-pips {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.stride .st-pips b {
+    min-width: 30px;
+    padding: 1px 6px 2px;
+    background: var(--ink);
+    color: #5b5470;
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t0);
+    text-align: center;
+}
+
+.stride .st-pips b.lit {
+    background: var(--butter);
+    color: var(--ink);
+}
+
+.stride .st-pips b.up.lit {
+    background: var(--teal);
+    color: var(--ink);
+    animation: pip-pop 0.18s ease-out;
+}
+
+.stride .st-pips b.over {
+    background: var(--vermilion);
+    color: var(--paper);
+}
+
+.stride .st-pips em {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t1, 22px);
+    color: var(--butter);
+    text-shadow: 2px 2px 0 var(--ink);
+}
+
+@keyframes pip-pop {
+    from {
+        transform: scale(1.3);
+    }
+}
+
 .stride.danger .st-lean {
     animation: stride-shake 0.12s linear infinite;
 }
