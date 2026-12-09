@@ -128,12 +128,12 @@ programme and the TV broadcast graphics.
 
 | Event | How it plays |
 |---|---|
-| **100m Dash** | Lane introductions, *On your marks / Set*, false-start rule (2nd one = DQ), reaction time, the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below), `Space` to dip at the line, photo-finish slow motion. |
-| **110m Hurdles** | Tap on the beat to run, `Space` to jump: perfect take-offs give a boost, mistimed ones clip or crash through the barrier. |
-| **Long Jump** | 3 rounds. Run down the runway on the beat, plant the take-off foot on the board *and* on a beat (a flat-footed plant bleeds speed; foul if you overstep), hold `Space` for the angle (~45°), then in the slow-mo of the flight press `Space` again for **Legs out!** to reach for the sand (too soon and you sit down early). |
-| **Javelin** | Run-up on the beat with the javelin carried overhead, plant the **block** step on a beat (a solid block adds speed to the throw, a flat one is arm only), hold to set the release angle (~40°) before the foul line, side-on tracking flight against the skyline, javelin sticks and wobbles. |
-| **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector. **The greedy turn:** instead of letting go, press at the *bottom* of the swing for one more turn (up to three): more speed and hype every time, a narrower window each time, and if you miss it the hammer leaves at the wrong angle and goes into the crowd. |
-| **50m Freestyle** | Dive on the horn, stroke in rhythm with the timing ring (mashing too fast splashes), breathe before your oxygen runs out, touch the wall. |
+| **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the gold is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
+| **110m Hurdles** | Tap on the beat to run. The `1-2-3-UP` pips count your strides between barriers: hold the **3-stride rhythm** for a speed and hype streak. `Space` to jump: hold through the jump and let go over the bar to **skim** it; hold too long and the trail leg drags it down. |
+| **Long Jump** | 3 rounds on a 26 m runway. Run on the beat; over the last three strides the **board finder** shows where your foot will strike, and three clean micro-steps give the *penultimate drop*. Plant on the board *and* on a beat, hold `Space` for the angle (~45°). In the air, alternate `←`/`→` for the **hitch-kick**, then `Space` for **Legs out!** |
+| **Javelin** | Run-up on the beat. Between 11 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. |
+| **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector; a chalk **beam on the grass** sweeps with the hammer and lights up inside the sector. **The greedy turn:** instead of letting go, press at the *bottom* of the swing for one more turn (up to three). Each one pushes the camera in and builds the bass, and gives more speed and hype, but a narrower window. Miss it and the hammer leaves at the wrong angle. |
+| **50m Freestyle** | Short course: two 25 m lengths with a bulkhead at the turn. Dive on the horn, stroke in rhythm with the timing ring, breathe before your oxygen runs out. At the wall, `Space` as the *FLIP* ring lights for a **flip turn**; keep holding to **streamline** and let go to break out as the glide meets your stroke speed. From 10 m out there is **no breathing**: hold it and every stroke surges, so breathe just before the mark. |
 | **10m Platform** | 3 dives. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
 | **Archery** | 2 ends × 3 arrows at 70 m. Draw, aim through the scope against breathing sway and wind, release; arrow-cam to the target. **Your heartbeat is the clock:** every beat thumps and knocks the sight (the ring swells and goes red), then it settles; loose the arrow in the quiet between beats with the sight still for a *BETWEEN BEATS* call and hype. Hold too long and you tire. |
 
@@ -387,6 +387,7 @@ ponytails swing on springs; landings squash & stretch.
 * `?crowd=0` — hide the crowd
 * `?warmup=1` / `?warmup=bot` — open each event's warm-up straight away (bot plays it for the screenshots)
 * `?bot=1` — an expert bot taps the beat, leans and times jumps; used by the automated playtests
+* `?greed=N` — the bot takes N greedy hammer turns; `?skim=1|2` — the bot skims the hurdles (clean / greedy)
 * `?maxdt=0.2` — larger frame-time cap for very slow machines
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
@@ -395,6 +396,10 @@ Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?
 `icons.html` shows the pictogram and icon sheet.
 
 ## Known beta limitations
+
+The commercial-release upgrade pass (rendering, VFX, kits, world detail and six event upgrades)
+is documented, with its open items and a handoff goal, in
+[`docs/commercial-upgrade.md`](docs/commercial-upgrade.md).
 
 * AI rivals in field events and diving are still partly simulated: one or two per round are shown live, the rest
   appear as cutaway cards when something happens (a foul, a new lead).
