@@ -305,7 +305,7 @@ export class RacePace {
         scene: Scene,
         targets: { spec: TargetSpec; total: number }[],
         lanes: { z0: number; z1: number; y: number; tagScale?: number },
-        private readonly _course: { startX: number; length: number; tau: number; react: number }
+        private readonly _course: { startX: number; length: number; tau: number; react: number; fold?: number }
     ) {
         for (const t of targets) {
             if (!isFinite(t.total) || t.total <= 0) continue;
@@ -321,7 +321,10 @@ export class RacePace {
         for (const { line, total } of this._lines) {
             const on = raceT >= 0 && raceT < total + 1.2;
             line.setVisible(on);
-            if (on) line.x = c.startX + paceDistance(raceT, total, c.length, c.tau, c.react);
+            if (!on) continue;
+            const d = paceDistance(raceT, total, c.length, c.tau, c.react);
+            // a short-course race folds back at the turn
+            line.x = c.startX + (c.fold !== undefined && d > c.fold ? 2 * c.fold - d : d);
         }
     }
 
