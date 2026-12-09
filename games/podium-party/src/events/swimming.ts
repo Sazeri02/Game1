@@ -147,7 +147,7 @@ export class Swimming extends SportEvent {
                 breathing: 0,
                 lastStroke: 0,
                 lastSide: null,
-                vTarget: 1.95 + 0.3 * c.skill + diff * 0.1 + noise() * 0.03,
+                vTarget: 1.82 + 0.3 * c.skill + diff * 0.05 + noise() * 0.03,
                 strokePhase: Math.random(),
                 celebrated: false,
                 splashT: 0,
@@ -507,6 +507,8 @@ export class Swimming extends SportEvent {
                 }
                 if (s.phase !== "swim") break;
                 s.v -= DRAG * s.v * s.v * dt * (isP ? 1 : 0);
+                // a human who stops stroking still paddles home (a party never waits forever)
+                if (isP) s.v = Math.max(s.v, 0.6);
                 // SHOWTIME carries the humans: +3 % through the water
                 s.x += s.v * dt * (isP ? g.hype.speed : 1);
                 if (!s.turned) {

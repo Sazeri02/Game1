@@ -150,14 +150,14 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         name: "50m Freestyle",
         short: "Swim",
         venue: "pool",
-        tagline: "One length flat out. Stroke in time, breathe on cue.",
+        tagline: "Two lengths flat out. Stroke in time, flip at the wall, hold it home.",
         controls: [
             { keys: ["SPACE"], text: "Dive on the horn, then breathe when the bubble flashes" },
             { keys: ["←", "→"], text: "Alternate in time with the stroke ring" },
         ],
         better: "low",
         unit: "time",
-        record: 20.91,
+        record: 19.9,
         color: PALETTE.lagoon,
     },
     dive: {
