@@ -405,6 +405,7 @@ export class Swimming extends SportEvent {
                     s.t = 0;
                     s.v = 3.6;
                     g.fx.burst("splash", new Vector3(s.x, 0.05, poolLaneZ(s.lane)), isP ? 70 : 30, 0.4, 1.1);
+                    g.fx.rings(new Vector3(s.x, 0, poolLaneZ(s.lane)), isP ? 1.3 : 0.9, 2, 1.1);
                     if (isP) {
                         g.audio.splash(0.6);
                         if (g.party) g.hud.prompt(["A", "D", "←", "→"], "Stroke in rhythm, breathe with W or ↑");
@@ -550,6 +551,7 @@ export class Swimming extends SportEvent {
         this._finishOrder.push(s);
         const place = this._finishOrder.length;
         g.fx.burst("splash", new Vector3(POOL.endX - 0.5, 0.1, poolLaneZ(s.lane)), 30, 0.3);
+        g.fx.rings(new Vector3(POOL.endX - 0.6, 0, poolLaneZ(s.lane)), 0.9, 2, 0.9);
         if (this.isP1(s.c)) {
             this._touchAt = g.replay.time;
             g.replay.mark(place === 1 ? "FIRST TO THE WALL" : "THE TOUCH", { cam: "tele", slow: 0.3, hold: 1.4, core: 0.9, fx: () => g.audio.splash(0.5) });

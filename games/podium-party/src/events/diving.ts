@@ -432,15 +432,18 @@ export class Diving extends FieldEvent {
         const g = this.game;
         if (rip) {
             g.fx.burst("splash", at, 14, 0.12, 0.55);
+            g.fx.rings(new Vector3(at.x, 0, at.z), 0.7, 1, 0.8);
             g.audio.splash(0.25);
         } else if (cannonball || flat) {
             g.fx.burst("splash", at, 170, 0.6, 1.7);
             g.fx.burst("spray", at, 60, 0.5, 1.2);
+            g.fx.rings(new Vector3(at.x, 0, at.z), 2.4, 3, 1.3);
             g.audio.splash(1);
             if (flat) g.audio.thud(0.9);
         } else {
             const n = Math.round(30 + 110 * clamp(err / 0.8, 0, 1));
             g.fx.burst("splash", at, n, 0.2 + 0.35 * clamp(err / 0.8, 0, 1), 0.9 + 0.6 * clamp(err / 0.8, 0, 1));
+            g.fx.rings(new Vector3(at.x, 0, at.z), 1 + 1.2 * clamp(err / 0.8, 0, 1), 2, 1.1);
             g.audio.splash(0.45 + 0.4 * clamp(err / 0.8, 0, 1));
         }
     }

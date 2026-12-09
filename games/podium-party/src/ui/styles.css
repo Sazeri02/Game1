@@ -1519,6 +1519,8 @@ input[type="range"]::-moz-range-thumb {
     position: absolute;
     inset: 0;
     pointer-events: none;
+    /* own stacking context: the full-frame speed/focus lines sit under every HUD element */
+    isolation: isolate;
 }
 
 /* scorebug */
@@ -2795,19 +2797,56 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* sprint speed lines */
+/* speed: printed streaks (ink with a paper highlight) racing past the top and bottom of frame */
 .speedlines {
     position: absolute;
     inset: 0;
+    z-index: -1;
     opacity: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(246, 238, 220, 0.16) 46px 48px, transparent 48px 120px);
-    -webkit-mask: linear-gradient(180deg, #000 0, transparent 26%, transparent 74%, #000 100%);
-    mask: linear-gradient(180deg, #000 0, transparent 26%, transparent 74%, #000 100%);
-    animation: speed 0.25s linear infinite;
+    background-repeat: repeat-x;
+    background-size: 640px 100%;
+    -webkit-mask: linear-gradient(180deg, #000 0, transparent 30%, transparent 70%, #000 100%);
+    mask: linear-gradient(180deg, #000 0, transparent 30%, transparent 70%, #000 100%);
+    animation: speed 0.22s linear infinite;
 }
 
 @keyframes speed {
     to {
-        background-position: -120px 0;
+        background-position: -640px 0;
+    }
+}
+
+/* SHOWTIME: radial focus lines rushing in from the frame edge, the centre left clear */
+.showtime-lines {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.5;
+    -webkit-mask: radial-gradient(ellipse 64% 60% at 50% 52%, transparent 62%, #000 92%);
+    mask: radial-gradient(ellipse 64% 60% at 50% 52%, transparent 62%, #000 92%);
+    animation: showtime-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.showtime-lines > i {
+    position: absolute;
+    inset: 0;
+    background-size: 100% 100%;
+}
+
+.showtime-lines > i.f1 {
+    animation: flick 0.18s steps(1) infinite;
+}
+
+@keyframes flick {
+    50% {
+        opacity: 0;
+    }
+}
+
+@keyframes showtime-in {
+    from {
+        transform: scale(1.25);
+        opacity: 0;
     }
 }
 

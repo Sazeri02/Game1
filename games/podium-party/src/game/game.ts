@@ -196,6 +196,7 @@ export class Game {
             dt = 0;
         }
         this.fx.setTimeScale(this._paused ? 0 : this.timeScale);
+        this.fx.update(this._hitStop > 0 ? 0 : realDt);
 
         if (this._event && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
             this.pause();

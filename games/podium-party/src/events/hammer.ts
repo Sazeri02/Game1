@@ -448,7 +448,8 @@ export class Hammer extends FieldEvent {
         // texture +u runs along the flight (the clod is thrown forward)
         g.stadium.marks.divot(s.pos.x - back.x * 0.12, s.pos.z - back.z * 0.12, Math.atan2(back.z, -back.x), 1);
         g.fx.burst("grass", s.pos, 50, 0.4, 1.2);
-        g.fx.burst("dust", s.pos, 12, 0.4);
+        g.fx.burst("turf", s.pos, 18, 0.3, 1.1);
+        g.fx.burst("chalk", s.pos.add(new Vector3(0, 0.05, 0)), 6, 0.25, 0.6);
         g.audio.thud(0.9);
         g.cam.follow(() => this._shot(s), false, 3, 5);
         g.impact(s.foul ? "light" : s.mark >= 78 ? "heavy" : "medium", { stop: false });

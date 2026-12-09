@@ -32,7 +32,7 @@ const EVENTS = {
     javelin: [{ phase: "run", off: 2.2, name: "run" }, { phase: "flight", off: 0.9, name: "flight" }],
     hammer: [{ phase: "spin", off: 2.4, name: "spin" }, { phase: "landed", off: 0.4, name: "landed" }],
     swim: [{ phase: "race", off: 7, name: "race" }],
-    dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }],
+    dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
     archery: [{ phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
 
@@ -61,6 +61,8 @@ async function shot(name) {
         // visible HUD/menu blocks that intrude on each other
         const els = Array.from(document.querySelectorAll(".hud > *, .screen > *, .menu, .callout, .lower-third, .scorebug, .prompt, .skip"))
             .filter((e) => {
+                // full-frame print overlays (speed/focus lines, flashes) sit under everything by design
+                if (e.matches(".speedlines, .showtime-lines, .flash, .vignette")) return false;
                 const r = e.getBoundingClientRect();
                 const cs = getComputedStyle(e);
                 return r.width > 8 && r.height > 8 && cs.visibility !== "hidden" && cs.display !== "none" && +cs.opacity > 0.05;

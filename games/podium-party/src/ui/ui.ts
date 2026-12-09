@@ -236,6 +236,42 @@ function plateFor(tone: string): string {
 }
 
 /** Event HUD widgets. */
+/** Horizontal print streaks for speed: ink lines with a paper highlight, tiled 640px wide. */
+let _streaks = "";
+function speedStreaks(): string {
+    if (_streaks) return _streaks;
+    let rnd = 7;
+    const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    let lines = "";
+    for (let i = 0; i < 34; i++) {
+        const y = 4 + r() * 712;
+        const x = r() * 640;
+        const len = 80 + r() * 260;
+        const w = 1.5 + r() * 3.5;
+        const ink = r() < 0.55;
+        lines += `<line x1="${x.toFixed(0)}" y1="${y.toFixed(1)}" x2="${(x + len).toFixed(0)}" y2="${y.toFixed(1)}" stroke="${ink ? "#1f1a2e" : "#f6eedc"}" stroke-opacity="${ink ? 0.5 : 0.7}" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`;
+    }
+    _streaks = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="720" viewBox="0 0 640 720">${lines}</svg>`)}`;
+    return _streaks;
+}
+
+/** Radial focus lines (two frames that alternate), centre left clear. */
+function focusLines(seed: number): string {
+    let rnd = 11 + seed * 97;
+    const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    let wedges = "";
+    const n = 72;
+    for (let i = 0; i < n; i++) {
+        const a = ((i + r() * 0.6) / n) * Math.PI * 2;
+        const da = (0.25 + r() * 0.5) * (Math.PI / n);
+        const r0 = 560 + r() * 260;
+        const p = (ang: number, rad: number) => `${(960 + Math.cos(ang) * rad * 1.0).toFixed(0)},${(540 + Math.sin(ang) * rad * 0.62).toFixed(0)}`;
+        const col = r() < 0.6 ? "#f6eedc" : "#f5c54a";
+        wedges += `<polygon points="${p(a, r0)} ${p(a - da, 1500)} ${p(a + da, 1500)}" fill="${col}" stroke="#1f1a2e" stroke-width="3" stroke-linejoin="round"/>`;
+    }
+    return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="none">${wedges}</svg>`)}`;
+}
+
 export class Hud {
     public readonly el: HTMLElement;
     private readonly _parts = new Map<string, HTMLElement>();
@@ -318,6 +354,7 @@ export class Hud {
         el.classList.toggle("showtime", showtime);
         el.classList.toggle("flash", flash);
         (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : "Crowd";
+        this.showtimeLines(showtime);
     }
 
     /** Commentary caption (null hides it). */
@@ -713,8 +750,30 @@ export class Hud {
     }
 
     public speedlines(v: number): void {
-        const s = this._part("speed", () => h("div", { class: "speedlines" }));
+        const s = this._part("speed", () => {
+            const el = h("div", { class: "speedlines" });
+            el.style.backgroundImage = `url("${speedStreaks()}")`;
+            return el;
+        });
         s.style.opacity = String(Math.max(0, Math.min(1, v)));
+    }
+
+    /**
+     * SHOWTIME: printed focus lines rush in from the frame edges toward the action (the centre stays
+     * clear), in paper and butter with ink keylines, flickering on the beat.
+     */
+    public showtimeLines(on: boolean): void {
+        if (!on) {
+            this._remove("showtime");
+            return;
+        }
+        this._part("showtime", () => {
+            const f0 = h("i", { class: "f0" });
+            const f1 = h("i", { class: "f1" });
+            f0.style.backgroundImage = `url("${focusLines(0)}")`;
+            f1.style.backgroundImage = `url("${focusLines(1)}")`;
+            return h("div", { class: "showtime-lines" }, f0, f1);
+        });
     }
 
     public flash(): void {
