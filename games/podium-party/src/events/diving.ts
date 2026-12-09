@@ -8,6 +8,7 @@ import { h } from "../ui/ui";
 import { POOL, TOWER, type Pool } from "../world/pool";
 import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
+import { Hype } from "../game/hype";
 
 const G = 9.81;
 /** Somersault speed stretched out and in a tight tuck (rad/s): folding up is the spin. */
@@ -21,10 +22,59 @@ const TWIST_TIME = 0.3;
 const RING_TIME = 1.15;
 const SWEET_LO = 0.76;
 const SWEET_HI = 0.92;
-/** Degree of difficulty by somersaults, head first (0.5, 1.5, ... 4.5) and feet first (0, 1, ...). */
+/** Degree of difficulty by somersaults, head first (0.5, 1.5, ... 4.5). */
 const DD_HEAD = [1.4, 1.9, 2.5, 3.1, 3.7];
-const DD_FEET = [1.0, 1.5, 2.1, 2.7, 3.3];
 const DD_TWIST = 0.2;
+
+/**
+ * The dive sheet: before each round a diver declares the dive (FINA style: forward group, tuck).
+ * The declaration sets the degree of difficulty and the rotations to turn; a dive that differs
+ * from the sheet is marked down by every judge.
+ */
+interface SheetDive {
+    id: "safe" | "balanced" | "risky";
+    label: string;
+    code: string;
+    name: string;
+    /** half somersaults to turn (odd: head first) */
+    halves: number;
+    dd: number;
+}
+const SHEET: SheetDive[] = [
+    { id: "safe", label: "Safe", code: "103C", name: "Forward 1½ somersaults", halves: 3, dd: DD_HEAD[1] },
+    { id: "balanced", label: "Balanced", code: "105C", name: "Forward 2½ somersaults", halves: 5, dd: DD_HEAD[2] },
+    { id: "risky", label: "Risky", code: "107C", name: "Forward 3½ somersaults", halves: 7, dd: DD_HEAD[3] },
+];
+/** Seconds the sheet waits before it declares whatever is selected. */
+const SHEET_TIME = 9;
+/** Judges' cap for a dive that is not the one on the sheet, and the deduction for an undeclared (or missing) twist. */
+const WRONG_DIVE_CAP = 2;
+const TWIST_DEDUCT = 2;
+
+interface Declared {
+    dive: SheetDive;
+    /** half twists declared (0 or 1) */
+    twists: number;
+    code: string;
+    dd: number;
+}
+
+function declare(dive: SheetDive, twists: number): Declared {
+    // a forward dive with a half twist moves to the twisting group: 5 1 <half somersaults> 1 D
+    const code = twists ? `51${dive.halves}${twists}D` : dive.code;
+    return { dive, twists, code, dd: Math.round((dive.dd + DD_TWIST * twists) * 10) / 10 };
+}
+
+/** "2½" style somersault count from half somersaults. */
+function soms(halves: number): string {
+    const whole = Math.floor(halves / 2);
+    return halves % 2 ? `${whole || ""}½` : String(whole);
+}
+
+/** A degree of difficulty with as many decimals as it needs (2.5, 2.75). */
+function ddText(dd: number): string {
+    return Math.abs(dd * 10 - Math.round(dd * 10)) > 0.01 ? dd.toFixed(2) : dd.toFixed(1);
+}
 
 interface Entry {
     /** Somersaults completed (x.5 = head first). */
@@ -68,6 +118,12 @@ interface Dive {
     takeAt: number;
     entryAt: number;
     apex: boolean;
+    /** the dive on the sheet */
+    sheet: Declared;
+    /** SHOWTIME was on at the take-off: +0.25 DD */
+    showtime: boolean;
+    /** half somersaults counted so far (for the target chip) */
+    counted: number;
 }
 
 /** Judges' marks round to the nearest half point. */
@@ -99,6 +155,8 @@ export class Diving extends FieldEvent {
         this.game.renderer.removeShadowCaster(this.pool.tower);
         this.game.hud.hideRing();
         this.game.hud.custom("judges", null);
+        this.game.hud.custom("divesheet", null);
+        this.game.hud.custom("divecount", null);
         for (const c of this.field) {
             const a = this.ath(c);
             a.pivot = null;
@@ -179,6 +237,7 @@ export class Diving extends FieldEvent {
         // what an AI (or the test bot) is going for
         const k = clamp(skill + 0.05 * difficultyFactor(g), 0, 1.1);
         const planHalves = k > 0.82 ? 7 : k > 0.55 ? 5 : 3;
+        const planTwists = k > 0.9 && Math.random() < 0.5 ? 1 : 0;
         const d: Dive = {
             c,
             a,
@@ -197,13 +256,17 @@ export class Diving extends FieldEvent {
             slowed: false,
             entry: null,
             planHalves,
-            planTwists: k > 0.9 && Math.random() < 0.5 ? 1 : 0,
+            planTwists,
             openErr: bot ? 0 : noise() * (0.08 + 0.45 * (1 - k)) * (1 - 0.4 * trait(c, "nerve")),
             springAt: bot ? 0.84 : 0.84 + noise() * 0.16 * (1 - k),
             human: human && !bot,
             takeAt: 0,
             entryAt: 0,
             apex: false,
+            // AI divers (and the test bot) declare the dive they are going for
+            sheet: declare(SHEET.find((x) => x.halves === planHalves) ?? SHEET[1], planTwists),
+            showtime: false,
+            counted: 0,
         };
         this._dive = d;
         a.setVisible(true);
@@ -221,7 +284,13 @@ export class Diving extends FieldEvent {
         g.cam.stiffness = 0.9;
         g.cam.targetStiffness = 1.2;
         g.audio.setCrowd(0.12);
-        await this.wait(1.1);
+        if (d.human) {
+            await this.wait(0.6);
+            g.hud.hideLowerThird();
+            d.sheet = await this._declare(c);
+            g.hud.custom("divesheet", null);
+        } else await this.wait(1.1);
+        this._targetChip(d);
         g.hud.hideLowerThird();
         if (d.human) {
             g.hud.prompt(["HOLD SPACE"], "Crouch, let go at the top of the ring");
@@ -231,8 +300,103 @@ export class Diving extends FieldEvent {
         g.hud.hidePrompt();
         g.hud.touch(null);
         g.hud.hideRing();
+        g.hud.custom("divecount", null);
         g.audio.setCrowd(0.35);
         return this._present(d);
+    }
+
+    // ------------------------------------------------------------------ the dive sheet
+
+    /**
+     * The pre-round dive sheet: Safe, Balanced or Risky (left / right), a half twist on top (up, solo
+     * only: in a party both players' action keys are up keys), action to declare. Whatever is
+     * selected is declared when the time runs out.
+     */
+    private async _declare(c: Competitor): Promise<Declared> {
+        const g = this.game;
+        const ctl = g.controls(c);
+        const twistable = !g.party;
+        let pick = 1;
+        let twist = 0;
+        const t0 = this.time;
+        const draw = (): void => g.hud.custom("divesheet", this._sheetEl(c, pick, twist, twistable, 1 - (this.time - t0) / SHEET_TIME));
+        draw();
+        g.hud.prompt([ctl.keys.left, ctl.keys.right, ...(twistable ? ["↑"] : []), ctl.keys.action], twistable ? "Pick your dive · ↑ adds a half twist · declare it" : "Pick your dive, then declare it");
+        g.hud.touch(["l", "r", "a"], "DECLARE");
+        let last = -1;
+        await this.until(() => {
+            const age = this.time - t0;
+            let moved = false;
+            if (ctl.pressed("left") && pick > 0) {
+                pick--;
+                moved = true;
+            }
+            if (ctl.pressed("right") && pick < SHEET.length - 1) {
+                pick++;
+                moved = true;
+            }
+            if (twistable && g.input.pressed("up")) {
+                twist = twist ? 0 : 1;
+                moved = true;
+            }
+            if (moved) g.audio.blip(0.9 + pick * 0.15);
+            const tick = Math.floor(age * 4);
+            if (moved || tick !== last) {
+                last = tick;
+                draw();
+            }
+            return (age > 0.35 && ctl.pressed("action")) || age > SHEET_TIME;
+        });
+        g.hud.hidePrompt();
+        g.hud.touch(null);
+        const out = declare(SHEET[pick], twist);
+        g.audio.select();
+        const cm = g.commentary;
+        if (out.dive.id === "risky") cm.say(cm.pick([`${cm.name(c)} has gone for the ${out.dive.name.toLowerCase()}. Bold!`, `The big one on the sheet: ${out.code}, ${ddText(out.dd)} degree of difficulty.`]), 2);
+        else if (out.dive.id === "safe") cm.say(`${cm.name(c)} plays it safe: ${out.code}.`, 2);
+        else cm.say(`${out.code} on the sheet for ${cm.name(c)}.`, 2);
+        return out;
+    }
+
+    private _sheetEl(c: Competitor, pick: number, twist: number, twistable: boolean, time: number): HTMLElement {
+        const cols = SHEET.map((dv, i) => {
+            const decl = declare(dv, twist);
+            const pips = Array.from({ length: Math.ceil(dv.halves / 2) }, (_, k) => h("i", { class: `ds-pip${k * 2 + 1 === dv.halves ? " half" : ""}` }));
+            return h(
+                "div",
+                { class: `ds-dive ${dv.id}${i === pick ? " on" : ""}` },
+                h("small", {}, dv.label),
+                h("b", { class: "ds-code" }, decl.code),
+                h("span", { class: "ds-name" }, `${dv.name}${twist ? ", half twist" : ""}`),
+                h("span", { class: "ds-pips" }, ...pips),
+                h("span", { class: "ds-dd" }, "DD ", h("em", {}, ddText(decl.dd)))
+            );
+        });
+        return h(
+            "div",
+            { class: "dive-sheet" },
+            h("div", { class: "ds-head" }, h("span", {}, "Dive sheet"), h("span", {}, `${this.short(c)} · Round ${this.round} of ${this.rounds}`)),
+            h("div", { class: "ds-cols" }, ...cols),
+            twistable ? h("div", { class: `ds-twist${twist ? " on" : ""}` }, h("span", { class: "box" }), "Add a half twist, +0.2 DD") : null,
+            h("div", { class: "ds-rule" }, "Turn what you declare. A different dive is marked down."),
+            h("div", { class: "ds-time" }, h("i", { style: { width: `${Math.max(0, Math.min(1, time)) * 100}%` } }))
+        );
+    }
+
+    /** The declared dive and the somersaults turned so far, on a chip by the scorebug. */
+    private _targetChip(d: Dive): void {
+        const have = d.counted;
+        const want = d.sheet.dive.halves;
+        this.game.hud.custom(
+            "divecount",
+            h(
+                "div",
+                { class: `dive-count${have === want ? " done" : ""}${have > want ? " over" : ""}${d.showtime ? " showtime" : ""}` },
+                h("span", { class: "dc-code" }, d.sheet.code),
+                h("span", { class: "dc-dd" }, `DD ${ddText(d.sheet.dd + (d.showtime ? Hype.DD : 0))}`),
+                h("b", {}, `${soms(have) || "0"} / ${soms(want)}`)
+            )
+        );
     }
 
     // ------------------------------------------------------------------ simulation
@@ -282,6 +446,9 @@ export class Diving extends FieldEvent {
     private _takeOff(d: Dive, perfect: boolean): void {
         const g = this.game;
         const a = d.a;
+        // SHOWTIME at the take-off is worth a quarter of a degree of difficulty
+        d.showtime = d.c.isPlayer && g.hype.active;
+        if (d.showtime) this._targetChip(d);
         d.phase = "air";
         d.t = 0;
         d.a.groundY = null;
@@ -373,6 +540,13 @@ export class Diving extends FieldEvent {
         a.twist = d.twist;
         a.pivot = d.com;
         a.anim.params.amount = d.tuck;
+        // the target chip counts each half somersault as it comes round past the vertical
+        const counted = Math.max(0, Math.floor((d.theta + Math.PI * 0.5) / Math.PI));
+        if (counted !== d.counted) {
+            d.counted = counted;
+            this._targetChip(d);
+            if (d.c.isPlayer && counted === d.sheet.dive.halves) g.audio.blip(1.5);
+        }
         a.effort = d.tuck;
         if (d.c.isPlayer && d.human) g.hud.litKey("HOLD SPACE", d.tuckOn);
 
@@ -419,7 +593,8 @@ export class Diving extends FieldEvent {
         if (flat || cannonball) g.impact(flat ? "heavy" : "medium", { stop: true });
         if (d.c.isPlayer) {
             d.entryAt = g.replay.time;
-            g.replay.mark(rip ? "RIP ENTRY" : flat ? "SMACK!" : cannonball ? "CANNONBALL" : err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
+            const offSheet = !cannonball && !flat && halves !== d.sheet.dive.halves;
+            g.replay.mark(offSheet ? "OFF THE SHEET" : rip ? "RIP ENTRY" : flat ? "SMACK!" : cannonball ? "CANNONBALL" : err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
         }
         // a low shot on the water for the entry
         g.cam.shot({ position: new Vector3(at.x + 2.6, 1.15, 6.2), target: new Vector3(at.x, 0.45, 0), fov: 0.6 });
@@ -466,17 +641,35 @@ export class Diving extends FieldEvent {
         const e = d.entry!;
         const c = d.c;
         const a = d.a;
-        const ddTable = e.headFirst ? DD_HEAD : DD_FEET;
-        const dd = Math.round((ddTable[Math.min(ddTable.length - 1, Math.floor(e.somersaults))] + DD_TWIST * e.halfTwists) * 10) / 10;
+        // the sheet sets the degree of difficulty (SHOWTIME adds a quarter); the judges mark what was turned
+        const sheet = d.sheet;
+        const dd = Math.round((sheet.dd + (d.showtime ? Hype.DD : 0)) * 100) / 100;
+        const turned = Math.round(e.somersaults * 2);
+        const wrongDive = !e.cannonball && !e.flat && turned !== sheet.dive.halves;
+        const wrongTwist = !wrongDive && !e.cannonball && !e.flat && e.halfTwists !== sheet.twists;
         let q = 10 * Math.pow(clamp(1 - e.err / 1.1, 0, 1), 1.1);
         q += (d.power - 0.7) * 1.4;
         if (e.cannonball) q = 1.5 + d.power;
         if (e.flat) q = Math.min(q, 1.5);
         if (e.rip) q = Math.max(q, 9.4);
+        if (wrongDive) q = Math.min(q, WRONG_DIVE_CAP);
+        else if (wrongTwist) q -= TWIST_DEDUCT;
         const s = this._score(this._judges(clamp(q, 0, 10)), dd);
         // ---- the verdict, while the water settles
         const somName = this._diveName(e);
-        if (e.rip) {
+        const cm = g.commentary;
+        if (wrongDive) {
+            g.hud.stamp("Off the sheet", { tone: TONE.bad, sub: `Declared ${sheet.code}, turned ${soms(turned) || "none"}`, size: "lg" });
+            g.audio.aww();
+            cm.say(cm.pick([`That's not the dive on the sheet! The judges mark ${cm.name(c)} right down.`, `${sheet.code} was declared. That was something else. Oh dear.`]), 3);
+            if (c.isPlayer) {
+                g.hype.add(-0.3);
+                this.bump("offSheet");
+            }
+        } else if (wrongTwist) {
+            g.hud.stamp(e.halfTwists > sheet.twists ? "Undeclared twist" : "Missed the twist", { tone: TONE.bad, sub: "Two off every card", size: "md" });
+            g.audio.aww();
+        } else if (e.rip) {
             g.hud.stamp("Rip entry", { tone: TONE.great, sub: "Not a drop", size: "xl" });
             g.audio.cheer(1.2, 3);
             this.pool.crowd.cheer(1.2, 0.5);
@@ -502,7 +695,8 @@ export class Diving extends FieldEvent {
             g.hud.stamp(e.err > 0.5 ? "Over the top" : "A little splash", { tone: TONE.paper, sub: somName, size: "md" });
         }
         if (c.isPlayer) {
-            this.stats.bestSomersaults = Math.max(this.stats.bestSomersaults ?? 0, e.flat || e.cannonball ? 0 : e.somersaults);
+            this.stats.bestSomersaults = Math.max(this.stats.bestSomersaults ?? 0, e.flat || e.cannonball || wrongDive ? 0 : e.somersaults);
+            if (!wrongDive && !wrongTwist && sheet.dive.id === "risky" && q >= 7) this.bump("riskyHit");
             if (e.flat) this.bump("flops");
         }
         await this.wait(0.9);
@@ -518,7 +712,7 @@ export class Diving extends FieldEvent {
         g.fx.burst("splash", new Vector3(d.com.x + 0.4, 0.05, TOWER.z), 16, 0.2, 0.5);
         g.cam.shot({ position: new Vector3(d.com.x + 4.4, 1.5, 6.8), target: new Vector3(d.com.x + 0.7, -0.35, 0), fov: 0.6 }, true);
         g.cam.stiffness = 0.6;
-        this._showJudges(c, somName, s);
+        this._showJudges(c, `${sheet.code} · ${somName}`, s);
         g.audio.blip(1.2);
         await this.wait(3.2);
         g.hud.custom("judges", null);
@@ -545,7 +739,7 @@ export class Diving extends FieldEvent {
             { class: "judges" },
             h("div", { class: "jd-title" }, `${this.short(c)}  ·  ${name}`),
             h("div", { class: "jd-cards" }, ...cards),
-            h("div", { class: "jd-total" }, h("span", {}, `${s.raw.toFixed(1)} × ${s.dd.toFixed(1)}`), h("b", {}, s.total.toFixed(2)))
+            h("div", { class: "jd-total" }, h("span", {}, `${s.raw.toFixed(1)} × ${ddText(s.dd)}`), h("b", {}, s.total.toFixed(2)))
         );
         panel.style.setProperty("--tone", tone);
         this.game.hud.custom("judges", panel);

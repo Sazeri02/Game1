@@ -27,6 +27,8 @@ const CROSS = { from: 11, to: 6.5 } as const;
 const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
 const TIME_SQUEEZE = 2.2; // flight plays faster than real physics (same range)
+/** Wind along the throw for one attempt (m/s, + tail). */
+const windDraw = (): number => (Math.random() * 2 - 1) * 2.4;
 
 interface Throw {
     c: Competitor;
@@ -100,7 +102,7 @@ export class Javelin extends FieldEvent {
         this.game.renderer.removeShadowCaster(this._javelin);
         this._javelin.dispose();
         this._trail?.dispose();
-        this.lines?.dispose();
+        this.disposeField();
         for (const p of this._props) p.dispose();
         this.game.hud.speedlines(0);
         this._runup?.dispose();
@@ -110,7 +112,10 @@ export class Javelin extends FieldEvent {
     protected simulate(c: Competitor): number {
         const nerve = trait(c, "nerve");
         if (Math.random() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
-        return Math.max(55, 74 + 19 * c.skill + difficultyFactor(this.game) * 4 + noise() * 3.5 * (1 - 0.35 * nerve));
+        // the same wind draw as a live attempt. Fitted from the live rival steer and aero: a
+        // headwind lifts the spear a little, a tailwind costs more the faster the thrower
+        const wind = windDraw();
+        return Math.max(55, 71 + 19 * c.skill + difficultyFactor(this.game) * 3 - wind * (0.05 + 0.25 * c.skill) + noise() * 3.5 * (1 - 0.35 * nerve));
     }
 
     protected async script(): Promise<void> {
@@ -160,7 +165,7 @@ export class Javelin extends FieldEvent {
             cross: false,
             crossFrom: 0,
             crossSteps: 0,
-            wind: (Math.random() * 2 - 1) * 2.4,
+            wind: windDraw(),
             gust: Math.random() * 6,
             alpha: 0,
             stalled: false,
@@ -323,7 +328,7 @@ export class Javelin extends FieldEvent {
                     this._slow = true;
                     g.slowMo(0.3, 0.6);
                 }
-                if (!t.foul) this.trackLines(Math.hypot(t.pos.x - ARC_CX, t.pos.z - JV.z) - JV.arcRadius);
+                if (!t.foul) this.trackLines(Math.hypot(t.pos.x - ARC_CX, t.pos.z - JV.z) - JV.arcRadius, t.pos);
                 if (t.pos.y <= 0.35 && t.vel.y < 0) this._land(t, pitch);
                 break;
             }
@@ -404,8 +409,8 @@ export class Javelin extends FieldEvent {
 
     /**
      * Pitch control (real time): → raises the nose, ← lowers it; hands off and the spear trims back
-     * nose-down. In a stall the nose falls on its own. Rivals fly a steady angle by skill; the bot
-     * holds the middle of the lift band.
+     * nose-down. In a stall the nose falls on its own. Rivals fly an angle of attack set by skill,
+     * reading the wind by skill and nerve; the bot holds the middle of the lift band.
      */
     private _steer(t: Throw, dt: number): void {
         const g = this.game;
@@ -420,8 +425,12 @@ export class Javelin extends FieldEvent {
             t.alpha = clamp(t.alpha, -8, 22);
             this._aero?.update(this._windNow(t), this._alphaAir(t), t.stalled);
         } else {
+            // rivals fly the lift band against the moving air: how much of the gust they read and
+            // trim out is skill and nerve (a poor read climbs into the stall in a headwind)
             const want = 2.5 + 5 * t.c.skill;
-            t.alpha += (want - t.alpha) * (1 - Math.exp(-rdt * 3));
+            const read = clamp(0.3 + 0.6 * t.c.skill + 0.15 * trait(t.c, "nerve"), 0, 1);
+            const gust = this._alphaAir(t) - t.alpha;
+            t.alpha += (want - read * gust - t.alpha) * (1 - Math.exp(-rdt * 3));
         }
     }
 

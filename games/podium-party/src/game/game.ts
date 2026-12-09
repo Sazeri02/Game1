@@ -197,6 +197,7 @@ export class Game {
         }
         this.fx.setTimeScale(this._paused ? 0 : this.timeScale);
         this.fx.update(this._hitStop > 0 ? 0 : realDt);
+        this.ui.hud.tick(realDt);
 
         if (this._event && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
             this.pause();
@@ -273,6 +274,15 @@ export class Game {
             print.slip = Math.max(print.slip, 1 + 3.5 * s);
             if (opts.flash) print.flash = Math.max(print.flash, 0.35 + 0.3 * s);
         }
+    }
+
+    /**
+     * A rhythm cue on the audio clock (zero latency): `ahead` is game time until the beat lands.
+     * It is scheduled sample-accurately once it comes inside the audio lookahead, once per `key`.
+     */
+    public beat(key: string, ahead: number, play: (at: number) => void): void {
+        if (this._paused || this._hitStop > 0 || this.replay.playing || ahead < 0) return;
+        this.audio.cue(key, ahead, this.timeScale * Math.max(1, this.fastForward), play);
     }
 
     /** Briefly slow time (e.g. photo finishes, big landings). */

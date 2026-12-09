@@ -1,19 +1,24 @@
-import { Vector3 } from "../engine/babylon";
+import { Color3, CreatePlane, CreateSphere, DynamicTexture, Matrix, Mesh, StandardMaterial, Vector3, type Observer, type Scene } from "../engine/babylon";
 import type { ClipName } from "../anim/clips";
 import { PALETTE } from "../engine/look";
 import { FieldLines, type TargetSpec } from "../world/broadcast";
 import type { Competitor } from "../game/types";
 import type { ReplayRequest } from "../game/replay";
 import { SportEvent } from "./base";
-import { flagDataUrl } from "../game/nations";
+import { drawFlag, flagDataUrl } from "../game/nations";
 import { TONE } from "../ui/tone";
+import { h } from "../ui/ui";
 import { RetakeCard } from "../ui/retake";
 import { bustLine, pickLine } from "../game/rivals";
+import { Hype } from "../game/hype";
 
-/** Crowd bands a retake costs (of five). */
-const RETAKE_COST = 2;
+/** Crowd bands a retake costs (of five): it competes with a banked SHOWTIME, which needs all five. */
+const RETAKE_COST = Hype.RETAKE;
 /** Seconds the offer stays on the table. */
 const RETAKE_TIME = 5;
+/** A flight path: seconds since the implement (or jumper) left, and where it was. */
+type Path = { t: number; p: Vector3 }[];
+
 /** Test harness: the automated player calls for a retake whenever it is offered (URL flag `?retake=1`). */
 const BOT_RETAKE = new URLSearchParams(location.search).get("retake") === "1";
 
@@ -41,6 +46,18 @@ export abstract class FieldEvent extends SportEvent {
     protected reactShots = true;
     /** Per-event direction for the replay director (e.g. the hammer is filmed from the open side of the cage). */
     protected replayExtra: Partial<ReplayRequest> = {};
+    /** Size (m) of the ghost's flag disc, for the event's camera distances. */
+    protected ghostSize = 1.2;
+    /** Where the ghost rides relative to the recorded flight. */
+    protected ghostOffset = new Vector3(0, 0, 0);
+    /** Caption on the freeze-frame picture-in-picture of a live rival's attempt. */
+    protected pipLabel = "Release";
+    /** Every valid live flight is recorded; a competitor's best becomes their ghost. */
+    private readonly _ghosts = new Map<string, { path: Path; mark: number }>();
+    private _flight: Path | null = null;
+    private _flightT0 = 0;
+    private _ghost: { c: Competitor; path: Path; mark: number; mesh: Mesh; dots: Mesh; times: number[] } | null = null;
+    private _pip: { frames: { t: number; cv: HTMLCanvasElement }[]; i: number; obs: Observer<Scene> | null; c: Competitor; tag: HTMLElement | null; until: number } | null = null;
     /** The commentator's lines over the broadcast replay of a human attempt. */
     protected replayLines: { ok: string[]; foul: string[] } = { ok: ["Another look at that."], foul: ["Let's see where that went wrong."] };
 
@@ -101,20 +118,202 @@ export abstract class FieldEvent extends SportEvent {
     }
 
     protected addMark(c: Competitor, v: number): void {
+        const prev = this.best(c);
         const list = this.marks.get(c.id) ?? [];
         list.push(v);
         this.marks.set(c.id, list);
+        // a new best keeps its flight as the competitor's ghost
+        this.game.hud.custom("ghost", null);
+        if (this._flight && c === this._linesCompetitor) {
+            if (isFinite(v) && !(v <= prev) && this._flight.length > 3) this._ghosts.set(c.id, { path: this._flight, mark: v });
+            this._flight = null;
+        }
+        const pip = this._pip;
+        if (pip?.c === c && pip.tag) {
+            pip.tag.textContent = isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : "Foul";
+            pip.tag.classList.toggle("foul", !isFinite(v));
+            pip.until = this.time + 2;
+        }
     }
 
     public override update(dt: number, realDt: number): void {
         super.update(dt, realDt);
         this.lines?.update(realDt);
+        if (this._ghost?.mesh.isEnabled()) this._placeGhost(this.time - this._flightT0);
+        if (this._pip?.until && this.time > this._pip.until) this._closePip();
+    }
+
+    /** Lines, ghost and picture-in-picture away (from the event's dispose). */
+    protected disposeField(): void {
+        this.lines?.dispose();
+        this._clearGhost();
+        this._closePip();
+    }
+
+    // ------------------------------------------------------------------ ghosts
+
+    /** A flag disc for a competitor's ghost: their nation printed in an ink ring, half see-through. */
+    private _ghostDisc(o: Competitor): Mesh {
+        const scene = this.game.scene;
+        const tex = new DynamicTexture("ghostFlag", { width: 128, height: 128 }, scene, true);
+        const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+        ctx.clearRect(0, 0, 128, 128);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(64, 64, 56, 0, Math.PI * 2);
+        ctx.clip();
+        drawFlag(ctx, o.nation, -22, 8, 172, 112);
+        ctx.restore();
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.beginPath();
+        ctx.arc(64, 64, 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = PALETTE.paper;
+        ctx.beginPath();
+        ctx.arc(64, 64, 51, 0, Math.PI * 2);
+        ctx.stroke();
+        tex.hasAlpha = true;
+        tex.update(true);
+        const mat = new StandardMaterial("ghostMat", scene);
+        mat.disableLighting = true;
+        mat.diffuseColor = new Color3(0, 0, 0);
+        mat.specularColor = new Color3(0, 0, 0);
+        mat.emissiveColor = new Color3(0, 0, 0);
+        mat.emissiveTexture = tex;
+        mat.opacityTexture = tex;
+        mat.alpha = 0.72;
+        mat.backFaceCulling = false;
+        const m = CreatePlane("ghost", { size: this.ghostSize }, scene);
+        m.material = mat;
+        m.billboardMode = Mesh.BILLBOARDMODE_ALL;
+        m.metadata = { noInk: true };
+        m.isPickable = false;
+        m.setEnabled(false);
+        return m;
+    }
+
+    /**
+     * The ghost's line of flight as butter dots, a few to a disc's width: thin instances of one mesh,
+     * drawn in as the ghost travels, so the arc to beat stays on screen when the disc does not.
+     */
+    private _ghostDots(path: Path): { dots: Mesh; times: number[] } {
+        const scene = this.game.scene;
+        const dots = CreateSphere("ghostDots", { diameter: this.ghostSize * 0.12, segments: 4 }, scene);
+        const mat = new StandardMaterial("ghostDotMat", scene);
+        mat.disableLighting = true;
+        mat.emissiveColor = Color3.FromHexString(PALETTE.butter);
+        mat.specularColor = new Color3(0, 0, 0);
+        mat.alpha = 0.85;
+        dots.material = mat;
+        dots.metadata = { noInk: true };
+        dots.isPickable = false;
+        const step = this.ghostSize * 0.6;
+        const buf: number[] = [];
+        const times: number[] = [];
+        let run = step;
+        const m = new Matrix();
+        for (let i = 1; i < path.length; i++) {
+            run += Vector3.Distance(path[i - 1].p, path[i].p);
+            if (run < step) continue;
+            run = 0;
+            const p = path[i].p.add(this.ghostOffset);
+            Matrix.TranslationToRef(p.x, p.y, p.z, m);
+            m.copyToArray(buf, buf.length);
+            times.push(path[i].t);
+        }
+        dots.thinInstanceSetBuffer("matrix", new Float32Array(buf), 16, true);
+        dots.thinInstanceCount = 0;
+        dots.alwaysSelectAsActiveMesh = true;
+        dots.setEnabled(false);
+        return { dots, times };
+    }
+
+    private _clearGhost(): void {
+        this.game.hud.custom("ghost", null);
+        if (!this._ghost) return;
+        this._ghost.mesh.dispose(false, true);
+        this._ghost.dots.dispose(false, true);
+        this._ghost = null;
+    }
+
+    private _placeGhost(t: number): void {
+        const { path, mesh, dots, times } = this._ghost!;
+        let n = 0;
+        while (n < times.length && times[n] <= t) n++;
+        dots.thinInstanceCount = n;
+        let i = 0;
+        while (i < path.length - 2 && path[i + 1].t < t) i++;
+        const a = path[i];
+        const b = path[i + 1] ?? a;
+        const u = Math.max(0, Math.min(1, (t - a.t) / Math.max(1e-4, b.t - a.t)));
+        Vector3.LerpToRef(a.p, b.p, u, mesh.position);
+        mesh.position.addInPlace(this.ghostOffset);
+    }
+
+    // ------------------------------------------------------------------ picture-in-picture
+
+    /**
+     * A live rival's attempt: keep the last half second of finished frames (print pass and all)
+     * so the release can be pinned in a broadcast inset while the cameras follow the flight.
+     */
+    private _startPip(c: Competitor): void {
+        this._closePip();
+        const g = this.game;
+        const src = g.renderer.engine.getRenderingCanvas()!;
+        const w = 480;
+        const hgt = Math.round((w * src.height) / Math.max(1, src.width));
+        const frames = Array.from({ length: 10 }, () => {
+            const cv = document.createElement("canvas");
+            cv.width = w;
+            cv.height = hgt;
+            return { t: -1, cv };
+        });
+        const pip: NonNullable<FieldEvent["_pip"]> = { frames, i: 0, obs: null, c, tag: null, until: 0 };
+        let n = 0;
+        pip.obs = g.scene.onAfterRenderObservable.add(() => {
+            if (n++ % 2) return;
+            const f = frames[pip.i++ % frames.length];
+            f.cv.getContext("2d")!.drawImage(src, 0, 0, w, hgt);
+            f.t = this.time;
+        });
+        this._pip = pip;
+    }
+
+    /** The flight has begun: pin the frame from just before it as the inset. */
+    private _freezePip(): void {
+        const pip = this._pip;
+        if (!pip?.obs) return;
+        this.game.scene.onAfterRenderObservable.remove(pip.obs);
+        pip.obs = null;
+        const shot = pip.frames.filter((f) => f.t >= 0 && f.t <= this.time - 0.22).sort((a, b) => b.t - a.t)[0] ?? pip.frames.filter((f) => f.t >= 0).sort((a, b) => a.t - b.t)[0];
+        if (!shot) return this._closePip();
+        const c = pip.c;
+        pip.tag = h("span", { class: "tag" }, this.pipLabel);
+        const el = h("div", { class: "pip" }, shot.cv, h("div", { class: "pip-cap" }, h("img", { src: this.flag(c), alt: "" }), h("span", { class: "nm" }, this.short(c)), pip.tag));
+        this.game.hud.custom("pip", el);
+    }
+
+    private _closePip(): void {
+        const pip = this._pip;
+        if (!pip) return;
+        if (pip.obs) this.game.scene.onAfterRenderObservable.remove(pip.obs);
+        this._pip = null;
+        this.game.hud.custom("pip", null);
     }
 
     /** Lays out what this attempt has to beat: the game record, the leader, your best. */
     protected prepareLines(c: Competitor): void {
         if (!this.lines) return;
         this._linesCompetitor = c;
+        // the ghost to chase: the best recorded live flight by anyone else
+        this._flight = null;
+        this._clearGhost();
+        let pick: [string, { path: Path; mark: number }] | null = null;
+        for (const e of this._ghosts) if (e[0] !== c.id && (!pick || e[1].mark > pick[1].mark)) pick = e;
+        const who = pick && this.field.find((o) => o.id === pick![0]);
+        if (pick && who) this._ghost = { c: who, ...pick[1], mesh: this._ghostDisc(who), ...this._ghostDots(pick[1].path) };
         const specs: TargetSpec[] = [];
         const rec = this.game.save.record(this.info.id).value;
         if (isFinite(rec)) specs.push({ id: "record", label: "Game record", value: `${rec.toFixed(2)} m`, at: rec, color: PALETTE.butter });
@@ -136,9 +335,24 @@ export abstract class FieldEvent extends SportEvent {
      * Feed the live distance of the attempt in flight. Passing a line lights it up, and for a
      * human the crowd reacts and the line is called out.
      */
-    protected trackLines(d: number): void {
+    protected trackLines(d: number, pos?: Vector3): void {
         const c = this._linesCompetitor;
         if (!this.lines || !c) return;
+        if (pos) {
+            if (!this._flight) {
+                // the flight starts: record it, launch the ghost alongside, pin the rival's release
+                this._flight = [];
+                this._flightT0 = this.time;
+                if (this._ghost) {
+                    this._ghost.mesh.setEnabled(true);
+                    this._ghost.dots.setEnabled(true);
+                    const gc = this._ghost.c;
+                    this.game.hud.custom("ghost", h("div", { class: "ghost-chip" }, h("span", { class: "lbl" }, "Ghost"), h("img", { src: this.flag(gc), alt: "" }), h("span", { class: "nm" }, this.short(gc)), h("span", { class: "v" }, `${this.formatMark(this._ghost.mark)}${this.unitSuffix}`)));
+                }
+                if (!c.isPlayer) this._freezePip();
+            }
+            this._flight.push({ t: this.time - this._flightT0, p: pos.clone() });
+        }
         for (const spec of this.lines.track(d)) {
             const g = this.game;
             g.audio.blip(spec.id === "record" ? 1.6 : spec.id === "leader" ? 1.35 : 1.15);
@@ -187,7 +401,10 @@ export abstract class FieldEvent extends SportEvent {
             await this._cutaways(elsewhere);
             for (const rv of live) {
                 this.prepareLines(rv);
+                if (this.lines) this._startPip(rv);
                 const v = await this._watchRival(() => this.attempt(rv, true));
+                // a foul never flew: no inset
+                if (this._pip?.obs) this._closePip();
                 this._callMark(rv, v);
                 this.addMark(rv, v);
                 this.showBoard();
@@ -197,7 +414,11 @@ export abstract class FieldEvent extends SportEvent {
                 if (this.game.party) this.game.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
                 this.prepareLines(me);
                 let v = await this.attempt(me, false);
-                if (await this._offerRetake(me, v)) v = await this.attempt(me, false);
+                if (await this._offerRetake(me, v)) {
+                    // a clean take: fresh lines and the ghost back on its mark
+                    this.prepareLines(me);
+                    v = await this.attempt(me, false);
+                }
                 this._callMark(me, v);
                 this.addMark(me, v);
                 this.showBoard();
@@ -247,7 +468,7 @@ export abstract class FieldEvent extends SportEvent {
      */
     private async _offerRetake(me: Competitor, v: number): Promise<boolean> {
         const g = this.game;
-        if (g.party || this._retaken || g.hype.value < RETAKE_COST) return false;
+        if (g.party || this._retaken || g.hype.active || g.hype.value < RETAKE_COST) return false;
         const mine = this.best(me);
         const rivals = this.field.filter((o) => o !== me).map((o) => this.best(o)).filter((x) => isFinite(x));
         const lead = rivals.length ? Math.max(...rivals) : NaN;
@@ -281,7 +502,7 @@ export abstract class FieldEvent extends SportEvent {
         if (!take) return false;
         this._retaken = true;
         this.bump("retakes");
-        g.hype.add(-RETAKE_COST);
+        g.hype.spend(RETAKE_COST);
         g.audio.bandHit();
         g.audio.whoosh(0.8, 0.4);
         g.hud.stamp("Retake", { tone: TONE.info, sub: "The crowd paid for another take", ms: 1500 });

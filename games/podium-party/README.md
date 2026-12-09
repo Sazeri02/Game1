@@ -57,6 +57,9 @@ Node 20+ is required.
 | Action (lean, jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
 | Diving: spring, tuck, open | hold / let go `Space` | hold / let go `X` | hold / let go ACTION |
 | Diving: half twist (when stretched out) | `←` / `→` | `A` / `B` | on-screen L / R |
+| Diving: Dive Sheet (before each round) | `←` / `→` pick, `↑` half twist, `Space` declare | `A` / `B`, `X` | L / R / DECLARE |
+| Archery: sight windage (before the draw) | hold `←` / `→` | `A` / `B` | hold L / R |
+| Call a banked SHOWTIME | `Shift` | Select / stick click | tap the hype stripe |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
 | Showboat (100 m, when clear late) | hold `Space` | hold `X` | hold ACTION |
@@ -66,7 +69,10 @@ Node 20+ is required.
 **2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
 Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Sprint, hurdles and swimming are
 head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
-*My Athlete → Player 2*.
+*My Athlete → Player 2*. The **Summer Games** can be played two-player too (*Players: 2P* on the Games
+card): both players and six rivals share one medal table (ties on medals go to placing points), the
+booth trades party banter, each race replays the head-to-head with the camera on whoever won, and the
+Games close on the highlight reel.
 
 ## Art direction
 
@@ -100,19 +106,23 @@ programme and the TV broadcast graphics.
   results board, and you keep a head-to-head record against each.
 * **Crowd hype** — the stripe under the scorebug lights up band by band from perfect moments (starts,
   take-offs, boards, releases, turns, strokes, tens) and cools on fouls and crashes. Five bands is
-  **SHOWTIME**: the crowd roars and for a few seconds every timing window is more forgiving and the bow
-  arm steadies. In a Summer Games, half the hype carries into the next event as momentum.
+  **SHOWTIME**, and it is banked: the crowd chants and the stripe reads *SHIFT: SHOWTIME* until you call
+  it (`Shift`, the pad's Select or a stick click, or a tap on the stripe). It burns all five bands over 8 s:
+  wider timing windows, +3 % speed for humans in races and run-ups, +0.25 DD at a dive's take-off, a wider
+  archery inner ten and the full fanfare. In a Summer Games, half the hype carries into the next event as
+  momentum.
 * **The retake** — hype is also money. After a foul or a bust in the long jump, javelin, hammer or
   diving, a clapperboard slate (*Director's call: RETAKE?*) offers a second take for two crowd bands:
   `Space` to roll it again, `→` to keep it, or let the five seconds run out. Once per event, solo play only.
-  So the risky plays (the hammer's greedy turn, showboating) don't just score: they buy insurance.
+  So the risky plays (the hammer's greedy turn, showboating) don't just score: they buy insurance. A retake
+  is not offered during SHOWTIME, and its slate warns you when it would spend a banked one.
 
 ![The director's retake slate](../../docs/screenshots/retake-slate.jpg)
 * **Showboating** — clear of the field late in the 100 m, hold action to play to the crowd: big hype,
   but you slow down and the rivals can catch you.
-* **Races stay races** — mid-race the solo field is drawn gently towards you (runners ahead ease off a
-  touch, runners behind find a little more); the last metres are untouched, so the finish is always
-  earned. Named rivals passing you (or being passed) get called by the commentary.
+* **Races stay races** — on Easy and Normal, mid-race the solo field is drawn gently towards you (runners
+  ahead ease off a touch, runners behind find a little more); the last metres are untouched, so the finish
+  is always earned. On Hard and Legend there is no pack drama at all: the rivals' traits decide the race. Named rivals passing you (or being passed) get called by the commentary.
 * **Something to beat** — every field attempt is laid out against the game record, the leader and your
   best, drawn on the ground; crossing one gets a call and a crowd reaction. Rival attempts can be
   fast-forwarded (`Space`), so a three-round final keeps moving.
@@ -131,11 +141,11 @@ programme and the TV broadcast graphics.
 | **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the gold is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
 | **110m Hurdles** | Tap on the beat to run. The `1-2-3-UP` pips count your strides between barriers: hold the **3-stride rhythm** for a speed and hype streak. `Space` to jump: hold through the jump and let go over the bar to **skim** it; hold too long and the trail leg drags it down. |
 | **Long Jump** | 3 rounds on a 26 m runway. Run on the beat; over the last three strides the **board finder** shows where your foot will strike, and three clean micro-steps give the *penultimate drop*. Plant on the board *and* on a beat, hold `Space` for the angle (~45°). In the air, alternate `←`/`→` for the **hitch-kick**, then `Space` for **Legs out!** |
-| **Javelin** | Run-up on the beat. Between 11 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. |
-| **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector; a chalk **beam on the grass** sweeps with the hammer and lights up inside the sector. **The greedy turn:** instead of letting go, press at the *bottom* of the swing for one more turn (up to three). Each one pushes the camera in and builds the bass, and gives more speed and hype, but a narrower window. Miss it and the hammer leaves at the wrong angle. |
+| **Javelin** | Run-up on the beat. Between 11 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. Rivals fly the lift band too and read the gusts by skill and nerve; the ones scored off camera throw in the same wind. The leader's best flight hangs in the air as a **ghost** with a dotted arc, and a live rival's throw plays back in a **picture-in-picture** box with the mark stamped on it. |
+| **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector; a chalk **beam on the grass** sweeps with the hammer and lights up inside the sector. **The greedy turn:** instead of letting go, press at the *bottom* of the swing for one more turn (up to three). Each one pushes the camera in and builds the bass, and gives more speed and hype, but a narrower window. Miss it and the hammer leaves at the wrong angle. A perfect throw with no greed lands around 84 m, enough on Normal; each greedy turn adds about 2.8 m, and on Legend that is how you win. |
 | **50m Freestyle** | Short course: two 25 m lengths with a bulkhead at the turn. Dive on the horn, stroke in rhythm with the timing ring, breathe before your oxygen runs out. At the wall, `Space` as the *FLIP* ring lights for a **flip turn**; keep holding to **streamline** and let go to break out as the glide meets your stroke speed. From 10 m out there is **no breathing**: hold it and every stroke surges, so breathe just before the mark. |
-| **10m Platform** | 3 dives. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
-| **Archery** | 2 ends × 3 arrows at 70 m. Draw, aim through the scope against breathing sway and wind, release; arrow-cam to the target. **Your heartbeat is the clock:** every beat thumps and knocks the sight (the ring swells and goes red), then it settles; loose the arrow in the quiet between beats with the sight still for a *BETWEEN BEATS* call and hype. Hold too long and you tire. |
+| **10m Platform** | 3 dives. Before each round fill in the **Dive Sheet**: *Safe* (103C, DD 1.9), *Balanced* (105C, 2.5) or *Risky* (107C, 3.1), optionally with a half twist (+0.2). The sheet sets the difficulty and the somersaults to turn, and a chip counts them in the air; a different dive from the one declared caps every judge at 2. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
+| **Archery** | 2 ends × 3 arrows at 70 m. Pennants down the range and a ribbon on the bow show the crosswind; before the draw, **hold `←`/`→` to click the sight into the wind** (0.5 m/s clicks). Draw, aim through the scope against breathing sway, release; arrow-cam to the target. **Your heartbeat is the clock:** each lub-dub thumps, inks the edge of the scope and kicks the sight; in the **diastolic lull** after it the ink clears, the arm settles and the crowd hushes. Loose in the lull for an *IN THE LULL* call and hype; loose on the beat and you flinch. The heart quickens the longer you hold. Rivals misread the wind by skill. |
 
 Rivals come from the named cast (see *Game design*); field events show a rival's attempt live each
 round (two from round 2: the leader and whoever is closest to you; fast-forwardable), and the cameras cut
@@ -224,7 +234,8 @@ life." / "Nine if they're any good."); during it Ray calls the race (rivals by n
 then, reacts to what he just said, with an event-specific line when it was a great or a terrible one ("The
 hurdle won. The hurdle always wins eventually."). Each voice has its own speaker tag and its own
 synthesised mumble (`audio.mumble`: formant-filtered buzzes with a sentence's pitch contour, no speech
-samples). Babs stays out of party games; the room is already talking.
+samples). In party games the pair trade party banter half the time ("They share a screen and nothing else
+today, Babs." / "Elbows off the controller, please. We can see you."), and Babs still reacts.
 
 ![Ray calls the field](../../docs/screenshots/booth-ray.jpg)
 ![Babs on the false start](../../docs/screenshots/booth-babs.jpg)
@@ -276,8 +287,8 @@ Every replay in a Summer Games is also quietly clipped (trimmed, thinned, props 
 **Highlights**: the five best moments of your Games, one per event at most, ranked by drama (fouls and
 faceplants, lead changes, records and hype all score) and played back in running order, across the
 stadium and the pool, under the house band's "highlights" theme. ESC skips the reel;
-*Settings -> Instant replays* off skips it entirely. It only exists in Summer Games, so party and quick
-play stay snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs events with the bot and captures it.
+*Settings -> Instant replays* off skips it entirely. It only exists in Summer Games (one or two players),
+so quick play stays snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs events with the bot and captures it.
 
 ![Highlights: the long jump clip](../../docs/screenshots/highlight-reel-longjump.jpg)
 ![Highlights: the swim finish](../../docs/screenshots/highlight-reel-swim.jpg)
@@ -403,8 +414,9 @@ is documented, with its open items and a handoff goal, in
 
 * AI rivals in field events and diving are still partly simulated: one or two per round are shown live, the rest
   appear as cutaway cards when something happens (a foul, a new lead).
-* Party mode (two players, one keyboard) runs all eight events (`node tools/partycheck.mjs` smoke-tests it) but is
-  the plain version: no warm-ups, no Babs in the booth, no highlight reel, no Director's Retake.
+* Party mode (two players, one keyboard) runs all eight events (`node tools/partycheck.mjs`) and a two-player
+  Summer Games (`node tools/gamescheck.mjs`), with banter, head-to-head replays and the highlight reel. It still
+  has no warm-ups and no Director's Retake (one keyboard, no one to ask).
 * Nothing in the audio (the house band, the booth mumbles, the heartbeat) has been auditioned by a human ear yet;
   every tempo, window and gain is a first guess verified only through the headless bot.
 * No online play yet (local 2-player only); audio is synthesised, there is no recorded sound.

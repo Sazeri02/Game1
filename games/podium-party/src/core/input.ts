@@ -5,8 +5,9 @@
  *   action       : jump, throw, release, shoot
  *   up / down    : menus, aim
  *   confirm/back : menus
+ *   showtime     : call a banked SHOWTIME (Shift, the pad's Select or a stick click)
  */
-export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p2l" | "p2r" | "p2a";
+export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p2l" | "p2r" | "p2a" | "showtime";
 
 /**
  * Solo play: every mash/action key works. Party (2 players, one keyboard):
@@ -30,6 +31,8 @@ const KEYMAP: Record<string, Action[]> = {
     KeyJ: ["left"],
     KeyK: ["right"],
     KeyL: ["action"],
+    ShiftLeft: ["showtime"],
+    ShiftRight: ["showtime"],
 };
 
 interface ActionState {
@@ -61,7 +64,7 @@ export class Input {
     public onAnyPress: ((a: Action) => void) | null = null;
 
     constructor() {
-        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p2l", "p2r", "p2a"];
+        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p2l", "p2r", "p2a", "showtime"];
         for (const a of all) {
             this._state.set(a, { down: false, pressed: false, released: false, pressedNext: false, releasedNext: false, pressTime: 0 });
             this._sources.set(a, new Set());
@@ -217,7 +220,10 @@ export class Input {
                 [5, ["right", R]], // RB
                 [6, ["left", L]], // LT
                 [7, ["right", R]], // RT
+                [8, ["showtime"]], // Select / Back
                 [9, ["pause"]], // Start
+                [10, ["showtime"]], // left stick click
+                [11, ["showtime"]], // right stick click
                 [12, ["up"]],
                 [13, ["down"]],
                 [14, ["aimLeft"]],

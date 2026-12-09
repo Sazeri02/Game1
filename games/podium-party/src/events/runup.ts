@@ -80,13 +80,19 @@ export class FieldRunup {
         }
         a.effort = clamp((st.speed / 10) * (0.4 + 0.6 * st.eff), 0, 1);
         if (a.expression !== "effort" && st.speed > 2) a.setExpression("effort");
+        // the strike sound is scheduled on the audio clock for the beat itself (zero latency)
+        if (st.tumbling <= 0) {
+            const n = Math.floor(st.steps) + 1;
+            const v = 0.6 + (st.speed / 12) * 0.6;
+            g.beat(`runup:${n}`, (n - st.steps) / st.cadence, (at) => g.audio.step(v, at));
+        }
         const foot = Math.floor(a.anim.params.phase * 2);
         if (foot !== this._lastFoot) {
             this._lastFoot = foot;
-            g.audio.step(0.6 + (st.speed / 12) * 0.6);
             if (st.speed < 7) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
         }
-        return st.speed;
+        // SHOWTIME carries you down the runway: +3 %
+        return st.speed * g.hype.speed;
     }
 
     /** How well was a press right now timed against the foot strike? */

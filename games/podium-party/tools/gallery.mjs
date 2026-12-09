@@ -24,16 +24,32 @@ const want = (k) => !only.length || only.includes(k);
 const low = args.includes("--low");
 mkdirSync(out, { recursive: true });
 
-// per event: which moments make the shot (phase + seconds in it), "who" = the probe below
+// The flag marshals (long jump, javelin, hammer) raise their flag after the Retake offer, and the
+// replay comes first, so no live camera holds them with it up. This check raises the white flag
+// and frames the marshal from the event's intro camera (offset from the marshal), to show they
+// face the field and the cameras with the cloth clear of the face.
+const MARSHAL_CAM = { longJump: [8.4, 3.2, 14.5], javelin: [-12.5, 4, 16.6], hammer: [-12.5, 4.5, 13.5] };
+const marshalShot = ([id, off]) => {
+    const g = window.__game;
+    const m = g.scene.getTransformNodeByName(`marshal-${id}`).position;
+    g.stadium.marshals.flag(id, true);
+    g.stadium.marshals.update(0.7); // the arm all the way up, without running the event on
+    const V = m.constructor; // Vector3 (copyFrom reads its private fields, plain objects won't do)
+    g.cam.shot({ position: new V(m.x + off[0], off[1], m.z + off[2]), target: new V(m.x, 1.3, m.z), fov: 0.42 }, true);
+};
+const marshal = (id, phase, off) => ({ phase, off, name: "marshal", setup: marshalShot, arg: [id, MARSHAL_CAM[id]] });
+
+// per event: which moments make the shot (phase + seconds in it), "who" = the probe below;
+// `setup` runs in the page just before the shot
 const EVENTS = {
     sprint: [{ phase: "set", off: 0.6, name: "blocks" }, { phase: "race", off: 3.2, name: "race" }],
     hurdles: [{ phase: "race", off: 2.9, name: "race" }],
-    longJump: [{ phase: "air", off: 0.25, name: "air" }, { phase: "land", off: 0.35, name: "land" }],
-    javelin: [{ phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }],
-    hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release", off: 0.42, name: "greed" }, { phase: "release", off: 0.9, name: "greed2" }, { phase: "release", off: 1.3, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }],
+    longJump: [{ phase: "air", off: 0.25, name: "air" }, { phase: "land", off: 0.35, name: "land" }, marshal("longJump", "land", 2.0)],
+    javelin: [{ phase: "rival", off: 5.6, name: "pip" }, { phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }, marshal("javelin", "stuck", 1.2)],
+    hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release1", off: 0.1, name: "greed" }, { phase: "release2", off: 0.1, name: "greed2" }, { phase: "release3", off: 0, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }, marshal("hammer", "landed", 1.2)],
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
-    archery: [{ phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
+    archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
 
 const browser = await chromium.launch({
@@ -47,7 +63,7 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => {
     if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 300));
 });
-await page.goto(`${base}/?manual=1&bot=1&greed=${opt("greed", "2")}${low ? "&quality=low" : ""}`);
+await page.goto(`${base}/?manual=1&bot=1&greed=${opt("greed", "3")}${low ? "&quality=low" : ""}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 240000 });
 await page.evaluate(() => window.__game.audio.unlock());
 const adv = (s, render = false) => page.evaluate(([s, r]) => window.__game.advance(s, 1 / 30, r), [s, render]);
@@ -63,6 +79,8 @@ async function shot(name) {
             .filter((e) => {
                 // full-frame print overlays (speed/focus lines, flashes) sit under everything by design
                 if (e.matches(".speedlines, .showtime-lines, .flash, .vignette")) return false;
+                // cards on their way out run on wall-clock timers, which the stepped clock outlasts
+                if (e.matches(".out")) return false;
                 const r = e.getBoundingClientRect();
                 const cs = getComputedStyle(e);
                 return r.width > 8 && r.height > 8 && cs.visibility !== "hidden" && cs.display !== "none" && +cs.opacity > 0.05;
@@ -107,7 +125,8 @@ const probe = () =>
         const j = cands[0];
         if (!j) return { phase: "none" };
         const mine = j.c ? j.c.isPlayer : !!j.p1;
-        return { phase: mine ? j.phase : "rival" };
+        // the hammer's release loops are split by greedy turn taken (release1..3)
+        return { phase: mine ? (j.phase === "release" && j.extra ? `release${j.extra}` : j.phase) : "rival" };
     });
 
 let outcome = null;
@@ -142,6 +161,7 @@ for (const [ev, targets] of Object.entries(EVENTS)) {
         for (const t of todo) {
             if (!t.done && t.phase === cur && inPhase >= t.off) {
                 t.done = true;
+                if (t.setup) await page.evaluate(t.setup, t.arg);
                 await shot(`${ev}-${t.name}`);
             }
         }
@@ -151,7 +171,8 @@ for (const [ev, targets] of Object.entries(EVENTS)) {
             await adv(0.05);
             await page.keyboard.up(k);
         }
-        await adv(0.1);
+        // the PiP inset is cut from rendered frames: render while a rival shot is still to come
+        await adv(0.1, cur === "rival" && todo.some((t) => !t.done && t.phase === "rival"));
         simT += 0.1;
         inPhase += 0.1;
     }

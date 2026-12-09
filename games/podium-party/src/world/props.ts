@@ -203,7 +203,8 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
     const steps: [number, number, string][] = [
         [0, 1.0, PALETTE.gold],
         [-1.6, 0.7, PALETTE.silver],
-        [1.6, 0.45, PALETTE.bronze],
+        // tall enough that the 3 plate reads from the wide shot
+        [1.6, 0.55, PALETTE.bronze],
     ];
     for (const [x, hgt, c] of steps) {
         g.box(x, hgt / 2, 0, 1.55, hgt, 1.4, hex(PALETTE.paper));
@@ -251,7 +252,7 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
         p.parent = root;
         p.metadata = { noInk: true };
     });
-    return { root, heights: [1.0, 0.7, 0.45] };
+    return { root, heights: [1.0, 0.7, 0.55] };
 }
 
 /** Medal on a ribbon. */
@@ -304,4 +305,98 @@ export function buildFlagPole(scene: Scene, nation: Nation, poleHeight = 6): { r
     flag.position.set(0.04, 1, 0);
     flag.metadata = { inkWeight: INK_WEIGHT.light };
     return { root, flag };
+}
+
+/** A wind cloth: a grid (uv.x runs hoist -> fly) tapering toward the fly, origin at the hoist. */
+function windCloth(scene: Scene, name: string, w: number, ht: number, taper: number, print: (ctx: CanvasRenderingContext2D) => void, amp: number, phase: number): { mesh: Mesh; wave: ClothWave } {
+    const g = new GeoBuilder();
+    const nx = 10;
+    const ny = 2;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) g.vertex((i / nx) * w, (j / ny - 0.5) * ht * (1 - taper * (i / nx)), 0, [1, 1, 1], i / nx, j / ny);
+    for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++) {
+            const a = j * (nx + 1) + i;
+            g.quad(a, a + 1, a + nx + 2, a + nx + 1);
+        }
+    const tex = new DynamicTexture(`${name}Print`, { width: 64, height: 32 }, scene, false);
+    print(tex.getContext() as unknown as CanvasRenderingContext2D);
+    tex.update();
+    const mat = new StandardMaterial(`${name}Mat`, scene);
+    mat.diffuseTexture = tex;
+    mat.emissiveColor = new Color3(0.5, 0.5, 0.5);
+    mat.specularColor = new Color3(0, 0, 0);
+    mat.backFaceCulling = false;
+    const wave = new ClothWave(mat, amp, phase);
+    const mesh = g.build(name, scene, mat);
+    mesh.hasVertexAlpha = false;
+    return { mesh, wave };
+}
+
+/**
+ * Archery range wind flags: butter pennants with a vermilion fly on thin ink poles
+ * (on the target stands and down both sides of the range), and a ribbon tied to the bow's upper
+ * limb. `set` streams them downwind: they swing round with the wind, stand out and snap harder
+ * in a strong one and droop on the pole in light air, so the wind reads through the scope.
+ */
+export class WindFlags {
+    /** Place this at the bow's upper limb every frame. */
+    public readonly ribbonRoot: TransformNode;
+    private readonly _roots: TransformNode[] = [];
+    private readonly _poles: Mesh[] = [];
+    private readonly _cloths: { mesh: Mesh; wave: ClothWave; droop: number; amp: number }[] = [];
+
+    constructor(scene: Scene, spots: { x: number; z: number; h: number; scale?: number }[]) {
+        const pennant = (ctx: CanvasRenderingContext2D) => {
+            // range yellow with a vermilion fly, so the tip's swing reads at 70 m
+            ctx.fillStyle = PALETTE.butter;
+            ctx.fillRect(0, 0, 64, 32);
+            ctx.fillStyle = PALETTE.vermilion;
+            ctx.fillRect(44, 0, 20, 32);
+        };
+        const poleMat = toonMaterial(scene, "windPole", { color: hex(PALETTE.ink) });
+        spots.forEach((s, i) => {
+            const root = new TransformNode(`windFlag${i}`, scene);
+            root.position.set(s.x, 0, s.z);
+            const k = s.scale ?? 1;
+            const pole = CreateCylinder(`windPole${i}`, { diameter: 0.04 * k, height: s.h, tessellation: 6 }, scene);
+            pole.material = poleMat;
+            pole.position.set(s.x, s.h / 2, s.z);
+            pole.metadata = { inkWeight: INK_WEIGHT.light };
+            const c = windCloth(scene, `windFlag${i}`, 0.75 * k, 0.4 * k, 0.75, pennant, 0.06, i * 1.9);
+            c.mesh.parent = root;
+            c.mesh.position.y = s.h - 0.22 * k;
+            c.mesh.metadata = { inkWeight: INK_WEIGHT.light };
+            this._roots.push(root);
+            this._poles.push(pole);
+            this._cloths.push({ mesh: c.mesh, wave: c.wave, droop: 1.15, amp: 0.07 * k });
+        });
+        // the bow's tell-tale: a long thin vermilion ribbon, light enough to lift in any air
+        this.ribbonRoot = new TransformNode("bowRibbon", scene);
+        const r = windCloth(scene, "bowRibbon", 0.42, 0.05, 0.3, (ctx) => {
+            ctx.fillStyle = PALETTE.vermilion;
+            ctx.fillRect(0, 0, 64, 32);
+        }, 0.03, 0.7);
+        r.mesh.parent = this.ribbonRoot;
+        r.mesh.metadata = { inkWeight: INK_WEIGHT.thin };
+        this._roots.push(this.ribbonRoot);
+        this._cloths.push({ mesh: r.mesh, wave: r.wave, droop: 1.05, amp: 0.03 });
+    }
+
+    /** Stream downwind: (dx, dz) is the wind in world metres/second along the ground. */
+    public set(dx: number, dz: number): void {
+        const yaw = Math.atan2(-dz, dx);
+        const speed = Math.hypot(dx, dz);
+        const stand = Math.min(1, speed / 4);
+        for (const n of this._roots) n.rotation.y = yaw;
+        for (const c of this._cloths) {
+            c.mesh.rotation.z = -c.droop * (1 - stand) - 0.08;
+            c.wave.amplitude = c.amp * (0.35 + 1.1 * stand);
+        }
+    }
+
+    public dispose(): void {
+        for (const c of this._cloths) c.mesh.dispose(false, true);
+        for (const m of this._poles) m.dispose();
+        for (const n of this._roots) n.dispose();
+    }
 }

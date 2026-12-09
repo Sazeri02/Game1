@@ -6,7 +6,7 @@ import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
-import { SportEvent, clamp, difficultyFactor, noise } from "./base";
+import { SportEvent, clamp, difficultyFactor, noise, pureRacing } from "./base";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
 import { TONE } from "../ui/tone";
@@ -147,7 +147,7 @@ export class Swimming extends SportEvent {
                 breathing: 0,
                 lastStroke: 0,
                 lastSide: null,
-                vTarget: 1.95 + 0.3 * c.skill + diff * 0.1 + noise() * 0.03,
+                vTarget: 1.82 + 0.3 * c.skill + diff * 0.05 + noise() * 0.03,
                 strokePhase: Math.random(),
                 celebrated: false,
                 splashT: 0,
@@ -301,7 +301,9 @@ export class Swimming extends SportEvent {
      */
     private async _raceReplay(): Promise<void> {
         const g = this.game;
-        const mine = this._swimmers.find((s) => this.isP1(s.c) && isFinite(s.time));
+        // a party replays the head-to-head: the camera stays with whichever player touched first
+        const done = this._swimmers.filter((s) => s.c.isPlayer && isFinite(s.time)).sort((a, b) => a.time - b.time);
+        const mine = g.party ? done[0] : done.find((s) => this.isP1(s.c));
         if (!mine || !g.replay.hasTake || this._touchAt === null) {
             g.replay.cancel();
             return;
@@ -310,9 +312,13 @@ export class Swimming extends SportEvent {
         const place = this._finishOrder.indexOf(mine);
         const ahead = this._finishOrder[place === 0 ? 1 : 0];
         const margin = ahead ? Math.abs(ahead.time - mine.time) : 0;
-        const gasp = this._gaspAt !== null && this._touchAt - this._gaspAt < 15;
+        const other = g.party ? done[1] : undefined;
+        const gasp = !other && this._gaspAt !== null && this._touchAt - this._gaspAt < 15;
         const close = margin < 0.1;
-        const lines = gasp
+        const w = mine.c.playerIndex ?? 1;
+        const lines = other
+            ? [`Player ${w} touches ${(other.time - mine.time).toFixed(2)} seconds clear of Player ${3 - w}.`, `Lane against lane. Here's where Player ${w} pulled away.`, `One length, two players, and Player ${w} owns the wall.`]
+            : gasp
             ? ["Out of air, and the pool knows it. Watch the shoulders go.", "That is the moment the lungs filed a complaint.", "Never breathe late. Here is why."]
             : place === 0
               ? close
@@ -327,7 +333,7 @@ export class Swimming extends SportEvent {
         await g.replay.play({
             focus: mine.a,
             reel: { event: this.info.id, score: 1 + (gasp ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.value * 0.15) },
-            title: `50m freestyle · ${mine.time.toFixed(2)}`,
+            title: `50m freestyle · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
             air: true,
@@ -356,6 +362,8 @@ export class Swimming extends SportEvent {
 
     protected tick(dt: number): void {
         const g = this.game;
+        // a party waits on the slower player: keep the winner's touch inside the replay buffer
+        if (g.party && this._touchAt !== null && g.replay.recording && g.replay.time > this._touchAt + 2) g.replay.stop();
         if (this._state !== "race" && this._state !== "post") return;
         const raceT = this.time - this._horn;
         this._pace?.update(raceT);
@@ -375,10 +383,10 @@ export class Swimming extends SportEvent {
         }
     }
 
-    /** Solo only: the field is drawn gently towards the player mid-length; the last 8 m are pure. */
+    /** Solo on Easy and Normal: the field is drawn gently towards the player mid-length; the last 8 m are pure. Hard and Legend swim pure. */
     private _packDrama(s: Swimmer): number {
         const me = this._me;
-        if (this.game.party || !me || me.phase !== "swim") return 1;
+        if (this.game.party || pureRacing(this.game) || !me || me.phase !== "swim") return 1;
         const k = clamp((s.x - POOL.startX - 12) / 10, 0, 1) * clamp((TOUCH_X - 8 - s.x) / 8, 0, 1);
         return 1 + k * clamp((me.x - s.x) * 0.012, -0.015, 0.02);
     }
@@ -499,7 +507,10 @@ export class Swimming extends SportEvent {
                 }
                 if (s.phase !== "swim") break;
                 s.v -= DRAG * s.v * s.v * dt * (isP ? 1 : 0);
-                s.x += s.v * dt;
+                // a human who stops stroking still paddles home (a party never waits forever)
+                if (isP) s.v = Math.max(s.v, 0.6);
+                // SHOWTIME carries the humans: +3 % through the water
+                s.x += s.v * dt * (isP ? g.hype.speed : 1);
                 if (!s.turned) {
                     const dw = TURN_X - s.x;
                     // rivals flip on their own judgement (skill sets how close they get it)
@@ -671,6 +682,9 @@ export class Swimming extends SportEvent {
         const dw = TURN_X - s.x;
         const toGo = TOUCH_X - s.x;
         const holdZone = s.turned && toGo < HOLD_ZONE;
+        // the stroke ring's metronome: a dry tock on the instant the next stroke is due, scheduled
+        // on the audio clock so it is never a frame late
+        if (!ctl.bot) g.beat(`stroke:${s.c.id}:${s.lastStroke.toFixed(4)}`, s.lastStroke + IDEAL - this.time, (at) => g.audio.tock(s.c.playerIndex === 2 ? 0.84 : 1, 0.07, at));
         // the final stretch: no breathing from the 10 m mark and the stroke surges while the air lasts
         if (holdZone && !s.surgeCalled) {
             s.surgeCalled = true;
@@ -780,7 +794,8 @@ export class Swimming extends SportEvent {
                 this.bump("heldToWall");
             }
         }
-        if (this.isP1(s.c)) {
+        // the replay ends on the first human hand on the wall (either player's, in a party)
+        if (g.party ? s.c.isPlayer && this._touchAt === null : this.isP1(s.c)) {
             this._touchAt = g.replay.time;
             g.replay.mark(place === 1 ? "FIRST TO THE WALL" : "THE TOUCH", { cam: "tele", slow: 0.3, hold: 1.4, core: 0.9, fx: () => g.audio.splash(0.5) });
         }

@@ -26,7 +26,9 @@ const TURNS = 4;
 /** The greed turn: press at the bottom of the swing instead of letting go at the top. */
 const GREED_WINDOW = 0.34;
 const GREED_MAX = 3;
-const GREED_BOOST = 0.55;
+const GREED_BOOST = 0.28;
+/** Release speed per unit of hand speed: a perfect throw with no greed lands ~84 m, each greedy turn adds ~2.8 m. */
+const RELEASE_K = 0.955;
 /** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
 const BOT_GREED = Number(new URLSearchParams(location.search).get("greed") ?? 0);
 const TIME_SQUEEZE = 2.0;
@@ -180,7 +182,7 @@ export class Hammer extends FieldEvent {
     public dispose(): void {
         this.game.renderer.removeShadowCaster(this._ball);
         this._trail?.dispose();
-        this.lines?.dispose();
+        this.disposeField();
         for (const m of [this._ball, this._wire, this._handle, this._cone, ...this._props]) m.dispose();
         this._coneMat.diffuseTexture?.dispose();
         this._coneMat.dispose();
@@ -404,12 +406,16 @@ export class Hammer extends FieldEvent {
                     } else {
                         s.releaseLoops++;
                         g.audio.swish(1);
-                        // the build thumps on every pass through the bottom once greed is in play
-                        if (isP && s.extra > 0) {
-                            g.audio.boom(s.extra);
-                            g.cam.shake(0.03 * s.extra, 0.2);
-                        }
+                        if (isP && s.extra > 0) g.cam.shake(0.03 * s.extra, 0.2);
                     }
+                }
+                // the build thumps on every pass through the bottom once greed is in play: each pass
+                // is predicted from the spin and scheduled on the audio clock, so it lands on the ball
+                if (isP && s.phase === "release" && s.extra > 0 && s.releaseLoops > s.greedLoop) {
+                    const lap = Math.floor((s.angle - LOW_ANGLE) / (Math.PI * 2)) + 1;
+                    const ahead = (LOW_ANGLE + lap * Math.PI * 2 - s.angle) / Math.max(1, s.omega);
+                    const lv = s.extra;
+                    g.beat(`boom:${s.c.id}:${lap}`, ahead, (at) => g.audio.boom(lv, at));
                 }
                 s.omega = Math.min(s.omega, 17.5 + GREED_BOOST * s.extra);
                 this._placeHammer(s);
@@ -432,7 +438,10 @@ export class Hammer extends FieldEvent {
                     const after = wrap(s.angle - RELEASE_ANGLE - aim);
                     const crossed = before < 0 && after >= 0 && after - before < Math.PI;
                     const greedWin = GREED_WINDOW * Math.pow(0.78, s.extra) * g.hype.window;
-                    if (isP && g.input.bot && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops && Math.abs(dLow) < 0.1) this._greed(s, dLow);
+                    // the test bot takes its greedy turn as the hammer sweeps through the bottom (a fast
+                    // spin can step clean over a fixed window between two frames)
+                    const lowSwept = wrap(prev - LOW_ANGLE) < 0 && dLow >= 0 && dLow - wrap(prev - LOW_ANGLE) < Math.PI;
+                    if (isP && g.input.bot && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops && (Math.abs(dLow) < 0.1 || lowSwept)) this._greed(s, dLow);
                     if (isP && !g.input.bot && g.input.pressed("action")) {
                         if (s.extra < GREED_MAX && s.greedLoop !== s.releaseLoops && Math.abs(dLow) < greedWin) this._greed(s, dLow);
                         else this._release(s, dRel);
@@ -458,7 +467,7 @@ export class Hammer extends FieldEvent {
                     this._slow = true;
                     g.slowMo(0.35, 0.55);
                 }
-                if (!s.foul) this.trackLines(Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z));
+                if (!s.foul) this.trackLines(Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z), s.pos);
                 if (s.pos.y <= 0.12) this._land(s);
                 break;
             }
@@ -499,7 +508,7 @@ export class Hammer extends FieldEvent {
         s.t = 0;
         const elev = (42 * Math.PI) / 180;
         // clean releases near the centre line get a little extra
-        let v = s.omega * RADIUS * (1 + 0.05 * Math.max(0, 1 - Math.abs(dev) / SECTOR_HALF));
+        let v = s.omega * RADIUS * RELEASE_K * (1 + 0.05 * Math.max(0, 1 - Math.abs(dev) / SECTOR_HALF));
         if (!s.c.isPlayer) {
             // rivals throw to a skill-based mark (frame-rate independent); fouls go wide
             const m = this.simulate(s.c);

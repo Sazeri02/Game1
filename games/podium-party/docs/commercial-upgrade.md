@@ -2,7 +2,9 @@
 
 This file records the upgrade pass toward a commercial-quality release: what was built, how it
 was checked, what is still open, and how the next person should carry on. It covers the commits
-from `343cc33` to the end of branch `claude/modest-goodall-62x4ps`, merged into `master`.
+from `343cc33` to the end of branch `claude/modest-goodall-62x4ps`, merged into `master`, and
+the continuation pass on branch `claude/laughing-rubin-zqjtnz` (§2.7), which finished the event,
+hype, rivals, audio, 2P and balance items.
 
 The goal was a game where every frame reads as a 1970s screen-printed sports broadcast
 (`PALETTE` and the print pass in `src/engine/look.ts`), and where each event asks for a
@@ -24,7 +26,7 @@ distinct, learnable skill.
 | Characters | Ten hairstyles rebuilt from layered, tapered locks with a clean nape hairline | Done |
 | Characters | Posed hands (relaxed, fist, open or wave, grip); faces for grit, gasp, squint, shock and grin | Done |
 | Characters | Tapered limbs | Done, as part of the sculpt pass in `609b6de` |
-| Characters | Replace `three` with native Babylon to cut the bundle | **Not started** (optional item) |
+| Characters | Replace `three` with native Babylon to cut the bundle | **Not started** (optional item; skipped in the continuation pass) |
 | World | Title framed on thirds; menu clear of athletes; boards, markers and marshals only in their own event; SPACE Skip chip bottom-right | Done |
 | World | Podium `1/2/3` numerals, 1970s stripe trim, waving cloth flags | Done |
 | World | Mown grass stripes, chalk sector wash, raked sand pit with craters and footprints, javelin pocks, hammer divots | Done |
@@ -36,13 +38,14 @@ distinct, learnable skill.
 | Events | Long jump: 26 m runway, micro-stride board finder over the last 3 steps, hitch-kick in the air | Done |
 | Events | Javelin: crossover steps in the final metres; wind vane; pitch control with lift and stall | Done |
 | Events | Hammer: greedy-turn camera push and bass build; sector beam on the grass | Done |
-| Events | 50 m free: flip turn, streamline breakout, breath-hold surge over the last 10 m | Done; tested only with the bot (gallery and party check). See §5. |
-| Events | 10 m dive: Dive Sheet before each round (Safe / Balanced / Risky DD) | **Not started** |
-| Events | Archery: wind flags and ribbon, manual windage hold, diastolic heartbeat cue | **Partly done.** The heartbeat clock already existed before this pass; wind flags, ribbon and manual windage are not built. |
-| Hype | Player-triggered SHOWTIME, or a higher ceiling (+3 % speed, +0.25 DD, inner 10, fanfare), competing with spending 2 bands on Director's Retake | **Not started** |
-| Rivals | Remove rubber-banding on Hard and Legend; field ghosts and picture-in-picture throws | **Not started** (`_packDrama` in `swimming.ts` is one remaining rubber band) |
-| Audio | −14 LUFS normalisation, true master limiter, zero-latency rhythm cues | **Not started.** The master bus is still a `DynamicsCompressor` (threshold −14 dB, ratio 4). It is not a LUFS measurement. |
-| 2P | Babs and Ray banter, replays and highlight reels in Party mode | **Not started** |
+| Events | 50 m free: flip turn, streamline breakout, breath-hold surge over the last 10 m | Done; rival pace rebalanced in §2.7 (balance probe, bot only) |
+| Events | 10 m dive: Dive Sheet before each round (Safe / Balanced / Risky DD) | Done (§2.7) |
+| Events | Archery: wind flags and ribbon, manual windage hold, diastolic heartbeat cue | Done (§2.7) |
+| Hype | Player-triggered SHOWTIME, or a higher ceiling (+3 % speed, +0.25 DD, inner 10, fanfare), competing with spending 2 bands on Director's Retake | Done: both. SHOWTIME is banked and called by the player, with the higher ceiling (§2.7) |
+| Rivals | Remove rubber-banding on Hard and Legend; field ghosts and picture-in-picture throws | Done (§2.7) |
+| Audio | −14 LUFS normalisation, true master limiter, zero-latency rhythm cues | Done (§2.7): measured −14.3 LUFS mean, lookahead brickwall at −1.5 dBFS, cues on the audio clock |
+| 2P | Babs and Ray banter, replays and highlight reels in Party mode | Done (§2.7), plus a two-player Summer Games |
+| Balance | Swim turn and surge, hammer greed, javelin aero, rival wind handling | Done (§2.7), checked with `tools/balance.mjs` (bot only) |
 
 ---
 
@@ -156,6 +159,106 @@ distinct, learnable skill.
   just before the 10 m mark is the skill.
 * Rivals flip, glide and break out by skill.
 
+### 2.7 Continuation pass (branch `claude/laughing-rubin-zqjtnz`)
+
+**Audio (`core/master.ts`, `core/audio.ts`, `tools/loudness.mjs`).**
+* Master bus: trim (`MIX_TRIM` +7 dB) → glue compressor → AudioWorklet **lookahead brickwall
+  limiter** (5 ms lookahead, sliding-minimum gain, ceiling `CEILING_DB` −1.5 dBFS ≈ −1 dBTP) →
+  volume. Without AudioWorklet a compressor plus an oversampled hard clipper at the same ceiling
+  stand in.
+* `tools/loudness.mjs` renders the real event mix offline and measures BS.1770 integrated loudness
+  and true peak: the mix sits at **−14.3 LUFS** mean. Booth mumble, band bus and the gun were
+  rebalanced; the default master volume is the reference level.
+* Rhythm cues are scheduled on the audio clock (`game.beat(key, ahead, at => …)`, de-duplicated by
+  key): footsteps, the hurdles' UP pip, hammer booms, the swim stroke tock and the archery lub-dub
+  land on the beat with no frame latency.
+
+**Hype (`game/hype.ts`, `ui/retake.ts`).**
+* SHOWTIME no longer fires by itself. A full stripe is **banked** (the crowd chants, the stripe reads
+  *SHIFT: SHOWTIME*) until the player calls it: `Shift`, the pad's Select or a stick click, or a tap on
+  the stripe. It burns all five bands over `LENGTH` 8 s with the higher ceiling: wider windows,
+  `SPEED` ×1.03 for humans in races and run-ups, `DD` +0.25 at a dive take-off, `INNER_TEN` ×1.8 in
+  archery, and the full fanfare.
+* The Director's Retake is `Hype.spend(RETAKE = 2)`. It is not offered during SHOWTIME, and its slate
+  warns when taking it would spend a banked SHOWTIME, so the two compete for the same bands.
+
+**10 m platform (`diving.ts`).** Before each round the diver fills in the **Dive Sheet**
+(`SHEET_TIME` 9 s): Safe (103C, DD 1.9), Balanced (105C, 2.5) or Risky (107C, 3.1), optionally with a
+half twist (+0.2, solo). The sheet sets the DD and the somersaults to turn; a chip counts them in the
+air. A different dive caps every judge at `WRONG_DIVE_CAP` 2; an undeclared or missing twist is two
+off every card. AI divers declare what they plan and are marked down when they settle for less.
+
+**Archery (`archery.ts`, `world/props.ts`).**
+* `WindFlags`: tapered pennants on the target stands and down both sides of the range, and a ribbon
+  on the bow's upper limb. They stream downwind: yaw from the wind, droop when it is calm, flap
+  amplitude from the speed (`ClothWave`). The wind wanders between arrows.
+* Windage: before the draw, hold ←/→ to click the sight into the wind (2.5 m/s per second, 0.5 m/s
+  clicks, `SIGHT_MAX` 4). The miss is `(wind − windage) × DRIFT`.
+* Diastolic cue: the heart is a lub-dub on the audio clock (`BEAT` 0.85 s, dub at 0.3) that quickens
+  the longer you hold. Each beat inks the edge of the scope and kicks the sight; in the lull
+  (`LULL_FROM` 0.42 → `LULL_TO` 0.97 of the beat) the ink clears, the reticle turns teal, the arm
+  settles and the crowd ducks (`audio.lull`). Loosing in the lull is clean (*IN THE LULL*, hype);
+  on the beat it flinches. Rivals misread the crosswind by skill.
+
+**Rivals (`events/base.ts`, `trackRace.ts`, `swimming.ts`, `fieldBase.ts`).**
+* `pureRacing(game)` is true on Hard and Legend: `_packDrama` returns 1 in the sprint, hurdles and
+  swim, so the rivals' traits decide the race.
+* Field ghosts: the leader's best flight (a rival's or the other player's) is recorded as a path. On
+  your attempt it flies again as a flag disc with a dotted arc drawn in as it goes (thin instances),
+  with a *Ghost* chip naming whose it is.
+* Picture-in-picture: while a live rival throws or jumps, finished frames are copied from the WebGL
+  canvas into a small ring of 2D canvases (the print look survives, no second camera). At release
+  the box freezes on that moment with the rival's flag and name, and the mark (or *Foul*) is stamped
+  on it when it lands.
+
+**2P party (`commentary.ts`, `championship.ts`, `ui/screens.ts`, races).**
+* Banter: half of party intros use the party pairs (`PARTY_BANTER`); Babs reacts in party games too.
+* Replays: races replay the head-to-head with the camera on whichever player finished first and
+  P1/P2 in the title. A party race freezes the replay buffer once the winner is home, so a slow
+  second player can no longer push the winner's finish out of the take.
+* The **Summer Games** can be played two-player (*Players: 2P* on the Games card): both players and
+  six rivals, one medal table with *Player N · Nation* rows (ties on medals go to placing points),
+  hub tickets showing both players' medals, and the closing **highlight reel**. The save only
+  counts a solo Games win.
+* An idle swimmer paddles home at 0.6 m/s, so a party swim always ends.
+
+**Balance (`hammer.ts`, `javelin.ts`, `swimming.ts`, `types.ts`).** Measured with
+`tools/balance.mjs` (the bot as a stand-in for a good player; numbers in §3).
+* Hammer: release speed ×`RELEASE_K` 0.955 and `GREED_BOOST` 0.55 → 0.28. A perfect throw with no
+  greed now lands 83.8 m (it was 85.7–94.0 m), and each greedy turn is worth about 2.8 m: two give
+  89.4 m (they gave 103.9–107 m). Normal rivals top out near 79–81 m and Legend near 87–88 m, so on
+  Legend the greedy turn is how you win.
+* The hammer test bot takes its greedy turn when the hammer sweeps through the bottom, not only when
+  a frame lands within 0.1 rad of it: at ~17 rad/s a frame can step over the window, and the bot then
+  fell through to the forced wide release (three fouls).
+* Javelin: rivals fly the lift band in the moving air. They trim out a share of the gust's angle of
+  attack (`0.3 + 0.6·skill + 0.15·nerve`), so a poor reader climbs towards the stall in a headwind.
+  Simulated rival marks were `74 + 19·skill + 4·difficulty` and are now `71 + 19·skill +
+  3·difficulty`. On Legend the old field threw 97–99 m every final, at or past the 98.48 m world
+  record.
+* Javelin wind for off-screen rivals: `simulate` draws the same per-attempt wind as a live throw
+  (`windDraw`, ±2.4 m/s) and applies `−wind·(0.05 + 0.25·skill)` m. The term was fitted by flying
+  the live rival steer and aero offline over a gust-phase sweep: a 2.4 m/s headwind gives +0.3 to
+  +0.6 m and a tailwind −0.2 to −0.9 m, more for faster throwers. Live and simulated rivals now
+  answer to the same wind.
+* Swim: rival cruise speed was `1.95 + 0.3·skill + 0.1·difficulty` m/s and is now
+  `1.82 + 0.3·skill + 0.05·difficulty`. Normal rivals swam 19.6 s, faster than the short-course
+  world record, and the Legend field was within 0.2 s of each other. The seeded record is now the
+  short-course mark, 19.90 (the race became two 25 m lengths), and the event tagline matches.
+
+**HUD clock and flag marshals (`ui/ui.ts`, `game/game.ts`, `world/officials.ts`).**
+* HUD cards (callouts, cutaways, captions, popups) used `setTimeout` and `performance.now()`. They
+  now run on a HUD clock: `Hud.tick(realDt)` is called from `Game._simulate`, and `Hud._after(fn,
+  ms)` replaces `setTimeout`. Cards age with the game's real time, so `advance()`-stepped harness
+  shots match play exactly, and a hidden tab no longer expires cards unseen. Menu transitions and
+  toasts (`Ui`) stay on wall-clock.
+* The long jump marshal stood with their back to the board and the cameras (yaw −1.0), and the
+  white flag was hidden behind them. The yaw is now 0.52, which faces the intro camera and the board,
+  the same rule as the javelin (−0.55) and hammer (−0.6) marshals.
+* The white flag's cloth is mirrored for the left hand, so its winding faced backwards and the toon
+  light shaded it dark grey on every marshal. `GeoBuilder.orient` now faces both cloths forward, and
+  the white flag reads paper-white.
+
 ### 2.6 Tools (`tools/`)
 
 * `gallery.mjs`: 1080p harness covering Title, Menu, the 8 events, Replay and Ceremony, with HUD
@@ -166,10 +269,63 @@ distinct, learnable skill.
   to press Enter on the fading menu, which could start a solo game that replaced the party event
   and made the sprint "not finish" at random.
 * `_look.mjs` / `_fxlook.mjs` / `_probe.mjs`: one-off world, FX and load-error probes.
+* `features.mjs` (continuation): human-only screens the bot never reaches. `--only
+  archery,dive,showtime,ghost` covers the sight dial, beat and lull, Dive Sheet, SHOWTIME ready and
+  called, field ghost and PiP.
+* `gamescheck.mjs` (continuation): drives a two-player Summer Games through the menus (`--events
+  longJump,sprint`) to the highlight reel and the final table, and saves reel frames. It stops
+  pressing keys once the reel starts, and prints where it got stuck if the Games never finish.
+* `balance.mjs` (continuation): plays events solo with the bot at each difficulty and prints the bot's
+  mark against the top three rivals. It presses keys only between attempts.
+* `loudness.mjs` (continuation): offline BS.1770 loudness and true-peak measurement of the mix.
+* `gallery.mjs` adds a javelin `pip` shot and archery draw/aim/hit timing; its overlap check skips
+  cards on their way out (`.out`).
+* `gallery.mjs` adds `marshal` shots for long jump, javelin and hammer. A target can carry a `setup`
+  that runs in the page just before the shot: here it raises the white flag and frames the marshal
+  from the event's intro-camera vantage (no live camera holds them with the flag up, because the
+  Retake offer and the replay come first).
 
 ---
 
-## 3. Verification (last run before the merge)
+## 3. Verification
+
+### 3.1 Continuation pass (`claude/laughing-rubin-zqjtnz`, final run)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass |
+| `npm run build` | Pass. Main chunk **2,172.19 kB → 2,196.43 kB** (gzip 572.68 → 581.56 kB), +24.2 kB. |
+| `npm run simulate:stride` | Unchanged (bot 9.89 s … nobody taps 30.17 s) |
+| `node tools/gallery.mjs` (1920×1080, HQ) | All 33 shots in one run: Title, Menu, sprint ×2, hurdles, long jump ×3 (with the marshal), Replay, javelin ×5 (PiP inset, marshal), hammer ×6 (three greedy turns, marshal), swim ×4, dive ×3, archery ×3, ceremony ×3. **No page errors, and the overlap check reports nothing.** With HUD cards on the game clock (§2.7) there are no stale cards to explain away: the javelin PiP frame shows the inset alone. |
+| `node tools/partycheck.mjs` | **8/8 pass in 2P, zero errors** (sprint 91 s, hurdles 91, long jump 88, javelin 121, hammer 105, swim 53, dive 120, archery 108 s simulated). One run made alongside the gallery left javelin unfinished at 270 s; the javelin alone (112 s) and the full run alone both pass. |
+| `node tools/gamescheck.mjs --events sprint,swim` | Two-player Games to the end: highlight reel (2 clips), final table, no page errors |
+| `node tools/balance.mjs` | See the table below |
+
+Balance probe: the bot against the top three rivals, 2 runs each.
+
+| Event | Normal before → after | Legend before → after |
+|---|---|---|
+| Swim | bot 20.2–20.5 s (#4–6) vs 19.6–20.1 → bot 20.41 (#1) vs 20.76 / 20.98 | rivals 18.9–19.2 (the bot's 21.5–21.7, #8, was taken with the old tapping probe) → bot 20.44–20.48 (#5) vs 20.23–20.41 |
+| Javelin | bot 89.4 (#4) vs 90–92.7 → bot 88.9–89.3 (#2) vs 89.2–90.2; with wind for simulated rivals: bot 90.3–94.1 (#1) vs 85.5–88.6 | bot 89.5–90.0 (#8) vs 97.4–99.4 → bot 89.3–90.1 (#8) vs 94.0–95.3; with wind: bot 89.2–89.5 (#8) vs 93.6–95.2 |
+| Hammer, no greed | bot 85.7–94.0 (#1) vs 77–79 → 83.8 (#1) vs 78–81 | 94.0 (#1) vs 86.2–87.4 → 83.8 (#7) vs 85.6–88.3 |
+| Hammer, 2 greedy turns | 103.9–107 → **89.4 (#1)** vs 78 | → **89.4 (#1)** vs 86–88 |
+
+The bot is a stand-in for a good player, not a perfect one. At the javelin it takes only 1–2 of
+the 4 crossover steps, which leaves about 5 m for a human with four clean steps and a solid block.
+
+Gallery and probe harness fixes found during the run:
+* `balance.mjs` presses keys only between attempts, and only once its own event owns the screen. A
+  tap every 1.5 s had been breathing for the swimmer and withdrawing the javelin early (5 m/s
+  run-ups, 56 m throws).
+* `gallery.mjs` passes `?greed=3` and keys the greed shots on the greedy turn taken (`release1..3`),
+  not on seconds. It renders while a rival shot is pending, because the PiP is cut from rendered
+  frames.
+* The bronze podium step is now 0.55 m (it was 0.45 m), so its *3* plate reads from the wide
+  ceremony shot. The numeral was 0.13 m tall and is now 0.23 m.
+* The new marshal shots found the long jump marshal facing away from the board, with the white flag
+  hidden, and every white flag shaded dark grey. Both are fixed (§2.7).
+
+### 3.2 Previous pass (last run before the merge of `claude/modest-goodall-62x4ps`)
 
 | Check | Result |
 |---|---|
@@ -189,60 +345,49 @@ distinct, learnable skill.
 | `stride.ts` | `StrideRunner(maxSpeed, bot, strideScale)` | Hurdles use `strideScale 0.7` |
 | `javelin.ts` | `LIFT 0.007`, `DRAG 0.03`, `STALL [12,16]`, `TRIM -1.5`, `CROSS {from 11, to 6.5}` | Flight model and crossover zone |
 | `ui/aero.ts` | `AERO {liftFrom 4, liftTo 10, stall 13}` | Gauge bands |
-| `hammer.ts` | `CONE_LEN 30`, `CONE_HALF 0.07`, `GREED_BOOST 0.55`, `GREED_MAX 3` | Beam and greed |
-| `swimming.ts` | `TURN_X`, `FLIP_AT 1.25`, `FLIP_T 0.42`, `FLIP_RING 3.2`, `HOLD_ZONE 10`, `SURGE 1.1`, `SURGE_DRAIN 1.3` | Turn, glide and surge |
+| `hammer.ts` | `CONE_LEN 30`, `CONE_HALF 0.07`, `GREED_BOOST 0.28`, `GREED_MAX 3`, `RELEASE_K 0.955` | Beam, greed and release speed |
+| `swimming.ts` | `TURN_X`, `FLIP_AT 1.25`, `FLIP_T 0.42`, `FLIP_RING 3.2`, `HOLD_ZONE 10`, `SURGE 1.1`, `SURGE_DRAIN 1.3`; rival `vTarget 1.82 + 0.3·skill + 0.05·difficulty` | Turn, glide, surge and rival pace |
+| `javelin.ts` | `simulate`: `71 + 19·skill + 3·difficulty − wind·(0.05 + 0.25·skill) ± 3.5`; `windDraw` ±2.4 m/s | Simulated rival marks, in the same wind as live throws |
+| `officials.ts` | Marshal yaw: long jump 0.52, javelin −0.55, hammer −0.6 | Each faces its event's intro camera |
+| `archery.ts` | `BEAT 0.85`, `DUB 0.3`, `LULL_FROM 0.42`, `LULL_TO 0.97`, `DRIFT 0.035`, `SIGHT_MAX 4` | Heartbeat, lull window, wind drift per m/s, sight dial range |
+| `diving.ts` | `DD_HEAD`, `DD_TWIST 0.2`, `SHEET_TIME 9`, `WRONG_DIVE_CAP 2` | Dive Sheet |
+| `hype.ts` | `MAX 5`, `LENGTH 8`, `SPEED 1.03`, `DD 0.25`, `INNER_TEN 1.8`, `RETAKE 2` | SHOWTIME ceiling and the Retake's price |
+| `core/master.ts` | `MIX_TRIM 2.24` (+7 dB), `CEILING_DB -1.5`, lookahead 5 ms, release 80 ms | Master loudness and limiter |
+| `fieldBase.ts` | `ghostSize`, `ghostOffset`, `pipLabel` (per event) | Ghost disc and PiP caption |
 
 ---
 
 ## 5. Known issues and follow-ups
 
-1. **Swim balance.** In one gallery run the bot player was 8th at 17 s. A bot bug that took
-   repeated breaths before the 10 m mark is fixed, but the turn, breakout and surge numbers have
-   only been checked with the bot. Times are about 0.4 s faster than the old long-course race, so
-   check that the saved record and pace lines still feel fair.
-2. **Hammer greed is very strong.** With 2 greedy turns the perfect bot threw 103.93 m, far above
-   the rivals (~80 m). Rebalance `GREED_BOOST`, or how fast the window narrows.
-3. **Javelin aero** has not been played by a person. Rivals fly a fixed angle and ignore wind.
-4. **Long jump marshal yaw** was changed to −1.0 to face the board and camera, and that change
-   was not re-shot.
-5. **Bundle size** grew by 67.6 kB. The optional `three` → Babylon port would be the big saving.
-6. Audio is still only verified with the headless bot. Nobody has listened to the bass build, the
-   booms, or the master compressor setting.
-7. README items still true: Party mode has no warm-ups, no Babs, no highlight reel and no
-   Director's Retake.
+1. **Balance is bot-measured only.** The numbers in §3.1 come from `tools/balance.mjs`. Nobody
+   has played the javelin aero, the archery lull and windage, the Dive Sheet risk or the hammer
+   greed curve by hand. Check that a skilled human lands near the top on Legend without greed or
+   a Risky sheet feeling mandatory.
+2. **Bundle size.** The main chunk grew by 24.2 kB this pass (2,196 kB). The optional `three` →
+   Babylon port was not attempted.
+3. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the
+   limiter in place. Nobody has listened to the limiter, the diastolic lull or the SHOWTIME
+   fanfare on real speakers.
+4. **Party mode** has no warm-ups and no Director's Retake. If one player stops, race booth lines
+   can quote very large gaps.
+5. **Saved records.** The swim record changed to 19.9 s; existing saves keep their old value.
 
 ---
 
 ## 6. Goal statement for the next agent
 
-> **GOAL: Finish "Podium Party — Summer Games" for commercial release (continuation).**
+> **GOAL: Release candidate for "Podium Party — Summer Games".**
 >
 > Work in `games/podium-party` on a fresh branch from `master`. Read
-> `games/podium-party/docs/commercial-upgrade.md` first: rendering, VFX, kits, sculpt, world
-> detail and six of the eight event upgrades are done and documented there. Keep every frame in
-> the 1970s screen-print broadcast look (`PALETTE`, `src/engine/look.ts`; ink metadata
-> conventions in §2.1).
+> `docs/commercial-upgrade.md` first; every event upgrade, Hype, rivals, audio and 2P items are
+> done. Keep every frame in the 1970s screen-print broadcast look (`PALETTE`,
+> `src/engine/look.ts`, §2.1).
 >
-> 1. **Finish the event upgrades.**
->    * *10 m Dive:* a pre-round Dive Sheet (Safe / Balanced / Risky DD). The declared dive sets DD
->      and target rotations; a dive that differs from the sheet is marked down.
->    * *Archery:* wind flags on the range and a ribbon on the bow. Manual windage: hold to offset
->      the sight against the wind. Turn the existing heartbeat clock into a diastolic cue: an
->      audio and visual lull to loose in.
-> 2. **Hype (`src/game/hype.ts`).** Make 5-band SHOWTIME player-triggered, or a higher ceiling
->    (+3 % speed, +0.25 DD, archery inner-10 widening, fanfare). It must compete with spending 2
->    bands on Director's Retake.
-> 3. **Rivals (`src/game/rivals.ts`, events).** Remove rubber-banding on Hard and Legend
->    (including `_packDrama` in `swimming.ts`) so traits decide races. Add field-event ghosts and
->    picture-in-picture throws for live rivals.
-> 4. **Audio (`src/core/audio.ts`, `band.ts`).** Normalise the mix to about −14 LUFS with a true
->    master limiter (brickwall after the compressor). Schedule rhythm cues on the audio clock so
->    they have no latency.
-> 5. **2P Party mode.** Add Babs and Ray banter, 2P broadcast replays and the end-of-Games
->    highlight reel.
-> 6. **Balance pass** on the open issues in §5: swim turn and surge, hammer greed strength,
->    javelin aero, and rival wind handling.
-> 7. **Optional:** replace `three` with native Babylon to shrink the 2.17 MB main chunk.
+> 1. **Playtest and tune** the §5 balance items by hand on Normal and Legend; record the numbers
+>    in §3 and keep `tools/balance.mjs` passing.
+> 2. **Party extras:** warm-ups and Retake in 2P, and cap the race gap the booth quotes.
+> 3. **Listen** to the mix on real speakers (limiter, lull, fanfare) and adjust by ear.
+> 4. **Optional:** replace `three` with native Babylon to shrink the 2.2 MB main chunk.
 >
 > **Verification (all required):**
 > * `npm run typecheck`, `npm run build` (log the main chunk before and after),

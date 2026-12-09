@@ -5,15 +5,24 @@ import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { h, lampDigits } from "../ui/ui";
 import { EVENTS_LAYOUT } from "../world/layout";
-import { buildArrow, buildBow, buildTarget } from "../world/props";
+import { WindFlags, buildArrow, buildBow, buildTarget } from "../world/props";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
+import { Hype } from "../game/hype";
 
 const AR = EVENTS_LAYOUT.archery;
 const ENDS = 2;
-/** Seconds between heartbeats at full draw: each beat jolts the sight, the gap after it is the quiet. */
+/** Seconds between heartbeats at the start of full draw (the heart quickens as the hold goes on). */
 const BEAT = 0.85;
+/** Heart cycle phases: the lub at 0, the dub here, then diastole, the lull to loose in. */
+const DUB = 0.3;
+const LULL_FROM = 0.42;
+const LULL_TO = 0.97;
+/** Sideways drift at the target (m) per m/s of crosswind. */
+const DRIFT = 0.035;
+/** Sight windage range (m/s of crosswind), in clicks of 0.5. */
+const SIGHT_MAX = 4;
 const ARROWS = 3;
 const FACE_R = 0.61;
 const TARGET_Y = 1.3;
@@ -36,8 +45,17 @@ interface Shot {
     from: Vector3;
     to: Vector3;
     p1: boolean;
-    /** heartbeats counted at full draw */
-    beatN: number;
+    /** heart cycles at full draw (fraction = where in the beat we are) */
+    beat: number;
+    /** in the diastolic lull */
+    lull: boolean;
+    /** 0..1, eases in through the lull: the sight settles */
+    calm: number;
+    /** sight windage dialled before the draw (m/s of crosswind it cancels) */
+    windage: number;
+    sightRaw: number;
+    showtime: boolean;
+    n: number;
 }
 
 export class Archery extends SportEvent {
@@ -48,6 +66,10 @@ export class Archery extends SportEvent {
     private _shot: Shot | null = null;
     private _archer: Athlete | null = null;
     private _end = 0;
+    private _flags: WindFlags | null = null;
+    private _wind = { x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 2.5 };
+    private readonly _sight = new Map<string, number>();
+    private _shots = 0;
     private _ptrDown = false;
     private readonly _onDown = (e: PointerEvent) => {
         if ((e.target as HTMLElement).closest?.(".tbtn, button")) return;
@@ -84,6 +106,12 @@ export class Archery extends SportEvent {
             this._targets.push(t);
         }
         this._bow = buildBow(g.scene);
+        // pennants on the target stands (in the scope) and down both sides of the range
+        const spots: { x: number; z: number; h: number; scale?: number }[] = [-1, 0, 1].map((i) => ({ x: AR.targetX + 0.4, z: AR.z + i * 3.2 + 0.85, h: 2.75 }));
+        for (const x of [AR.x + 18, AR.x + 40, AR.x + 60]) for (const side of [-1, 1]) spots.push({ x, z: AR.z + side * 6.5, h: 4.2, scale: 1.5 });
+        this._flags = new WindFlags(g.scene, spots);
+        this._flags.ribbonRoot.setEnabled(false);
+        this._setWind(this._wind);
         this.field.forEach((c, i) => {
             const a = this.ath(c);
             a.setVisible(true);
@@ -108,8 +136,11 @@ export class Archery extends SportEvent {
         for (const t of this._targets) t.dispose(false, true);
         for (const a of this._arrows) a.dispose();
         if (this._bow) for (const m of [this._bow.bow, this._bow.stringTop, this._bow.stringBottom]) m.dispose();
+        this._flags?.dispose();
+        g.audio.lull(0);
         g.hud.custom("aim", null);
         g.hud.custom("wind", null);
+        g.hud.custom("sight", null);
         if (this._archer) this._archer.anim.overlay("bow", null, { fade: 0 });
     }
 
@@ -130,9 +161,18 @@ export class Archery extends SportEvent {
 
     private _aiArrow(c: Competitor): number {
         // Rayleigh-distributed miss distance around the centre
-        const sigma = (0.045 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012) * (1 - 0.2 * trait(c, "nerve"));
+        const sigma = (0.04 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012) * (1 - 0.2 * trait(c, "nerve"));
         const r = sigma * Math.sqrt(-2 * Math.log(Math.max(1e-6, Math.random())));
-        return ringScore(r);
+        const ang = Math.random() * Math.PI * 2;
+        // the crosswind they read wrong: a gust after they dialled (the better the archer, the closer)
+        const misread = (Math.random() - 0.5) * 7 * DRIFT * (0.3 - 0.22 * c.skill);
+        return ringScore(Math.hypot(r * Math.cos(ang) + misread, r * Math.sin(ang)));
+    }
+
+    /** Wind in the range's frame: +x drifts the arrow screen-left (toward -z), +y lifts it. */
+    private _setWind(w: { x: number; y: number }): void {
+        // a steady breeze down the range plus the crosswind: the pennants swing round with it
+        this._flags?.set(1, -w.x);
     }
 
     protected async script(): Promise<void> {
@@ -192,15 +232,22 @@ export class Archery extends SportEvent {
         bow.bow.parent = null;
         bow.bow.rotation.set(0, Math.PI, 0);
         bow.bow.setEnabled(true);
-        const wind = { x: (Math.random() - 0.5) * 7, y: (Math.random() - 0.5) * 2.5 };
-        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3(), p1: this.isP1(c), beatN: 0 };
+        // the wind wanders between arrows rather than jumping
+        const wind = { x: clamp(this._wind.x * 0.45 + (Math.random() - 0.5) * 5.5, -3.8, 3.8), y: (Math.random() - 0.5) * 2.5 };
+        this._wind = wind;
+        this._setWind(wind);
+        // the sight keeps its clicks from the last arrow; the bot dials the crosswind it reads
+        const sight = g.input.bot ? clamp(Math.round(wind.x * 2) / 2, -SIGHT_MAX, SIGHT_MAX) : (this._sight.get(c.id) ?? 0);
+        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3(), p1: this.isP1(c), beat: 0.2, lull: false, calm: 0, windage: sight, sightRaw: sight, showtime: false, n: ++this._shots };
         this._shot = shot;
         this._windHud(wind);
+        this._sightHud(shot.windage);
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `Arrow ${(this._end - 1) * ARROWS + n} of ${ENDS * ARROWS}`);
-        g.hud.prompt(["HOLD SPACE"], "Draw the bow (or hold the mouse / touch)");
-        g.hud.touch(null);
+        g.hud.prompt(["←", "→", "HOLD SPACE"], "Click the sight into the wind, then draw");
+        g.hud.touch(["l", "r"]);
         g.cam.shot({ position: new Vector3(AR.x - 2.6, 1.8, AR.z + 2.4), target: new Vector3(AR.x + 4, 1.4, AR.z), fov: 0.7 });
         await this.until(() => shot.phase === "done");
+        this._sight.set(c.id, shot.windage);
         g.hud.hideLowerThird();
         g.hud.custom("aim", null);
         return shot.score;
@@ -216,19 +263,54 @@ export class Archery extends SportEvent {
         this.game.hud.custom("wind", el);
     }
 
-    private _aimHud(steady: number, pulse = 0): void {
-        const el = h("div", { style: { position: "absolute", left: "50%", top: "50%", width: "60px", height: "60px", transform: "translate(-50%,-50%)" } });
-        el.innerHTML = `<svg viewBox="-30 -30 60 60" width="60" height="60"><circle r="${(20 + 7 * pulse).toFixed(1)}" fill="none" stroke="${steady > 0.5 ? TONE.good : TONE.bad}" stroke-width="${(3 + 2 * pulse).toFixed(1)}"/><line x1="-28" y1="0" x2="-8" y2="0" stroke="${TONE.paper}" stroke-width="3"/><line x1="28" y1="0" x2="8" y2="0" stroke="${TONE.paper}" stroke-width="3"/><line x1="0" y1="-28" x2="0" y2="-8" stroke="${TONE.paper}" stroke-width="3"/><line x1="0" y1="28" x2="0" y2="8" stroke="${TONE.paper}" stroke-width="3"/><circle r="2.5" fill="${TONE.paper}"/></svg>`;
+    /** The sight's windage scale under the wind chip: ticks per m/s, the marker where it is dialled. */
+    private _sightHud(v: number): void {
+        let ticks = "";
+        for (let i = -SIGHT_MAX; i <= SIGHT_MAX; i++) ticks += `<line x1="${60 + i * 13}" y1="${i ? 6 : 2}" x2="${60 + i * 13}" y2="14" stroke="${TONE.paper}" stroke-width="${i ? 1.5 : 2.5}"/>`;
+        const x = 60 + v * 13;
+        const bar = h("span", { class: "sight-bar" });
+        bar.innerHTML = `<svg viewBox="0 0 120 22" width="120" height="22">${ticks}<path d="M ${x - 6} 22 L ${x} 13 L ${x + 6} 22 Z" fill="${TONE.lamp}"/></svg>`;
+        const label = v === 0 ? "0.0" : `${v > 0 ? "R" : "L"} ${Math.abs(v).toFixed(1)}`;
+        this.game.hud.custom("sight", h("div", { class: "wind-sight" }, h("span", { class: "lbl" }, "Sight"), bar, h("span", { class: "v" }, lampDigits(label))));
+    }
+
+    /**
+     * The scope reticle runs on the heart: through the beat the ring is vermilion and jumps; in
+     * diastole it closes to teal and an arc drains away the time left in the lull.
+     */
+    private _aimHud(s: Shot, pulse: number): void {
+        const p = s.beat % 1;
+        const left = s.lull ? (LULL_TO - p) / (LULL_TO - LULL_FROM) : 0;
+        const C = 2 * Math.PI * 40;
+        const ring = s.lull ? TONE.good : TONE.bad;
+        const r = s.lull ? 24 - 4 * s.calm : 28 + 9 * pulse;
+        const w = 4 + 3 * pulse;
+        // paper under-strokes keep the rings readable over the vermilion and gold of the face
+        const arc = s.lull ? `<circle r="40" fill="none" stroke="${TONE.paper}" stroke-width="9" stroke-dasharray="${(left * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/><circle r="40" fill="none" stroke="${TONE.good}" stroke-width="5" stroke-dasharray="${(left * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>` : "";
+        // the whole picture beats with it: an ink pulse closes in round the scope on each beat, gone in the lull
+        const edge = s.lull ? 0 : 0.28 + 0.45 * pulse;
+        const el = h("div", { class: "vignette", style: { position: "absolute", inset: "0", zIndex: "-1", background: `radial-gradient(ellipse at center, transparent 36%, rgba(31, 26, 46, ${edge.toFixed(2)}) 100%)` } });
+        const ret = h("div", { style: { position: "absolute", left: "50%", top: "50%", width: "104px", height: "104px", transform: "translate(-50%,-50%)" } });
+        el.append(ret);
+        const cross = [[-46, 0, -12, 0], [46, 0, 12, 0], [0, -46, 0, -12], [0, 46, 0, 12]].map(([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${TONE.paper}" stroke-width="3.5"/>`).join("");
+        ret.innerHTML = `<svg viewBox="-52 -52 104 104" width="104" height="104">${arc}<circle r="${r.toFixed(1)}" fill="none" stroke="${TONE.paper}" stroke-width="${(w + 4).toFixed(1)}"/><circle r="${r.toFixed(1)}" fill="none" stroke="${ring}" stroke-width="${w.toFixed(1)}"/>${cross}<circle r="3" fill="${TONE.paper}"/></svg>`;
         this.game.hud.custom("aim", el);
+    }
+
+    /** Seconds per heartbeat: it quickens as the hold drags on; SHOWTIME slows it. */
+    private _heart(s: Shot): number {
+        return BEAT * (1 - 0.28 * clamp((s.hold - 2.5) / 5, 0, 1)) * (this.game.hype.active ? 1.12 : 1);
     }
 
     private _sway(s: Shot): { x: number; y: number } {
         const t = this.time;
         // SHOWTIME steadies the bow arm
         const tired = (1 + Math.max(0, s.hold - 3.5) * 0.7) * (this.game.hype.active ? 0.55 : 1);
-        // every heartbeat knocks the sight up and away, then it settles: the gap before the next beat is the quiet
-        const kick = Math.exp(-((s.hold % BEAT) / BEAT) * 7) * 0.055 * tired;
-        return { x: (Math.sin(t * 1.3) * 0.05 + Math.sin(t * 3.1 + 1) * 0.025) * tired + kick * 0.5, y: (Math.sin(t * 1.05 + 2) * 0.045 + Math.sin(t * 3.7) * 0.02) * tired + kick };
+        // the lub knocks the sight up and away, the dub a smaller knock; in diastole the arm settles
+        const p = s.beat % 1;
+        const kick = (Math.exp(-p * 7) * 0.055 + (p > DUB ? Math.exp(-(p - DUB) * 14) * 0.02 : 0)) * tired;
+        const drift = tired * (1 - 0.45 * s.calm);
+        return { x: (Math.sin(t * 1.3) * 0.05 + Math.sin(t * 3.1 + 1) * 0.025) * drift + kick * 0.5, y: (Math.sin(t * 1.05 + 2) * 0.045 + Math.sin(t * 3.7) * 0.02) * drift + kick };
     }
 
     protected tick(dt: number): void {
@@ -242,6 +324,17 @@ export class Archery extends SportEvent {
         switch (s.phase) {
             case "ready":
             case "draw": {
+                // windage: hold left / right to click the sight into the wind (0.5 m/s a click)
+                const dir = (g.input.down("right") || g.input.down("aimRight") ? 1 : 0) - (g.input.down("left") || g.input.down("aimLeft") ? 1 : 0) + g.input.aimX;
+                if (!g.input.bot && Math.abs(dir) > 0.25) {
+                    s.sightRaw = clamp(s.sightRaw + clamp(dir, -1, 1) * 2.5 * dt, -SIGHT_MAX, SIGHT_MAX);
+                    const click = Math.round(s.sightRaw * 2) / 2;
+                    if (click !== s.windage) {
+                        s.windage = click;
+                        g.audio.tock(1.5, 0.05);
+                        this._sightHud(click);
+                    }
+                } else s.sightRaw = s.windage;
                 const holding = g.input.down("action") || g.input.bot;
                 if (holding) {
                     s.phase = "draw";
@@ -252,7 +345,8 @@ export class Archery extends SportEvent {
                     s.phase = "aim";
                     s.t = 0;
                     s.hold = 0;
-                    g.hud.prompt(g.input.lastDevice === "keyboard" ? ["←", "→", "↑", "↓"] : ["DRAG"], "Aim, then release to shoot");
+                    g.hud.prompt(g.input.lastDevice === "keyboard" ? ["←", "→", "↑", "↓"] : ["DRAG"], "Aim, and loose in the lull between heartbeats");
+                    g.hud.touch(null);
                     g.audio.blip(0.7);
                 }
                 // camera creeps toward the scope view
@@ -266,11 +360,20 @@ export class Archery extends SportEvent {
                 s.hold += dt;
                 // the band holds its breath while the archer is at full draw
                 g.audio.bandHush(0.35);
-                const beatN = Math.floor(s.hold / BEAT);
-                if (beatN !== s.beatN) {
-                    s.beatN = beatN;
-                    g.audio.thud(0.2);
+                // the heart: lub-dub on the audio clock, then diastole, when the crowd falls quiet too
+                const iv = this._heart(s);
+                s.beat += dt / iv;
+                const beatN = Math.floor(s.beat);
+                const p = s.beat - beatN;
+                g.beat(`lub:${s.n}:${beatN + 1}`, (1 - p) * iv, (at) => g.audio.thud(0.24, at));
+                const dubN = p < DUB ? beatN : beatN + 1;
+                g.beat(`dub:${s.n}:${dubN}`, (dubN + DUB - s.beat) * iv, (at) => g.audio.thud(0.12, at));
+                const lull = p >= LULL_FROM && p < LULL_TO;
+                if (lull !== s.lull) {
+                    s.lull = lull;
+                    g.audio.lull(lull ? 0.85 : 0);
                 }
+                s.calm = clamp(s.calm + (lull ? 4 : -8) * dt, 0, 1);
                 const speed = 0.35;
                 if (g.input.down("aimLeft")) s.aim.x += speed * dt;
                 if (g.input.down("aimRight")) s.aim.x -= speed * dt;
@@ -281,17 +384,17 @@ export class Archery extends SportEvent {
                 s.aim.x = clamp(s.aim.x, -1.5, 1.5);
                 s.aim.y = clamp(s.aim.y, -1.5, 1.5);
                 if (g.input.bot) {
-                    // aim upwind
-                    s.aim.x += (-s.wind.x * 0.035 - s.aim.x) * dt * 3;
-                    s.aim.y += (-s.wind.y * 0.035 - s.aim.y) * dt * 3;
+                    // aim off for what the sight does not cancel
+                    s.aim.x += (-(s.wind.x - s.windage) * DRIFT - s.aim.x) * dt * 3;
+                    s.aim.y += (-s.wind.y * DRIFT - s.aim.y) * dt * 3;
                 }
                 const sw = this._sway(s);
                 const look = this._targetPos.add(new Vector3(0, s.aim.y + sw.y, -(s.aim.x + sw.x)));
                 const eye = a.position.add(new Vector3(0.05, 1.5, 0.38));
                 g.cam.shot({ position: eye, target: look, fov: 0.065 }, true);
                 a.anim.params.aux = 0.003 * Math.sin(this.time * 2);
-                this._aimHud(1 - clamp(Math.hypot(sw.x, sw.y) / 0.08, 0, 1), Math.exp(-((s.hold % BEAT) / BEAT) * 7));
-                const release = g.input.bot ? s.hold > 1.2 && Math.hypot(sw.x, sw.y) < 0.03 : !g.input.down("action");
+                this._aimHud(s, Math.exp(-p * 7));
+                const release = g.input.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 : !g.input.down("action");
                 if (release) this._loose(s, a, sw);
                 else if (s.hold > 9) this._loose(s, a, sw);
                 break;
@@ -327,6 +430,12 @@ export class Archery extends SportEvent {
         bow.bow.position.copyFrom(a.worldPos("gripL").subtract(new Vector3(0.18, 0, 0)));
         const top = bow.bow.position.add(new Vector3(-0.05, 0.675, 0));
         const bot = bow.bow.position.add(new Vector3(-0.05, -0.675, 0));
+        // the tell-tale ribbon is tied just under the upper limb's tip
+        const ribbon = this._flags?.ribbonRoot;
+        if (ribbon) {
+            ribbon.position.copyFrom(top.add(new Vector3(0, -0.07, 0)));
+            ribbon.setEnabled(true);
+        }
         const hand = a.worldPos("gripR");
         const place = (m: Mesh, from: Vector3, to: Vector3) => {
             const d = to.subtract(from);
@@ -347,13 +456,19 @@ export class Archery extends SportEvent {
         const g = this.game;
         s.phase = "flight";
         s.t = 0;
-        // released in the quiet between two heartbeats, with the sight dead still
-        if (s.p1 && !g.input.bot && (s.hold % BEAT) / BEAT > 0.4 && Math.hypot(sw.x, sw.y) < 0.02) {
-            g.hud.popup("BETWEEN BEATS", 50, 62, TONE.great);
-            g.hype.add(0.25);
+        s.showtime = g.hype.active;
+        g.audio.lull(0);
+        // loosed in the lull the release is clean; on the beat the bow arm flinches with it
+        const p = s.beat % 1;
+        const jitter = s.lull ? 0.004 : p < DUB ? 0.018 : 0.008;
+        if (s.p1 && !g.input.bot) {
+            if (s.lull && Math.hypot(sw.x, sw.y) < 0.025) {
+                g.hud.popup("IN THE LULL", 50, 62, TONE.great);
+                g.hype.add(0.25);
+            } else if (p < DUB) g.hud.popup("FLINCH", 50, 62, TONE.bad);
         }
-        s.impact.x = s.aim.x + sw.x + s.wind.x * 0.035 + noise() * 0.008;
-        s.impact.y = s.aim.y + sw.y + s.wind.y * 0.035 + noise() * 0.008;
+        s.impact.x = s.aim.x + sw.x + (s.wind.x - s.windage) * DRIFT + noise() * jitter;
+        s.impact.y = s.aim.y + sw.y + s.wind.y * DRIFT + noise() * jitter;
         const arrow = buildArrow(g.scene);
         arrow.rotationQuaternion = Quaternion.Identity();
         s.arrow = arrow;
@@ -379,7 +494,8 @@ export class Archery extends SportEvent {
         g.audio.thunk();
         const tp = this._targetPos;
         g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
-        const x = s.score > 0 && r < FACE_R / 20;
+        // SHOWTIME widens the inner-ten ring
+        const x = s.score > 0 && r < (FACE_R / 20) * (s.showtime ? Hype.INNER_TEN : 1);
         if (x) g.audio.bandHit();
         if (s.score >= 9) g.impact(x ? "heavy" : s.score >= 10 ? "medium" : "light", { flash: x });
         if (s.p1) {
