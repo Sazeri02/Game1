@@ -312,7 +312,8 @@ export const CLIPS = {
         fn: (o, _t, p, d) => {
             const f = clamp01(p.amount);
             const reach = smooth(seg(f, 0.55, 0.9));
-            const th = f * TAU * 1.25;
+            // aux > 0: the hitch-kick cycle is driven by the player's taps (radians)
+            const th = p.aux > 0 ? p.aux : f * TAU * 1.25;
             // hitch kick: running in the air
             const kick = 1 - reach;
             for (const [sd, off] of [

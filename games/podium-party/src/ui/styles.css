@@ -4215,3 +4215,107 @@ input[type="range"]::-moz-range-thumb {
     font-size: var(--t0);
     opacity: 0.85;
 }
+
+/* ---------------------------------------------------------------- javelin flight panel */
+.aero {
+    position: absolute;
+    right: 36px;
+    top: 41vh;
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    padding: 10px 12px;
+    background: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    pointer-events: none;
+}
+
+.aero-left {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.aero-wind {
+    color: var(--lamp);
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t0);
+}
+
+.aero-right {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.35;
+}
+
+.aero.live .aero-right {
+    opacity: 1;
+}
+
+.aero-strip {
+    position: relative;
+    width: 26px;
+    height: 112px;
+    background: #3a3050;
+    border: 3px solid var(--paper);
+}
+
+.aero-strip .band {
+    position: absolute;
+    left: 0;
+    right: 0;
+}
+
+.aero-strip .lift {
+    background: var(--butter);
+}
+
+.aero-strip .stall {
+    background: var(--vermilion);
+}
+
+.aero-strip .zero {
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    height: 2px;
+    background: var(--paper);
+}
+
+.aero-strip .cur {
+    position: absolute;
+    left: -9px;
+    right: -9px;
+    height: 6px;
+    margin-bottom: -3px;
+    background: var(--paper);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+
+.aero-tag {
+    min-width: 92px;
+    padding: 1px 6px 2px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t-1);
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.aero-tag.lift {
+    background: var(--butter);
+}
+
+.aero-tag.stall {
+    background: var(--vermilion);
+    color: var(--paper);
+    animation: stride-shake 0.1s linear infinite;
+}

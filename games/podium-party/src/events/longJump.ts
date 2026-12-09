@@ -38,7 +38,16 @@ interface Jump {
     reachU: number;
     reachBonus: number;
     reached: boolean;
+    /** the last three steps were steered onto the board cleanly */
+    microOk: boolean;
+    /** hitch-kick: alternating taps in the air (0..1 rotation control), the last leg, the leg cycle */
+    hitch: number;
+    hitchLast: "left" | "right" | null;
+    hitchPhase: number;
 }
+
+/** Run-up length (m): short and sharp, the whole approach fits a broadcast shot. */
+const RUNUP = 26;
 
 export class LongJump extends FieldEvent {
     private _jump: Jump | null = null;
@@ -96,7 +105,7 @@ export class LongJump extends FieldEvent {
     protected async attempt(c: Competitor, showcase: boolean): Promise<number> {
         const g = this.game;
         const a = this.ath(c);
-        const startX = LJ.boardX - 38;
+        const startX = LJ.boardX - RUNUP;
         a.teleport(new Vector3(startX, 0, LJ.z), Math.PI / 2);
         a.play("ready", { fade: 0.2 });
         a.setExpression("determined");
@@ -127,12 +136,26 @@ export class LongJump extends FieldEvent {
             reachU: 0,
             reachBonus: 0,
             reached: false,
+            microOk: false,
+            hitch: 0,
+            hitchLast: null,
+            hitchPhase: 0,
         };
         this._jump = j;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(j), true, 4, 6);
         if (c.isPlayer) {
             this._runup = j.runup = new FieldRunup(g, a, 10.4);
+            j.runup.onMicro = (n, grade) => {
+                const ok = grade === "perfect" || grade === "good";
+                g.hud.popup(ok ? `Step ${n}` : grade === "early" ? "Short step" : "Long step", 50, 66, ok ? TONE.good : TONE.warn);
+                g.audio.blip(0.9 + n * 0.15);
+                if (n >= 3 && !j.microOk) {
+                    j.microOk = true;
+                    g.hud.popup("PENULTIMATE DROP!", 50, 58, TONE.great);
+                    j.a.squash(-0.1);
+                }
+            };
             g.hud.prompt(["←", "→"], "Tap on the beat down the runway");
             g.hud.touch(["l", "r", "a"], "JUMP");
             await this.until(() => j.runup!.wantsStart());
@@ -175,7 +198,8 @@ export class LongJump extends FieldEvent {
                     j.speed = j.runup!.update(dt);
                     g.hud.speedlines((j.speed - 9) / 3);
                     const toBoard = LJ.boardX - (j.x + 0.15);
-                    if (toBoard < 9) g.hud.prompt(["SPACE"], toBoard > 0 ? `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go` : "JUMP!");
+                    this._boardFinder(j, toBoard);
+                    if (toBoard < 9) g.hud.prompt(["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
                     if (g.input.pressed("action")) this._takeoff(j);
                     else if (g.input.bot && j.x + 0.15 + j.speed * dt >= LJ.boardX - 0.05) {
                         j.x = LJ.boardX - 0.2;
@@ -217,6 +241,7 @@ export class LongJump extends FieldEvent {
             }
             case "air": {
                 const u = clamp(j.t / j.flightT, 0, 1);
+                if (isP) this._hitchKick(j, u, dt);
                 if (isP) this._reach(j, u);
                 // the reach pulls the landing in smoothly rather than snapping it
                 const pull = j.reached ? j.reachBonus * clamp((u - j.reachU) / Math.max(0.08, 1 - j.reachU), 0, 1) : 0;
@@ -285,11 +310,12 @@ export class LongJump extends FieldEvent {
             j.a.setExpression("wince", 1.2);
             g.commentary.say(g.commentary.pick(["Sat down in mid-air! The sand is not impressed.", "Legs out far too soon.", "That was a very early landing."]), 3);
         } else if (u < PERFECT) {
-            j.reachBonus = 0.1;
+            j.reachBonus = 0.1 * (0.55 + 0.45 * j.hitch);
             g.hud.popup("Legs out", 50, 62, TONE.good);
         } else if (u <= 0.97) {
-            j.reachBonus = 0.3;
-            g.hud.popup("LEGS OUT!", 50, 62, TONE.great);
+            // without the hitch-kick the body rotates forward and the legs cannot come up far
+            j.reachBonus = 0.3 * (0.55 + 0.45 * j.hitch) + (j.hitch >= 1 ? 0.06 : 0);
+            g.hud.popup(j.hitch >= 1 ? "HITCH-KICK, LEGS OUT!" : "LEGS OUT!", 50, 62, TONE.great);
             g.audio.perfect();
             g.impact("light");
             j.a.squash(0.18);
@@ -300,6 +326,60 @@ export class LongJump extends FieldEvent {
         } else {
             j.reachBonus = 0;
         }
+    }
+
+    /**
+     * The board finder: inside the last three strides the ribbon shows where the next take-off foot
+     * will land against the board, and the steps follow your taps (micro-strides) so you can steer it.
+     */
+    private _boardFinder(j: Jump, toBoard: number): void {
+        const ru = j.runup!;
+        const st = ru.stride;
+        const stride = st.speed / Math.max(0.1, st.cadence);
+        const inZone = toBoard > -0.2 && toBoard < stride * 3.3 && st.speed > 4;
+        if (inZone && !ru.micro) {
+            ru.micro = true;
+            ru.ribbon.gauge("board", "Board", [
+                [0.89, 0.985, "sweet"],
+                [0.985, 1, "danger"],
+            ]);
+        }
+        if (!ru.micro) return;
+        // the strike that lands nearest the board, behind or past it
+        let best = Infinity;
+        for (let k = 0; k < 5; k++) {
+            const t = (st.nextBeat() + k - st.steps) / st.cadence;
+            const off = toBoard - st.speed * t;
+            if (Math.abs(off) < Math.abs(best)) best = off;
+        }
+        // 0..1: 2 m behind the board .. on it; past it is a foul
+        const v = best < 0 ? 1 : 1 - best / 2;
+        ru.ribbon.setGauge("board", v * 0.985, best < 0 ? "danger" : best < 0.22 ? "sweet" : "");
+    }
+
+    /** Hitch-kick: alternate ← → in the air to keep the body upright (it buys the legs-out reach). */
+    private _hitchKick(j: Jump, u: number, dt: number): void {
+        const g = this.game;
+        const i = g.input;
+        if (j.reached || u > 0.72) {
+            j.a.anim.params.aux = j.hitchPhase > 0 ? j.hitchPhase : 0;
+            return;
+        }
+        let side: "left" | "right" | null = i.pressed("left") ? "left" : i.pressed("right") ? "right" : null;
+        if (i.bot && Math.floor(j.t / 0.16) !== Math.floor((j.t - dt) / 0.16)) side = j.hitchLast === "left" ? "right" : "left";
+        if (side && side !== j.hitchLast) {
+            j.hitchLast = side;
+            j.hitch = Math.min(1, j.hitch + 0.34);
+            j.hitchPhase += Math.PI;
+            g.audio.whoosh(0.5 + j.hitch * 0.3, 0.12);
+            if (j.hitch >= 1) {
+                g.hud.popup("Hitch-kick!", 50, 70, TONE.good);
+                if (this.isP1(j.c)) this.bump("hitchKicks");
+            }
+        }
+        // the legs turn over toward the target phase; nothing drives them and they drift forward
+        const cur = j.a.anim.params.aux;
+        j.a.anim.params.aux = cur + (Math.max(0.01, j.hitchPhase) - cur) * (1 - Math.exp(-dt * 14));
     }
 
     private _takeoff(j: Jump): void {
@@ -313,6 +393,9 @@ export class LongJump extends FieldEvent {
         // into the air (a flat-footed plant bleeds it).
         const plant = j.runup?.judge();
         if (plant) j.speed *= plant.quality === "perfect" ? 1.025 : plant.quality === "good" ? 1 : 0.93;
+        // the penultimate drop: three steered steps lower the hips and keep the speed into the board
+        if (j.microOk) j.speed *= 1.012;
+        j.runup?.ribbon.hideGauge("board");
         j.runup?.dispose();
         g.setTimeScale(0.3);
         j.a.squash(-0.12);
@@ -361,6 +444,9 @@ export class LongJump extends FieldEvent {
         j.t = 0;
         j.a.play("jumpAir", { fade: 0.08 });
         j.a.anim.params.amount = 0;
+        j.a.anim.params.aux = j.c.isPlayer ? 0.01 : 0;
+        j.hitchPhase = 0.01;
+        if (j.c.isPlayer) g.hud.prompt(["←", "→"], "Hitch-kick! Run in the air, then SPACE: legs out");
         j.a.squash(0.25);
         j.a.setExpression(j.c.isPlayer ? "surprised" : "determined");
         g.audio.whoosh(0.9, 0.3);

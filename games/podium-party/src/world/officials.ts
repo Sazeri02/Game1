@@ -236,8 +236,8 @@ export class Marshals {
         };
 
         const spots: Record<string, { x: number; z: number; yaw: number }> = {
-            longJump: { x: L.longJump.boardX + 1.2, z: L.longJump.z - L.longJump.pitWidth / 2 - 1.3, yaw: -0.45 },
-            javelin: { x: L.javelin.lineX + 3, z: L.javelin.z - 3.4, yaw: -0.55 },
+            longJump: { x: L.longJump.boardX - 2.4, z: L.longJump.z - L.longJump.pitWidth / 2 - 2, yaw: -1.0 },
+            javelin: { x: L.javelin.lineX + 6.5, z: L.javelin.z - 4.6, yaw: -0.55 },
             hammer: { x: L.hammer.x + 5.5, z: L.hammer.z - 4.5, yaw: -0.6 },
         };
         for (const [id, p] of Object.entries(spots)) {

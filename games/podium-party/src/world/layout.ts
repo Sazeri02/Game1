@@ -68,7 +68,8 @@ export const EVENTS_LAYOUT = {
         /** runway along x on the infield, near the home straight */
         z: TRACK.radius - 8,
         boardX: 8,
-        runwayStartX: -34,
+        /** a shortened run-up (30 m painted): the whole approach fits a broadcast shot */
+        runwayStartX: -22,
         pitStartX: 9,
         pitLength: 10,
         pitWidth: 3,

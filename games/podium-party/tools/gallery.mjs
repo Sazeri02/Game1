@@ -29,7 +29,7 @@ const EVENTS = {
     sprint: [{ phase: "set", off: 0.6, name: "blocks" }, { phase: "race", off: 3.2, name: "race" }],
     hurdles: [{ phase: "race", off: 2.9, name: "race" }],
     longJump: [{ phase: "air", off: 0.25, name: "air" }, { phase: "land", off: 0.35, name: "land" }],
-    javelin: [{ phase: "run", off: 2.2, name: "run" }, { phase: "flight", off: 0.9, name: "flight" }],
+    javelin: [{ phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }],
     hammer: [{ phase: "spin", off: 2.4, name: "spin" }, { phase: "landed", off: 0.4, name: "landed" }],
     swim: [{ phase: "race", off: 7, name: "race" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
