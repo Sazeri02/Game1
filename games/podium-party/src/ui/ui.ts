@@ -344,6 +344,7 @@ export class Hud {
 
     public clear(): void {
         for (const k of Array.from(this._parts.keys())) this._remove(k);
+        this.el.classList.remove("warm-pair");
         this.clearBanners();
         this.el.querySelectorAll(".popup").forEach((e) => e.remove());
         this.touch(null);
@@ -790,6 +791,8 @@ export class Hud {
     /** The warm-up chip: what you're rehearsing, and how to bail out of it. */
     public warmup(title: string | null, skipKeys = "ENTER"): void {
         this._remove("warm");
+        // party: the two rings sit low on both sides, so the booth's caption rides above them
+        this.el.classList.toggle("warm-pair", title !== null && !skipKeys);
         if (title === null) return;
         // party: no skip key (Enter is player 2's action); the drills run their course
         this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skipKeys ? h("span", { class: "skip" }, keycaps(this._deviceKeys([skipKeys])), h("i", {}, "skip")) : null));

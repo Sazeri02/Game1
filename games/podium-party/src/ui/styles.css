@@ -2535,6 +2535,11 @@ input[type="range"]::-moz-range-thumb {
     line-height: 1.15;
 }
 
+/* a two-player warm-up: the rings fill the lower corners, so the caption sits above them */
+.warm-pair .caption {
+    bottom: calc(120px + 190px);
+}
+
 .caption.out {
     animation: caption-out 0.2s ease-in both;
 }
