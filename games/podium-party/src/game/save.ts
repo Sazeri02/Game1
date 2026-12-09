@@ -29,6 +29,13 @@ export interface SaveData {
 }
 
 const KEY = "podium-party-save-v1";
+/**
+ * Save format. 2: the 50 m freestyle is short course (two 25 m lengths), seeded with the 19.90
+ * short-course mark instead of the 20.91 long-course one.
+ */
+const VERSION = 2;
+/** The long-course seed the swim record used to start from. */
+const OLD_SWIM_SEED = 20.91;
 
 function defaults(): SaveData {
     const nation = NATIONS[1];
@@ -38,7 +45,7 @@ function defaults(): SaveData {
     const app2 = randomAppearance(rng((Date.now() >> 7) & 0xffff), nation2.kit);
     app2.hairStyle = "ponytail";
     return {
-        version: 1,
+        version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
         settings: { master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
@@ -73,11 +80,37 @@ export class Save {
                     notes: { ...parsed.notes },
                     rivalry: { ...parsed.rivalry },
                     hints: Array.isArray(parsed.hints) ? parsed.hints : [],
+                    version: typeof parsed.version === "number" ? parsed.version : 1,
                 };
+                this._migrate();
             }
         } catch {
             // storage unavailable (private mode etc.) - play without persistence
         }
+    }
+
+    /**
+     * Brings an older save up to date. v2: the swim became two 25 m lengths with a short-course seed
+     * (19.90). A stored swim record that is still the old long-course seed, or a rival's mark set
+     * against it, is reset so the new seed shows; a record a player set is kept.
+     */
+    private _migrate(): void {
+        const d = this.data;
+        if (d.version >= VERSION) return;
+        const swim = d.records.swim;
+        if (swim && !this._playerSet(swim, "swim")) delete d.records.swim;
+        d.version = VERSION;
+        this.write();
+    }
+
+    /** Was this record set by one of the players (rather than seeded, or set by a rival)? */
+    private _playerSet(rec: RecordEntry, id: EventId): boolean {
+        if (!isFinite(rec.value) || Math.abs(rec.value - OLD_SWIM_SEED) < 0.005 || !rec.date || rec.name === "World Record") return false;
+        const d = this.data;
+        // player 1's PB is their own mark, whatever they were called when they set it
+        const pb = d.personalBests[id];
+        if (pb !== undefined && Math.abs(pb - rec.value) < 1e-6) return true;
+        return [d.profile, d.profile2].some((p) => p.name === rec.name && p.nation === rec.nation);
     }
 
     public write(): void {

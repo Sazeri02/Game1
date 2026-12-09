@@ -44,10 +44,19 @@ interface Jump {
     hitch: number;
     hitchLast: "left" | "right" | null;
     hitchPhase: number;
+    /** test bot: the foot strike it steers onto the board and takes off on (0: none yet) */
+    botBeat: number;
 }
 
 /** Run-up length (m): short and sharp, the whole approach fits a broadcast shot. */
 const RUNUP = 26;
+/**
+ * The human run-up's top speed (m/s), and the rivals' base take-off speed (+1.55 x skill, +0.25 x
+ * difficulty). Balanced so a clean jump (board, beat, penultimate drop, 45 degrees, hitch-kick,
+ * legs out) wins on Legend, where the rivals land just past the 8.95 m record.
+ */
+const RUNUP_TOP = 11.4;
+const RIVAL_VMAX = 9.42;
 
 export class LongJump extends FieldEvent {
     private _jump: Jump | null = null;
@@ -132,7 +141,7 @@ export class LongJump extends FieldEvent {
             height: 1,
             mark: NaN,
             foul: false,
-            vmax: 9.7 + 1.55 * c.skill + difficultyFactor(g) * 0.25 + noise() * 0.15,
+            vmax: RIVAL_VMAX + 1.55 * c.skill + difficultyFactor(g) * 0.25 + noise() * 0.15,
             err: Math.abs(noise()) * (0.12 + 0.35 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             lastFoot: 0,
             runup: null,
@@ -142,13 +151,14 @@ export class LongJump extends FieldEvent {
             microOk: false,
             hitch: 0,
             hitchLast: null,
+            botBeat: 0,
             hitchPhase: 0,
         };
         this._jump = j;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(j), true, 4, 6);
         if (c.isPlayer) {
-            this._runup = j.runup = new FieldRunup(g, a, 10.4);
+            this._runup = j.runup = new FieldRunup(g, a, RUNUP_TOP);
             j.runup.onMicro = (n, grade) => {
                 const ok = grade === "perfect" || grade === "good";
                 g.hud.popup(ok ? `Step ${n}` : grade === "early" ? "Short step" : "Long step", 50, 66, ok ? TONE.good : TONE.warn);
@@ -204,10 +214,7 @@ export class LongJump extends FieldEvent {
                     this._boardFinder(j, toBoard);
                     if (toBoard < 9) g.hud.prompt(["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
                     if (g.input.pressed("action")) this._takeoff(j);
-                    else if (g.input.bot && j.x + 0.15 + j.speed * dt >= LJ.boardX - 0.05) {
-                        j.x = LJ.boardX - 0.2;
-                        this._takeoff(j);
-                    }
+                    else if (g.input.bot) this._botBoard(j, dt, toBoard);
                 } else {
                     j.speed = j.vmax * (1 - Math.exp(-j.t / 1.0));
                     // take off exactly at the chosen spot even if this frame would step past it
@@ -322,10 +329,7 @@ export class LongJump extends FieldEvent {
             g.audio.perfect();
             g.impact("light");
             j.a.squash(0.18);
-            if (this.isP1(j.c)) {
-                g.hype.add(0.7);
-                this.bump("perfectReaches");
-            }
+            this.credit(j.c, 0.7, "perfectReaches");
         } else {
             j.reachBonus = 0;
         }
@@ -358,6 +362,40 @@ export class LongJump extends FieldEvent {
         // 0..1: 2 m behind the board .. on it; past it is a foul
         const v = best < 0 ? 1 : 1 - best / 2;
         ru.ribbon.setGauge("board", v * 0.985, best < 0 ? "danger" : best < 0.22 ? "sweet" : "");
+    }
+
+    /**
+     * Test bot: it steers the last strides onto the board the way a skilled jumper does (a micro
+     * tap a little behind the beat stretches the stride, ahead of it shortens it), then takes off
+     * on the beat of the board strike. It never runs through: on the last frame before the foot
+     * would cross the board it takes off where it is.
+     */
+    private _botBoard(j: Jump, dt: number, toBoard: number): void {
+        const ru = j.runup!;
+        const st = ru.stride;
+        // the frame nearest the beat lands within half a frame's run of it: aim that far behind
+        const aim = 0.02 + (j.speed * dt) / 2;
+        if (ru.micro) {
+            // the strike nearest the aim point, and how many taps are left to steer it there
+            let k = 0;
+            let miss = Infinity;
+            let off = 0;
+            for (let i = 0; i < 5; i++) {
+                const o = toBoard - (j.speed * (st.nextBeat() + i - st.steps)) / st.cadence;
+                if (Math.abs(o - aim) < miss) {
+                    miss = Math.abs(o - aim);
+                    k = i;
+                    off = o;
+                }
+            }
+            j.botBeat = st.nextBeat() + k;
+            // a tap e seconds late puts every later strike 0.9 e later: share the shift out (and,
+            // like a jumper eyeing the board, plant these last steps with care)
+            st.botAim = k > 0 ? clamp((off - aim) / j.speed / (0.9 * k), -0.06, 0.06) : 0;
+            st.focus = true;
+        }
+        const onBeat = j.botBeat > 0 && st.steps >= j.botBeat - (st.cadence * dt) / 2;
+        if (onBeat || j.x + 0.15 + j.speed * dt > LJ.boardX) this._takeoff(j);
     }
 
     /** Hitch-kick: alternate ← → in the air to keep the body upright (it buys the legs-out reach). */
@@ -414,20 +452,13 @@ export class LongJump extends FieldEvent {
                 g.hud.popup(line, 50, 69, plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
                 if (plant.quality === "perfect") {
                     g.audio.perfect();
-                    if (this.isP1(j.c)) g.hype.add(0.5);
+                    g.hype.add(0.5, j.c);
                 }
             }
             g.impact(perfect && !j.foul ? "medium" : "light");
             g.replay.mark(j.foul ? "OVER THE BOARD" : plant?.quality === "perfect" ? "ON THE BEAT" : plant?.quality === "off" ? "FLAT-FOOTED" : perfect ? "PERFECT BOARD" : "TAKE-OFF", { cam: "close", slow: 0.25 });
-            if (this.isP1(j.c)) {
-                if (j.foul) {
-                    this.bump("fouls");
-                    g.hype.add(-0.6);
-                } else if (perfect) {
-                    this.bump("perfectBoards");
-                    g.hype.add(1.2);
-                }
-            }
+            if (j.foul) this.credit(j.c, -0.6, "fouls");
+            else if (perfect) this.credit(j.c, 1.2, "perfectBoards");
         }
     }
 
@@ -458,11 +489,9 @@ export class LongJump extends FieldEvent {
         g.hud.hideMeter();
         const inZone = Math.abs(j.angle - 45) <= 6 * g.hype.window;
         g.hud.popup(`${Math.round(j.angle)}°`, 50, 62, inZone ? TONE.good : TONE.warn);
-        if (this.isP1(j.c) && !j.foul) {
-            if (Math.abs(j.angle - 45) <= 2 * g.hype.window) {
-                this.bump("perfectAngles");
-                g.hype.add(0.6);
-            } else if (inZone) g.hype.add(0.2);
+        if (!j.foul) {
+            if (Math.abs(j.angle - 45) <= 2 * g.hype.window) this.credit(j.c, 0.6, "perfectAngles");
+            else if (inZone) this.credit(j.c, 0.2);
         }
         g.fx.burst("dust", new Vector3(j.takeoffX + 0.2, 0.05, LJ.z), 10, 0.2);
     }

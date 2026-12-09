@@ -36,8 +36,8 @@ export abstract class FieldEvent extends SportEvent {
     /** Unit after a mark in captions (" m" for distances). */
     protected unitSuffix = " m";
     private _linesCompetitor: Competitor | null = null;
-    /** One retake per event: the director only has so much tape. */
-    private _retaken = false;
+    /** One retake per player per event: the director only has so much tape. */
+    private readonly _retaken = new Set<string>();
     /** True while the retake offer is on screen (the test harness waits on it). */
     public offering = false;
     /** Which flank the reaction and winner shots are taken from (hammer's cage is in the way on one). */
@@ -412,6 +412,8 @@ export abstract class FieldEvent extends SportEvent {
             }
             for (const me of humans) {
                 if (this.game.party) this.game.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
+                // the crowd's goodwill is the thrower's own: their stripe wins, burns and pays
+                this.game.hype.use(me);
                 this.prepareLines(me);
                 let v = await this.attempt(me, false);
                 if (await this._offerRetake(me, v)) {
@@ -425,6 +427,7 @@ export abstract class FieldEvent extends SportEvent {
                 await this.replayAttempt(me, v);
                 this.returnToBench(me);
             }
+            this.game.hype.use(null);
         }
     }
 
@@ -463,22 +466,26 @@ export abstract class FieldEvent extends SportEvent {
 
     /**
      * Crowd hype is currency: after a foul or a bust, the director offers a second take for two
-     * of the five bands. Once per event, solo play only (the bands are shared in party mode).
-     * Resolves true if the player took it.
+     * of the five bands. Once per player per event; in a party each player pays from their own
+     * stripe and answers on their own keys. Resolves true if the player took it.
      */
     private async _offerRetake(me: Competitor, v: number): Promise<boolean> {
         const g = this.game;
-        if (g.party || this._retaken || g.hype.active || g.hype.value < RETAKE_COST) return false;
+        const hype = g.hype;
+        if (this._retaken.has(me.id) || hype.activeFor(me) || hype.valueFor(me) < RETAKE_COST) return false;
         const mine = this.best(me);
         const rivals = this.field.filter((o) => o !== me).map((o) => this.best(o)).filter((x) => isFinite(x));
         const lead = rivals.length ? Math.max(...rivals) : NaN;
-        const bust = (g.input.bot && BOT_RETAKE) || !isFinite(v) || (isFinite(mine) ? v < mine * 0.9 : isFinite(lead) && v < lead * 0.8);
+        const ctl = g.controls(me);
+        const bust = (ctl.bot && BOT_RETAKE) || !isFinite(v) || (isFinite(mine) ? v < mine * 0.9 : isFinite(lead) && v < lead * 0.8);
         if (!bust) return false;
         const cm = g.commentary;
-        cm.say(cm.pick(["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
+        const party = g.party ? (me.playerIndex ?? 1) : 0;
+        cm.say(cm.pick(party ? [`The director is offering Player ${party} a second take.`, `Player ${party}, two of your bands buys a retake. Worth it?`] : ["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
         let take = false;
         let keep = false;
-        const card = new RetakeCard(`${this.info.name} · ${this.round}/${this.rounds}`, 2, g.hype.value, RETAKE_COST, () => (take = true), () => (keep = true));
+        const k = ctl.keys;
+        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), party ? { player: party as 1 | 2, keys: [k.action, k.right] } : {});
         g.hud.custom("retake", card.el);
         g.hud.touch(["a"], "RETAKE");
         const t0 = this.time;
@@ -486,13 +493,13 @@ export abstract class FieldEvent extends SportEvent {
         await this.until(() => {
             const age = this.time - t0;
             card.setTime(1 - age / RETAKE_TIME);
-            if (g.input.bot) {
+            if (ctl.bot) {
                 take = BOT_RETAKE;
                 return age > (BOT_RETAKE ? 1.4 : 0.4);
             }
             // a short grace so a mashing thumb doesn't spend the crowd's goodwill by accident
-            if (age > 0.45 && g.input.pressed("action")) take = true;
-            if (age > 0.45 && g.input.pressed("right")) keep = true;
+            if (age > 0.45 && ctl.pressed("action")) take = true;
+            if (age > 0.45 && ctl.pressed("right")) keep = true;
             return take || keep || age > RETAKE_TIME;
         });
         this.offering = false;
@@ -500,13 +507,13 @@ export abstract class FieldEvent extends SportEvent {
         g.hud.hidePrompt();
         g.hud.touch(null);
         if (!take) return false;
-        this._retaken = true;
-        this.bump("retakes");
-        g.hype.spend(RETAKE_COST);
+        this._retaken.add(me.id);
+        if (this.isP1(me)) this.bump("retakes");
+        hype.spend(RETAKE_COST, me);
         g.audio.bandHit();
         g.audio.whoosh(0.8, 0.4);
-        g.hud.stamp("Retake", { tone: TONE.info, sub: "The crowd paid for another take", ms: 1500 });
-        g.commentary.say(cm.pick(["Second take. Make it count.", "The crowd has bought you another go.", "From the top."]), 2.4);
+        g.hud.stamp("Retake", { tone: TONE.info, sub: party ? `Player ${party}'s crowd paid for another take` : "The crowd paid for another take", ms: 1500 });
+        g.commentary.say(cm.pick(party ? [`Second take for Player ${party}. Make it count.`, "From the top."] : ["Second take. Make it count.", "The crowd has bought you another go.", "From the top."]), 2.4);
         await this.wait(1.4);
         return true;
     }
@@ -524,7 +531,7 @@ export abstract class FieldEvent extends SportEvent {
         const cm = g.commentary;
         // how replayable was it? a win, a record, or a proper disaster all make the reel
         const rec = g.save.record(this.info.id).value;
-        let score = 1 + Math.min(1, g.hype.value * 0.15);
+        let score = 1 + Math.min(1, g.hype.valueFor(c) * 0.15);
         if (!isFinite(v)) score += 1.6;
         else {
             if (this.standings()[0] === c) score += 1.5;

@@ -126,8 +126,9 @@ export class AudioSystem {
         return true;
     }
 
+    /** The audio clock (0 before the context exists: the `at = this.t` defaults are read before each sound's `ok` guard). */
     private get t(): number {
-        return this._ctx!.currentTime;
+        return this._ctx?.currentTime ?? 0;
     }
 
     // ------------------------------------------------------------------ building blocks

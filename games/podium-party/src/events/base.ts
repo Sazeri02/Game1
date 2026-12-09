@@ -64,6 +64,16 @@ export abstract class SportEvent {
         this.stats[key] = (this.stats[key] ?? 0) + n;
     }
 
+    /**
+     * A human's moment: the crowd answers whoever made it (into their own stripe, in a party), and
+     * the coach's notes count it if it was player 1's.
+     */
+    protected credit(c: Competitor, hype: number, stat?: string): void {
+        if (!c.isPlayer) return;
+        if (hype) this.game.hype.add(hype, c);
+        if (stat && this.isP1(c)) this.bump(stat);
+    }
+
     /** Is this competitor player 1 (whose stats and notes count)? */
     protected isP1(c: Competitor): boolean {
         return c.isPlayer && (c.playerIndex ?? 1) === 1;
@@ -150,8 +160,8 @@ export abstract class SportEvent {
         const pb = this.game.save.data.personalBests[this.info.id];
         let go = false;
         let warm = false;
-        // warm-ups are a solo thing: in party mode two people share one keyboard
-        const warmable = !this.game.party;
+        // party: both players warm up side by side, each on their own keys and their own stripe
+        const warmable = true;
         const queryWarm = new URLSearchParams(location.search).get("warmup");
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
         const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
@@ -168,71 +178,124 @@ export abstract class SportEvent {
 
     /**
      * The optional warm-up: one short rehearsal of this event's verb with the athlete in a close
-     * shot. A miss costs nothing; every clean rep banks a little crowd for the real thing.
+     * shot. A miss costs nothing; every clean rep banks a little crowd for the real thing. In a party
+     * both players drill at once, side by side, and each banks into their own stripe.
      */
     protected async warmUp(botSkill = 0): Promise<void> {
         const g = this.game;
         const spec = DRILLS[this.info.id];
-        const p = this.player;
-        const a = p ? this.ath(p) : null;
+        const party = g.party;
+        const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
+        const players = party ? humans : humans.slice(0, 1);
+        const athletes = players.map((c) => this.ath(c));
         const cam = g.cam.save();
-        // clear the line-up: it's just you and the coach for a minute
+        // clear the line-up: it's just you (or the two of you) and the coach for a minute
         const hidden: Athlete[] = [];
-        const playerWasVisible = !!a?.visible;
+        const wasVisible = athletes.map((a) => a.visible);
         for (const c of this.field) {
             const o = this.ath(c);
-            if (o !== a && o.visible) {
+            if (!athletes.includes(o) && o.visible) {
                 o.setVisible(false);
                 hidden.push(o);
             }
         }
-        if (a) {
-            a.setVisible(true);
-            a.play("ready", { fade: 0.2 });
-            const pos = a.position;
-            const fx = Math.sin(a.heading);
-            const fz = Math.cos(a.heading);
+        if (athletes.length) {
+            for (const a of athletes) {
+                a.setVisible(true);
+                a.play("ready", { fade: 0.2 });
+            }
+            // frame the pair from their midpoint, backing off with the distance between them
+            const pos = athletes.reduce((p, a) => p.addInPlace(a.position), new Vector3()).scaleInPlace(1 / athletes.length);
+            const spread = athletes.length > 1 ? Vector3.Distance(athletes[0].position, athletes[1].position) : 0;
+            const heading = athletes[0].heading;
+            const fx = Math.sin(heading);
+            const fz = Math.cos(heading);
             // the pool deck is cramped: come in from the other side, a little closer
             const side = this.info.venue === "pool" ? -1 : 1;
-            const d = this.info.venue === "pool" ? 3.8 : 4.6;
-            g.cam.shot({ position: new Vector3(pos.x + fx * d + fz * 1.9 * side, pos.y + 1.15, pos.z + fz * d - fx * 1.9 * side), target: new Vector3(pos.x - fz * 0.5 * side, pos.y + 0.85, pos.z + fx * 0.5 * side), fov: 0.7 }, true);
+            const d = (this.info.venue === "pool" ? 3.8 : 4.6) + spread * 0.9;
+            g.cam.shot({ position: new Vector3(pos.x + fx * d + fz * 1.9 * side, pos.y + 1.15 + spread * 0.08, pos.z + fz * d - fx * 1.9 * side), target: new Vector3(pos.x - fz * 0.5 * side, pos.y + 0.85, pos.z + fx * 0.5 * side), fov: 0.7 }, true);
         }
-        g.hud.warmup(spec.title);
-        g.commentary.say(spec.coach, 3, 3.2, "babs");
-        g.hud.prompt(spec.keys, spec.prompt);
+        g.hud.warmup(spec.title, party ? "" : "ENTER");
+        g.commentary.say(party ? `${spec.coach} Both of you.` : spec.coach, 3, 3.2, "babs");
+        if (party) for (const c of players) this._playerPrompt(c, spec.keys, spec.prompt);
+        else g.hud.prompt(spec.keys, spec.prompt);
         let skipped = false;
         await this.wait(spec.mode === "hold" ? 1.3 : 1.6, true);
-        const drill = new Drill(g, spec, botSkill);
-        drill.onJudge = (ok) => {
-            if (!a) return;
-            a.squash(ok ? 0.14 : -0.1);
-            a.setExpression(ok ? "determined" : "wince", 0.6, "neutral");
-        };
+        const slot = (c: Competitor) => (!party ? { key: "", x: 76 } : c.playerIndex === 2 ? { key: "w2", x: 75 } : { key: "w1", x: 25 });
+        const drills = players.map((c, i) => {
+            const a = athletes[i];
+            // the bot only ever plays player 1; an idle partner's hold reps time out on their own
+            const d = new Drill(g, spec, botSkill, party ? { ctl: g.controls(c), x: slot(c).x, idle: 3.5 } : {});
+            d.onJudge = (ok) => {
+                a.squash(ok ? 0.14 : -0.1);
+                a.setExpression(ok ? "determined" : "wince", 0.6, "neutral");
+            };
+            return d;
+        });
         await this.until(() => {
-            if (g.input.pressed("confirm")) {
+            if (!party && g.input.pressed("confirm")) {
                 skipped = true;
                 return true;
             }
-            drill.update(g.realDt);
-            const inWin = drill.dot >= drill.winStart && drill.dot <= drill.winEnd;
-            g.hud.ring(drill.dot, drill.winStart, drill.winEnd, drill.label, inWin, "", 76);
-            return drill.done;
+            drills.forEach((drill, i) => {
+                const s = slot(players[i]);
+                drill.update(g.realDt);
+                if (drill.done) return g.hud.hideRing(s.key);
+                const inWin = drill.dot >= drill.winStart && drill.dot <= drill.winEnd;
+                g.hud.ring(drill.dot, drill.winStart, drill.winEnd, party ? `P${players[i].playerIndex} ${drill.label}`.trim() : drill.label, inWin, s.key, s.x);
+            });
+            return drills.every((d) => d.done);
         });
-        g.hud.hideRing();
+        for (const c of players) g.hud.hideRing(slot(c).key);
         g.hud.hidePrompt();
+        for (const n of [1, 2]) g.hud.custom(`prompt${n}`, null);
         g.hud.warmup(null);
-        if (!skipped) {
-            const [word, line] = spec.verdict[drill.result];
-            const bank = (drill.hits / spec.reps) * 1.6;
-            if (bank > 0.2) g.hype.add(bank);
-            g.hud.stamp(word, { sub: line, tone: drill.result === "cold" ? TONE.bad : TONE.great, ms: 2200 });
-            if (drill.result !== "cold") g.audio.perfect();
-            this.stats.warm = drill.result === "tight" ? 2 : drill.result === "ok" ? 1 : 0;
+        if (!skipped && drills.length) {
+            drills.forEach((drill, i) => {
+                const bank = (drill.hits / spec.reps) * 1.6;
+                if (bank > 0.2) g.hype.add(bank, players[i]);
+            });
+            if (party) {
+                // one stamp for the pair: who was looser, in the event's voice
+                const [a, b] = drills;
+                const best = !b || a.hits >= b.hits ? 0 : 1;
+                const word = spec.verdict[drills[best].result][0];
+                const sub = b ? (a.hits === b.hits ? `Dead level, ${a.hits} each. ${spec.verdict[a.result][1]}` : `P${players[best].playerIndex} ${drills[best].hits}/${spec.reps}, P${players[1 - best].playerIndex} ${drills[1 - best].hits}/${spec.reps}.`) : spec.verdict[a.result][1];
+                g.hud.stamp(word, { sub, tone: drills[best].result === "cold" ? TONE.bad : TONE.great, ms: 2200 });
+                if (drills[best].result !== "cold") g.audio.perfect();
+            } else {
+                const drill = drills[0];
+                const [word, line] = spec.verdict[drill.result];
+                g.hud.stamp(word, { sub: line, tone: drill.result === "cold" ? TONE.bad : TONE.great, ms: 2200 });
+                if (drill.result !== "cold") g.audio.perfect();
+            }
+            const p1 = players.findIndex((c) => this.isP1(c));
+            if (p1 >= 0) this.stats.warm = drills[p1].result === "tight" ? 2 : drills[p1].result === "ok" ? 1 : 0;
             await this.wait(1.9, true);
         }
         for (const o of hidden) o.setVisible(true);
-        if (a && !playerWasVisible) a.setVisible(false);
+        athletes.forEach((a, i) => !wasVisible[i] && a.setVisible(false));
         g.cam.restore(cam);
+    }
+
+    /** Party: a prompt in a player's half of the screen, with their own keys. */
+    private _playerPrompt(c: Competitor, keys: string[], text: string): void {
+        const k = this.game.controls(c).keys;
+        const n = c.playerIndex ?? 1;
+        const map: Record<string, string> = { "←": k.left, "→": k.right, SPACE: k.action, "HOLD SPACE": `HOLD ${k.action}` };
+        const el = document.createElement("div");
+        el.className = `prompt p${n}`;
+        el.style.left = n === 1 ? "25%" : "75%";
+        for (const key of keys) {
+            const cap = document.createElement("span");
+            cap.className = "keycap";
+            cap.textContent = map[key] ?? key;
+            el.append(cap);
+        }
+        const t = document.createElement("span");
+        t.textContent = `P${n}: ${text.replace(/\bSPACE\b/g, k.action)}`;
+        el.append(t);
+        this.game.hud.custom(`prompt${n}`, el);
     }
 
     /** Ranks the rows, checks records/PBs and completes the event. */
@@ -264,8 +327,10 @@ export abstract class SportEvent {
             if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note}, PB` : "PB";
         }
         const hype = this.game.hype;
-        if (playerRow && playerRow.rank === 1 && isFinite(playerRow.value)) hype.add(1);
-        const stats = { ...this.stats, peakHype: hype.peak, showtimes: hype.showtimes };
+        // a win warms the winner's crowd (in a party, whichever player won it)
+        for (const r of out) if (r.competitor.isPlayer && r.rank === 1 && isFinite(r.value)) hype.add(1, r.competitor);
+        const p1 = playerRow?.competitor ?? this.field.find((c) => this.isP1(c)) ?? null;
+        const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1) };
         this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats });
     }
 }

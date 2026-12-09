@@ -192,6 +192,8 @@ export class Archery extends SportEvent {
             g.hud.slate(this._end === 2 ? "Final end" : `End ${this._end}`, this._end === 2 ? "three arrows" : "of 2", 1300);
             await this.wait(1.2);
             for (const me of humans) {
+                // the archer's own stripe: their tens win it, their SHOWTIME burns it
+                g.hype.use(me);
                 if (g.party) {
                     g.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
                     await this.wait(0.8);
@@ -204,6 +206,7 @@ export class Archery extends SportEvent {
                     this._board();
                 }
             }
+            g.hype.use(null);
         }
         await this.wait(0.5);
         const winner = this._standings()[0];
@@ -461,7 +464,8 @@ export class Archery extends SportEvent {
         // loosed in the lull the release is clean; on the beat the bow arm flinches with it
         const p = s.beat % 1;
         const jitter = s.lull ? 0.004 : p < DUB ? 0.018 : 0.008;
-        if (s.p1 && !g.input.bot) {
+        // a human's feedback (the bot only ever plays player 1)
+        if (!(s.p1 && g.input.bot)) {
             if (s.lull && Math.hypot(sw.x, sw.y) < 0.025) {
                 g.hud.popup("IN THE LULL", 50, 62, TONE.great);
                 g.hype.add(0.25);
@@ -501,8 +505,9 @@ export class Archery extends SportEvent {
         if (s.p1) {
             if (x) this.bump("innerTens");
             if (s.score >= 10) this.bump("tens");
-            g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         }
+        // the archer who is up: their own stripe (hype.use)
+        g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         const cm = g.commentary;
         cm.say(x ? cm.pick(["Dead centre!", "Right through the middle. An inner ten!"]) : s.score >= 10 ? cm.pick(["A ten!", "Perfect. Ten."]) : s.score >= 9 ? "A nine, nicely done." : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? `Only ${s.score} for that one.` : "Oh, it's missed the face altogether!", 2);
         if (s.score === 0) {

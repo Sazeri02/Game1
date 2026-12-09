@@ -7,7 +7,8 @@ in front of a crowd you have to win over.
 
 * **Engine:** the Babylon.js engine **from this repository** (`packages/dev/*/src`), not an npm build.
 * **Characters:** sculpted from signed-distance shapes into one continuous **skinned** body, with
-  heads, hands, shoes, hair and faces assembled in **Three.js** and bridged into Babylon at runtime.
+  heads, hands, shoes, hair and faces authored on a small geometry kit (Babylon math, no scene) and
+  converted into Babylon meshes at runtime.
 * **Look:** screen-print rendering (ink outlines, violet shade with halftone dots, paper-stock
   grade), one print palette shared by the 3D world and the interface, and the five-band
   *podium stripe* as the single signature motif.
@@ -59,7 +60,7 @@ Node 20+ is required.
 | Diving: half twist (when stretched out) | `←` / `→` | `A` / `B` | on-screen L / R |
 | Diving: Dive Sheet (before each round) | `←` / `→` pick, `↑` half twist, `Space` declare | `A` / `B`, `X` | L / R / DECLARE |
 | Archery: sight windage (before the draw) | hold `←` / `→` | `A` / `B` | hold L / R |
-| Call a banked SHOWTIME | `Shift` | Select / stick click | tap the hype stripe |
+| Call a banked SHOWTIME | `Shift` (party: left `Shift` for P1, right `Shift` for P2) | Select / stick click (each pad calls its own player's) | tap the hype stripe |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
 | Showboat (100 m, when clear late) | hold `Space` | hold `X` | hold ACTION |
@@ -69,7 +70,11 @@ Node 20+ is required.
 **2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
 Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Sprint, hurdles and swimming are
 head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
-*My Athlete → Player 2*. The **Summer Games** can be played two-player too (*Players: 2P* on the Games
+*My Athlete → Player 2*. Each player has a hype stripe of their own: what you earn, you spend, on
+your own SHOWTIME (left / right `Shift`) or your own Director's Retake (P1 answers on `W` / `D`, P2 on
+`↑` / `→`). Both athletes warm up side by side before an event, each on their own ring. The booth
+calls a close head-to-head to the hundredth, and stops quoting the gap once one player has stopped
+racing (over 2 s on the track, 4 s in the pool). The **Summer Games** can be played two-player too (*Players: 2P* on the Games
 card): both players and six rivals share one medal table (ties on medals go to placing points), the
 booth trades party banter, each race replays the head-to-head with the camera on whoever won, and the
 Games close on the highlight reel.
@@ -113,7 +118,8 @@ programme and the TV broadcast graphics.
   momentum.
 * **The retake** — hype is also money. After a foul or a bust in the long jump, javelin, hammer or
   diving, a clapperboard slate (*Director's call: RETAKE?*) offers a second take for two crowd bands:
-  `Space` to roll it again, `→` to keep it, or let the five seconds run out. Once per event, solo play only.
+  `Space` to roll it again, `→` to keep it, or let the five seconds run out. Once per event per player: in a
+  party game each player is offered their own and pays from their own stripe.
   So the risky plays (the hammer's greedy turn, showboating) don't just score: they buy insurance. A retake
   is not offered during SHOWTIME, and its slate warns you when it would spend a banked one.
 
@@ -140,11 +146,11 @@ programme and the TV broadcast graphics.
 |---|---|
 | **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the gold is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
 | **110m Hurdles** | Tap on the beat to run. The `1-2-3-UP` pips count your strides between barriers: hold the **3-stride rhythm** for a speed and hype streak. `Space` to jump: hold through the jump and let go over the bar to **skim** it; hold too long and the trail leg drags it down. |
-| **Long Jump** | 3 rounds on a 26 m runway. Run on the beat; over the last three strides the **board finder** shows where your foot will strike, and three clean micro-steps give the *penultimate drop*. Plant on the board *and* on a beat, hold `Space` for the angle (~45°). In the air, alternate `←`/`→` for the **hitch-kick**, then `Space` for **Legs out!** |
-| **Javelin** | Run-up on the beat. Between 11 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. Rivals fly the lift band too and read the gusts by skill and nerve; the ones scored off camera throw in the same wind. The leader's best flight hangs in the air as a **ghost** with a dotted arc, and a live rival's throw plays back in a **picture-in-picture** box with the mark stamped on it. |
-| **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector; a chalk **beam on the grass** sweeps with the hammer and lights up inside the sector. **The greedy turn:** instead of letting go, press at the *bottom* of the swing for one more turn (up to three). Each one pushes the camera in and builds the bass, and gives more speed and hype, but a narrower window. Miss it and the hammer leaves at the wrong angle. A perfect throw with no greed lands around 84 m, enough on Normal; each greedy turn adds about 2.8 m, and on Legend that is how you win. |
+| **Long Jump** | 3 rounds on a 26 m runway. Run on the beat; over the last three strides the **board finder** shows where your foot will strike, and three clean micro-steps give the *penultimate drop*. Plant on the board *and* on a beat (a clean run-up tops out at 11.4 m/s), hold `Space` for the angle (~45°). In the air, alternate `←`/`→` for the **hitch-kick**, then `Space` for **Legs out!** |
+| **Javelin** | Run-up on the beat. Between 13 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat; there is room for four clean ones). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. Rivals fly the lift band too and read the gusts by skill and nerve; the ones scored off camera throw in the same wind. The leader's best flight hangs in the air as a **ghost** with a dotted arc, and a live rival's throw plays back in a **picture-in-picture** box with the mark stamped on it. |
+| **Hammer** | Tap in rhythm as the hammer passes the green zone to spin faster (4 turns), then release when it points down the sector; a chalk **beam on the grass** sweeps with the hammer and lights up inside the sector. **The greedy turn:** instead of letting go, press at the *bottom* of the swing for one more turn (up to three). Each one pushes the camera in and builds the bass, and gives more speed and hype, but a narrower window. Miss it and the hammer leaves at the wrong angle. A perfect throw with no greed lands around 87 m, enough to win on Normal and to contend on Legend; each greedy turn adds about 3 m for a narrower window, so on Legend greed is the margin, not the entry fee. |
 | **50m Freestyle** | Short course: two 25 m lengths with a bulkhead at the turn. Dive on the horn, stroke in rhythm with the timing ring, breathe before your oxygen runs out. At the wall, `Space` as the *FLIP* ring lights for a **flip turn**; keep holding to **streamline** and let go to break out as the glide meets your stroke speed. From 10 m out there is **no breathing**: hold it and every stroke surges, so breathe just before the mark. |
-| **10m Platform** | 3 dives. Before each round fill in the **Dive Sheet**: *Safe* (103C, DD 1.9), *Balanced* (105C, 2.5) or *Risky* (107C, 3.1), optionally with a half twist (+0.2). The sheet sets the difficulty and the somersaults to turn, and a chip counts them in the air; a different dive from the one declared caps every judge at 2. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
+| **10m Platform** | 3 dives. Before each round fill in the **Dive Sheet**: *Safe* (103C, DD 1.9), *Balanced* (105C, 2.8) or *Risky* (107C, 3.1), optionally with a half twist (+0.2). The sheet sets the difficulty and the somersaults to turn, and a chip counts them in the air; a different dive from the one declared caps every judge at 2. Rivals pay for the Risky sheet too (lower marks, a less precise opening, more misses): three clean Balanced dives with the half twist (270) win on Legend, and a clean Risky sheet scores more still. Hold `Space` to crouch at the edge and let go at the top of the ring to spring. In the air, hold to tuck (fast spin) and let go to open out (slow spin); tap `←`/`→` when stretched out for a half twist. Open so you arrive vertical: a clean *rip* gets no splash, over- or under-rotating is a smack or a cannonball. Five judges score the entry, the high and low are dropped, the rest are multiplied by the difficulty of what you actually turned (somersaults, head or feet first, twists). |
 | **Archery** | 2 ends × 3 arrows at 70 m. Pennants down the range and a ribbon on the bow show the crosswind; before the draw, **hold `←`/`→` to click the sight into the wind** (0.5 m/s clicks). Draw, aim through the scope against breathing sway, release; arrow-cam to the target. **Your heartbeat is the clock:** each lub-dub thumps, inks the edge of the scope and kicks the sight; in the **diastolic lull** after it the ink clears, the arm settles and the crowd hushes. Loose in the lull for an *IN THE LULL* call and hype; loose on the beat and you flinch. The heart quickens the longer you hold. Rivals misread the wind by skill. |
 
 Rivals come from the named cast (see *Game design*); field events show a rival's attempt live each
@@ -194,7 +200,9 @@ wins (**TOO GREEDY!**, a full crash). `?skim=1` / `?skim=2` make the test bot sk
 Every intro card has an optional **Warm up first** button (or ↑ / W). It cuts to a close shot of your athlete,
 Babs gives the cue from the booth, and a ring asks you to rehearse that event's own verb, once, with nothing at
 stake. Each clean rep banks up to 1.6 bands of crowd for the real thing; a miss costs nothing. **Enter** skips it
-at any time. Solo play only (party mode shares one keyboard).
+at any time. In a party game the two athletes warm up side by side, each with their own ring and keys (P1
+on `A` `D` `W`, P2 on `←` `→` `↑`), and each banks their own crowd. There is no skip: the drill ends when both
+are done, and a partner who sits it out times out after a few seconds.
 
 | Event | Drill | What it rehearses |
 | --- | --- | --- |
@@ -324,10 +332,11 @@ src/
                 sculpt/body.ts – the skinned body (one skin, 17-joint weights, per-vertex kit distances),
                               sculpted hands and shoes
                 sculpt/head.ts – the sculpted head, shrink-wrapped by a UV sphere
-                three/chibiFactory.ts – assembles the athlete in Three.js (body, head, face parts,
+                kit.ts      – scene-free geometry kit on Babylon math: Geo buffers, Part tree, sphere,
+                              capsule, torus, cone, box, vertex welding, Bézier and Catmull-Rom curves
+                chibiFactory.ts – assembles the athlete as a tree of kit Parts (body, head, face parts,
                               parametric hair, accessories)
-                bridge.ts   – Three.js Object3D/BufferGeometry → Babylon TransformNode/Mesh/VertexData,
-                              plus the Babylon skeleton for the skinned body
+                bridge.ts   – kit Parts → Babylon TransformNode/Mesh/VertexData with toon materials
                 athlete.ts  – runtime athlete: pose application, face expressions, blinking, look-at,
                               spring hair, squash & stretch, inertial lean, somersaults and twists
                               about a pivot
@@ -358,7 +367,7 @@ Babylon's sources use TC39 decorators, which Vite 8's Oxc transform leaves untou
 repo's own `packages/tools/devHost` – a small plugin lowers them with esbuild first. Any change you make
 to the engine in `packages/dev` is picked up by the game immediately.
 
-### Three.js characters → Babylon
+### Characters → Babylon
 
 The body is sculpted, not modelled: `sculptBody()` lays out the torso, neck, arms and legs as smooth
 unions of ellipsoids, round cones and rounded boxes in an A-pose (proportions follow the athlete's
@@ -371,11 +380,14 @@ each sphere vertex is moved along its direction onto the surface, which gives cl
 Blush and a warm nose are painted into the vertex colour, and the lower face's normals are bent
 forward and up so faces stay lit.
 
-`buildChibi(appearance)` assembles the rest in Three.js: sculpted hands and shoes, a parametric hair
-shell with a scalloped fringe (10 styles), and separate face parts (eyes with glints, happy/closed
-eye variants, brows, six mouth shapes) so expressions can be animated. `threeToBabylon()` converts
-the hierarchy into Babylon nodes 1:1 and builds a Babylon skeleton whose bones follow the joint
-nodes (the Babylon scene runs right-handed like Three; only triangle winding is flipped).
+`buildChibi(appearance)` assembles the rest on `characters/kit.ts`, a scene-free geometry kit built on
+Babylon's `Vector3`, `Quaternion` and `Color3`: sculpted hands and shoes, a parametric hair shell with a
+scalloped fringe (10 styles), and separate face parts (eyes with glints, happy/closed eye variants,
+brows, six mouth shapes) so expressions can be animated. `partsToBabylon()` converts the tree of parts
+into Babylon nodes 1:1 (the scene runs right-handed like the authored data; only triangle winding is
+flipped), and `Athlete` builds a Babylon skeleton whose bones follow the joint nodes. The kit replaced
+Three.js, which the characters were first written in: its generators reproduce the old meshes vertex for
+vertex, and the main chunk is about 157 kB smaller without it.
 
 ### Animation
 
@@ -399,6 +411,8 @@ ponytails swing on springs; landings squash & stretch.
 * `?warmup=1` / `?warmup=bot` — open each event's warm-up straight away (bot plays it for the screenshots)
 * `?bot=1` — an expert bot taps the beat, leans and times jumps; used by the automated playtests
 * `?greed=N` — the bot takes N greedy hammer turns; `?skim=1|2` — the bot skims the hurdles (clean / greedy)
+* `?sheet=safe|balanced|risky` and `?twist=0|1` — the Dive Sheet the bot declares; `?retake=1` — the bot
+  buys every Director's Retake it is offered
 * `?maxdt=0.2` — larger frame-time cap for very slow machines
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
@@ -415,12 +429,14 @@ is documented, with its open items and a handoff goal, in
 * AI rivals in field events and diving are still partly simulated: one or two per round are shown live, the rest
   appear as cutaway cards when something happens (a foul, a new lead).
 * Party mode (two players, one keyboard) runs all eight events (`node tools/partycheck.mjs`) and a two-player
-  Summer Games (`node tools/gamescheck.mjs`), with banter, head-to-head replays and the highlight reel. It still
-  has no warm-ups and no Director's Retake (one keyboard, no one to ask).
+  Summer Games (`node tools/gamescheck.mjs`), with banter, head-to-head replays, the highlight reel, side-by-side
+  warm-ups and a Director's Retake for each player.
 * Nothing in the audio (the house band, the booth mumbles, the heartbeat) has been auditioned by a human ear yet;
   every tempo, window and gain is a first guess verified only through the headless bot.
 * No online play yet (local 2-player only); audio is synthesised, there is no recorded sound.
-* Balance has been tuned with the automated player; it needs human playtesting.
+* Balance has been tuned with the automated player, which plays like a skilled human and wins every event on
+  Legend without hammer greed or a Risky dive; it still needs human playtesting (the checklist is in
+  [`docs/commercial-upgrade.md`](docs/commercial-upgrade.md) §5.1, the listening checklist in §5.2).
 * Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
 
 ## Originality note

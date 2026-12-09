@@ -9,10 +9,10 @@ import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
-import { threeToBabylon } from "./bridge";
+import { partsToBabylon } from "./bridge";
 import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type MouthVariant } from "./rig";
 import { HAND_POSES, patternForNation, sculptBody, sculptFoot, sculptHand, sculptShoe, type HandPose, type RigidPart } from "./sculpt/body";
-import { buildChibi } from "./three/chibiFactory";
+import { buildChibi } from "./chibiFactory";
 
 export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince" | "grit" | "gasp" | "squint" | "shock" | "grin";
 
@@ -109,7 +109,7 @@ function getBlobMaterial(scene: Scene): StandardMaterial {
 }
 
 /**
- * A runtime athlete: the Three.js-authored character converted to Babylon nodes, driven by
+ * A runtime athlete: the authored character converted to Babylon nodes, driven by
  * the procedural animator. Gameplay code moves `position`/`heading` and picks clips; this
  * class takes care of pose solving, facial expressions, blinking, look-at, spring hair and
  * squash & stretch.
@@ -182,14 +182,14 @@ export class Athlete {
         public name = "athlete"
     ) {
         this.appearance = appearance;
-        // 1) author the character with Three.js
+        // 1) author the character (a scene-free tree of parts)
         const built = buildChibi(appearance);
         // 2) bridge it into Babylon
         this.root = new TransformNode(`${name}-root`, scene);
         this.root.rotationQuaternion = Quaternion.Identity();
         this.body = new TransformNode(`${name}-body`, scene);
         this.body.parent = this.root;
-        const converted = threeToBabylon(built.root, scene, { prefix: `${name}-` }, this.body);
+        const converted = partsToBabylon(built.root, scene, { prefix: `${name}-` }, this.body);
         this._nodes = converted.nodes;
         this.meshes = converted.meshes;
         for (const n of JOINT_NAMES) {

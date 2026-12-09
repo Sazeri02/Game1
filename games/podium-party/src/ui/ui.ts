@@ -344,6 +344,7 @@ export class Hud {
 
     public clear(): void {
         for (const k of Array.from(this._parts.keys())) this._remove(k);
+        this.el.classList.remove("warm-pair");
         this.clearBanners();
         this.el.querySelectorAll(".popup").forEach((e) => e.remove());
         this.touch(null);
@@ -369,29 +370,38 @@ export class Hud {
      * Crowd hype: the stripe under the scorebug, lit band by band (0..1). A full stripe is banked
      * SHOWTIME: the label turns into the call to make (and a tap on the stripe makes it).
      */
-    public hype(v: number, showtime: boolean, flash: boolean, ready = false, onCall?: () => void): void {
-        const el = this._part("hype", () => {
+    public hype(v: number, showtime: boolean, flash: boolean, ready = false, onCall?: () => void, seat: 0 | 1 | 2 = 0, off = false): void {
+        // a party has one stripe per player (seat 1 and 2), side by side under the scorebug
+        const key = seat === 2 ? "hype2" : "hype";
+        const el = this._part(key, () => {
             const bands = ["var(--vermilion)", "var(--tangerine)", "var(--butter)", "var(--teal)", "var(--cobalt)"];
-            const stripe = h("div", { class: "hud-hype", "aria-label": "Crowd" }, ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))), h("span", { class: "lbl" }, "Crowd"));
+            const stripe = h(
+                "div",
+                { class: `hud-hype${seat ? ` p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
+                seat ? h("span", { class: "who" }, `P${seat}`) : null,
+                ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))),
+                h("span", { class: "lbl" }, "Crowd")
+            );
             stripe.addEventListener("pointerdown", (e) => {
                 if (!stripe.classList.contains("ready")) return;
                 e.stopPropagation();
-                this._onHypeCall?.();
+                this._onHypeCall[seat]?.();
             });
             return stripe;
         });
-        this._onHypeCall = onCall ?? null;
+        this._onHypeCall[seat] = onCall ?? null;
         const segs = el.querySelectorAll(".seg .fill");
         segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, v * 5 - i)) * 100}%`));
         el.classList.toggle("showtime", showtime);
         el.classList.toggle("ready", ready);
         el.classList.toggle("flash", flash);
-        const key = this._input.lastDevice === "gamepad" ? "SELECT" : this._input.lastDevice === "touch" ? "TAP" : "SHIFT";
-        (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : ready ? `${key}: Showtime!` : "Crowd";
-        this.showtimeLines(showtime);
+        // party, turn-based: the stripe of the player who is not up sits back
+        el.classList.toggle("off", off);
+        const call = this._input.lastDevice === "gamepad" ? "SELECT" : this._input.lastDevice === "touch" ? "TAP" : seat === 1 ? "L-SHIFT" : seat === 2 ? "R-SHIFT" : "SHIFT";
+        (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : ready ? `${call}: Showtime!` : "Crowd";
     }
 
-    private _onHypeCall: (() => void) | null = null;
+    private readonly _onHypeCall: ((() => void) | null)[] = [null, null, null];
 
     /** Commentary caption (null hides it). */
     public caption(text: string | null, who: "ray" | "babs" = "ray"): void {
@@ -781,8 +791,11 @@ export class Hud {
     /** The warm-up chip: what you're rehearsing, and how to bail out of it. */
     public warmup(title: string | null, skipKeys = "ENTER"): void {
         this._remove("warm");
+        // party: the two rings sit low on both sides, so the booth's caption rides above them
+        this.el.classList.toggle("warm-pair", title !== null && !skipKeys);
         if (title === null) return;
-        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), h("span", { class: "skip" }, keycaps(this._deviceKeys([skipKeys])), h("i", {}, "skip"))));
+        // party: no skip key (Enter is player 2's action); the drills run their course
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skipKeys ? h("span", { class: "skip" }, keycaps(this._deviceKeys([skipKeys])), h("i", {}, "skip")) : null));
     }
 
     public speedlines(v: number): void {

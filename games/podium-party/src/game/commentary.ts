@@ -138,6 +138,15 @@ export class Commentary {
         this._game.hud.caption(null);
     }
 
+    /**
+     * A head-to-head margin as the booth says it: in hundredths while it was a race, `null` past
+     * `cap` seconds. When one player stops racing (an idle runner jogs in, an idle swimmer paddles
+     * home) the gap runs to tens of seconds, and Ray never reads out a number like that.
+     */
+    public margin(seconds: number, cap: number): string | null {
+        return isFinite(seconds) && seconds <= cap ? `${seconds.toFixed(2)} seconds` : null;
+    }
+
     /** How the commentator refers to someone. */
     public name(c: Competitor): string {
         if (c.isPlayer) {

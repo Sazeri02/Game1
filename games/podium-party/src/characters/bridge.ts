@@ -1,20 +1,17 @@
 /**
- * Three.js -> Babylon.js bridge.
+ * Authored character -> Babylon.js.
  *
- * Converts a Three.js Object3D hierarchy (authored by the character factory) into an
- * equivalent Babylon.js node hierarchy: Object3D -> TransformNode, Mesh -> Mesh with the same
- * BufferGeometry data (positions, normals, vertex colours, indices) and transforms.
+ * Turns the tree of kit Parts the character factory (./chibiFactory.ts) builds into Babylon
+ * nodes: a Part with geometry becomes a Mesh (positions, normals, vertex colours, indices) with
+ * its toon material, any other Part a TransformNode, with the same transforms.
  *
- * The Babylon scene runs in right-handed mode (scene.useRightHandedSystem = true) which is
- * Three's convention as well, so positions, quaternions and scales map 1:1. Only the triangle
- * winding differs (see toVertexData).
- *
- * Geometry is cached per BufferGeometry uuid, so building several athletes that share
- * pieces (or rebuilding one) doesn't duplicate GPU buffers needlessly.
+ * The scene runs right-handed (scene.useRightHandedSystem = true), like the authored data, so
+ * positions, quaternions and scales map 1:1. Only the triangle winding differs (see
+ * toVertexData).
  */
-import * as THREE from "three";
-import { Color3, Mesh, Quaternion, TransformNode, VertexData, type Material, type Scene } from "../engine/babylon";
+import { Color3, Mesh, TransformNode, VertexData, type Material, type Scene } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
+import type { Geo, Part, PartMaterial } from "./kit";
 
 export interface BridgeOptions {
     /** Prefix for created node names (helps debugging in the inspector). */
@@ -26,55 +23,45 @@ export interface BridgeOptions {
 
 export interface BridgeResult {
     root: TransformNode;
-    /** Every converted node by its Three.js name (first match wins). */
+    /** Every converted node by its authored name (first match wins). */
     nodes: Map<string, TransformNode>;
     meshes: Mesh[];
 }
 
-function convertMaterial(scene: Scene, mat: THREE.Material | THREE.Material[]): Material {
-    const m = Array.isArray(mat) ? mat[0] : mat;
-    if (m instanceof THREE.MeshBasicMaterial) {
-        const c = m.color;
-        return toonMaterial(scene, "bridge-unlit", { color: new Color3(c.r, c.g, c.b), unlit: true });
+function convertMaterial(scene: Scene, m: PartMaterial): Material {
+    switch (m.kind) {
+        case "unlit":
+            return toonMaterial(scene, "bridge-unlit", { color: m.color.clone(), unlit: true });
+        case "skin":
+            return toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
+        case "vc":
+            return toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.4, rim: 0.14, threshold: 0.2 });
+        case "flat":
+            // painted-on face details: flat ink, no dots
+            return toonMaterial(scene, "bridge-flat", { color: m.color.clone(), rim: 0, character: true, halftone: 0 });
     }
-    const anyMat = m as THREE.MeshToonMaterial;
-    if (anyMat.vertexColors) {
-        if (m.userData.skin) return toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
-        return toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.4, rim: 0.14, threshold: 0.2 });
-    }
-    const c = anyMat.color ?? new THREE.Color(1, 1, 1);
-    // painted-on face details: flat ink, no dots
-    return toonMaterial(scene, m.userData.flat ? "bridge-flat" : "bridge", { color: new Color3(c.r, c.g, c.b), rim: m.userData.flat ? 0 : undefined, character: true, halftone: 0 });
 }
 
-function toVertexData(geo: THREE.BufferGeometry): VertexData {
+function toVertexData(geo: Geo): VertexData {
     const vd = new VertexData();
-    const pos = geo.attributes.position;
-    vd.positions = Float32Array.from(pos.array as ArrayLike<number>);
-    if (!geo.attributes.normal) {
-        geo.computeVertexNormals();
-    }
-    vd.normals = Float32Array.from(geo.attributes.normal.array as ArrayLike<number>);
-    const color = geo.attributes.color;
+    vd.positions = geo.positions.slice();
+    vd.normals = (geo.normals ?? geo.clone().computeVertexNormals().normals!).slice();
+    const color = geo.colors;
     if (color) {
-        const count = pos.count;
+        const count = geo.count;
         const rgba = new Float32Array(count * 4);
         for (let i = 0; i < count; i++) {
-            rgba[i * 4] = color.getX(i);
-            rgba[i * 4 + 1] = color.getY(i);
-            rgba[i * 4 + 2] = color.getZ(i);
-            rgba[i * 4 + 3] = color.itemSize === 4 ? color.getW(i) : 1;
+            rgba[i * 4] = color[i * 3];
+            rgba[i * 4 + 1] = color[i * 3 + 1];
+            rgba[i * 4 + 2] = color[i * 3 + 2];
+            rgba[i * 4 + 3] = 1;
         }
         vd.colors = rgba;
     }
-    const uv = geo.attributes.uv;
-    if (uv) {
-        vd.uvs = Float32Array.from(uv.array as ArrayLike<number>);
-    }
-    // Three.js front faces are counter-clockwise; Babylon keeps its triangles clockwise in
+    // The authored front faces are counter-clockwise; Babylon keeps its triangles clockwise in
     // both handedness modes (it flips the cull state instead), so swap each triangle's winding.
-    const count = geo.index ? geo.index.count : pos.count;
-    const src = geo.index ? (geo.index.array as ArrayLike<number>) : null;
+    const src = geo.index;
+    const count = src ? src.length : geo.count;
     const idx = new Uint32Array(count);
     for (let i = 0; i < count; i += 3) {
         idx[i] = src ? src[i] : i;
@@ -85,37 +72,35 @@ function toVertexData(geo: THREE.BufferGeometry): VertexData {
     return vd;
 }
 
-/** Converts `object` (and its children) into Babylon nodes parented under `parent`. */
-export function threeToBabylon(object: THREE.Object3D, scene: Scene, opts: BridgeOptions = {}, parent: TransformNode | null = null): BridgeResult {
+/** Converts `part` (and its children) into Babylon nodes parented under `parent`. */
+export function partsToBabylon(part: Part, scene: Scene, opts: BridgeOptions = {}, parent: TransformNode | null = null): BridgeResult {
     const nodes = new Map<string, TransformNode>();
     const meshes: Mesh[] = [];
     const prefix = opts.prefix ?? "";
 
-    const visit = (o: THREE.Object3D, babylonParent: TransformNode | null): TransformNode => {
+    const visit = (o: Part, babylonParent: TransformNode | null): TransformNode => {
         let node: TransformNode;
-        if ((o as THREE.Mesh).isMesh) {
-            const tm = o as THREE.Mesh;
+        if (o.geo && o.material) {
             const mesh = new Mesh(prefix + (o.name || "mesh"), scene);
-            toVertexData(tm.geometry).applyToMesh(mesh, false);
-            mesh.material = convertMaterial(scene, tm.material);
+            toVertexData(o.geo).applyToMesh(mesh, false);
+            mesh.material = convertMaterial(scene, o.material);
             if (o.userData.outline) {
                 mesh.renderOutline = true;
                 mesh.outlineWidth = opts.outlineWidth ?? 0.012;
                 mesh.outlineColor = opts.outlineColor ?? new Color3(0.13, 0.09, 0.12);
             }
             mesh.isPickable = false;
-            const srcMat = Array.isArray(tm.material) ? tm.material[0] : tm.material;
             // painted-on face details (eyes, brows, mouths) sit on the head: no ink of their own
-            const decal = srcMat instanceof THREE.MeshBasicMaterial || !!srcMat.userData.flat;
+            const decal = o.material.kind === "flat" || o.material.kind === "unlit";
             mesh.metadata = { bridged: true, noInk: decal, ...o.userData };
             meshes.push(mesh);
             node = mesh;
         } else {
             node = new TransformNode(prefix + (o.name || "node"), scene);
         }
-        node.position.set(o.position.x, o.position.y, o.position.z);
-        node.rotationQuaternion = new Quaternion(o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w);
-        node.scaling.set(o.scale.x, o.scale.y, o.scale.z);
+        node.position.copyFrom(o.position);
+        node.rotationQuaternion = o.rotationQuaternion.clone();
+        node.scaling.copyFrom(o.scaling);
         node.setEnabled(o.visible);
         if (babylonParent) {
             node.parent = babylonParent;
@@ -129,6 +114,6 @@ export function threeToBabylon(object: THREE.Object3D, scene: Scene, opts: Bridg
         return node;
     };
 
-    const root = visit(object, parent);
+    const root = visit(part, parent);
     return { root, nodes, meshes };
 }
