@@ -3,6 +3,7 @@ import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { GeoBuilder, hex } from "./geo";
 import { TRACK, ovalAt } from "./layout";
+import { buildPress } from "./officials";
 
 /**
  * Infield apparatus and people that make the stadium read as a working athletics venue: the
@@ -189,59 +190,10 @@ export function buildInfield(scene: Scene): InfieldBuild {
     pm.receiveShadows = true;
     meshes.push(pm);
 
-    // ---------------------------------------------------------------- finish-line photographers
-    {
-        const g = new GeoBuilder();
-        const vest = hex(PALETTE.tangerine);
-        const skin = hex("#d69a72");
-        const cap = hex(PALETTE.cobalt);
-        const kit = C.ink;
-        // a hi-vis bib: tangerine with a paper reflective band
-        const bib = (t: number) => (t > 0.4 && t < 0.5 ? C.paper : vest);
-        // kneeling figure facing +z in local space (rotated to face the runners), built round
-        // like the athletes: one knee up, one on the ground, the camera held to the eye
-        g.ellipsoid(0, 0.42, -0.02, 0.2, 0.14, 0.16, kit, 10, 6);
-        g.ellipsoid(0, 0.67, 0.02, 0.22, 0.25, 0.17, bib, 14, 20);
-        // leading leg: thigh forward, shin down, foot planted
-        g.ellipsoid(0.1, 0.37, 0.17, 0.085, 0.08, 0.2, kit, 8, 5);
-        g.ellipsoid(0.1, 0.2, 0.35, 0.075, 0.19, 0.075, kit, 8, 5);
-        g.ellipsoid(0.1, 0.04, 0.42, 0.075, 0.045, 0.12, C.paper, 8, 4);
-        // trailing leg: knee on the ground, shin back along the track
-        g.ellipsoid(-0.1, 0.23, -0.03, 0.08, 0.19, 0.08, kit, 8, 5);
-        g.ellipsoid(-0.1, 0.06, -0.2, 0.075, 0.06, 0.2, kit, 8, 5);
-        g.ellipsoid(-0.1, 0.08, -0.41, 0.065, 0.075, 0.06, C.paper, 8, 4);
-        // a big round head with a cap worn backwards
-        g.ellipsoid(0, 1.07, 0, 0.2, 0.19, 0.19, (t) => (t > 0.62 ? cap : skin), 14, 20);
-        g.ellipsoid(0, 1.15, -0.18, 0.12, 0.022, 0.1, cap, 8, 3);
-        // the camera at the eye, with a long white lens and a black hood
-        g.box(0, 1.04, 0.22, 0.2, 0.14, 0.12, C.ink);
-        g.ellipsoid(0, 1.02, 0.46, 0.075, 0.075, 0.24, C.paper, 10, 5);
-        g.ellipsoid(0, 1.02, 0.7, 0.088, 0.088, 0.04, C.ink, 10, 3);
-        // arms: one cradles the lens, one holds the grip
-        g.ellipsoid(-0.17, 0.86, 0.12, 0.06, 0.06, 0.15, vest, 8, 5);
-        g.ellipsoid(-0.08, 0.93, 0.33, 0.055, 0.055, 0.14, vest, 8, 5);
-        g.ellipsoid(-0.02, 0.96, 0.44, 0.05, 0.04, 0.055, skin, 6, 4);
-        g.ellipsoid(0.19, 0.88, 0.1, 0.06, 0.06, 0.13, vest, 8, 5);
-        g.ellipsoid(0.15, 0.97, 0.2, 0.055, 0.07, 0.055, skin, 6, 4);
-        const mesh = g.build("photographers", scene, toonMaterial(scene, "photographers", { rim: 0.08 }));
-        const mats: number[] = [];
-        const m = new Matrix();
-        const q = new Quaternion();
-        const fx = TRACK.finishX;
-        for (let i = 0; i < 9; i++) {
-            const x = fx + 3 + i * 0.85 + (i % 2) * 0.15;
-            const z = R - 1.9 - (i % 3) * 0.55;
-            // aim back up the straight toward the oncoming runners, a little across the lanes
-            const yaw = -Math.PI / 2 + 0.35 + (i % 3) * 0.08;
-            Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, q);
-            Matrix.ComposeToRef(new Vector3(1, 1, 1), q, new Vector3(x, 0, z), m);
-            m.copyToArray(mats, mats.length);
-            lenses.push(new Vector3(x + Math.sin(yaw) * 0.72, 1.0, z + Math.cos(yaw) * 0.72));
-        }
-        mesh.thinInstanceSetBuffer("matrix", new Float32Array(mats), 16, true);
-        mesh.receiveShadows = true;
-        meshes.push(mesh);
-    }
+    // ---------------------------------------------------------------- finish-line press pit
+    const press = buildPress(scene);
+    meshes.push(...press.meshes);
+    lenses.push(...press.lenses);
 
     return { meshes, lenses };
 }

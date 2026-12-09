@@ -1,4 +1,5 @@
-import { CreateCylinder, Mesh, Quaternion, TrailMesh, Vector3, type TransformNode } from "../engine/babylon";
+import { Color3, CreateCylinder, DynamicTexture, Mesh, Quaternion, StandardMaterial, TrailMesh, Vector3, VertexData, type Scene, type TransformNode } from "../engine/babylon";
+import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
@@ -29,6 +30,72 @@ const GREED_BOOST = 0.55;
 /** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
 const BOT_GREED = Number(new URLSearchParams(location.search).get("greed") ?? 0);
 const TIME_SQUEEZE = 2.0;
+/** The release beam painted on the grass: length (m) and half-width (rad). */
+const CONE_LEN = 30;
+const CONE_HALF = 0.07;
+
+/**
+ * A flat fan on the turf from the circle out along the direction the hammer would fly if let go
+ * now: a printed chalk wedge with distance ticks, tinted by whether that line is in the sector.
+ */
+function buildCone(scene: Scene): { mesh: Mesh; mat: StandardMaterial } {
+    const N = 10;
+    const pos: number[] = [0, 0, 0];
+    const uv: number[] = [0.5, 0];
+    const idx: number[] = [];
+    for (let i = 0; i <= N; i++) {
+        const a = -CONE_HALF + (2 * CONE_HALF * i) / N;
+        pos.push(Math.cos(a) * CONE_LEN, 0, -Math.sin(a) * CONE_LEN);
+        uv.push(i / N, 1);
+        if (i > 0) idx.push(0, i, i + 1);
+    }
+    const mesh = new Mesh("hammerCone", scene);
+    const vd = new VertexData();
+    vd.positions = pos;
+    vd.indices = idx;
+    vd.uvs = uv;
+    const normals: number[] = [];
+    VertexData.ComputeNormals(pos, idx, normals);
+    vd.normals = normals;
+    vd.applyToMesh(mesh);
+    const W = 64;
+    const H = 256;
+    const t = new DynamicTexture("hammerConeTex", { width: W, height: H }, scene, true);
+    const c = t.getContext() as unknown as CanvasRenderingContext2D;
+    c.clearRect(0, 0, W, H);
+    // the wash fades with distance; v = 0 (the circle) is the canvas bottom
+    const grad = c.createLinearGradient(0, H, 0, 0);
+    grad.addColorStop(0, "rgba(255,255,255,0.85)");
+    grad.addColorStop(0.55, "rgba(255,255,255,0.45)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = grad;
+    c.fillRect(0, 0, W, H);
+    // ink keylines along both edges and chalk ticks every five metres
+    c.fillStyle = "rgba(31,26,46,0.85)";
+    c.fillRect(0, 0, 5, H);
+    c.fillRect(W - 5, 0, 5, H);
+    c.fillStyle = "rgba(255,255,255,0.95)";
+    for (let m = 5; m < CONE_LEN; m += 5) {
+        const y = H - (m / CONE_LEN) * H;
+        c.fillRect(6, y - 2, W - 12, 4);
+    }
+    t.hasAlpha = true;
+    t.update(true);
+    const mat = new StandardMaterial("hammerConeMat", scene);
+    mat.diffuseTexture = t;
+    mat.useAlphaFromDiffuseTexture = true;
+    mat.disableLighting = true;
+    mat.diffuseColor = new Color3(0, 0, 0);
+    mat.emissiveColor = Color3.FromHexString(PALETTE.butter);
+    mat.specularColor = new Color3(0, 0, 0);
+    mat.backFaceCulling = false;
+    mat.zOffset = -3;
+    mesh.material = mat;
+    mesh.isPickable = false;
+    mesh.metadata = { noInk: true };
+    mesh.setEnabled(false);
+    return { mesh, mat };
+}
 
 interface Spin {
     c: Competitor;
@@ -76,6 +143,11 @@ export class Hammer extends FieldEvent {
     private _trail: TrailMesh | null = null;
     private readonly _props: Mesh[] = [];
     private _slow = false;
+    private readonly _cone: Mesh;
+    private readonly _coneMat: StandardMaterial;
+    private readonly _coneIn = Color3.FromHexString(PALETTE.butter);
+    private readonly _coneBest = Color3.FromHexString(PALETTE.paper);
+    private readonly _coneOut = Color3.FromHexString(PALETTE.vermilion);
 
     constructor(...args: ConstructorParameters<typeof FieldEvent>) {
         super(...args);
@@ -85,6 +157,9 @@ export class Hammer extends FieldEvent {
         this._handle = h.handle;
         this.game.renderer.addShadowCaster(this._ball);
         for (const m of [this._ball, this._wire, this._handle]) m.setEnabled(false);
+        const cone = buildCone(this.game.scene);
+        this._cone = cone.mesh;
+        this._coneMat = cone.mat;
         const arc = (r: number, a: number) => new Vector3(HM.x + Math.cos(a) * r, 0.05, HM.z + Math.sin(a) * r);
         this.lines = new FieldLines(this.game.scene, {
             width: 0.45,
@@ -106,7 +181,10 @@ export class Hammer extends FieldEvent {
         this.game.renderer.removeShadowCaster(this._ball);
         this._trail?.dispose();
         this.lines?.dispose();
-        for (const m of [this._ball, this._wire, this._handle, ...this._props]) m.dispose();
+        for (const m of [this._ball, this._wire, this._handle, this._cone, ...this._props]) m.dispose();
+        this._coneMat.diffuseTexture?.dispose();
+        this._coneMat.dispose();
+        this.game.audio.build(0);
         this.game.hud.hideRing();
     }
 
@@ -201,8 +279,34 @@ export class Hammer extends FieldEvent {
 
     private _cageShot(s: Spin): { position: Vector3; target: Vector3; fov: number } {
         const k = clamp(s.omega / 16, 0, 1);
+        // each greedy turn pushes the lens in through the cage mouth, lower and wider
+        const e = s.phase === "flight" ? 0 : s.extra;
+        const pos = new Vector3(HM.x + 6.6 + k - 1.2 * e, 2.3 + k * 0.5 - 0.4 * e, HM.z + 2.2 - 0.6 * e);
         // look back into the cage through its open side
-        return { position: new Vector3(HM.x + 6.5 + k, 2.3 + k * 0.5, HM.z + 2.2), target: new Vector3(HM.x - 0.2, 1.0, HM.z - 0.2), fov: 0.74 + k * 0.08 };
+        return { position: pos, target: new Vector3(HM.x - 0.2, 1.0 + 0.05 * e, HM.z - 0.2), fov: 0.74 + k * 0.08 + 0.07 * e };
+    }
+
+    /** The release beam on the grass: it sweeps with the hammer, lit while it points into the sector. */
+    private _updateCone(s: Spin): void {
+        const c = this._cone;
+        if (s.phase !== "release") {
+            c.setEnabled(false);
+            return;
+        }
+        const dev = wrap(s.angle - RELEASE_ANGLE);
+        const vis = clamp(1 - (Math.abs(dev) - SECTOR_HALF) / 0.9, 0, 1);
+        if (vis <= 0) {
+            c.setEnabled(false);
+            return;
+        }
+        c.setEnabled(true);
+        c.position.set(HM.x, 0.03, HM.z);
+        c.rotation.y = -(s.angle + Math.PI / 2);
+        // greedy turns narrow the beam with the window
+        c.scaling.set(1, 1, Math.pow(0.78, s.extra));
+        c.visibility = 0.35 + 0.65 * vis;
+        const q = Math.abs(dev);
+        this._coneMat.emissiveColor = q < 0.06 ? this._coneBest : q < SECTOR_HALF ? this._coneIn : this._coneOut;
     }
 
     private _placeHammer(s: Spin): void {
@@ -300,10 +404,16 @@ export class Hammer extends FieldEvent {
                     } else {
                         s.releaseLoops++;
                         g.audio.swish(1);
+                        // the build thumps on every pass through the bottom once greed is in play
+                        if (isP && s.extra > 0) {
+                            g.audio.boom(s.extra);
+                            g.cam.shake(0.03 * s.extra, 0.2);
+                        }
                     }
                 }
                 s.omega = Math.min(s.omega, 17.5 + GREED_BOOST * s.extra);
                 this._placeHammer(s);
+                if (isP) this._updateCone(s);
                 // HUD ring: dot = hammer angle, zone = timing window
                 if (isP) {
                     const prog = (((s.angle - LOW_ANGLE) / (Math.PI * 2)) % 1 + 1) % 1;
@@ -369,6 +479,11 @@ export class Hammer extends FieldEvent {
         const tight = Math.abs(dLow) < 0.1;
         g.hud.popup(tight ? "ONE MORE!" : "GREEDY!", 50, 46, TONE.great);
         g.audio.perfect();
+        g.audio.build(s.extra, s.omega / (Math.PI * 2));
+        g.audio.boom(s.extra);
+        g.audio.bandHush(4);
+        g.cam.kickFov(0.06 + 0.03 * s.extra);
+        g.cam.shake(0.05 + 0.03 * s.extra, 0.3);
         g.impact("light", { stop: false });
         g.stadium.crowd.cheer(0.5 + 0.2 * s.extra, 0.3);
         if (this.isP1(s.c)) {
@@ -400,9 +515,14 @@ export class Hammer extends FieldEvent {
         s.foul = Math.abs(dev) > SECTOR_HALF;
         s.a.play("hammerRelease", { fade: 0.1, restart: true });
         s.a.heading = Math.PI / 2 - s.angle;
-        s.a.setExpression("effort");
+        s.a.setExpression("grit");
         s.a.effort = 1;
         g.audio.whoosh(1.2, 0.5);
+        if (s.extra > 0) {
+            g.audio.build(0);
+            g.audio.bandHit();
+        }
+        this._cone.setEnabled(false);
         g.cam.follow(() => this._shot(s), false, 40, 50);
         g.hud.hideRing();
         g.hud.hidePrompt();
@@ -435,10 +555,21 @@ export class Hammer extends FieldEvent {
         const g = this.game;
         s.phase = "landed";
         s.t = 0;
-        s.pos.y = 0.12;
+        // the ball beds into the turf; wire and handle fall flat behind it, still connected
+        s.pos.y = 0.09;
         this._ball.position.copyFrom(s.pos);
+        const back = new Vector3(-s.vel.x, 0, -s.vel.z);
+        if (back.lengthSquared() < 1e-6) back.set(HM.x - s.pos.x, 0, HM.z - s.pos.z);
+        back.normalize();
+        const handle = s.pos.add(back.scale(1.15));
+        handle.y = 0.035;
+        this._handle.position.copyFrom(handle);
+        this._orientWire(handle, s.pos.add(new Vector3(0, -0.04, 0)));
+        // texture +u runs along the flight (the clod is thrown forward)
+        g.stadium.marks.divot(s.pos.x - back.x * 0.12, s.pos.z - back.z * 0.12, Math.atan2(back.z, -back.x), 1);
         g.fx.burst("grass", s.pos, 50, 0.4, 1.2);
-        g.fx.burst("dust", s.pos, 12, 0.4);
+        g.fx.burst("turf", s.pos, 18, 0.3, 1.1);
+        g.fx.burst("chalk", s.pos.add(new Vector3(0, 0.05, 0)), 6, 0.25, 0.6);
         g.audio.thud(0.9);
         g.cam.follow(() => this._shot(s), false, 3, 5);
         g.impact(s.foul ? "light" : s.mark >= 78 ? "heavy" : "medium", { stop: false });

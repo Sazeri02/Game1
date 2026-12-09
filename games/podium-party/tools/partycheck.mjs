@@ -20,6 +20,9 @@ for (const id of ids) {
         g.runEvent(ev, [g.playerCompetitor(), g.player2Competitor(), ...g.makeOpponents(6, 99)]).then((o) => (window.__res = o), (e) => (window.__res = { error: String(e) }));
         return true;
     }, id);
+    // don't touch the keyboard until our event owns the screen: an Enter on the fading menu can
+    // start a solo game that replaces the party event
+    await page.waitForFunction(() => { const e = window.__game._event; return !!e && e.field?.some((c) => c.playerIndex === 2); }, null, { timeout: 30000 }).catch(() => console.log(id, "event did not start"));
     let t = 0;
     for (let i = 0; i < 900; i++) {
         if (i % 6 === 0) { await page.keyboard.down(i % 12 ? "Space" : "Enter"); await page.evaluate(() => window.__game.advance(0.05, 1 / 30, false)); await page.keyboard.up(i % 12 ? "Space" : "Enter"); }

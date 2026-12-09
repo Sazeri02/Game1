@@ -54,6 +54,10 @@ uniform vec4 pressParams;
 // x: AO radius in px at 1 m  y: strength  z: depth range (m)  w: enabled
 uniform vec4 aoParams;
 uniform vec3 aoTint;
+// semantic ink channel (G-buffer object id): b = ink weight, g = flags (1 athlete, 2 clutter, 4 no AO)
+uniform sampler2D idSampler;
+// x: athlete line boost  y: paper haze strength  z: haze radius (px)  w: ids available
+uniform vec4 inkParams2;
 
 float depthAt(vec2 uv) {
     float d = abs(texture2D(depthSampler, uv).r);
@@ -79,6 +83,13 @@ float vnoise(vec2 p) {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+float idBits(vec4 id) {
+    return id.a > 0.5 ? floor(id.g * 255.0 + 0.5) : 0.0;
+}
+float bit(float bits, float f) {
+    return mod(floor(bits / f), 2.0);
+}
+
 void main(void) {
     // the sheet, in "720p pixels" so the texture is the same at any resolution
     vec2 pp = vUV * vec2(texel.y / texel.x, 1.0) * 720.0;
@@ -92,12 +103,21 @@ void main(void) {
 
     float dc = depthAt(vUV);
 
+    // what is this pixel? (unknown pixels - sky, crowd, decals - print at the architecture weight)
+    vec4 idC = inkParams2.w > 0.5 ? texture2D(idSampler, vUV) : vec4(0.0);
+    float known = step(0.5, idC.a);
+    float inkW = mix(0.8, idC.b, known);
+    float bits = idBits(idC);
+    float hero = bit(bits, 1.0);
+    float clutter = bit(bits, 2.0);
+    float noAO = bit(bits, 4.0);
+
     // ---------------------------------------------------------------- ambient occlusion
     // Pairs of samples on opposite sides of the pixel. Inverse depth is affine across any
     // plane in screen space, so for a flat or convex surface the pair's mean equals the
     // centre; only creases and contacts (where something stands in front close by) push the
     // mean nearer. Big depth steps are ignored so nothing haloes against the far stands.
-    if (aoParams.w > 0.5 && dc < 1e4) {
+    if (aoParams.w > 0.5 && dc < 1e4 && noAO < 0.5) {
         float wc = 1.0 / dc;
         float rpx = clamp(aoParams.x / dc, 2.5, 70.0);
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -121,8 +141,10 @@ void main(void) {
     if (extraParams.y > 0.5) {
         // hand-printed line: the stroke swells and thins a little along its length
         float swell = 0.78 + 0.5 * vnoise(pp / 7.0);
-        vec2 ox = vec2(texel.x * inkParams.x * swell, 0.0);
-        vec2 oy = vec2(0.0, texel.y * inkParams.x * swell);
+        // semantic weight: hairline on cages, mullions and seating, full brush on athletes
+        float lw = inkParams.x * swell * (0.5 + 0.5 * inkW) * (1.0 + inkParams2.x * hero);
+        vec2 ox = vec2(texel.x * lw, 0.0);
+        vec2 oy = vec2(0.0, texel.y * lw);
         float dl = depthAt(vUV - ox);
         float dr = depthAt(vUV + ox);
         float dd = depthAt(vUV - oy);
@@ -145,9 +167,28 @@ void main(void) {
             float nearest = min(min(dl, dr), min(dd, du));
             crease *= step(dc, nearest * 1.04 + 0.02);
         }
-        ink = max(silhouette, crease * 0.85);
-        // distant geometry gets lighter, thinner-reading lines
-        ink *= 1.0 - smoothstep(extraParams.z, extraParams.w, min(dc, 1e4)) * 0.7;
+        ink = max(silhouette, crease * 0.85) * pow(max(inkW, 0.05), 0.75);
+        // distant geometry gets lighter, thinner-reading lines (athletes keep theirs)
+        ink *= 1.0 - smoothstep(extraParams.z, extraParams.w, min(dc, 1e4)) * 0.7 * (1.0 - hero * 0.6);
+    }
+
+    // ---------------------------------------------------------------- paper haze
+    // An athlete against a busy ground (the crowd, the cage, the hall's glazing, the far stands)
+    // gets a rim of paper stock knocked out behind them, like a printer's trap: the figure reads
+    // first, the clutter second.
+    float haze = 0.0;
+    if (inkParams2.y > 0.0 && hero < 0.5 && inkParams2.w > 0.5) {
+        float hits = 0.0;
+        for (int k = 0; k < 12; k++) {
+            float fk = float(k);
+            float a = fk * 1.0472 + (k < 6 ? 0.0 : 0.5236);
+            float r = inkParams2.z * (k < 6 ? 1.0 : 2.1);
+            vec2 o = vec2(cos(a), sin(a)) * r * texel;
+            float hn = bit(idBits(texture2D(idSampler, vUV + o)), 1.0);
+            if (hn > 0.5 && depthAt(vUV + o) < dc * 0.86) hits += k < 6 ? 1.0 : 0.6;
+        }
+        float busy = max(clutter, step(55.0, dc));
+        haze = smoothstep(0.0, 3.2, hits) * mix(0.12, 1.0, busy) * inkParams2.y;
     }
 
     // ---------------------------------------------------------------- print grade
@@ -162,6 +203,7 @@ void main(void) {
     float mottle = vnoise(pp / 46.0) * 0.55 + vnoise(pp / 13.0 + 7.3) * 0.3 + vnoise(pp / 3.1 + 2.1) * 0.15;
     float coverage = clamp(1.0 - dot(col, vec3(0.333)), 0.0, 1.0) * 0.6 + 0.4;
     col = mix(col, paperColor, (mottle - 0.45) * pressParams.y * coverage);
+    col = mix(col, paperColor, haze);
     // ink on top
     col = mix(col, inkColor, clamp(ink, 0.0, 1.0) * (0.86 + 0.14 * mottle));
     // vignette (multiplies toward ink, like an uneven press)
@@ -180,6 +222,36 @@ void main(void) {
 }
 `;
 
+/**
+ * Semantic ink: meshes say how heavily the printer inks them.
+ *
+ *   metadata.inkWeight  0..1  (default 0.8 for the world, 1 for athletes). Use 0.25-0.45 for
+ *                             cages, mullions, nets and seating; 1 for hero props.
+ *   metadata.body       athlete (full-weight line, a touch wider, paper haze behind it)
+ *   metadata.clutter    busy background (cage, glazing): athletes in front get the paper haze
+ *   metadata.noAO       keep out of ambient occlusion (archery faces, scoreboards)
+ *
+ * The weight and flags travel through the geometry buffer's object-id target, so the print pass
+ * knows per pixel what it is inking.
+ */
+export const INK_WEIGHT = { hairline: 0.28, thin: 0.38, light: 0.55, world: 0.8, hero: 1 } as const;
+
+export function inkId(m: AbstractMesh): number {
+    const md = m.metadata as { inkWeight?: number; body?: boolean; clutter?: boolean; noAO?: boolean } | null;
+    const w = Math.max(0, Math.min(1, md?.inkWeight ?? (md?.body ? 1 : INK_WEIGHT.world)));
+    const flags = (md?.body ? 1 : 0) | (md?.clutter ? 2 : 0) | (md?.noAO ? 4 : 0);
+    return (flags << 8) | Math.max(1, Math.round(w * 255));
+}
+
+/** Tags a mesh (and its descendants) with an ink weight and flags. */
+export function setInk(m: AbstractMesh | { getChildMeshes(): AbstractMesh[]; metadata?: unknown }, weight: number, flags: { clutter?: boolean; noAO?: boolean } = {}, deep = true): void {
+    const apply = (x: { metadata?: unknown }) => {
+        x.metadata = { ...((x.metadata as object) ?? {}), inkWeight: weight, ...flags };
+    };
+    apply(m);
+    if (deep) for (const c of m.getChildMeshes()) apply(c);
+}
+
 export interface PrintPassOptions {
     ink: boolean;
     samples: number;
@@ -197,6 +269,7 @@ export function paletteColor(hex: string): Color3 {
 export class PrintPass {
     public readonly postProcess: PostProcess;
     private _gbuffer: GeometryBufferRenderer | null = null;
+    private _ids = false;
     private _time = 0;
     public lineWidth = 1.35;
     public paperStrength = 0.6;
@@ -216,6 +289,10 @@ export class PrintPass {
     /** World radius (m) the occlusion looks around. */
     public aoRadius = 0.42;
     public aoTint = paletteColor("#6c5c9a");
+    /** Extra silhouette width on athletes (fraction). */
+    public heroLine = 0.18;
+    /** Paper haze behind athletes on busy grounds (0 disables it). */
+    public haze = 0.55;
     public inkColor = paletteColor(PALETTE.ink);
     public paperColor = paletteColor(PALETTE.paper);
 
@@ -229,6 +306,14 @@ export class PrintPass {
             const gbr = _scene.enableGeometryBufferRenderer(1);
             if (gbr) {
                 gbr.renderTransparentMeshes = false;
+                // per-mesh ink weight and flags ride in the object-id target (see inkId)
+                try {
+                    gbr.enableObjectId = true;
+                    gbr.objectIdProvider = inkId;
+                    this._ids = true;
+                } catch {
+                    this._ids = false;
+                }
                 // Only solid, opaque geometry draws lines. The crowd (GPU-animated thin instances),
                 // the sky dome, decals and blob shadows opt out with metadata.noInk.
                 (gbr as any)._multiRenderTarget.renderListPredicate = (m: AbstractMesh) => !m.metadata?.noInk && m.isEnabled() && m.isVisible;
@@ -238,8 +323,8 @@ export class PrintPass {
         const pp = new PostProcess(
             "print",
             "printPass",
-            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "aoParams", "aoTint"],
-            ["depthSampler", "normalSampler"],
+            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "aoParams", "aoTint", "inkParams2"],
+            ["depthSampler", "normalSampler", "idSampler"],
             1,
             camera,
             Texture.BILINEAR_SAMPLINGMODE,
@@ -257,9 +342,11 @@ export class PrintPass {
                 const tex = gb.getGBuffer().textures;
                 effect.setTexture("depthSampler", tex[gb.getTextureIndex(GeometryBufferRenderer.DEPTH_TEXTURE_TYPE)]);
                 effect.setTexture("normalSampler", tex[gb.getTextureIndex(GeometryBufferRenderer.NORMAL_TEXTURE_TYPE)]);
+                effect.setTexture("idSampler", this._ids ? tex[gb.getTextureIndex(GeometryBufferRenderer.OBJECT_ID_TEXTURE_TYPE)] : null);
             } else {
                 effect.setTexture("depthSampler", null);
                 effect.setTexture("normalSampler", null);
+                effect.setTexture("idSampler", null);
             }
             // lines scale with resolution: ~1px at 720p, ~1.5px at 1080p, 2px at 1440p+
             const width = Math.max(1, Math.min(2.2, h / 720)) * this.lineWidth;
@@ -275,6 +362,7 @@ export class PrintPass {
             const focal = h / (2 * Math.tan(fov / 2));
             effect.setFloat4("aoParams", focal * this.aoRadius, this.ao, this.aoRadius, hasInk && this.ao > 0 ? 1 : 0);
             effect.setColor3("aoTint", this.aoTint);
+            effect.setFloat4("inkParams2", this.heroLine, this.haze, 3.2 * Math.max(1, h / 720), hasInk && this._ids ? 1 : 0);
 
         };
         this.postProcess = pp;

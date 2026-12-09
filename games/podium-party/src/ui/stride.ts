@@ -23,6 +23,8 @@ export class StrideRibbon {
     private readonly _results = new Map<number, PlantGrade>();
     private _tagTimer = 0;
     private _leanShown = false;
+    private readonly _gauges = new Map<string, { row: HTMLElement; fill: HTMLElement; cur: HTMLElement }>();
+    private _pips: HTMLElement | null = null;
 
     constructor(opts: { leanGauge: boolean; seat?: 1 | 2 | null }) {
         const sweet = h("i", { class: "band sweet" });
@@ -48,6 +50,66 @@ export class StrideRibbon {
         this.el = h("div", { class: `stride${opts.seat ? ` seat${opts.seat}` : ""}` }, this._tag, this._speed, this._track, opts.leanGauge ? this._leanRow : null);
         this._leanShown = opts.leanGauge;
         if (!opts.leanGauge) this._leanRow.remove();
+    }
+
+    /**
+     * A one-off gauge row under the ticker (block coil, skim arc, dip): `bands` are [from, to, class]
+     * in 0..1 ("sweet" butter, "danger" vermilion, "ok" teal).
+     */
+    public gauge(key: string, label: string, bands: [number, number, string][]): void {
+        this.hideGauge(key);
+        const fill = h("i", { class: "fill" });
+        const cur = h("i", { class: "cur" });
+        const row = h("div", { class: `st-lean st-gauge g-${key}` }, ...bands.map(([a, b, c]) => {
+            const band = h("i", { class: `band ${c}` });
+            band.style.left = `${a * 100}%`;
+            band.style.width = `${(b - a) * 100}%`;
+            return band;
+        }), fill, cur, h("span", {}, label));
+        this._gauges.set(key, { row, fill, cur });
+        this.el.append(row);
+    }
+
+    public setGauge(key: string, v: number, state = ""): void {
+        const g = this._gauges.get(key);
+        if (!g) return;
+        const p = `${Math.max(0, Math.min(1, v)) * 100}%`;
+        g.fill.style.width = p;
+        g.cur.style.left = p;
+        const cls = `st-lean st-gauge g-${key}${state ? ` ${state}` : ""}`;
+        if (g.row.className !== cls) g.row.className = cls;
+    }
+
+    public hasGauge(key: string): boolean {
+        return this._gauges.has(key);
+    }
+
+    public hideGauge(key: string): void {
+        this._gauges.get(key)?.row.remove();
+        this._gauges.delete(key);
+    }
+
+    /**
+     * Hurdles rhythm: three stride pips and the take-off pip after landing. `n` strides counted so
+     * far (null hides the row); `streak` clean 3-stride hurdles in a row.
+     */
+    public pips(n: number | null, streak = 0): void {
+        if (n === null) {
+            this._pips?.remove();
+            this._pips = null;
+            return;
+        }
+        if (!this._pips) {
+            this._pips = h("div", { class: "st-pips" }, h("b", {}, "1"), h("b", {}, "2"), h("b", {}, "3"), h("b", { class: "up" }, "UP"), h("em", {}));
+            this.el.append(this._pips);
+        }
+        const kids = this._pips.querySelectorAll("b");
+        kids.forEach((b, i) => {
+            const lit = i < 3 ? n > i : n === 3;
+            b.classList.toggle("lit", lit);
+            b.classList.toggle("over", n > 3 && i < 3);
+        });
+        (this._pips.querySelector("em") as HTMLElement).textContent = streak > 1 ? `×${streak}` : "";
     }
 
     public showLean(on: boolean): void {

@@ -75,7 +75,7 @@ export class Ceremony {
             a.lookAt(null);
         });
         g.hud.badge(this._info, "Victory Ceremony");
-        g.hud.prompt(["SPACE"], "Skip");
+        g.hud.skip();
         await this._wait(1.2);
         // step up: bronze, silver, gold
         for (const i of [2, 1, 0]) {
@@ -111,7 +111,8 @@ export class Ceremony {
             medal.rotation.set(Math.PI / 2, 0, 0);
             this._nodes.push(medal);
             g.audio.clank();
-            g.fx.burst("sparkle", to.add(new Vector3(0, 1.3, 0.2)), 18, 0.3);
+            // glints at the medal that spread sideways and fall: nothing rises across the face
+            g.fx.burst("sparkle", to.add(new Vector3(0, 1.05, 0.25)), 14, 0.12, 0.8, { dir1: [-1.2, -0.9, 0.1], dir2: [1.2, -0.1, 0.5] });
             await this._wait(1.0);
         }
         // anthem & flags
@@ -127,7 +128,9 @@ export class Ceremony {
         await this._wait(2.5);
         g.cam.shot({ position: new Vector3(P.x - 2, 6.5, P.z + 12), target: new Vector3(P.x, 3.5, P.z - 2), fov: 0.85 });
         await this._wait(3.0);
-        g.fx.confettiRain(new Vector3(P.x, 6, P.z), 8, 6);
+        // cannons behind the podium, aimed up and away from the camera: the shower frames the
+        // medallists and falls behind them, never across their faces
+        g.fx.confettiCannons(new Vector3(P.x, 0.6, P.z - 1.2), new Vector3(0, 0, -1), 2.6, 4);
         g.fx.fireworks(new Vector3(P.x, 45, P.z - 40), 7, 70);
         g.cameraFlashes(80, 2.5);
         g.audio.cheer(1, 3);

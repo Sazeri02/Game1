@@ -1519,6 +1519,8 @@ input[type="range"]::-moz-range-thumb {
     position: absolute;
     inset: 0;
     pointer-events: none;
+    /* own stacking context: the full-frame speed/focus lines sit under every HUD element */
+    isolation: isolate;
 }
 
 /* scorebug */
@@ -2161,6 +2163,25 @@ input[type="range"]::-moz-range-thumb {
     white-space: nowrap;
 }
 
+/* bottom-right skip chip (ceremony, lane introductions), twin of the replay's */
+.skip {
+    position: absolute;
+    right: clamp(14px, 2.4vw, 40px);
+    bottom: clamp(30px, 4.6vh, 56px);
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.2em 0.7em 0.2em 0.3em;
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--paper);
+    font-size: clamp(16px, 1.6vw, 26px);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    opacity: 0.92;
+    white-space: nowrap;
+}
+
 .prompt.p1 {
     box-shadow: 0 -5px 0 var(--vermilion), var(--shadow-sm);
 }
@@ -2776,19 +2797,56 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* sprint speed lines */
+/* speed: printed streaks (ink with a paper highlight) racing past the top and bottom of frame */
 .speedlines {
     position: absolute;
     inset: 0;
+    z-index: -1;
     opacity: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(246, 238, 220, 0.16) 46px 48px, transparent 48px 120px);
-    -webkit-mask: linear-gradient(180deg, #000 0, transparent 26%, transparent 74%, #000 100%);
-    mask: linear-gradient(180deg, #000 0, transparent 26%, transparent 74%, #000 100%);
-    animation: speed 0.25s linear infinite;
+    background-repeat: repeat-x;
+    background-size: 640px 100%;
+    -webkit-mask: linear-gradient(180deg, #000 0, transparent 30%, transparent 70%, #000 100%);
+    mask: linear-gradient(180deg, #000 0, transparent 30%, transparent 70%, #000 100%);
+    animation: speed 0.22s linear infinite;
 }
 
 @keyframes speed {
     to {
-        background-position: -120px 0;
+        background-position: -640px 0;
+    }
+}
+
+/* SHOWTIME: radial focus lines rushing in from the frame edge, the centre left clear */
+.showtime-lines {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.5;
+    -webkit-mask: radial-gradient(ellipse 64% 60% at 50% 52%, transparent 62%, #000 92%);
+    mask: radial-gradient(ellipse 64% 60% at 50% 52%, transparent 62%, #000 92%);
+    animation: showtime-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.showtime-lines > i {
+    position: absolute;
+    inset: 0;
+    background-size: 100% 100%;
+}
+
+.showtime-lines > i.f1 {
+    animation: flick 0.18s steps(1) infinite;
+}
+
+@keyframes flick {
+    50% {
+        opacity: 0;
+    }
+}
+
+@keyframes showtime-in {
+    from {
+        transform: scale(1.25);
+        opacity: 0;
     }
 }
 
@@ -3583,6 +3641,91 @@ input[type="range"]::-moz-range-thumb {
     text-transform: uppercase;
 }
 
+.stride .st-gauge .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: rgba(246, 238, 220, 0.28);
+}
+
+.stride .st-gauge .ok {
+    background: var(--teal);
+}
+
+.stride .st-gauge span {
+    left: auto;
+    right: 0;
+}
+
+.stride .st-gauge.sweet .cur {
+    background: var(--butter);
+}
+
+.stride .st-gauge.danger {
+    animation: stride-shake 0.1s linear infinite;
+}
+
+.stride .st-gauge.danger .cur {
+    background: var(--vermilion);
+}
+
+.stride .st-gauge.go {
+    box-shadow: var(--shadow-sm), 0 0 0 3px var(--butter);
+}
+
+.stride .st-pips {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.stride .st-pips b {
+    min-width: 30px;
+    padding: 1px 6px 2px;
+    background: var(--ink);
+    color: #5b5470;
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t0);
+    text-align: center;
+}
+
+.stride .st-pips b.lit {
+    background: var(--butter);
+    color: var(--ink);
+}
+
+.stride .st-pips b.up.lit {
+    background: var(--teal);
+    color: var(--ink);
+    animation: pip-pop 0.18s ease-out;
+}
+
+.stride .st-pips b.over {
+    background: var(--vermilion);
+    color: var(--paper);
+}
+
+.stride .st-pips em {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t1, 22px);
+    color: var(--butter);
+    text-shadow: 2px 2px 0 var(--ink);
+}
+
+@keyframes pip-pop {
+    from {
+        transform: scale(1.3);
+    }
+}
+
 .stride.danger .st-lean {
     animation: stride-shake 0.12s linear infinite;
 }
@@ -4071,4 +4214,108 @@ input[type="range"]::-moz-range-thumb {
     font-weight: 600;
     font-size: var(--t0);
     opacity: 0.85;
+}
+
+/* ---------------------------------------------------------------- javelin flight panel */
+.aero {
+    position: absolute;
+    right: 36px;
+    top: 41vh;
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    padding: 10px 12px;
+    background: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    pointer-events: none;
+}
+
+.aero-left {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.aero-wind {
+    color: var(--lamp);
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t0);
+}
+
+.aero-right {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.35;
+}
+
+.aero.live .aero-right {
+    opacity: 1;
+}
+
+.aero-strip {
+    position: relative;
+    width: 26px;
+    height: 112px;
+    background: #3a3050;
+    border: 3px solid var(--paper);
+}
+
+.aero-strip .band {
+    position: absolute;
+    left: 0;
+    right: 0;
+}
+
+.aero-strip .lift {
+    background: var(--butter);
+}
+
+.aero-strip .stall {
+    background: var(--vermilion);
+}
+
+.aero-strip .zero {
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    height: 2px;
+    background: var(--paper);
+}
+
+.aero-strip .cur {
+    position: absolute;
+    left: -9px;
+    right: -9px;
+    height: 6px;
+    margin-bottom: -3px;
+    background: var(--paper);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+
+.aero-tag {
+    min-width: 92px;
+    padding: 1px 6px 2px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: var(--t-1);
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.aero-tag.lift {
+    background: var(--butter);
+}
+
+.aero-tag.stall {
+    background: var(--vermilion);
+    color: var(--paper);
+    animation: stride-shake 0.1s linear infinite;
 }

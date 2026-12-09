@@ -1,4 +1,6 @@
-import { Vector3 } from "../engine/babylon";
+import { Vector3, type Mesh } from "../engine/babylon";
+import { toonMaterial } from "../engine/toon";
+import { GeoBuilder, hex } from "../world/geo";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
@@ -15,6 +17,24 @@ const IDEAL = 0.44; // seconds between strokes for a perfect rhythm
 const TOUCH_X = POOL.endX - 1.3;
 const STROKE_GAIN = 0.41;
 const DRAG = 0.19;
+/**
+ * Short course: a bulkhead across mid-pool makes the race two 25 m lengths with one turn. A
+ * swimmer's x is the distance along the swim, unfolded; the world folds back at the bulkhead, so
+ * the touch is at the start wall.
+ */
+const TURN_X = (POOL.startX + POOL.endX) / 2;
+/** Hips-to-wall distance for the perfect flip, the flip's length, and where the flip ring opens. */
+const FLIP_AT = 1.25;
+const FLIP_T = 0.42;
+const FLIP_RING = 3.2;
+/** The last stretch without a breath: hold it and every stroke surges, while the air drains faster. */
+const HOLD_ZONE = 10;
+const SURGE = 1.1;
+const SURGE_DRAIN = 1.3;
+
+function worldX(u: number): number {
+    return u <= TURN_X ? u : 2 * TURN_X - u;
+}
 
 interface Swimmer {
     c: Competitor;
@@ -22,7 +42,7 @@ interface Swimmer {
     lane: number;
     x: number;
     v: number;
-    phase: "block" | "dive" | "glide" | "swim" | "done";
+    phase: "block" | "dive" | "glide" | "swim" | "flip" | "stream" | "done";
     t: number;
     reaction: number;
     time: number;
@@ -37,6 +57,14 @@ interface Swimmer {
     streak: number;
     gasped: boolean;
     strokeRate: number;
+    /** the turn: done yet, its quality 0..1, the speed carried in, the push-off speed */
+    turned: boolean;
+    turnQ: number;
+    vCruise: number;
+    vPush: number;
+    /** holding the breath through the final stretch */
+    surge: boolean;
+    surgeCalled: boolean;
 }
 
 export class Swimming extends SportEvent {
@@ -53,6 +81,7 @@ export class Swimming extends SportEvent {
     /** Take times (seconds into the recorded race) of the moments the replay can be built around. */
     private _gaspAt: number | null = null;
     private _touchAt: number | null = null;
+    private _bulkhead: Mesh | null = null;
 
     constructor(game: Game, info: EventInfo, field: Competitor[]) {
         super(game, info, field);
@@ -91,7 +120,7 @@ export class Swimming extends SportEvent {
                 ...(pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
             ],
             { z0: poolLaneZ(1) - POOL.laneWidth / 2, z1: poolLaneZ(POOL.lanes) + POOL.laneWidth / 2, y: POOL.waterY + 0.06, tagScale: 0.9 },
-            { startX: POOL.startX, length: POOL.length, tau: 0.9, react: 0.2 }
+            { startX: POOL.startX, length: POOL.length, tau: 0.9, react: 0.2, fold: POOL.length / 2 }
         );
         const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
@@ -125,13 +154,39 @@ export class Swimming extends SportEvent {
                 strokeRate: 1 / IDEAL,
                 streak: 0,
                 gasped: false,
+                turned: false,
+                turnQ: 0,
+                vCruise: 2,
+                vPush: 2,
+                surge: false,
+                surgeCalled: false,
             });
         });
+        this._bulkhead = this._buildBulkhead();
         this.pool.drawBoard("50m FREESTYLE", "FINAL", this._swimmers.slice().sort((a, b) => a.lane - b.lane).map((s) => ({ name: `L${s.lane} ${this.short(s.c)}`, value: s.c.nation.code })));
         this.game.audio.setCrowd(0.4);
     }
 
+    /** The bulkhead across mid-pool: a paper bridge with a touch pad per lane. */
+    private _buildBulkhead(): Mesh {
+        const g = new GeoBuilder();
+        const w = POOL.lanes * POOL.laneWidth + 0.6;
+        const paper = hex(PALETTE.paper);
+        g.box(TURN_X + 0.5, -0.25, 0, 1.0, 1.1, w, paper);
+        g.box(TURN_X + 0.5, POOL.deckY - 0.04, 0, 1.04, 0.08, w + 0.04, hex(PALETTE.paperDeep));
+        g.box(TURN_X - 0.005, 0.2, 0, 0.03, 0.1, w, hex(PALETTE.vermilion));
+        for (let lane = 1; lane <= POOL.lanes; lane++) {
+            const z = poolLaneZ(lane);
+            g.box(TURN_X - 0.02, -0.25, z, 0.04, 0.8, POOL.laneWidth - 0.5, hex(PALETTE.ink));
+            g.box(TURN_X - 0.03, 0.1, z, 0.04, 0.06, POOL.laneWidth - 0.5, hex(PALETTE.butter));
+        }
+        const m = g.build("bulkhead", this.game.scene, toonMaterial(this.game.scene, "propVC", {}));
+        m.isPickable = false;
+        return m;
+    }
+
     public dispose(): void {
+        this._bulkhead?.dispose();
         this._pace?.dispose();
         for (const sw of this._swimmers) sw.a.groundY = 0;
         for (const k of ["", "1", "2"]) {
@@ -166,7 +221,7 @@ export class Swimming extends SportEvent {
         g.hud.hideRacePos();
         await this._raceReplay();
         const w = this._finishOrder[0];
-        g.cam.shot({ position: new Vector3(POOL.endX - 3.5, 1.8, poolLaneZ(w.lane) + 3), target: new Vector3(POOL.endX - 0.5, 0, poolLaneZ(w.lane)), fov: 0.7 });
+        g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.8, poolLaneZ(w.lane) + 3), target: new Vector3(POOL.startX + 0.5, 0, poolLaneZ(w.lane)), fov: 0.7 });
         this.pool.drawBoard("50m FREESTYLE", "RESULTS", this._finishOrder.map((s) => ({ name: this.short(s.c), value: s.time.toFixed(2) })));
         await this.wait(3);
         this.finish(this._swimmers.map((s) => ({ competitor: s.c, value: s.time, note: s.c.isPlayer ? `Reaction ${s.reaction.toFixed(2)}s` : undefined })));
@@ -291,8 +346,12 @@ export class Swimming extends SportEvent {
         const z = live.length ? live.reduce((a, h) => a + poolLaneZ(h.lane), 0) / live.length : poolLaneZ(f.lane);
         if (f.phase === "block" || f.phase === "dive") return { position: new Vector3(f.x + 3, 2.2, z + 5), target: new Vector3(f.x + 2, 0, z), fov: 0.75 };
         // the touch: high on the deck above the pennant line, the wall and the lanes side by side
-        if (POOL.endX - f.x < 7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.endX - 0.8, 3.8, z + 6.8), target: new Vector3(POOL.endX - 2.4, 0, z), fov: 0.62 };
-        return { position: new Vector3(f.x + 2.5, 3.2, z + 7.5), target: new Vector3(f.x + 1.5, -0.2, z), fov: 0.72 };
+        if (TOUCH_X - f.x < 5.7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.startX + 0.8, 3.8, z + 6.8), target: new Vector3(POOL.startX + 2.4, 0, z), fov: 0.62 };
+        // the turn: low beside the bulkhead so the flip and the push-off read side-on
+        if (Math.abs(TURN_X - f.x) < 3.2) return { position: new Vector3(TURN_X - 2.6, 2.1, z + 6), target: new Vector3(TURN_X - 1.1, -0.35, z), fov: 0.64 };
+        const wx = worldX(f.x);
+        const d = f.turned ? -1 : 1;
+        return { position: new Vector3(wx + 2.5 * d, 3.2, z + 7.5), target: new Vector3(wx + 1.5 * d, -0.2, z), fov: 0.72 };
     }
 
     protected tick(dt: number): void {
@@ -302,11 +361,11 @@ export class Swimming extends SportEvent {
         this._pace?.update(raceT);
         for (const s of this._swimmers) this._update(s, dt, raceT);
         if (this._state === "race" && !this._halfCalled) {
-            const order = this._swimmers.filter((s) => s.phase === "swim").sort((a, b) => b.x - a.x);
+            const order = this._swimmers.filter((s) => s.phase === "swim" || s.phase === "flip" || s.phase === "stream").sort((a, b) => b.x - a.x);
             if (order.length && order[0].x > (POOL.startX + POOL.endX) / 2) {
                 this._halfCalled = true;
                 const cm = g.commentary;
-                cm.say(order[0].c.isPlayer ? `${cm.name(order[0].c)} leads at halfway!` : `${cm.call(order[0].c)} leads at halfway.`, 2);
+                cm.say(order[0].c.isPlayer ? `${cm.name(order[0].c)} leads at the turn!` : `${cm.call(order[0].c)} leads at the turn.`, 2);
             }
         }
         if (this._state === "race") this._runningOrder(dt);
@@ -405,6 +464,7 @@ export class Swimming extends SportEvent {
                     s.t = 0;
                     s.v = 3.6;
                     g.fx.burst("splash", new Vector3(s.x, 0.05, poolLaneZ(s.lane)), isP ? 70 : 30, 0.4, 1.1);
+                    g.fx.rings(new Vector3(s.x, 0, poolLaneZ(s.lane)), isP ? 1.3 : 0.9, 2, 1.1);
                     if (isP) {
                         g.audio.splash(0.6);
                         if (g.party) g.hud.prompt(["A", "D", "←", "→"], "Stroke in rhythm, breathe with W or ↑");
@@ -424,40 +484,82 @@ export class Swimming extends SportEvent {
                     s.t = 0;
                     s.lastStroke = this.time;
                     a.play("swim", { fade: 0.35 });
-                    if (isP) a.setExpression("effort");
+                    if (isP) a.setExpression("grit");
                 }
                 break;
             }
             case "swim": {
                 if (isP) this._playerStroke(s, dt);
                 else {
-                    // closers find more in the second half of the length
-                    const late = s.x > (POOL.startX + POOL.endX) / 2 ? 1 + trait(s.c, "finish") * 0.02 : 1;
+                    // closers find more on the way home, and everybody digs in without a breath at the end
+                    const late = s.turned ? 1 + trait(s.c, "finish") * 0.02 + (TOUCH_X - s.x < HOLD_ZONE ? 0.012 : 0) : 1;
                     s.v += (s.vTarget * late * this._packDrama(s) - s.v) * (1 - Math.exp(-dt * 1.5));
                     s.strokePhase += dt / (IDEAL * 2);
-                    a.anim.params.aux = Math.max(0, Math.sin(s.strokePhase * Math.PI * 2 / 3)) > 0.97 ? 1 : 0;
+                    a.anim.params.aux = TOUCH_X - s.x < HOLD_ZONE && s.turned ? 0 : Math.max(0, Math.sin(s.strokePhase * Math.PI * 2 / 3)) > 0.97 ? 1 : 0;
                 }
+                if (s.phase !== "swim") break;
                 s.v -= DRAG * s.v * s.v * dt * (isP ? 1 : 0);
                 s.x += s.v * dt;
-                a.position.x = s.x;
+                if (!s.turned) {
+                    const dw = TURN_X - s.x;
+                    // rivals flip on their own judgement (skill sets how close they get it)
+                    if (!isP && dw <= FLIP_AT + (1 - s.c.skill) * 0.35) this._flip(s, clamp(0.5 + 0.45 * s.c.skill + noise() * 0.08, 0.2, 1));
+                    else if (dw <= 0.35) this._flip(s, 0.08, true);
+                    if (s.phase !== "swim") break;
+                }
+                a.position.x = worldX(s.x);
+                a.heading = s.turned ? -Math.PI / 2 : Math.PI / 2;
                 a.position.y = surfaceY + Math.sin(this.time * 7 + s.lane) * 0.02;
                 a.anim.params.phase = isP ? a.anim.params.phase : s.strokePhase;
                 a.anim.params.speed = clamp(s.v / 2.6, 0, 1);
                 s.splashT -= dt;
                 if (s.splashT <= 0) {
                     s.splashT = 0.16;
-                    g.fx.burst("spray", new Vector3(s.x - 0.9, 0.05, poolLaneZ(s.lane)), 3, 0.15, 0.7);
+                    g.fx.burst("spray", new Vector3(worldX(s.x) - 0.9 * (s.turned ? -1 : 1), 0.05, poolLaneZ(s.lane)), 3, 0.15, 0.7);
                 }
                 if (s.x >= TOUCH_X) this._touch(s, raceT, dt);
+                break;
+            }
+            case "flip": {
+                // a forward somersault about the hips, tucked in the middle, feet onto the wall
+                const dur = s.turnQ < 0.15 ? FLIP_T * 1.7 : FLIP_T;
+                const u = clamp(s.t / dur, 0, 1);
+                s.x = Math.min(TURN_X - 0.7, s.x + s.v * 0.4 * dt);
+                const hipY = surfaceY + a.dims.legLength;
+                a.pivot!.set(worldX(s.x), hipY - 0.3 * Math.sin(u * Math.PI), poolLaneZ(s.lane));
+                a.tumble = (u * u * (3 - 2 * u)) * Math.PI;
+                a.anim.params.amount = 1 - 0.85 * Math.sin(u * Math.PI);
+                if (isP) this._drainAir(s, dt);
+                if (u >= 1) this._pushOff(s);
+                break;
+            }
+            case "stream": {
+                // underwater off the wall: twist back onto the front, rising toward the breakout
+                s.v *= Math.exp(-dt * 0.3);
+                s.x += s.v * dt;
+                a.bank *= Math.exp(-dt * 6);
+                a.position.x = worldX(s.x);
+                a.position.y = surfaceY - 0.38 * (1 - clamp(s.t / 1.8, 0, 1));
+                a.anim.params.amount = 1;
+                if (isP) {
+                    this._drainAir(s, dt);
+                    const ctl = g.controls(s.c);
+                    const holding = ctl.bot ? s.v > s.vCruise + 0.04 : ctl.down("action");
+                    const p = (v: number) => clamp((s.vPush - v) / Math.max(0.2, s.vPush - s.vCruise + 0.3), 0, 1);
+                    const slot = this._slot(s);
+                    g.hud.ring(p(s.v), p(s.vCruise + 0.15), p(s.vCruise - 0.05), `${this._tag(s)}GLIDE`, false, slot.key, slot.x);
+                    if (!holding || s.v < 1.3 || s.x > TURN_X + 12) this._breakout(s);
+                } else if (s.v <= s.vTarget + 0.05 + (1 - s.c.skill) * 0.25 || s.x > TURN_X + 12) this._breakout(s);
                 break;
             }
             case "done": {
                 s.v *= Math.exp(-dt * 3);
                 if (!s.celebrated && isFinite(s.time)) {
                     s.celebrated = true;
-                    a.position.x = POOL.endX - 0.7;
+                    a.position.x = POOL.startX + 0.7;
                     a.position.y = -a.dims.legLength * 0.95;
-                    a.heading = -Math.PI / 2;
+                    a.heading = Math.PI / 2;
+                    a.bank = 0;
                     a.play("tread", { fade: 0.4 });
                     const rank = this._finishOrder.indexOf(s);
                     if (rank === 0) {
@@ -472,16 +574,124 @@ export class Swimming extends SportEvent {
         }
     }
 
+    private _drainAir(s: Swimmer, dt: number): void {
+        s.o2 = Math.max(0, s.o2 - (dt / 6.5) * (s.surge ? SURGE_DRAIN : 1));
+        this.game.hud.oxygen(s.o2, s.o2 < 0.4 && Math.floor(this.time * 6) % 2 === 0, this._slot(s).key);
+    }
+
+    /** Into the turn: q is how well it was judged (0..1); an open turn is the slow touch-and-go. */
+    private _flip(s: Swimmer, q: number, open = false): void {
+        const g = this.game;
+        const a = s.a;
+        s.phase = "flip";
+        s.t = 0;
+        s.turnQ = q;
+        s.vCruise = clamp(s.v, 1.8, 2.6);
+        a.play("dive", { fade: 0.12 });
+        a.anim.params.amount = 1;
+        a.anim.params.aux = 0;
+        a.pivotHeight = a.dims.legLength;
+        a.pivot = new Vector3(worldX(s.x), -a.dims.legLength - 0.14 + a.dims.legLength, poolLaneZ(s.lane));
+        g.fx.burst("spray", new Vector3(worldX(s.x) + 0.4, 0.05, poolLaneZ(s.lane)), 8, 0.2, 0.8);
+        if (!s.c.isPlayer) return;
+        const slot = this._slot(s);
+        g.hud.hideRing(slot.key);
+        const tag = this._tag(s);
+        if (open) g.hud.popup(`${tag}OPEN TURN`, slot.x, 52, TONE.warn);
+        else if (q > 0.85) g.hud.popup(`${tag}PERFECT FLIP!`, slot.x, 52, TONE.great);
+        else if (q > 0.5) g.hud.popup(`${tag}GOOD TURN`, slot.x, 52, TONE.good);
+        else g.hud.popup(`${tag}${TURN_X - s.x > FLIP_AT ? "EARLY FLIP" : "JAMMED"}`, slot.x, 52, TONE.warn);
+        if (q > 0.85) {
+            g.audio.perfect();
+            if (this.isP1(s.c)) {
+                g.hype.add(0.4);
+                this.bump("perfectTurns");
+            }
+        } else g.audio.blip(open ? 0.7 : 1.1);
+        if (this.isP1(s.c)) g.replay.mark(q > 0.85 ? "PERFECT FLIP" : open ? "OPEN TURN" : "THE TURN", { cam: "tele", slow: 0.4, hold: 0.9, core: 0.5 });
+        if (!g.party) g.hud.prompt(["SPACE"], "Hold SPACE to streamline · let go to break out at the line");
+    }
+
+    /** Feet on the wall and away: the push-off speed comes from the turn. */
+    private _pushOff(s: Swimmer): void {
+        const g = this.game;
+        const a = s.a;
+        s.phase = "stream";
+        s.t = 0;
+        s.turned = true;
+        s.x = TURN_X + 0.7;
+        s.vPush = 2.1 + 1.0 * s.turnQ;
+        s.v = s.vPush;
+        a.pivot = null;
+        a.tumble = 0;
+        a.bank = Math.PI;
+        a.heading = -Math.PI / 2;
+        a.position.set(worldX(s.x), -a.dims.legLength - 0.14 - 0.38, poolLaneZ(s.lane));
+        g.fx.rings(new Vector3(TURN_X - 0.3, 0, poolLaneZ(s.lane)), 0.9, 2, 0.8);
+        g.fx.burst("splash", new Vector3(TURN_X - 0.3, 0.05, poolLaneZ(s.lane)), s.c.isPlayer ? 26 : 12, 0.25, 0.8);
+        if (s.c.isPlayer) g.audio.splash(0.35);
+    }
+
+    /** Up to the surface and swimming: the breakout is best right as the glide falls to stroke speed. */
+    private _breakout(s: Swimmer): void {
+        const g = this.game;
+        const a = s.a;
+        s.phase = "swim";
+        s.t = 0;
+        a.bank = 0;
+        a.play("swim", { fade: 0.25 });
+        s.lastStroke = this.time;
+        g.fx.burst("spray", new Vector3(worldX(s.x) - 0.3, 0.05, poolLaneZ(s.lane)), 10, 0.25, 0.9);
+        if (!s.c.isPlayer) return;
+        const slot = this._slot(s);
+        const tag = this._tag(s);
+        const err = s.v - s.vCruise;
+        if (err <= 0.15 && err >= -0.05) {
+            s.v += 0.12;
+            g.hud.popup(`${tag}BREAKOUT!`, slot.x, 50, TONE.great);
+            g.audio.perfect();
+            if (this.isP1(s.c)) {
+                g.hype.add(0.35);
+                this.bump("perfectBreakouts");
+            }
+        } else g.hud.popup(`${tag}${err > 0.15 ? "UP TOO SOON" : "STAYED DOWN"}`, slot.x, 50, TONE.warn);
+        if (!g.party) g.hud.prompt(["←", "→"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
+    }
+
     private _playerStroke(s: Swimmer, dt: number): void {
         const g = this.game;
         const a = s.a;
         const since = this.time - s.lastStroke;
         // breathing
-        s.o2 -= dt / 6.5;
+        s.o2 -= (dt / 6.5) * (s.surge ? SURGE_DRAIN : 1);
         if (s.breathing > 0) s.breathing -= dt;
         const ctl = g.controls(s.c);
         const slot = this._slot(s);
-        const wantBreath = ctl.pressed("action") || (ctl.bot && s.o2 < 0.3 && s.breathing <= 0);
+        const tag = this._tag(s);
+        const dw = TURN_X - s.x;
+        const toGo = TOUCH_X - s.x;
+        const holdZone = s.turned && toGo < HOLD_ZONE;
+        // the final stretch: no breathing from the 10 m mark and the stroke surges while the air lasts
+        if (holdZone && !s.surgeCalled) {
+            s.surgeCalled = true;
+            s.surge = s.o2 > 0.08;
+            g.hud.popup(s.surge ? `${tag}HOLD IT! SURGE` : `${tag}NO AIR LEFT`, slot.x, 46, s.surge ? TONE.great : TONE.bad);
+            if (s.surge) {
+                g.audio.bandHush(3);
+                if (this.isP1(s.c)) g.replay.mark("NO BREATH NOW", { cam: "tele", slow: 0.6, hold: 0.8, core: 0.6 });
+            }
+        }
+        // in the turn zone SPACE is the flip, not a breath
+        const turnZone = !s.turned && dw < FLIP_RING;
+        if (turnZone) {
+            if (ctl.pressed("action") || (ctl.bot && dw <= FLIP_AT + s.v * dt)) {
+                const err = dw - FLIP_AT;
+                this._flip(s, clamp(1 - Math.abs(err) / 0.9, 0, 1));
+                return;
+            }
+        }
+        const botBreath = ctl.bot && s.breathing <= 0 && (holdZone ? s.o2 <= 0.02 : s.o2 < 0.3 || (s.turned && toGo < HOLD_ZONE + 2.4 && s.o2 < 0.8));
+        const wantBreath = !turnZone && (ctl.pressed("action") || botBreath);
         if (wantBreath && s.breathing <= 0) {
             const good = s.o2 < 0.4;
             s.breathing = 0.35;
@@ -489,12 +699,17 @@ export class Swimming extends SportEvent {
             s.v *= good ? 0.97 : 0.88;
             a.anim.params.aux = 1;
             g.audio.blip(good ? 1.6 : 0.8);
-            if (good) g.hud.popup(`${this._tag(s)}BREATH!`, slot.x, 52, TONE.info);
+            if (holdZone && s.surge) {
+                s.surge = false;
+                s.v *= 0.94;
+                g.hud.popup(`${tag}BROKE THE HOLD`, slot.x, 52, TONE.warn);
+            } else if (good) g.hud.popup(`${tag}BREATH!`, slot.x, 52, TONE.info);
         }
         if (s.breathing <= 0) a.anim.params.aux = 0;
         const outOfAir = s.o2 <= 0;
         if (outOfAir) {
             s.o2 = 0;
+            s.surge = false;
             if (!s.gasped && this.isP1(s.c)) {
                 s.gasped = true;
                 this.bump("outOfAir");
@@ -524,7 +739,7 @@ export class Swimming extends SportEvent {
             }
             if (outOfAir) q *= 0.45;
             if (ratio < 0.7) s.v *= 0.97;
-            s.v += STROKE_GAIN * q;
+            s.v += STROKE_GAIN * q * (s.surge ? SURGE : 1);
             s.lastStroke = this.time;
             s.lastSide = mash.side === "x" ? (s.lastSide === "left" ? "right" : "left") : (mash.side as "left" | "right");
             s.strokeRate = clamp(1 / Math.max(0.05, since), 0.8, 3.5);
@@ -537,8 +752,15 @@ export class Swimming extends SportEvent {
         if (since > 1) s.strokeRate = Math.max(0.6, s.strokeRate - dt * 2);
         a.anim.params.phase += (dt * s.strokeRate) / 2;
         a.effort = clamp(s.v / 2.6, 0, 1);
+        if (turnZone) {
+            // the flip ring: fills as the wall comes up, lit where the flip lands feet-first on it
+            const p = (d: number) => clamp(1 - (d - 0.2) / (FLIP_RING - 0.2), 0, 1);
+            g.hud.ring(p(dw), p(FLIP_AT + 0.4), p(FLIP_AT - 0.4), `${tag}FLIP`, true, slot.key, slot.x);
+            if (!g.party) g.hud.prompt(["SPACE"], "FLIP! Tumble as the ring lights · feet onto the wall");
+            return;
+        }
         const ring = clamp(since / IDEAL, 0, 1.4) / 1.4;
-        g.hud.ring(ring, 0.86 / 1.4, 1.18 / 1.4, `${this._tag(s)}${(s.v * 3.6).toFixed(1)}`, false, slot.key, slot.x);
+        g.hud.ring(ring, 0.86 / 1.4, 1.18 / 1.4, `${tag}${s.surge ? "SURGE " : ""}${(s.v * 3.6).toFixed(1)}`, false, slot.key, slot.x);
     }
 
     private _touch(s: Swimmer, raceT: number, dt: number): void {
@@ -549,7 +771,15 @@ export class Swimming extends SportEvent {
         s.phase = "done";
         this._finishOrder.push(s);
         const place = this._finishOrder.length;
-        g.fx.burst("splash", new Vector3(POOL.endX - 0.5, 0.1, poolLaneZ(s.lane)), 30, 0.3);
+        g.fx.burst("splash", new Vector3(POOL.startX + 0.5, 0.1, poolLaneZ(s.lane)), 30, 0.3);
+        g.fx.rings(new Vector3(POOL.startX + 0.6, 0, poolLaneZ(s.lane)), 0.9, 2, 0.9);
+        if (s.c.isPlayer && s.surge) {
+            g.hud.popup(`${this._tag(s)}NO BREATH TO THE WALL!`, this._slot(s).x, 44, TONE.great);
+            if (this.isP1(s.c)) {
+                g.hype.add(0.5);
+                this.bump("heldToWall");
+            }
+        }
         if (this.isP1(s.c)) {
             this._touchAt = g.replay.time;
             g.replay.mark(place === 1 ? "FIRST TO THE WALL" : "THE TOUCH", { cam: "tele", slow: 0.3, hold: 1.4, core: 0.9, fx: () => g.audio.splash(0.5) });

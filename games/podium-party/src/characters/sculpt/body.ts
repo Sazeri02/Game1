@@ -35,6 +35,8 @@ export interface SkinnedBodyData {
     kitA: Float32Array;
     /** Per vertex: singlet binding (neck/armholes), shorts hem binding, wristband, sock stripes. */
     kitB: Float32Array;
+    /** Per vertex: swim jammers (waist to above the knee), archer's armguard (bow forearm), 0, 0. */
+    kitC: Float32Array;
     matricesIndices: Float32Array;
     matricesWeights: Float32Array;
     /** Bind rotation (radians about Z) per joint; translation is the rig's rest offset. */
@@ -391,6 +393,11 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
     const upperArm = BODY.upperArm * h;
     const kitA = new Float32Array(n * 4);
     const kitB = new Float32Array(n * 4);
+    const kitC = new Float32Array(n * 4);
+    // swim jammers stop a hand above the knee; the armguard wraps the bow arm's forearm
+    const jamHem = BODY.thigh * h - 0.05;
+    const guardMid = upperArm + BODY.foreArm * h * 0.56;
+    const guardHalf = BODY.foreArm * h * 0.3;
     const waistY = S[1] + 0.012 * h;
     const topHemY = S[1] - 0.03 * h;
     const neckY = N[1] - 0.012;
@@ -476,6 +483,14 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         kitB[v * 4 + 1] = hem;
         kitB[v * 4 + 2] = wrist;
         kitB[v * 4 + 3] = 0;
+        kitC[v * 4] = Math.min(waistY - y, jamHem - sLeg, 0.17 - Math.hypot(ox, oz));
+        if (x >= 0) {
+            // only round the forearm itself, never the hip it hangs beside
+            const ox0 = x - (ac[0][0] + ac[3][0] * sA);
+            const oy0 = y - (ac[0][1] + ac[3][1] * sA);
+            const oz0 = z - (ac[0][2] + ac[3][2] * sA);
+            kitC[v * 4 + 1] = Math.min(guardHalf - Math.abs(sA - guardMid), 0.07 - Math.hypot(ox0, oy0, oz0));
+        } else kitC[v * 4 + 1] = -1;
     }
 
     return {
@@ -484,6 +499,7 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         indices: shape.indices,
         kitA,
         kitB,
+        kitC,
         matricesIndices: shape.matricesIndices,
         matricesWeights: shape.matricesWeights,
         bindRollZ: shape.roll,
@@ -504,25 +520,117 @@ export interface RigidPart {
 
 const partCache = new Map<string, RigidPart>();
 
-/** A cartoon mitten in the hand joint's space (hangs along -Y, palm toward the body). */
-export function sculptHand(side: 1 | -1, limbW: number): RigidPart {
+export type HandPose = "relaxed" | "fist" | "open" | "grip";
+export const HAND_POSES: HandPose[] = ["relaxed", "fist", "open", "grip"];
+
+/**
+ * A cartoon hand in the hand joint's space (hangs along -Y, palm toward the body, thumb
+ * forward). Four sculpted poses: a relaxed, softly curled mitt; a clenched fist with the thumb
+ * across the knuckles; an open waving hand with parted fingers; and a grip whose fingers wrap
+ * round a bar running forward through the grip point.
+ */
+export function sculptHand(side: 1 | -1, limbW: number, pose: HandPose = "relaxed"): RigidPart {
     const lw = Math.round(limbW * 20) / 20;
-    const key = `hand|${side}|${lw}`;
+    const key = `hand|${side}|${lw}|${pose}`;
     const hit = partCache.get(key);
     if (hit) return hit;
     const s = lw;
-    const prims = prepare([
-        roundBox([0, -0.048 * s, 0.002], [0.036 * s, 0.04 * s, 0.026 * s], 0.024 * s, 0, 0),
-        // fingers, curled forward a touch
-        roundBox([0, -0.08 * s, 0.012 * s], [0.035 * s, 0.026 * s, 0.024 * s], 0.022 * s, 0.018, 0),
-        ellipsoid([0, -0.1 * s, 0.022 * s], [0.032 * s, 0.017 * s, 0.022 * s], 0.02, 0),
-        // thumb
-        roundCone([side * 0.028 * s, -0.03 * s, 0.014 * s], [side * 0.042 * s, -0.066 * s, 0.036 * s], 0.016 * s, 0.014 * s, 0.014, 0),
-        // wrist
-        roundCone([0, 0.0, 0], [0, -0.03 * s, 0], 0.032 * s, 0.034 * s, 0.02, 0),
+    // wrist: a short taper out of the forearm
+    const wrist = roundCone([0, 0.0, 0], [0, -0.028 * s, 0], 0.03 * s, 0.032 * s, 0.02, 0);
+    let prims: Prim[];
+    switch (pose) {
+        case "fist":
+            prims = [
+                wrist,
+                roundBox([0, -0.05 * s, 0.004], [0.036 * s, 0.036 * s, 0.03 * s], 0.026 * s, 0.01, 0),
+                // the rolled fingers: a knuckle ridge in front of the palm
+                roundBox([0, -0.072 * s, 0.022 * s], [0.035 * s, 0.018 * s, 0.022 * s], 0.017 * s, 0.012, 0),
+                ...[-1, -0.33, 0.33, 1].map((k) => ellipsoid([k * 0.024 * s, -0.06 * s, 0.04 * s], [0.012 * s, 0.014 * s, 0.012 * s], 0.012, 0)),
+                // thumb folded across the front of the fingers
+                roundCone([side * 0.03 * s, -0.036 * s, 0.026 * s], [-side * 0.004 * s, -0.056 * s, 0.05 * s], 0.015 * s, 0.012 * s, 0.012, 0),
+            ];
+            break;
+        case "grip":
+            prims = [
+                wrist,
+                roundBox([0, -0.048 * s, 0.0], [0.036 * s, 0.036 * s, 0.024 * s], 0.022 * s, 0.01, 0),
+                // fingers wrapped round the bar: a hooked band below and in front of the grip point
+                roundBox([0, -0.088 * s, 0.006 * s], [0.035 * s, 0.014 * s, 0.022 * s], 0.013 * s, 0.014, 0),
+                roundBox([0, -0.074 * s, 0.03 * s], [0.035 * s, 0.024 * s, 0.01 * s], 0.01 * s, 0.014, 0),
+                // thumb closing over the top
+                roundCone([side * 0.03 * s, -0.034 * s, 0.018 * s], [side * 0.004 * s, -0.05 * s, 0.04 * s], 0.015 * s, 0.012 * s, 0.012, 0),
+            ];
+            break;
+        case "open":
+            prims = [
+                wrist,
+                roundBox([0, -0.05 * s, 0.0], [0.038 * s, 0.04 * s, 0.017 * s], 0.016 * s, 0.01, 0),
+                // four fingers, parted and fanned
+                ...[-1.5, -0.5, 0.5, 1.5].map((k, i) =>
+                    roundCone(
+                        [k * 0.017 * s, -0.082 * s, 0.002],
+                        [k * 0.026 * s, -(0.118 + (i === 1 || i === 2 ? 0.012 : 0)) * s, 0.004],
+                        0.0115 * s,
+                        0.0095 * s,
+                        0.004,
+                        0
+                    )
+                ),
+                // thumb sticking out to the front
+                roundCone([side * 0.026 * s, -0.036 * s, 0.012 * s], [side * 0.03 * s, -0.064 * s, 0.05 * s], 0.0135 * s, 0.011 * s, 0.01, 0),
+            ];
+            break;
+        case "relaxed":
+        default:
+            prims = [
+                wrist,
+                roundBox([0, -0.048 * s, 0.002], [0.036 * s, 0.04 * s, 0.024 * s], 0.022 * s, 0, 0),
+                // fingers, softly curled forward, with the little finger shorter
+                roundBox([0, -0.08 * s, 0.012 * s], [0.034 * s, 0.024 * s, 0.022 * s], 0.02 * s, 0.016, 0),
+                ...[-1, -0.33, 0.33, 1].map((k) => ellipsoid([k * 0.022 * s, (-0.1 + (Math.abs(k) > 0.5 ? 0.008 : 0)) * s, 0.024 * s], [0.0125 * s, 0.016 * s, 0.014 * s], 0.012, 0)),
+                // thumb
+                roundCone([side * 0.028 * s, -0.03 * s, 0.014 * s], [side * 0.036 * s, -0.064 * s, 0.038 * s], 0.015 * s, 0.012 * s, 0.012, 0),
+            ];
+    }
+    const pr = prepare(prims);
+    const f = (x: number, y: number, z: number) => unionDist(pr, x, y, z);
+    const m = polygonize(f, [-0.09, -0.17, -0.07], [0.09, 0.04, 0.1], 0.005);
+    const part = { positions: m.positions, normals: m.normals, indices: m.indices };
+    partCache.set(key, part);
+    return part;
+}
+
+/**
+ * A bare chibi foot in the foot joint's space (ankle at the origin, sole flat at y = -0.1): a
+ * rounded instep, a soft heel and five toes stepping down from the big toe on the inside.
+ */
+export function sculptFoot(side: 1 | -1, limbW: number): RigidPart {
+    const lw = Math.round(limbW * 20) / 20;
+    const key = `foot|${side}|${lw}`;
+    const hit = partCache.get(key);
+    if (hit) return hit;
+    const s = lw;
+    const inner = -side;
+    const toes: Prim[] = [];
+    for (let i = 0; i < 5; i++) {
+        const k = i / 4;
+        const r = (i === 0 ? 0.017 : 0.0115 - k * 0.002) * s;
+        const x = inner * (0.026 - k * 0.058) * s;
+        const z = 0.142 - k * k * 0.03 - (i === 0 ? 0 : 0.004);
+        toes.push(ellipsoid([x, -0.098 + r * 0.95, z], [r, r * 0.92, r * 1.15], 0.008, 0));
+    }
+    const pr = prepare([
+        // ankle out of the shin
+        roundCone([0, 0.012, -0.012], [0, -0.05, -0.016], 0.042 * s, 0.04 * s, 0.02, 0),
+        // heel
+        ellipsoid([0, -0.07, -0.034], [0.038 * s, 0.03, 0.042], 0.03, 0),
+        // instep, sloping down to the ball of the foot
+        roundBox([0, -0.078, 0.04], [0.04 * s, 0.018, 0.07], 0.016, 0.034, 0),
+        ellipsoid([inner * 0.004, -0.082, 0.108], [0.047 * s, 0.017, 0.034], 0.022, 0),
+        ...toes,
     ]);
-    const f = (x: number, y: number, z: number) => unionDist(prims, x, y, z);
-    const m = polygonize(f, [-0.09, -0.16, -0.07], [0.09, 0.04, 0.09], 0.0055);
+    const f = (x: number, y: number, z: number) => Math.max(unionDist(pr, x, y, z), -0.1 - y);
+    const m = polygonize(f, [-0.09, -0.125, -0.11], [0.09, 0.03, 0.2], 0.0048);
     const part = { positions: m.positions, normals: m.normals, indices: m.indices };
     partCache.set(key, part);
     return part;

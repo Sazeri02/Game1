@@ -24,6 +24,7 @@ for (let i = 0; i < n; i++) {
     const app = randomAppearance(rng(seed * 1000 + i * 77), nation.kit);
     app.skin = SKIN_TONES[(i * 3 + seed) % SKIN_TONES.length];
     app.hairStyle = HAIR_STYLES[(i + seed) % HAIR_STYLES.length];
+    if (params.get("hair")) app.hairStyle = params.get("hair")!.split(",")[i % params.get("hair")!.split(",").length] as typeof app.hairStyle;
     const accs = (params.get("acc") ?? "").split(",").filter(Boolean);
     if (accs.length) app.accessory = accs[i % accs.length] as typeof app.accessory;
     const a = new Athlete(scene, app, "a" + i);
@@ -33,7 +34,13 @@ for (let i = 0; i < n; i++) {
     a.anim.params.speed = parseFloat(params.get("speed") ?? "1");
     a.play(clip, { fade: 0 });
     a.setExpression((params.get("expr") as any) ?? "neutral");
-    a.setBib(String(100 + i * 37));
+    const kit = params.get("kit");
+    if (kit) a.setKit(kit as any, { glove: params.has("glove"), chalk: params.has("chalk"), cap: !params.has("nocap") });
+    const hands = (params.get("hands") ?? "").split(",").filter(Boolean);
+    if (hands.length) a.setHands(hands[i % hands.length] as any);
+    if (!kit || kit === "track") a.setBib(String(100 + i * 37));
+    const exprs = (params.get("exprs") ?? "").split(",").filter(Boolean);
+    if (exprs.length) a.setExpression(exprs[i % exprs.length] as any);
     athletes.push(a);
 }
 const view = params.get("view") ?? "front";
@@ -42,8 +49,8 @@ const span = n * 1.05;
 cam.position = new Vector3(0, 1.3, span * 0.95 + 1.5);
 let target = new Vector3(0, 0.85, 0);
 if (view === "close") {
-    cam.position = new Vector3(params.get("cx") ? +params.get("cx")! : 0.6, 1.5, params.get("cz") ? +params.get("cz")! : 2.3);
-    target = new Vector3(0, 1.3, 0);
+    cam.position = new Vector3(params.get("cx") ? +params.get("cx")! : 0.6, params.get("cy") ? +params.get("cy")! : 1.5, params.get("cz") ? +params.get("cz")! : 2.3);
+    target = new Vector3(params.get("tx") ? +params.get("tx")! : 0, params.get("ty") ? +params.get("ty")! : 1.3, 0);
 }
 if (view === "three") cam.position = new Vector3(span * 0.6, 2.4, span * 0.8 + 1);
 if (view === "side") cam.position = new Vector3(span + 2, 1.1, 0);

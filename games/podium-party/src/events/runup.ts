@@ -17,6 +17,16 @@ export class FieldRunup {
     public readonly stride: StrideRunner;
     public started = false;
     public perfects = 0;
+    /**
+     * Final steps: each foot strike follows the tap instead of the metronome, so tapping ahead of
+     * the beat shortens the stride and behind it lengthens it (steer the take-off foot to the board).
+     */
+    public micro = false;
+    /** clean micro-strides taken (good or perfect) */
+    public microSteps = 0;
+    public onMicro: ((n: number, grade: PlantGrade) => void) | null = null;
+    /** every graded foot strike (the javelin counts its crossovers with it) */
+    public onPlant: ((grade: PlantGrade) => void) | null = null;
     private readonly _ribbon: StrideRibbon;
     private _phase0 = 0;
     private _lastFoot = 0;
@@ -94,6 +104,13 @@ export class FieldRunup {
         switch (e.kind) {
             case "plant":
                 this._ribbon.result(e.beat, e.grade as PlantGrade, e.err);
+                if (e.foot) this.onPlant?.(e.grade);
+                if (this.micro && e.foot && (e.grade === "perfect" || e.grade === "good" || e.grade === "early" || e.grade === "late")) {
+                    // the foot comes down when you tap: re-phase the metronome to it
+                    this.stride.steps -= e.err * this.stride.cadence * 0.9;
+                    if (e.grade === "perfect" || e.grade === "good") this.microSteps++;
+                    this.onMicro?.(this.microSteps, e.grade);
+                }
                 if (e.grade === "perfect") this.perfects++;
                 if (e.grade === "miss" || e.grade === "double") g.audio.step(0.18);
                 break;
@@ -104,6 +121,11 @@ export class FieldRunup {
                 }
                 break;
         }
+    }
+
+    /** A gauge row on the ribbon (the board finder). */
+    public get ribbon(): StrideRibbon {
+        return this._ribbon;
     }
 
     public dispose(): void {

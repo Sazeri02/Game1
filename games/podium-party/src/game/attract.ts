@@ -13,6 +13,9 @@ import type { Competitor } from "./types";
  * of joggers lapping the track and a slowly orbiting camera. In "editor" mode the camera
  * frames the player's athlete on a turntable.
  */
+/** How far (as a fraction of the camera distance) the title shot aims left of the group. */
+const THIRDS_SHIFT = 0.21;
+
 export class Attract {
     private _mode: "orbit" | "editor" | "events" = "orbit";
     private _t = 0;
@@ -72,11 +75,12 @@ export class Attract {
         player.play("wave", { fade: 0.3 });
         player.setExpression("joy");
         const anims: ClipName[] = ["ready", "celebrateFlex", "idle", "celebrateDance", "ready"];
+        // a tight group, so the whole warm-up sits in the right third of the frame
         const spots: [number, number][] = [
-            [-2.2, 2.2],
-            [1.6, 1.4],
-            [-3.6, 5.3],
-            [3.4, 4.0],
+            [-2.3, 4.7],
+            [2.1, 4.9],
+            [-0.85, 6.4],
+            [1.2, 6.6],
         ];
         spots.forEach(([dx, lane], i) => {
             const a = g.athleteFor(this._demo[i]);
@@ -109,7 +113,7 @@ export class Attract {
             this._cardT = 15;
         }
         const fx = TRACK.finishX - 6;
-        const center = new Vector3(fx, 1.0, laneZ(3.5));
+        const center = new Vector3(fx, 1.0, this._mode === "editor" ? laneZ(3.5) : laneZ(4.9));
         if (this._mode === "editor") {
             const player = g.athleteFor(this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
             this._spin += dt * 0.35;
@@ -120,8 +124,20 @@ export class Attract {
             const a = this._t * 0.05;
             g.cam.shot({ position: new Vector3(Math.cos(a) * 70, 38, Math.sin(a) * 55), target: new Vector3(0, 0, 0), fov: 0.85 });
         } else {
-            const a = this._t * 0.12;
-            g.cam.shot({ position: new Vector3(center.x + Math.cos(a) * 9, 2.4 + Math.sin(this._t * 0.2) * 0.6, center.z + 2 + Math.abs(Math.sin(a)) * 7), target: center, fov: 0.72 });
+            // Rule of thirds: the camera sways on an arc in front of the group (never round behind
+            // it, where the wordmark and menus would land on the athletes) and aims left of the
+            // group, so the athletes hold the right third and the left two thirds stay for the logo
+            // and the menu. The target sits low so the group rides high, feet clear of the player card.
+            const a = 1.35 + Math.sin(this._t * 0.07) * 0.42;
+            const dist = 9.6;
+            const pos = new Vector3(center.x + Math.cos(a) * dist, 2.3 + Math.sin(this._t * 0.2) * 0.35, center.z + Math.sin(a) * dist);
+            const fwd = center.subtract(pos);
+            fwd.y = 0;
+            fwd.normalize();
+            // screen-right in this right-handed scene
+            const right = new Vector3(-fwd.z, 0, fwd.x);
+            const target = center.add(right.scale(-dist * THIRDS_SHIFT)).add(new Vector3(0, -0.45, 0));
+            g.cam.shot({ position: pos, target, fov: 0.72 });
         }
         for (const j of this._joggers) {
             j.u = (j.u + j.speed * dt) % PERIMETER;

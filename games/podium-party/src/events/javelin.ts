@@ -12,6 +12,17 @@ import { FieldEvent } from "./fieldBase";
 import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
+import { AERO, AeroGauge } from "../ui/aero";
+
+const D2R = Math.PI / 180;
+/** Aerodynamics: lift and induced drag per (m/s)^2, and the stall ramp (degrees). */
+const LIFT = 0.007;
+const DRAG = 0.03;
+const STALL = [12, 16] as const;
+/** The spear's own trim: let go of the controls and it settles nose-down. */
+const TRIM = -1.5;
+/** Crossover: the zone (m before the line) where withdrawing the javelin is worth it. */
+const CROSS = { from: 11, to: 6.5 } as const;
 
 const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
@@ -36,6 +47,16 @@ interface Throw {
     lastFoot: number;
     pitch: number;
     runup: FieldRunup | null;
+    /** crossover: withdrawn and stepping sideways, where it began (m to the line), clean steps */
+    cross: boolean;
+    crossFrom: number;
+    crossSteps: number;
+    /** wind along the throw (m/s, + tail), gust phase; angle of attack (deg) and whether it stalled */
+    wind: number;
+    gust: number;
+    alpha: number;
+    stalled: boolean;
+    stalls: number;
 }
 
 export class Javelin extends FieldEvent {
@@ -49,6 +70,7 @@ export class Javelin extends FieldEvent {
     };
     private _slow = false;
     private _trail: TrailMesh | null = null;
+    private _aero: AeroGauge | null = null;
 
     constructor(...args: ConstructorParameters<typeof FieldEvent>) {
         super(...args);
@@ -135,12 +157,31 @@ export class Javelin extends FieldEvent {
             lastFoot: 0,
             pitch: 0.15,
             runup: null,
+            cross: false,
+            crossFrom: 0,
+            crossSteps: 0,
+            wind: (Math.random() * 2 - 1) * 2.4,
+            gust: Math.random() * 6,
+            alpha: 0,
+            stalled: false,
+            stalls: 0,
         };
         this._throw = t;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(t), true, 4, 6);
         if (c.isPlayer) {
+            this._aero = new AeroGauge();
+            g.hud.custom("aero", this._aero.el);
+            this._aero.update(t.wind, null, false);
             const runup = (this._runup = new FieldRunup(g, a, 10));
+            runup.onPlant = (grade) => {
+                if (!t.cross || t.phase !== "run") return;
+                if (grade === "perfect" || grade === "good") {
+                    t.crossSteps++;
+                    g.hud.popup(`Cross ${t.crossSteps}`, 50, 66, TONE.good);
+                    g.audio.blip(0.9 + t.crossSteps * 0.12);
+                } else g.hud.popup("Stumbled cross", 50, 66, TONE.warn);
+            };
             g.hud.prompt(["←", "→"], "Tap on the beat to run up");
             g.hud.touch(["l", "r", "a"], "THROW");
             await this.until(() => runup.wantsStart());
@@ -157,6 +198,8 @@ export class Javelin extends FieldEvent {
         g.hud.hideGauge();
         g.hud.hideMeter();
         g.hud.touch(null);
+        g.hud.custom("aero", null);
+        this._aero = null;
         this._runup?.dispose();
         this._runup = null;
         return t.mark;
@@ -191,10 +234,11 @@ export class Javelin extends FieldEvent {
         // the javelin follows the hand until it is released
         if (t.phase === "wait" || t.phase === "run" || t.phase === "windup") {
             const hand = a.worldPos("gripR");
-            const pitch = t.phase === "windup" ? (Math.max(t.angle, 15) * Math.PI) / 180 : 0.12;
+            const pitch = t.phase === "windup" ? (Math.max(t.angle, 15) * Math.PI) / 180 : t.cross ? 0.08 : 0.12;
             t.pitch = pitch;
             this._javelin.position.copyFrom(hand);
-            Quaternion.RotationYawPitchRollToRef(0, 0, pitch, this._javelin.rotationQuaternion!);
+            // withdrawn for the crossover the spear lies along the throwing side, clear of the head
+            Quaternion.RotationYawPitchRollToRef(t.cross && t.phase === "run" ? 0.24 : 0, 0, pitch, this._javelin.rotationQuaternion!);
         }
         switch (t.phase) {
             case "run": {
@@ -202,8 +246,17 @@ export class Javelin extends FieldEvent {
                     t.speed = this._runup!.update(dt);
                     g.hud.speedlines((t.speed - 8) / 2.5);
                     const toLine = JV.lineX - t.x;
-                    if (toLine < 10) g.hud.prompt(["HOLD SPACE"], `Block on the beat before the line! ${toLine.toFixed(1)} m`);
-                    if (g.input.pressed("action") || (g.input.bot && t.x + t.speed * dt > JV.lineX - 4.5)) this._windup(t);
+                    if (!t.cross && toLine < 14) g.hud.prompt(["SPACE"], toLine > CROSS.from ? `Withdraw for the crossover in ${(toLine - CROSS.from).toFixed(1)} m` : toLine > CROSS.to ? "WITHDRAW! Crossover steps" : "Too late to cross: block now!");
+                    else if (t.cross) g.hud.prompt(["←", "→", "SPACE"], `Crossover on the beat, block before the line: ${toLine.toFixed(1)} m`);
+                    const press = g.input.pressed("action");
+                    const botCross = g.input.bot && !t.cross && toLine < 9.5;
+                    if ((press || botCross) && !t.cross && toLine > CROSS.to) this._withdraw(t, toLine);
+                    else if (press || (g.input.bot && t.x + t.speed * dt > JV.lineX - 4.5)) this._windup(t);
+                    if (t.cross) {
+                        // crossovers are side-on: a touch slower than running, the javelin drawn right back
+                        this._runup!.stride.speed *= Math.exp(-dt * 0.09);
+                        a.heading += (Math.PI / 2 - 0.6 - a.heading) * (1 - Math.exp(-dt * 8));
+                    }
                 } else {
                     t.speed = t.vmax * (1 - Math.exp(-t.t / 1.1));
                     if (t.x + t.speed * dt >= t.throwAt) {
@@ -239,7 +292,7 @@ export class Javelin extends FieldEvent {
                     a.play("javelinThrow", { speed: 1.25 });
                     a.anim.overlay("carry", null, { fade: 0.05 });
                     g.audio.whoosh(1.3, 0.4);
-                    a.setExpression("effort");
+                    a.setExpression("grit");
                     a.effort = 1;
                 }
                 break;
@@ -253,13 +306,17 @@ export class Javelin extends FieldEvent {
                 break;
             }
             case "flight": {
+                this._steer(t, dt);
                 const steps = Math.max(2, Math.ceil((dt * TIME_SQUEEZE) / 0.01));
                 const h = (dt * TIME_SQUEEZE) / steps;
                 for (let i = 0; i < steps; i++) {
+                    t.gust += h;
+                    this._aeroStep(t, h);
                     t.vel.y -= 9.81 * h;
                     t.pos.addInPlace(t.vel.scale(h));
                 }
-                const pitch = Math.atan2(t.vel.y, t.vel.x);
+                // the spear points where it is pitched, not just along its path
+                const pitch = Math.atan2(t.vel.y, t.vel.x) + t.alpha * D2R;
                 this._javelin.position.copyFrom(t.pos);
                 Quaternion.RotationYawPitchRollToRef(0, 0, pitch, this._javelin.rotationQuaternion!);
                 if (!this._slow && t.pos.y < 6 && t.vel.y < 0) {
@@ -284,6 +341,17 @@ export class Javelin extends FieldEvent {
         }
     }
 
+    /** Withdraw: the javelin goes back and the crossover steps begin. */
+    private _withdraw(t: Throw, toLine: number): void {
+        const g = this.game;
+        t.cross = true;
+        t.crossFrom = toLine;
+        t.crossSteps = 0;
+        g.audio.whoosh(0.7, 0.15);
+        g.hud.popup(toLine > CROSS.from ? "Withdrew early" : "Withdraw!", 50, 70, toLine > CROSS.from ? TONE.warn : TONE.good);
+        t.a.anim.overlay("carry", "javelinThrow", { mask: "upper", ik: "armR", fade: 0.12, speed: 0 });
+    }
+
     private _windup(t: Throw): void {
         const g = this.game;
         t.phase = "windup";
@@ -293,6 +361,23 @@ export class Javelin extends FieldEvent {
         // the block: the last foot plants on the beat and the run turns into the throw. A flat plant
         // leaves you throwing with the arm alone.
         const plant = t.runup?.judge();
+        t.a.heading = Math.PI / 2;
+        if (t.c.isPlayer && !t.foul) {
+            // the crossover turns the run into a throw: clean cross steps carry the speed into the
+            // block; withdrawing too early bleeds it, not crossing at all leaves the hips square
+            if (t.cross) {
+                const q = Math.min(4, t.crossSteps) / 4;
+                t.speed *= 1 + 0.07 * q - (t.crossFrom > CROSS.from ? 0.03 : 0);
+                g.hud.popup(q >= 0.75 ? `${t.crossSteps} CROSSOVERS!` : `${t.crossSteps} crossover${t.crossSteps === 1 ? "" : "s"}`, 50, 76, q >= 0.75 ? TONE.great : TONE.good);
+                if (q >= 0.75 && this.isP1(t.c)) {
+                    this.bump("crossovers");
+                    g.hype.add(0.4);
+                }
+            } else {
+                t.speed *= 0.94;
+                g.hud.popup("No crossover", 50, 76, TONE.warn);
+            }
+        }
         if (plant && !t.foul) {
             t.speed *= plant.quality === "perfect" ? 1.07 : plant.quality === "good" ? 1 : 0.88;
             const line = { perfect: "SOLID BLOCK!", good: "Block", off: "Arm only" }[plant.quality];
@@ -312,6 +397,65 @@ export class Javelin extends FieldEvent {
         if (t.c.isPlayer) g.hud.prompt(["HOLD SPACE"], "Release inside the marked angle");
     }
 
+    /** Gusting wind along the throw (m/s, + tail) at the current flight time. */
+    private _windNow(t: Throw): number {
+        return t.wind + 0.9 * Math.sin(t.gust * 2.3) + 0.5 * Math.sin(t.gust * 5.1 + 1.3);
+    }
+
+    /**
+     * Pitch control (real time): → raises the nose, ← lowers it; hands off and the spear trims back
+     * nose-down. In a stall the nose falls on its own. Rivals fly a steady angle by skill; the bot
+     * holds the middle of the lift band.
+     */
+    private _steer(t: Throw, dt: number): void {
+        const g = this.game;
+        const rdt = g.realDt;
+        void dt;
+        if (t.c.isPlayer) {
+            const i = g.input;
+            let input = (i.down("right") ? 1 : 0) - (i.down("left") ? 1 : 0);
+            if (i.bot) input = t.alpha < 6.5 ? 1 : t.alpha > 8 ? -1 : 0;
+            if (input !== 0 && !t.stalled) t.alpha += input * 34 * rdt;
+            else t.alpha += (TRIM - t.alpha) * (1 - Math.exp(-rdt * (t.stalled ? 5 : 1.8)));
+            t.alpha = clamp(t.alpha, -8, 22);
+            this._aero?.update(this._windNow(t), this._alphaAir(t), t.stalled);
+        } else {
+            const want = 2.5 + 5 * t.c.skill;
+            t.alpha += (want - t.alpha) * (1 - Math.exp(-rdt * 3));
+        }
+    }
+
+    /** Angle of attack against the moving air (degrees). */
+    private _alphaAir(t: Throw): number {
+        const ax = t.vel.x - this._windNow(t);
+        const gGround = Math.atan2(t.vel.y, t.vel.x);
+        const gAir = Math.atan2(t.vel.y, ax);
+        return t.alpha + (gGround - gAir) / D2R;
+    }
+
+    /** One physics sub-step of lift and drag. */
+    private _aeroStep(t: Throw, h: number): void {
+        const ax = t.vel.x - this._windNow(t);
+        const ay = t.vel.y;
+        const va = Math.hypot(ax, ay);
+        if (va < 1) return;
+        const a = this._alphaAir(t) * D2R;
+        const st = clamp((Math.abs(a) / D2R - STALL[0]) / (STALL[1] - STALL[0]), 0, 1);
+        const lift = LIFT * va * va * Math.sin(2 * a) * (1 - 0.6 * st);
+        const drag = DRAG * va * va * Math.sin(a) ** 2 * (1 + 2.5 * st);
+        const ux = ax / va;
+        const uy = ay / va;
+        t.vel.x += (-uy * lift - ux * drag) * h;
+        t.vel.y += (ux * lift - uy * drag) * h;
+        const stalled = Math.abs(a) / D2R > AERO.stall;
+        if (stalled && !t.stalled && t.c.isPlayer) {
+            t.stalls++;
+            this.game.audio.blip(0.5);
+            this.game.hud.popup("STALL!", 50, 40, TONE.bad);
+        }
+        t.stalled = stalled;
+    }
+
     private _release(t: Throw, hand: Vector3): void {
         const g = this.game;
         t.phase = "flight";
@@ -325,6 +469,9 @@ export class Javelin extends FieldEvent {
         const v = vr * Math.sqrt(Math.max(0.3, eff));
         t.pos.copyFrom(hand);
         t.vel.set(Math.cos(th) * v, Math.sin(th) * v, 0);
+        t.alpha = 0;
+        t.stalled = false;
+        if (t.c.isPlayer) g.hud.prompt(["←", "→"], "Fly it: keep the nose in the lift band, don't stall");
         g.hud.hideGauge();
         g.hud.hidePrompt();
         g.hud.hideMeter();
@@ -365,6 +512,8 @@ export class Javelin extends FieldEvent {
         t.wobble = 0.18;
         this._javelin.position.copyFrom(t.pos);
         g.fx.burst("grass", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 40, 0.3);
+        g.fx.burst("turf", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 8, 0.15, 0.8);
+        g.stadium.marks.pock(t.pos.x + 1.1, t.pos.z, 0);
         g.cam.follow(() => this._shot(t), false, 3, 5);
         this._trail?.dispose();
         this._trail = null;

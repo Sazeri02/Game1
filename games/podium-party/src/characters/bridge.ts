@@ -39,7 +39,8 @@ function convertMaterial(scene: Scene, mat: THREE.Material | THREE.Material[]): 
     }
     const anyMat = m as THREE.MeshToonMaterial;
     if (anyMat.vertexColors) {
-        return toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.45, rim: 0.14, threshold: 0.2 });
+        if (m.userData.skin) return toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
+        return toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.4, rim: 0.14, threshold: 0.2 });
     }
     const c = anyMat.color ?? new THREE.Color(1, 1, 1);
     // painted-on face details: flat ink, no dots

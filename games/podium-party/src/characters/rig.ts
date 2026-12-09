@@ -78,5 +78,5 @@ export const BODY = {
 export const FACE_NODES = ["eyeL", "eyeR", "browL", "browR", "mouth", "hairTail", "gripL", "gripR", "medal", "bib"] as const;
 export type FaceNodeName = (typeof FACE_NODES)[number];
 
-export const MOUTH_VARIANTS = ["smile", "grin", "open", "frown", "o", "flat"] as const;
+export const MOUTH_VARIANTS = ["smile", "grin", "open", "frown", "o", "flat", "grit", "gasp"] as const;
 export type MouthVariant = (typeof MOUTH_VARIANTS)[number];

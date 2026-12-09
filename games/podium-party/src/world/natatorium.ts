@@ -1,5 +1,7 @@
 import { Color3, DynamicTexture, Mesh, StandardMaterial, TransformNode, type Scene } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
+import { ClothWave } from "../engine/wave";
+import { INK_WEIGHT } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { NATIONS, drawFlag } from "../game/nations";
 import type { Seat } from "./crowd";
@@ -117,6 +119,7 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
     // ---------------------------------------------------------------- floor, walls, glazing
     {
         const g = new GeoBuilder();
+        const mull = new GeoBuilder();
         const fl = C.tile;
         g.box(0, -0.1, 25.5, 2 * HX, 0.2, 15, fl);
         g.box(0, -0.1, -25.5, 2 * HX, 0.2, 15, fl);
@@ -133,9 +136,9 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             // ring beam carrying the roof
             g.box(0, (ringBottom + valleyY) / 2, z, 2 * HX + 1, valleyY - ringBottom, 1.1, C.concrete);
             g.box(0, ringBottom + 0.12, z - side * 0.56, 2 * HX, 0.24, 0.04, C.concreteDark);
-            // mullions and transoms
-            for (let x = -HX + 1.1; x < HX; x += 2.2) g.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.steel);
-            for (const y of [13.6, 17.6]) g.box(0, y, z, 2 * HX, 0.16, 0.24, C.steel);
+            // mullions and transoms: their own mesh, inked as a hairline (busy behind a diver)
+            for (let x = -HX + 1.1; x < HX; x += 2.2) mull.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.steel);
+            for (const y of [13.6, 17.6]) mull.box(0, y, z, 2 * HX, 0.16, 0.24, C.steel);
             // deep concrete fins outside the glass, on the valley lines
             for (let k = 0; k <= Math.round((2 * HX) / period); k++) {
                 const x = -HX + k * period;
@@ -161,6 +164,10 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         const m = g.build("hallShell", scene, toonMaterial(scene, "hall", { rim: 0.04 }), { flat: true });
         meshes.push(m);
         casters.push(m);
+        const mm = mull.build("hallMullions", scene, toonMaterial(scene, "hallMullion", { rim: 0.04 }), { flat: true });
+        mm.metadata = { inkWeight: INK_WEIGHT.thin, clutter: true };
+        meshes.push(mm);
+        casters.push(mm);
         // the glass itself: a faint tint, not a caster (the sun comes through it)
         const glass = new GeoBuilder();
         for (const side of [1, -1]) {
@@ -268,16 +275,29 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
                 const W = 2.1;
                 const H = 1.4;
                 const sag = 0.08 * Math.sin(x * 0.7);
-                const a = g.vertex(x - W / 2, y - H + sag, z, [1, 1, 1], cu, 1 - (cv + 1 / rowsT));
-                const b = g.vertex(x + W / 2, y - H + sag, z, [1, 1, 1], cu + 1 / cols, 1 - (cv + 1 / rowsT));
-                const c = g.vertex(x + W / 2, y, z, [1, 1, 1], cu + 1 / cols, 1 - cv);
-                const d = g.vertex(x - W / 2, y, z, [1, 1, 1], cu, 1 - cv);
-                g.quad(a, b, c, d);
+                // four strips down the flag; colour alpha = distance from the lanyard (0..1)
+                const N = 4;
+                let prev: [number, number] | null = null;
+                for (let r = 0; r <= N; r++) {
+                    const k = r / N;
+                    const yy = y - (H - sag) * k;
+                    const vv = 1 - (cv + k / rowsT);
+                    const l = g.vertex(x - W / 2, yy, z, [1, 1, 1], cu, vv);
+                    const rr = g.vertex(x + W / 2, yy, z, [1, 1, 1], cu + 1 / cols, vv);
+                    g.colors[l * 4 + 3] = k;
+                    g.colors[rr * 4 + 3] = k;
+                    if (prev) g.quad(l, rr, prev[1], prev[0]);
+                    prev = [l, rr];
+                }
             }
         }
         const fm = toonMaterial(scene, "hallFlagMat", { backFaceCulling: false, rim: 0, halftone: 0.3 });
         fm.diffuseTexture = tex;
-        meshes.push(g.build("hallFlags", scene, fm));
+        new ClothWave(fm, 0.22, 0, false, true);
+        const flagsMesh = g.build("hallFlags", scene, fm);
+        flagsMesh.hasVertexAlpha = false;
+        flagsMesh.metadata = { inkWeight: INK_WEIGHT.light };
+        meshes.push(flagsMesh);
         meshes.push(cable.build("hallFlagCables", scene, toonMaterial(scene, "steel", { color: new Color3(1, 1, 1) })));
     }
 

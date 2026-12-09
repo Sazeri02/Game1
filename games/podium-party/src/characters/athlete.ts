@@ -1,6 +1,6 @@
-import { Bone, Color3, CreateDisc, CreatePlane, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, CreatePlane, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
 import { BoundingInfo } from "core/Culling/boundingInfo";
-import { kitColors, kitMaterial } from "../engine/kit";
+import { kitColors, kitMaterial, type KitMode, type KitPlugin } from "../engine/kit";
 import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { FONT_DISPLAY } from "../world/paint";
@@ -11,10 +11,10 @@ import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
 import { threeToBabylon } from "./bridge";
 import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type MouthVariant } from "./rig";
-import { patternForNation, sculptBody, sculptHand, sculptShoe, type RigidPart } from "./sculpt/body";
+import { HAND_POSES, patternForNation, sculptBody, sculptFoot, sculptHand, sculptShoe, type HandPose, type RigidPart } from "./sculpt/body";
 import { buildChibi } from "./three/chibiFactory";
 
-export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince";
+export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince" | "grit" | "gasp" | "squint" | "shock" | "grin";
 
 interface ExpressionDef {
     eyes: "open" | "happy" | "closed";
@@ -34,7 +34,55 @@ const EXPRESSIONS: Record<Expression, ExpressionDef> = {
     sad: { eyes: "open", eyeScale: [1, 0.78], brow: -0.45, browY: 0.004, mouth: "frown", mouthScale: [1, 1] },
     determined: { eyes: "open", eyeScale: [1.05, 0.72], brow: 0.38, browY: -0.008, mouth: "flat", mouthScale: [0.9, 1] },
     wince: { eyes: "closed", eyeScale: [1.1, 1], brow: 0.35, browY: -0.006, mouth: "flat", mouthScale: [1.1, 1] },
+    /** Exertion: narrowed eyes under hard brows, teeth clenched. */
+    grit: { eyes: "open", eyeScale: [1.12, 0.42], brow: 0.62, browY: -0.016, mouth: "grit", mouthScale: [1.05, 1] },
+    /** Out of breath / a gulp mid-air. */
+    gasp: { eyes: "open", eyeScale: [1.08, 1.12], brow: -0.28, browY: 0.02, mouth: "gasp", mouthScale: [0.95, 1.1] },
+    /** Sighting: eyes slitted, brows knitted, mouth set. */
+    squint: { eyes: "open", eyeScale: [1.15, 0.28], brow: 0.34, browY: -0.02, mouth: "flat", mouthScale: [0.7, 1] },
+    /** Disaster (a false start, a no-throw): saucer eyes, brows up, jaw dropped. */
+    shock: { eyes: "open", eyeScale: [1.34, 1.48], brow: -0.32, browY: 0.034, mouth: "gasp", mouthScale: [1.15, 1.35] },
+    /** Big toothy grin, eyes creased. */
+    grin: { eyes: "happy", eyeScale: [1.15, 1.05], brow: -0.22, browY: 0.018, mouth: "grin", mouthScale: [1.28, 1.05] },
 };
+
+export type { HandPose, KitMode };
+
+/** Optional extras for a kit: a thrower's glove on the left hand, chalked hands, a swim cap. */
+export interface KitOptions {
+    glove?: boolean;
+    chalk?: boolean;
+    /** Aquatic only: swim cap and goggles (swimmers yes, divers no). Default true. */
+    cap?: boolean;
+}
+
+/** What the hands do for each clip [left, right] (overlays win over the base clip). */
+const HANDS_FOR: Partial<Record<ClipName, [HandPose, HandPose]>> = {
+    blocks: ["open", "open"],
+    hurdle: ["open", "open"],
+    javelinCarry: ["open", "grip"],
+    javelinThrow: ["open", "grip"],
+    hammerSpin: ["grip", "grip"],
+    hammerRelease: ["grip", "grip"],
+    swim: ["open", "open"],
+    tread: ["open", "open"],
+    dive: ["open", "open"],
+    diveAir: ["open", "open"],
+    diveFlop: ["open", "open"],
+    platformStand: ["open", "open"],
+    platformSpring: ["open", "open"],
+    bowDraw: ["grip", "grip"],
+    celebrateJump: ["fist", "fist"],
+    celebrateFlex: ["fist", "fist"],
+    roar: ["fist", "fist"],
+    celebrateAirplane: ["open", "open"],
+    celebrateDance: ["open", "open"],
+    wave: ["relaxed", "open"],
+    podium: ["open", "open"],
+    clap: ["open", "open"],
+    sadHands: ["open", "open"],
+};
+const OVERLAY_SLOTS = ["carry", "bow", "show", "cheer"];
 
 let blobMaterial: StandardMaterial | null = null;
 function getBlobMaterial(scene: Scene): StandardMaterial {
@@ -200,10 +248,12 @@ export class Athlete {
         vd.applyToMesh(mesh, false);
         mesh.setVerticesData("kitA", data.kitA, false, 4);
         mesh.setVerticesData("kitB", data.kitB, false, 4);
+        mesh.setVerticesData("kitC", data.kitC, false, 4);
         mesh.material = kitMaterial(scene, `${this.name}-kit`, kitColors(app.skin, app.top, app.topAccent, app.shorts, app.accessoryColor));
         mesh.parent = this.body;
         mesh.isPickable = false;
         mesh.metadata = { body: true };
+        this._kit = (mesh.material as any).kit as KitPlugin;
         const skeleton = new Skeleton(`${this.name}-skeleton`, `${this.name}-skeleton`, scene);
         const bones: Bone[] = [];
         for (let j = 0; j < JOINT_COUNT; j++) {
@@ -229,7 +279,8 @@ export class Athlete {
 
         // mitts and spikes
         const limbW = 0.92 + app.build * 0.18;
-        const partMat = toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.45, rim: 0.14, threshold: 0.2 });
+        const partMat = toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.4, rim: 0.14, threshold: 0.2 });
+        const skinMat = toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
         const skin = Color3.FromHexString(app.skin);
         const shoe = Color3.FromHexString(app.shoes);
         const shoeAccent = Color3.FromHexString(app.shoeAccent);
@@ -247,17 +298,178 @@ export class Athlete {
             if (ax < 0.021 && y > -0.032 && z > 0.0 && z < 0.1) return paper;
             return shoe;
         };
+        this._skinColor = skin;
         for (const side of ["L", "R"] as const) {
-            const hand = this._rigidPart(scene, `hand${side}`, sculptHand(side === "L" ? 1 : -1, limbW), () => skin, partMat);
-            hand.parent = this._nodes.get(`hand${side}`)!;
-            const foot = this._rigidPart(scene, `shoe${side}`, sculptShoe(limbW), shoePaint, partMat);
+            const sgn = side === "L" ? 1 : -1;
+            const joint = this._nodes.get(`hand${side}`)!;
+            for (const pose of HAND_POSES) {
+                const part = sculptHand(sgn, limbW, pose);
+                const hand = this._rigidPart(scene, `hand${side}-${pose}`, part, () => skin, skinMat, true);
+                hand.parent = joint;
+                hand.setEnabled(pose === "relaxed");
+                this._hands.push({ mesh: hand, side, pose, part });
+            }
+            const shoeMesh = this._rigidPart(scene, `shoe${side}`, sculptShoe(limbW), shoePaint, partMat);
+            shoeMesh.parent = this._nodes.get(`foot${side}`)!;
+            this._shoes.push(shoeMesh);
+            const footSkin = (_x: number, y: number) => (y < -0.0985 ? Color3.Lerp(skin, sole, 0.3) : skin);
+            const foot = this._rigidPart(scene, `foot${side}`, sculptFoot(sgn, limbW), footSkin, skinMat);
             foot.parent = this._nodes.get(`foot${side}`)!;
+            foot.setEnabled(false);
+            this._feet.push(foot);
         }
+    }
+
+    private _kit: KitPlugin | null = null;
+    private _kitMode: KitMode = "track";
+    private _kitOpts: KitOptions = {};
+    private _kitBuilt = false;
+    private _skinColor = new Color3(1, 1, 1);
+    private readonly _hands: { mesh: Mesh; side: "L" | "R"; pose: HandPose; part: RigidPart }[] = [];
+    private readonly _shoes: Mesh[] = [];
+    private readonly _feet: Mesh[] = [];
+    private _handPose: [HandPose, HandPose] = ["relaxed", "relaxed"];
+    private _handOverride: [HandPose, HandPose] | null = null;
+    private _quiver: TransformNode | null = null;
+
+    /** The event's kit (see KitPlugin.mode): garments, shoes or bare feet, cap and goggles... */
+    public setKit(mode: KitMode, opts: KitOptions = {}): void {
+        const o = this._kitOpts;
+        if (this._kitBuilt && mode === this._kitMode && !!o.glove === !!opts.glove && !!o.chalk === !!opts.chalk && o.cap !== false === (opts.cap !== false)) return;
+        this._kitBuilt = true;
+        this._kitMode = mode;
+        this._kitOpts = opts;
+        if (this._kit) this._kit.mode = mode;
+        const aquatic = mode === "aquatic";
+        const capped = aquatic && opts.cap !== false;
+        for (const m of this._shoes) m.setEnabled(!aquatic);
+        for (const m of this._feet) m.setEnabled(aquatic);
+        this._nodes.get("swimCap")?.setEnabled(capped);
+        this._nodes.get("goggles")?.setEnabled(capped);
+        this._nodes.get("hairMesh")?.setEnabled(!capped);
+        this._nodes.get("hairTailMesh")?.setEnabled(!capped);
+        this._nodes.get("headwearMesh")?.setEnabled(!aquatic);
+        for (const n of this.body.getDescendants(false, (d) => d.name === `${this.name}-eyewear`)) n.setEnabled(!aquatic);
+        if (aquatic) this._bib?.setEnabled(false);
+        else if (this._bibText) this._bib?.setEnabled(true);
+        if (mode === "archery") this._buildQuiver().setEnabled(true);
+        else this._quiver?.setEnabled(false);
+        this._paintHands();
+    }
+
+    public get kitMode(): KitMode {
+        return this._kitMode;
+    }
+
+    /** Forces hand poses (null hands them back to the animation). */
+    public setHands(left: HandPose | null, right: HandPose | null = left): void {
+        this._handOverride = left && right ? [left, right] : null;
+    }
+
+    private _updateHands(): void {
+        let want = this._handOverride;
+        if (!want) {
+            for (const slot of OVERLAY_SLOTS) {
+                const c = this.anim.overlayClip(slot);
+                if (c && HANDS_FOR[c]) {
+                    want = HANDS_FOR[c]!;
+                    break;
+                }
+            }
+        }
+        if (!want) {
+            const c = this.anim.current;
+            want = (c && HANDS_FOR[c]) || ["relaxed", "relaxed"];
+        }
+        if (want[0] === this._handPose[0] && want[1] === this._handPose[1]) return;
+        this._handPose = [want[0], want[1]];
+        for (const h of this._hands) h.mesh.setEnabled(h.pose === want[h.side === "L" ? 0 : 1]);
+    }
+
+    /** Skin, a thrower's glove (left hand), chalk dust, or an archer's finger tab (right hand). */
+    private _paintHands(): void {
+        const skin = this._skinColor;
+        const paper = Color3.FromHexString(PALETTE.paper);
+        const chalk = Color3.Lerp(skin, paper, 0.62);
+        const leather = Color3.FromHexString("#4a3428");
+        const cuff = Color3.FromHexString(this.appearance.topAccent);
+        const tab = Color3.FromHexString("#6b4430");
+        const o = this._kitOpts;
+        const archery = this._kitMode === "archery";
+        const c = new Color3();
+        for (const h of this._hands) {
+            const sgn = h.side === "L" ? 1 : -1;
+            const glove = !!o.glove && h.side === "L";
+            const dust = !!o.chalk && !glove;
+            const fingerTab = archery && h.side === "R";
+            const P = h.part.positions;
+            const n = P.length / 3;
+            const colors = new Float32Array(n * 4);
+            for (let i = 0; i < n; i++) {
+                const x = P[i * 3];
+                const y = P[i * 3 + 1];
+                const z = P[i * 3 + 2];
+                c.copyFrom(skin);
+                const palm = x * sgn < -0.004 || z > 0.03;
+                if (glove) {
+                    c.copyFrom(y > -0.024 ? cuff : leather);
+                } else if (fingerTab && palm && y < -0.05) {
+                    c.copyFrom(tab);
+                } else if (dust && (palm || y < -0.085)) {
+                    // speckled, like chalk rubbed in by hand
+                    const k = Math.sin(x * 913 + y * 717 + z * 431) * 0.5 + 0.5;
+                    Color3.LerpToRef(skin, chalk, 0.55 + 0.45 * k, c);
+                }
+                colors[i * 4] = c.r;
+                colors[i * 4 + 1] = c.g;
+                colors[i * 4 + 2] = c.b;
+                colors[i * 4 + 3] = 1;
+            }
+            h.mesh.setVerticesData("color", colors, true, 4);
+        }
+    }
+
+    /** A hip quiver on the right side (the draw hand's side): leather tube, fletched arrows. */
+    private _buildQuiver(): TransformNode {
+        if (this._quiver) return this._quiver;
+        const scene = this.root.getScene();
+        const q = new TransformNode(`${this.name}-quiver`, scene);
+        q.parent = this._nodes.get("hips")!;
+        q.position.set(-0.128, -0.03, -0.07);
+        q.rotation.set(-0.3, 0, -0.1);
+        const leather = toonMaterial(scene, "quiverLeather", { color: Color3.FromHexString("#7a4a2c"), character: true, halftone: 0.4, rim: 0.12, threshold: 0.2 });
+        const trim = toonMaterial(scene, "quiverTrim", { color: Color3.FromHexString("#3b2a22"), character: true, halftone: 0, rim: 0.1, threshold: 0.2 });
+        const fletch = toonMaterial(scene, `${this.name}-fletch`, { color: Color3.FromHexString(this.appearance.topAccent), character: true, halftone: 0, rim: 0.1, threshold: 0.2 });
+        const add = (m: Mesh, mat: StandardMaterial) => {
+            m.parent = q;
+            m.material = mat;
+            m.isPickable = false;
+            m.metadata = { body: true };
+            this.meshes.push(m);
+        };
+        const tube = CreateCylinder(`${this.name}-quiverTube`, { height: 0.34, diameterTop: 0.1, diameterBottom: 0.072, tessellation: 14 }, scene);
+        tube.position.y = 0.04;
+        add(tube, leather);
+        const rim = CreateCylinder(`${this.name}-quiverRim`, { height: 0.03, diameter: 0.108, tessellation: 14 }, scene);
+        rim.position.y = 0.2;
+        add(rim, trim);
+        for (let i = 0; i < 4; i++) {
+            const a = (i / 4) * Math.PI * 2 + 0.4;
+            const shaft = CreateCylinder(`${this.name}-arrowShaft${i}`, { height: 0.12, diameter: 0.008, tessellation: 5 }, scene);
+            shaft.position.set(Math.cos(a) * 0.022, 0.26, Math.sin(a) * 0.022);
+            add(shaft, trim);
+            const f = CreateBox(`${this.name}-arrowFletch${i}`, { width: 0.006, height: 0.06, depth: 0.026 }, scene);
+            f.position.set(Math.cos(a) * 0.024, 0.29, Math.sin(a) * 0.024);
+            f.rotation.y = a;
+            add(f, fletch);
+        }
+        this._quiver = q;
+        return q;
     }
 
     private _skeleton: Skeleton | null = null;
 
-    private _rigidPart(scene: Scene, name: string, part: RigidPart, paint: (x: number, y: number, z: number) => Color3, mat: StandardMaterial): Mesh {
+    private _rigidPart(scene: Scene, name: string, part: RigidPart, paint: (x: number, y: number, z: number) => Color3, mat: StandardMaterial, updatable = false): Mesh {
         const mesh = new Mesh(`${this.name}-${name}`, scene);
         const vd = new VertexData();
         vd.positions = part.positions;
@@ -273,7 +485,7 @@ export class Athlete {
             colors[i * 4 + 3] = 1;
         }
         vd.colors = colors;
-        vd.applyToMesh(mesh, false);
+        vd.applyToMesh(mesh, updatable);
         mesh.material = mat;
         mesh.isPickable = false;
         mesh.metadata = { body: true };
@@ -379,7 +591,8 @@ export class Athlete {
             p.metadata = { noInk: true };
             this._bib = p;
         }
-        this._bib.setEnabled(true);
+        // no bibs in the pool
+        this._bib.setEnabled(this._kitMode !== "aquatic");
         if (text === this._bibText) return;
         this._bibText = text;
         const tex = (this._bib.material as StandardMaterial).diffuseTexture as DynamicTexture;
@@ -511,6 +724,7 @@ export class Athlete {
         this.body.scaling.set(1 - s * 0.5, 1 + s, 1 - s * 0.5);
 
         this._updateFace(dt);
+        this._updateHands();
         this._updateHair(dt, pose.rot);
         this._updateBlob();
     }
@@ -624,10 +838,11 @@ export class Athlete {
         }
         const mx = this._mouthX.update(dt);
         let my = this._mouthY.update(dt);
-        if (this._expression === "effort") {
+        if (this._expression === "effort" || this._expression === "grit" || this._expression === "gasp") {
             my *= 0.7 + this.effort * 0.6 + Math.sin(performance.now() * 0.03) * 0.05 * this.effort;
         }
-        this._nodes.get("mouth")?.scaling.set(mx, my, 1);
+        // mouths print a size up from the sculpt so they read at broadcast distance
+        this._nodes.get("mouth")?.scaling.set(mx * 1.45, my * 1.45, 1);
     }
 
     private _updateHair(dt: number, rot: Float32Array): void {

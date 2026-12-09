@@ -97,6 +97,12 @@ export class Animator {
         });
     }
 
+    /** The clip in an overlay slot while it is (still) weighted in, else null. */
+    public overlayClip(slot: string): ClipName | null {
+        const o = this._overlays.get(slot);
+        return o && o.target > 0 ? o.clip : null;
+    }
+
     /** Drops every overlay layer immediately. */
     public clearOverlays(): void {
         this._overlays.clear();

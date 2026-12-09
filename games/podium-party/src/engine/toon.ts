@@ -23,6 +23,15 @@ export const ToonLighting = {
     dot: new Color3(0.7, 0.66, 0.86),
     /** Halftone cell size in pixels at 1080p (scaled with resolution by the renderer). */
     dotSize: 5.5,
+    /**
+     * Skin's shadow side: a warm, red-shifted plum instead of the cool violet the kit and the
+     * world get, so faces and arms in shade stay alive (blood under skin) rather than going grey.
+     */
+    skinShade: new Color3(0x7a / 255, 0x3b / 255, 0x4e / 255),
+    /** How far skin's shade moves toward `skinShade` (0..1). */
+    skinShadeMix: 0.5,
+    /** Halftone ceiling on skin: faces print clean, dots stay on the clothes and the world. */
+    skinHalftone: 0.12,
 };
 
 /**
@@ -41,28 +50,31 @@ export class ToonPlugin extends MaterialPluginBase {
     public softness = 0.035;
     /** Strength of the rim highlight (0 disables it). */
     public rimStrength = 0.1;
-    /** Halftone strength in the shade (0 disables it). */
-    public halftone = 0.55;
+    /** Halftone strength in the shade (0 disables it). Bold on architecture and ground. */
+    public halftone = 0.66;
     /** Character lighting: key light biased toward the camera. */
     public character = false;
 
     /** Receives the baked venue shade (stands, roof, pylons). */
     public sunShade = true;
+    /** The whole surface is skin (heads, hands): warm shadow ramp, near-clean halftone. */
+    public skin = false;
 
     constructor(material: Material) {
-        super(material, "Toon", 250, { TOON: false, TOON_CHAR: false, TOON_SHADE: false, CUSTOMUSERLIGHTING: false, NDOTL: false }, true, true);
+        super(material, "Toon", 250, { TOON: false, TOON_CHAR: false, TOON_SHADE: false, TOON_SKIN: false, CUSTOMUSERLIGHTING: false, NDOTL: false }, true, true);
     }
 
     public override prepareDefines(defines: any): void {
         defines.TOON = true;
         defines.TOON_CHAR = this.character;
         defines.TOON_SHADE = this.sunShade && !!SunShade.current;
+        defines.TOON_SKIN = this.skin;
         defines.CUSTOMUSERLIGHTING = true;
         defines.NDOTL = true;
     }
 
     public override getSamplers(samplers: string[]): void {
-        samplers.push("toonShadeSampler");
+        samplers.push("toonShadeSampler", "toonShadeNearSampler");
     }
 
     public override getClassName(): string {
@@ -81,7 +93,10 @@ export class ToonPlugin extends MaterialPluginBase {
                 { name: "toonParams", size: 4, type: "vec4" },
                 { name: "toonParams2", size: 4, type: "vec4" },
                 { name: "toonShadeMatrix", size: 16, type: "mat4" },
+                { name: "toonShadeMatrix2", size: 16, type: "mat4" },
                 { name: "toonShadeParams", size: 4, type: "vec4" },
+                { name: "toonShadeParams2", size: 4, type: "vec4" },
+                { name: "toonSkinShade", size: 4, type: "vec4" },
             ],
             fragment: `#ifdef TOON
                 uniform vec3 toonSunDir;
@@ -93,7 +108,10 @@ export class ToonPlugin extends MaterialPluginBase {
                 uniform vec4 toonParams;
                 uniform vec4 toonParams2;
                 uniform mat4 toonShadeMatrix;
+                uniform mat4 toonShadeMatrix2;
                 uniform vec4 toonShadeParams;
+                uniform vec4 toonShadeParams2;
+                uniform vec4 toonSkinShade;
             #endif`,
         };
     }
@@ -109,11 +127,18 @@ export class ToonPlugin extends MaterialPluginBase {
         ubo.updateColor3("toonDot", ToonLighting.dot);
         ubo.updateFloat4("toonParams", this.threshold, this.softness, this.rimStrength, this.halftone);
         const shade = SunShade.current;
-        ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), shade?.bias ?? 0.001, 0, 0);
+        ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), ToonLighting.skinHalftone, 0, 0);
+        const ss = ToonLighting.skinShade;
+        ubo.updateFloat4("toonSkinShade", ss.r, ss.g, ss.b, ToonLighting.skinShadeMix);
         if (shade && this.sunShade) {
-            ubo.updateMatrix("toonShadeMatrix", shade.matrix);
-            ubo.updateFloat4("toonShadeParams", shade.enabled, shade.width, shade.height, this.character ? shade.characterStrength : 1);
-            ubo.setTexture("toonShadeSampler", shade.texture);
+            const far = shade.far;
+            const near = shade.near;
+            ubo.updateMatrix("toonShadeMatrix", far.matrix);
+            ubo.updateMatrix("toonShadeMatrix2", near.matrix);
+            ubo.updateFloat4("toonShadeParams", shade.enabled, far.width, far.height, this.character ? shade.characterStrength : 1);
+            ubo.updateFloat4("toonShadeParams2", near.enabled, near.width, far.bias, near.bias);
+            ubo.setTexture("toonShadeSampler", far.texture);
+            ubo.setTexture("toonShadeNearSampler", near.texture);
         }
     }
 
@@ -129,26 +154,67 @@ export class ToonPlugin extends MaterialPluginBase {
                 vec3 toonV = vec3(0., 0., 1.);
                 float toonLit = 0.;
                 float toonShade = 1.;
+                // 1 where the surface is skin (set per material, or by the kit painter per pixel)
+                float toonSkinMask = 0.;
                 #ifdef TOON_SHADE
                 uniform sampler2D toonShadeSampler;
-                // baked venue shade: 2x2 bilinear depth comparison, 1 = in the sun
+                uniform sampler2D toonShadeNearSampler;
+                // one row of the 4x4 texel footprint, weighted for a 3x3 tent of bilinear compares
+                float toonRow(sampler2D s, vec2 p, float tx, float d, vec4 wx) {
+                    return dot(vec4(
+                        step(d, texture2D(s, p - vec2(tx, 0.)).r),
+                        step(d, texture2D(s, p).r),
+                        step(d, texture2D(s, p + vec2(tx, 0.)).r),
+                        step(d, texture2D(s, p + vec2(2. * tx, 0.)).r)), wx);
+                }
+                // 3x3 percentage-closer filter (16 taps): 0 = shade .. 1 = sun, smooth across texels
+                float toonPCF(sampler2D s, vec2 uv, float d, vec2 size) {
+                    vec2 tp = uv * size - 0.5;
+                    vec2 b = floor(tp);
+                    vec2 f = tp - b;
+                    vec2 tx = 1.0 / size;
+                    vec2 c = (b + 0.5) * tx;
+                    vec4 wx = vec4(1. - f.x, 1., 1., f.x);
+                    float sum = toonRow(s, c - vec2(0., tx.y), tx.x, d, wx) * (1. - f.y)
+                        + toonRow(s, c, tx.x, d, wx)
+                        + toonRow(s, c + vec2(0., tx.y), tx.x, d, wx)
+                        + toonRow(s, c + vec2(0., 2. * tx.y), tx.x, d, wx) * f.y;
+                    return sum / 9.0;
+                }
+                // baked venue shade: near cascade around the action, the venue-wide one beyond it,
+                // filtered first and only then cut into a crisp, anti-aliased printed edge
                 float toonShadeAt(vec3 posW, vec3 nW) {
                     if (toonShadeParams.x < 0.5) return 1.;
-                    vec4 sp = toonShadeMatrix * vec4(posW + nW * 0.1, 1.0);
-                    vec3 sc = sp.xyz / sp.w;
-                    vec2 uv = sc.xy * 0.5 + 0.5;
-                    if (uv.x <= 0. || uv.y <= 0. || uv.x >= 1. || uv.y >= 1.) return 1.;
-                    float d = sc.z * 0.5 + 0.5 - toonParams2.y;
-                    vec2 size = toonShadeParams.yz;
-                    vec2 tp = uv * size - 0.5;
-                    vec2 f = fract(tp);
-                    vec2 b = (floor(tp) + 0.5) / size;
-                    vec2 tx = 1.0 / size;
-                    float s00 = step(d, texture2D(toonShadeSampler, b).r);
-                    float s10 = step(d, texture2D(toonShadeSampler, b + vec2(tx.x, 0.)).r);
-                    float s01 = step(d, texture2D(toonShadeSampler, b + vec2(0., tx.y)).r);
-                    float s11 = step(d, texture2D(toonShadeSampler, b + tx).r);
-                    float lit = mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+                    vec4 spN = toonShadeMatrix2 * vec4(posW + nW * 0.05, 1.0);
+                    vec3 scN = spN.xyz / spN.w;
+                    vec4 spF = toonShadeMatrix * vec4(posW + nW * 0.12, 1.0);
+                    vec3 scF = spF.xyz / spF.w;
+                    vec2 sizeN = vec2(toonShadeParams2.y);
+                    vec2 sizeF = toonShadeParams.yz;
+                    vec2 uvN = scN.xy * 0.5 + 0.5;
+                    vec2 uvF = scF.xy * 0.5 + 0.5;
+                    // how many texels one pixel spans (taken outside any branch)
+                    float kN = length(fwidth(uvN * sizeN));
+                    float kF = length(fwidth(uvF * sizeF));
+                    float eN = toonShadeParams2.x > 0.5 ? max(abs(scN.x), abs(scN.y)) : 2.0;
+                    float eF = max(abs(scF.x), abs(scF.y));
+                    float pcf = 1.;
+                    float k = kF;
+                    if (eN < 0.985) {
+                        pcf = toonPCF(toonShadeNearSampler, uvN, scN.z * 0.5 + 0.5 - toonShadeParams2.w, sizeN);
+                        k = kN;
+                        if (eN > 0.88) {
+                            float far = eF < 1.0 ? toonPCF(toonShadeSampler, uvF, scF.z * 0.5 + 0.5 - toonShadeParams2.z, sizeF) : 1.;
+                            float bl = smoothstep(0.88, 0.985, eN);
+                            pcf = mix(pcf, far, bl);
+                            k = mix(kN, kF, bl);
+                        }
+                    } else if (eF < 1.0) {
+                        pcf = toonPCF(toonShadeSampler, uvF, scF.z * 0.5 + 0.5 - toonShadeParams2.z, sizeF);
+                    }
+                    // the filter ramps over ~3 texels: cut it at one pixel's worth, never wider than the ramp
+                    float aa = clamp(k * 0.17, 0.03, 0.5);
+                    float lit = smoothstep(0.5 - aa, 0.5 + aa, pcf);
                     return mix(1., lit, toonShadeParams.w);
                 }
                 #endif
@@ -179,6 +245,9 @@ export class ToonPlugin extends MaterialPluginBase {
                 #ifdef TOON_SHADE
                 toonShade = toonShadeAt(vPositionW, normalW);
                 #endif
+                #ifdef TOON_SKIN
+                toonSkinMask = 1.;
+                #endif
                 #endif
             `,
             // Inject the ambient (shade tint) right where the diffuse light sum is consumed.
@@ -191,8 +260,15 @@ export class ToonPlugin extends MaterialPluginBase {
                 #ifdef TOON
                 float toonFres = smoothstep(0.62, 0.72, 1.0 - clamp(dot(normalW, viewDirectionW), 0., 1.));
                 color.rgb += toonRim * toonFres * toonParams.z * toonLit;
-                // halftone dots printed into the shade, on a 45 degree screen
-                if (toonParams.w > 0.) {
+                // skin: the shade side warms toward a red-shifted plum instead of cool violet
+                if (toonSkinMask > 0.) {
+                    vec3 skinShadow = mix(baseColor.rgb, toonSkinShade.rgb, toonSkinShade.w) * 0.94;
+                    float skinShadeAmt = 1.0 - toonLit;
+                    color.rgb = mix(color.rgb, skinShadow, toonSkinMask * skinShadeAmt * 0.88);
+                }
+                // halftone dots printed into the shade, on a 45 degree screen (barely on skin)
+                float toonHt = mix(toonParams.w, min(toonParams.w, toonParams2.y), toonSkinMask);
+                if (toonHt > 0.) {
                     float cell = toonParams2.x;
                     vec2 p = gl_FragCoord.xy / cell;
                     p = vec2(p.x + p.y, p.y - p.x) * 0.7071;
@@ -202,7 +278,7 @@ export class ToonPlugin extends MaterialPluginBase {
                     float d = length(f);
                     float aa = 0.75 / cell;
                     float dotMask = 1.0 - smoothstep(radius - aa, radius + aa, d);
-                    color.rgb *= mix(vec3(1.0), toonDot, dotMask * toonParams.w * shadeAmt);
+                    color.rgb *= mix(vec3(1.0), toonDot, dotMask * toonHt * shadeAmt);
                 }
                 #endif
             `,
@@ -226,6 +302,8 @@ export interface ToonOptions {
     character?: boolean;
     /** Receive the baked venue shade (default true). */
     sunShade?: boolean;
+    /** Skin surface: warm shadow ramp and near-clean halftone. */
+    skin?: boolean;
     alpha?: number;
     backFaceCulling?: boolean;
     /** Disable lighting entirely (flat colour). */
@@ -236,7 +314,7 @@ export interface ToonOptions {
 
 /** Creates (or reuses) a toon material. Materials with equal options are shared. */
 export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {}): StandardMaterial {
-    const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}|${opts.sunShade ?? true}`;
+    const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}|${opts.sunShade ?? true}|${opts.skin ? 1 : 0}`;
     const cached = materialCache.get(key);
     if (cached && cached.getScene() === scene) {
         return cached;
@@ -265,6 +343,7 @@ export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {})
         if (opts.halftone !== undefined) plugin.halftone = opts.halftone;
         plugin.character = !!opts.character;
         plugin.sunShade = opts.sunShade ?? true;
+        plugin.skin = !!opts.skin;
         (mat as any).toon = plugin;
     }
     materialCache.set(key, mat);
