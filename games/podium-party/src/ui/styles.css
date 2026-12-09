@@ -4584,3 +4584,37 @@ input[type="range"]::-moz-range-thumb {
 .dive-count.showtime .dc-dd {
     color: var(--tangerine);
 }
+
+/* archery sight windage, under the wind chip */
+.wind-sight {
+    position: absolute;
+    left: 18px;
+    top: 146px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 14px 4px 10px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow-sm);
+}
+
+.wind-sight .lbl {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+}
+
+.wind-sight .sight-bar {
+    display: inline-block;
+    line-height: 0;
+}
+
+.wind-sight .v {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t1);
+    color: var(--lamp);
+    min-width: 4.2em;
+}

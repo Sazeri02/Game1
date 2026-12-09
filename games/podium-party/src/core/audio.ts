@@ -626,6 +626,12 @@ export class AudioSystem {
         this._band?.hush(seconds);
     }
 
+    /** The crowd bed holds its breath (depth 0..1) without losing the level it returns to. */
+    public lull(depth: number, at = this.t): void {
+        if (!this._crowdGain || this._crowdLevel <= 0) return;
+        this._crowdGain.gain.setTargetAtTime((0.025 + this._crowdLevel * 0.12) * (1 - depth), at, depth > 0 ? 0.09 : 0.05);
+    }
+
     private _schedule(): void {
         if (!this._ctx || !this._song) return;
         const song = SONGS[this._song];

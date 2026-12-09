@@ -33,7 +33,7 @@ const EVENTS = {
     hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release", off: 0.42, name: "greed" }, { phase: "release", off: 0.9, name: "greed2" }, { phase: "release", off: 1.3, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }],
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
-    archery: [{ phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
+    archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
 
 const browser = await chromium.launch({
