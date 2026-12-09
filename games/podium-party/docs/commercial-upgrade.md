@@ -294,10 +294,10 @@ off every card. AI divers declare what they plan and are marked down when they s
 | Check | Result |
 |---|---|
 | `npm run typecheck` | Pass |
-| `npm run build` | Pass. Main chunk **2,172.19 kB → 2,196.06 kB** (gzip 572.68 → 581.42 kB), +23.9 kB. |
+| `npm run build` | Pass. Main chunk **2,172.19 kB → 2,196.43 kB** (gzip 572.68 → 581.56 kB), +24.2 kB. |
 | `npm run simulate:stride` | Unchanged (bot 9.89 s … nobody taps 30.17 s) |
-| `node tools/gallery.mjs` (1920×1080, HQ) | All 30 shots: Title, Menu, sprint ×2, hurdles, long jump ×2, Replay, javelin ×4 (with the PiP inset), hammer ×5 (three greedy turns), swim ×4, dive ×3, archery ×3, ceremony ×3. **No page errors, no overlaps reported.** Hammer, javelin and ceremony were re-shot after the harness and podium fixes below. |
-| `node tools/partycheck.mjs` | **8/8 pass in 2P, zero errors** (sprint 91 s, hurdles 91, long jump 97, javelin 116, hammer 103, swim 53, dive 120, archery 111 s simulated) |
+| `node tools/gallery.mjs` (1920×1080, HQ) | All 33 shots in one run: Title, Menu, sprint ×2, hurdles, long jump ×3 (with the marshal), Replay, javelin ×5 (PiP inset, marshal), hammer ×6 (three greedy turns, marshal), swim ×4, dive ×3, archery ×3, ceremony ×3. **No page errors, and the overlap check reports nothing.** With HUD cards on the game clock (§2.7) there are no stale cards to explain away: the javelin PiP frame shows the inset alone. |
+| `node tools/partycheck.mjs` | **8/8 pass in 2P, zero errors** (sprint 91 s, hurdles 91, long jump 88, javelin 121, hammer 105, swim 53, dive 120, archery 108 s simulated). One run made alongside the gallery left javelin unfinished at 270 s; the javelin alone (112 s) and the full run alone both pass. |
 | `node tools/gamescheck.mjs --events sprint,swim` | Two-player Games to the end: highlight reel (2 clips), final table, no page errors |
 | `node tools/balance.mjs` | See the table below |
 
@@ -306,7 +306,7 @@ Balance probe: the bot against the top three rivals, 2 runs each.
 | Event | Normal before → after | Legend before → after |
 |---|---|---|
 | Swim | bot 20.2–20.5 s (#4–6) vs 19.6–20.1 → bot 20.41 (#1) vs 20.76 / 20.98 | rivals 18.9–19.2 (the bot's 21.5–21.7, #8, was taken with the old tapping probe) → bot 20.44–20.48 (#5) vs 20.23–20.41 |
-| Javelin | bot 89.4 (#4) vs 90–92.7 → bot 88.9–89.3 (#2) vs 89.2–90.2 | bot 89.5–90.0 (#8) vs 97.4–99.4 → bot 89.3–90.1 (#8) vs 94.0–95.3 |
+| Javelin | bot 89.4 (#4) vs 90–92.7 → bot 88.9–89.3 (#2) vs 89.2–90.2; with wind for simulated rivals: bot 90.3–94.1 (#1) vs 85.5–88.6 | bot 89.5–90.0 (#8) vs 97.4–99.4 → bot 89.3–90.1 (#8) vs 94.0–95.3; with wind: bot 89.2–89.5 (#8) vs 93.6–95.2 |
 | Hammer, no greed | bot 85.7–94.0 (#1) vs 77–79 → 83.8 (#1) vs 78–81 | 94.0 (#1) vs 86.2–87.4 → 83.8 (#7) vs 85.6–88.3 |
 | Hammer, 2 greedy turns | 103.9–107 → **89.4 (#1)** vs 78 | → **89.4 (#1)** vs 86–88 |
 
@@ -322,6 +322,8 @@ Gallery and probe harness fixes found during the run:
   frames.
 * The bronze podium step is now 0.55 m (it was 0.45 m), so its *3* plate reads from the wide
   ceremony shot. The numeral was 0.13 m tall and is now 0.23 m.
+* The new marshal shots found the long jump marshal facing away from the board, with the white flag
+  hidden, and every white flag shaded dark grey. Both are fixed (§2.7).
 
 ### 3.2 Previous pass (last run before the merge of `claude/modest-goodall-62x4ps`)
 
@@ -361,7 +363,7 @@ Gallery and probe harness fixes found during the run:
    has played the javelin aero, the archery lull and windage, the Dive Sheet risk or the hammer
    greed curve by hand. Check that a skilled human lands near the top on Legend without greed or
    a Risky sheet feeling mandatory.
-2. **Bundle size.** The main chunk grew by 23.9 kB this pass (2,196 kB). The optional `three` →
+2. **Bundle size.** The main chunk grew by 24.2 kB this pass (2,196 kB). The optional `three` →
    Babylon port was not attempted.
 3. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the
    limiter in place. Nobody has listened to the limiter, the diastolic lull or the SHOWTIME
