@@ -6,6 +6,8 @@ import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
+import { GroundMarks } from "./marks";
+import { Marshals } from "./officials";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
 import { FONT_BODY, FONT_DISPLAY, dotMatrix, paperFill, stripe } from "./paint";
 
@@ -14,8 +16,8 @@ const COLORS = {
     track: hex("#d2553b"),
     trackDark: hex("#b9472f"),
     line: hex(PALETTE.paper),
-    grassA: "#5f9a50",
-    grassB: "#6ea85b",
+    grassA: "#578f48",
+    grassB: "#74ac5e",
     apron: hex("#3e7a5c"),
     concrete: hex("#d9cfbd"),
     sand: hex("#ecd197"),
@@ -59,9 +61,15 @@ export class Stadium {
     public readonly flashSeats: Vector3[] = [];
     /** Lens tips of the photographers past the finish line. */
     public readonly photoLenses: Vector3[] = [];
+    /** Craters, footprints, divots and pocks left by the field events. */
+    public readonly marks: GroundMarks;
+    /** White/red flag marshals at the field events. */
+    public readonly marshals: Marshals;
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("stadium", _scene);
+        this.marks = new GroundMarks(_scene);
+        this.marshals = new Marshals(_scene);
         this._buildGround();
         this._buildTrack();
         this._buildInfield();
@@ -454,8 +462,27 @@ export class Stadium {
                 }
             }
         };
-        sector(acx, jv.z, (28.96 / 2) * (Math.PI / 180), jv.arcRadius, 108, 10);
+        // the landing sectors: a faint chalk wash over the turf between the lines, so the throwing
+        // cone reads from the high cameras
+        const wash = (ox: number, oz: number, halfAngle: number, from: number, to: number) => {
+            const n = 20;
+            const tint = mixColor(COLORS.line, hex(COLORS.grassB), 0.8);
+            for (let i = 0; i < n; i++) {
+                const a0 = -halfAngle + (2 * halfAngle * i) / n;
+                const a1 = -halfAngle + (2 * halfAngle * (i + 1)) / n;
+                const v = [
+                    g.vertex(ox + Math.cos(a0) * from, 0.006, oz + Math.sin(a0) * from, tint),
+                    g.vertex(ox + Math.cos(a1) * from, 0.006, oz + Math.sin(a1) * from, tint),
+                    g.vertex(ox + Math.cos(a1) * to, 0.006, oz + Math.sin(a1) * to, tint),
+                    g.vertex(ox + Math.cos(a0) * to, 0.006, oz + Math.sin(a0) * to, tint),
+                ];
+                g.quad(v[0], v[1], v[2], v[3]);
+            }
+        };
         const hm = L.hammer;
+        wash(acx, jv.z, (28.96 / 2) * (Math.PI / 180), jv.arcRadius + 0.5, 104);
+        wash(hm.x, hm.z, (34.92 / 2) * (Math.PI / 180), hm.cageRadius + 1, 90);
+        sector(acx, jv.z, (28.96 / 2) * (Math.PI / 180), jv.arcRadius, 108, 10);
         sector(hm.x, hm.z, (34.92 / 2) * (Math.PI / 180), hm.cageRadius + 1, 92, 10);
         g.orient(() => [0, 1, 0]);
         const mat = toonMaterial(s, "fieldMarks", { color: new Color3(1, 1, 1), rim: 0 });
@@ -479,7 +506,7 @@ export class Stadium {
                 const x = px0 + ((px1 - px0) * i) / nx;
                 const z = pz0 + ((pz1 - pz0) * k) / nz;
                 const n = Math.sin(i * 1.7 + k * 2.3) * 0.5 + Math.sin(i * 0.6 - k * 1.1) * 0.5;
-                pit.vertex(x, 0.035 + n * 0.008, z, mixColor(COLORS.sand, hex("#e8c182"), 0.5 + n * 0.5));
+                pit.vertex(x, 0.035 + n * 0.008, z, mixColor(COLORS.sand, hex("#e8c182"), 0.5 + n * 0.5), (x - px0) / (px1 - px0), (z - pz0) / (pz1 - pz0));
             }
         }
         for (let i = 0; i < nx; i++) {
@@ -488,7 +515,25 @@ export class Stadium {
                 pit.quad(a, a + 1, a + nz + 2, a + nz + 1);
             }
         }
-        this._add(pit.build("sandPit", s, toonMaterial(s, "sand", { rim: 0.05 })), true);
+        const sandMat = toonMaterial(s, "sand", { rim: 0.05 });
+        // freshly raked: shallow furrows running the length of the pit, printed in two tones
+        sandMat.diffuseTexture = canvasTexture(s, "sandRake", 512, 128, (ctx, w, h) => {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            for (let r = 0; r < 26; r++) {
+                const y0 = (r + 0.5) * (h / 26);
+                ctx.strokeStyle = r % 2 ? "rgba(150,104,52,0.34)" : "rgba(255,246,222,0.55)";
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                for (let x = 0; x <= w; x += 8) {
+                    const y = y0 + Math.sin(x * 0.021 + r * 1.3) * 0.9;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+        });
+        this._add(pit.build("sandPit", s, sandMat), true);
 
         // hammer circle & cage
         const disc = CreateCylinder("hammerCircle", { diameter: hm.circleRadius * 2 + 0.1, height: 0.04, tessellation: 32 }, s);
@@ -558,7 +603,8 @@ export class Stadium {
             this.shadowCasters.push(pole);
         }
 
-        // distance marker boards beside the sectors
+        // distance marker boards beside the sectors (each set only stands for its own event)
+        let group: Mesh[] = [];
         const marker = (x: number, z: number, text: string, yaw: number, bw = 1.6, bh = 0.8) => {
             const tex = canvasTexture(s, `mk${text}${x}`, 128, 64, (ctx, w, h) => {
                 ctx.fillStyle = PALETTE.ink;
@@ -580,20 +626,38 @@ export class Stadium {
             p.material = m;
             p.position.set(x, bh * 0.75, z);
             p.rotation.y = yaw;
+            p.setEnabled(false);
             this._add(p);
+            group.push(p);
         };
         for (const r of [50, 60, 70, 80, 90]) {
             const a = (28.96 / 2 + 3) * (Math.PI / 180);
             marker(acx + Math.cos(a) * r, jv.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
+        this._markers.javelin = group;
+        group = [];
         for (const r of [50, 60, 70, 80]) {
             const a = -(34.92 / 2 + 3) * (Math.PI / 180);
             marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
+        this._markers.hammer = group;
+        group = [];
         for (const d of [6, 7, 8, 9]) {
             // far side of the pit, so they never hide the sand (or the target lines) from the cameras
             marker(lj.boardX + d, lj.z - lj.pitWidth / 2 - 0.9, `${d}m`, 0, 0.84, 0.42);
         }
+        this._markers.longJump = group;
+    }
+
+    private readonly _markers: Record<string, Mesh[]> = {};
+
+    /**
+     * Distance boards stand only for the event being contested (none on the title, menus or the
+     * ceremony), so they never clutter another event's shots or the screens' layouts.
+     */
+    public showMarkers(eventId: string | null): void {
+        for (const [id, list] of Object.entries(this._markers)) for (const m of list) m.setEnabled(id === eventId);
+        this.marshals.show(eventId);
     }
 
     private _buildScreens(): void {
@@ -816,6 +880,7 @@ export class Stadium {
     public update(dt: number): void {
         this._t += dt;
         ClothWave.time += dt;
+        this.marshals.update(dt);
         this.crowd.update(dt);
         this.bowl.update(dt);
         // empty seats (aisles, the gaps between fans) step back while the cards print a stunt

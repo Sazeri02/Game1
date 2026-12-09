@@ -549,6 +549,20 @@ export class Hud {
         this._remove("prompt");
     }
 
+    /**
+     * The broadcast "skip" chip, docked bottom-right like the replay's, so a skippable sequence
+     * (ceremony, lane introductions) never puts an instruction over the athletes' faces.
+     */
+    public skip(text = "Skip"): void {
+        const p = this._part("skip", () => h("div", { class: "skip" }));
+        p.innerHTML = "";
+        p.append(keycaps(this._deviceKeys(["SPACE"])), h("span", {}, text));
+    }
+
+    public hideSkip(): void {
+        this._remove("skip");
+    }
+
     public meter(v: number, label = "", marks: number[] = []): void {
         const m = this._part("meter", () => h("div", { class: "meter" }, h("div", { class: "fill" }), h("div", { class: "label" })));
         (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;

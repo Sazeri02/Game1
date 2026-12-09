@@ -75,7 +75,7 @@ export class Ceremony {
             a.lookAt(null);
         });
         g.hud.badge(this._info, "Victory Ceremony");
-        g.hud.prompt(["SPACE"], "Skip");
+        g.hud.skip();
         await this._wait(1.2);
         // step up: bronze, silver, gold
         for (const i of [2, 1, 0]) {

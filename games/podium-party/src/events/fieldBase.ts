@@ -369,6 +369,7 @@ export abstract class FieldEvent extends SportEvent {
     /** The commentator's call on a live attempt (before it is added to the board). */
     protected _callMark(c: Competitor, v: number): void {
         const cm = this.game.commentary;
+        this.game.stadium.marshals.flag(this.info.id, isFinite(v));
         if (!isFinite(v)) {
             cm.say(cm.pick([`No mark for ${cm.name(c)}.`, `A foul from ${cm.name(c)}. That'll hurt.`, `Red flag. ${cm.name(c)} has fouled.`]), 3);
             return;

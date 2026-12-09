@@ -243,6 +243,7 @@ export class LongJump extends FieldEvent {
                     g.audio.sand();
                     g.replay.mark("", { cam: "close", slow: 0.35 });
                     g.fx.burst("sand", new Vector3(j.landX, 0.1, LJ.z), 90, 0.35, 1);
+                    g.stadium.marks.crater(j.landX, LJ.z, 0.045, 1);
                     g.impact(j.foul ? "light" : j.mark >= 8.2 ? "heavy" : "medium", { stop: false });
                     this._pin(j);
                     this._result(j);

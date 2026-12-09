@@ -441,6 +441,7 @@ export class Game {
         this.audio.playBand(id);
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
+        this.stadium.showMarkers(id);
         this.audio.setCrowd(0.45);
         prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
         for (const c of field) {
@@ -472,6 +473,8 @@ export class Game {
     /** Called after results to clean up the event scene. */
     public endEvent(): void {
         this.replay.cancel();
+        this.stadium.showMarkers(null);
+        this.stadium.marks.clear();
         if (this._event) {
             this._event.abort();
             this._event.dispose();

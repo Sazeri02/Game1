@@ -211,6 +211,7 @@ export class TrackRace extends SportEvent {
 
         // ---- lane introductions
         let skip = false;
+        hud.skip();
         for (const r of this._runners.slice().sort((a, b) => a.lane - b.lane)) {
             const p = r.a.position;
             g.cam.shot({ position: new Vector3(p.x + 3.2, 1.45, p.z + 1.3), target: new Vector3(p.x, 1.25, p.z), fov: 0.7 });
@@ -231,6 +232,7 @@ export class TrackRace extends SportEvent {
             if (skip) break;
         }
         hud.hideLowerThird();
+        hud.hideSkip();
         for (const r of this._runners) {
             r.a.play("ready", { fade: 0.3 });
             r.a.setExpression("determined");

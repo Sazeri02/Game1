@@ -435,8 +435,18 @@ export class Hammer extends FieldEvent {
         const g = this.game;
         s.phase = "landed";
         s.t = 0;
-        s.pos.y = 0.12;
+        // the ball beds into the turf; wire and handle fall flat behind it, still connected
+        s.pos.y = 0.09;
         this._ball.position.copyFrom(s.pos);
+        const back = new Vector3(-s.vel.x, 0, -s.vel.z);
+        if (back.lengthSquared() < 1e-6) back.set(HM.x - s.pos.x, 0, HM.z - s.pos.z);
+        back.normalize();
+        const handle = s.pos.add(back.scale(1.15));
+        handle.y = 0.035;
+        this._handle.position.copyFrom(handle);
+        this._orientWire(handle, s.pos.add(new Vector3(0, -0.04, 0)));
+        // texture +u runs along the flight (the clod is thrown forward)
+        g.stadium.marks.divot(s.pos.x - back.x * 0.12, s.pos.z - back.z * 0.12, Math.atan2(back.z, -back.x), 1);
         g.fx.burst("grass", s.pos, 50, 0.4, 1.2);
         g.fx.burst("dust", s.pos, 12, 0.4);
         g.audio.thud(0.9);

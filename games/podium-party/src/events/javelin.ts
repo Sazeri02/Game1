@@ -365,6 +365,7 @@ export class Javelin extends FieldEvent {
         t.wobble = 0.18;
         this._javelin.position.copyFrom(t.pos);
         g.fx.burst("grass", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 40, 0.3);
+        g.stadium.marks.pock(t.pos.x + 1.1, t.pos.z, 0);
         g.cam.follow(() => this._shot(t), false, 3, 5);
         this._trail?.dispose();
         this._trail = null;

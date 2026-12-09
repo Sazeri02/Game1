@@ -2161,6 +2161,25 @@ input[type="range"]::-moz-range-thumb {
     white-space: nowrap;
 }
 
+/* bottom-right skip chip (ceremony, lane introductions), twin of the replay's */
+.skip {
+    position: absolute;
+    right: clamp(14px, 2.4vw, 40px);
+    bottom: clamp(30px, 4.6vh, 56px);
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.2em 0.7em 0.2em 0.3em;
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--paper);
+    font-size: clamp(16px, 1.6vw, 26px);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    opacity: 0.92;
+    white-space: nowrap;
+}
+
 .prompt.p1 {
     box-shadow: 0 -5px 0 var(--vermilion), var(--shadow-sm);
 }
