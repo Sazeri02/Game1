@@ -27,8 +27,8 @@ const TURNS = 4;
 const GREED_WINDOW = 0.34;
 const GREED_MAX = 3;
 const GREED_BOOST = 0.28;
-/** Release speed per unit of hand speed: a perfect throw with no greed lands ~84 m, each greedy turn adds ~2.8 m. */
-const RELEASE_K = 0.955;
+/** Release speed per unit of hand speed: a perfect throw with no greed lands ~87 m (a Legend win without greed), each greedy turn adds ~2.9 m. */
+const RELEASE_K = 0.975;
 /** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
 const BOT_GREED = Number(new URLSearchParams(location.search).get("greed") ?? 0);
 const TIME_SQUEEZE = 2.0;
@@ -368,11 +368,9 @@ export class Hammer extends FieldEvent {
                                 g.hud.popup("PERFECT!", 50, 50, TONE.great);
                                 g.audio.perfect();
                                 g.impact("light", { stop: false });
-                                if (this.isP1(s.c)) {
-                                    s.perfects++;
-                                    this.stats.perfectTurns = Math.max(this.stats.perfectTurns ?? 0, s.perfects);
-                                    g.hype.add(0.35);
-                                }
+                                s.perfects++;
+                                if (this.isP1(s.c)) this.stats.perfectTurns = Math.max(this.stats.perfectTurns ?? 0, s.perfects);
+                                this.credit(s.c, 0.35);
                             } else if (inWindow) {
                                 s.omega += 2.4;
                                 g.hud.popup("GOOD", 50, 50, TONE.good);
@@ -495,10 +493,8 @@ export class Hammer extends FieldEvent {
         g.cam.shake(0.05 + 0.03 * s.extra, 0.3);
         g.impact("light", { stop: false });
         g.stadium.crowd.cheer(0.5 + 0.2 * s.extra, 0.3);
-        if (this.isP1(s.c)) {
-            g.hype.add(tight ? 0.6 : 0.4);
-            this.stats.greedTurns = Math.max(this.stats.greedTurns ?? 0, s.extra);
-        }
+        this.credit(s.c, tight ? 0.6 : 0.4);
+        if (this.isP1(s.c)) this.stats.greedTurns = Math.max(this.stats.greedTurns ?? 0, s.extra);
         g.replay.mark(s.extra > 1 ? "GREEDY AGAIN" : "ONE MORE TURN", { cam: "lead", slow: 0.45, hold: 0.8, core: 0.4 });
     }
 
@@ -542,15 +538,8 @@ export class Hammer extends FieldEvent {
             g.impact(q < 0.06 ? "medium" : "light");
             g.replay.mark(q < 0.06 ? "PERFECT RELEASE" : q < SECTOR_HALF ? "RELEASE" : "WIDE!", { cam: "lead", slow: 0.25 });
             g.replay.mark("", { cam: "prop", slow: 0.55, at: 0.35 });
-            if (this.isP1(s.c)) {
-                if (q >= SECTOR_HALF) {
-                    this.bump("fouls");
-                    g.hype.add(-0.6);
-                } else if (q < 0.06) {
-                    this.bump("perfectReleases");
-                    g.hype.add(1);
-                }
-            }
+            if (q >= SECTOR_HALF) this.credit(s.c, -0.6, "fouls");
+            else if (q < 0.06) this.credit(s.c, 1, "perfectReleases");
         }
         if (s.foul) {
             // into the cage netting

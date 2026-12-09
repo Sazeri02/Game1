@@ -6,8 +6,9 @@
  *   up / down    : menus, aim
  *   confirm/back : menus
  *   showtime     : call a banked SHOWTIME (Shift, the pad's Select or a stick click)
+ *   p1s / p2s    : a party player's own SHOWTIME call (left / right Shift, pad 1 / pad 2 Select)
  */
-export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p2l" | "p2r" | "p2a" | "showtime";
+export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p2l" | "p2r" | "p2a" | "showtime" | "p1s" | "p2s";
 
 /**
  * Solo play: every mash/action key works. Party (2 players, one keyboard):
@@ -31,8 +32,8 @@ const KEYMAP: Record<string, Action[]> = {
     KeyJ: ["left"],
     KeyK: ["right"],
     KeyL: ["action"],
-    ShiftLeft: ["showtime"],
-    ShiftRight: ["showtime"],
+    ShiftLeft: ["showtime", "p1s"],
+    ShiftRight: ["showtime", "p2s"],
 };
 
 interface ActionState {
@@ -64,7 +65,7 @@ export class Input {
     public onAnyPress: ((a: Action) => void) | null = null;
 
     constructor() {
-        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p2l", "p2r", "p2a", "showtime"];
+        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p2l", "p2r", "p2a", "showtime", "p1s", "p2s"];
         for (const a of all) {
             this._state.set(a, { down: false, pressed: false, released: false, pressedNext: false, releasedNext: false, pressTime: 0 });
             this._sources.set(a, new Set());
@@ -211,6 +212,7 @@ export class Input {
             const L = `${pl}l` as Action;
             const R = `${pl}r` as Action;
             const A = `${pl}a` as Action;
+            const S = `${pl}s` as Action;
             const map: [number, Action[]][] = [
                 [0, ["left", "confirm", L]], // A
                 [1, ["right", "back", R]], // B
@@ -220,10 +222,10 @@ export class Input {
                 [5, ["right", R]], // RB
                 [6, ["left", L]], // LT
                 [7, ["right", R]], // RT
-                [8, ["showtime"]], // Select / Back
+                [8, ["showtime", S]], // Select / Back
                 [9, ["pause"]], // Start
-                [10, ["showtime"]], // left stick click
-                [11, ["showtime"]], // right stick click
+                [10, ["showtime", S]], // left stick click
+                [11, ["showtime", S]], // right stick click
                 [12, ["up"]],
                 [13, ["down"]],
                 [14, ["aimLeft"]],

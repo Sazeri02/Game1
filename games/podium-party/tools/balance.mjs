@@ -1,5 +1,8 @@
 // Balance probe: plays events solo with the test bot and prints the bot's mark against the rivals'.
-//   node tools/balance.mjs [eventId,...] [--runs 3] [--difficulty normal,legend] [--query greed=2]
+//   node tools/balance.mjs [eventId,...] [--runs 3] [--difficulty normal,legend] [--query greed=2] [--fps 60] [--detail]
+// --detail prints the bot's technique on each human javelin attempt (where it withdrew, clean
+// crossover steps, block timing against the beat, foul), long jump (board, plant, steered steps,
+// angle, hitch-kick, legs out) and dive (sheet, turned, entry), to check it plays like a skilled human.
 import { chromium } from "playwright-core";
 
 const args = process.argv.slice(2);
@@ -11,6 +14,10 @@ const ids = (args[0] && !args[0].startsWith("--") ? args[0] : "swim,javelin,hamm
 const runs = Number(opt("runs", 3));
 const levels = opt("difficulty", "normal,legend").split(",");
 const query = opt("query", "");
+const detail = args.includes("--detail");
+// the game's own frame rate: at 30 fps every tap of the bot (like a person's key press) lands up
+// to a whole 33 ms frame late, which costs a rhythm event like the swim about 2 % of its strokes
+const fps = Number(opt("fps", 60));
 
 const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
@@ -18,6 +25,80 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await page.goto(`http://127.0.0.1:5173/?manual=1&bot=1&quality=low${query ? "&" + query : ""}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
+// technique log: a frame hook watches the human's javelin run-up (withdraw, crossovers, block)
+if (detail)
+    await page.evaluate(() => {
+        const g = window.__game;
+        window.__tech = [];
+        let last = null;
+        let rec = null;
+        // dive: the sheet, what was turned, the entry error and the tuck left at the water
+        let dvLast = null;
+        g.frameHooks.add(() => {
+            const d = g._event?._dive;
+            if (!d || !d.c?.isPlayer) {
+                dvLast = null;
+                return;
+            }
+            if (d.phase === "under" && dvLast === "air" && d.entry) {
+                const e = d.entry;
+                window.__tech.push({ dv: { code: d.sheet.code, halves: Math.round(e.somersaults * 2), plan: d.sheet.dive.halves, err: +e.err.toFixed(3), tuck: +e.tuck.toFixed(2), twists: e.halfTwists, rip: e.rip, power: +d.power.toFixed(2), showtime: d.showtime } });
+            }
+            dvLast = d.phase;
+        });
+        // long jump: board, plant, steered steps, angle, hitch-kick and legs-out timing
+        let lj = null;
+        let ljLast = null;
+        g.frameHooks.add(() => {
+            const j = g._event?._jump;
+            if (!j || !j.c?.isPlayer) {
+                ljLast = null;
+                return;
+            }
+            if (j.phase === "run" && ljLast !== "run") lj = { err: null, micro: false, speed: null, angle: null, x: null, hitch: 0, reach: null, mark: null, foul: false };
+            if (j.phase === "angle" && ljLast === "run" && lj) {
+                const st = j.runup?.stride;
+                lj.err = st ? Math.round(((st.steps - Math.round(st.steps)) / st.cadence) * 1000) : null;
+                lj.micro = j.microOk;
+                lj.speed = +j.speed.toFixed(2);
+                lj.x = j.takeoffX;
+            }
+            if (j.phase === "air" && ljLast === "angle" && lj) lj.angle = Math.round(j.angle);
+            if (j.phase === "land" && ljLast === "air" && lj) {
+                lj.hitch = +j.hitch.toFixed(2);
+                lj.reach = j.reached ? +j.reachU.toFixed(2) : null;
+                lj.foul = j.foul;
+                lj.mark = isFinite(j.mark) ? +j.mark.toFixed(2) : null;
+                lj.board = lj.mark !== null ? +(j.landX - j.mark - (lj.x + 0.15)).toFixed(2) : null;
+                window.__tech.push({ lj });
+                lj = null;
+            }
+            ljLast = j.phase;
+        });
+        g.frameHooks.add(() => {
+            const t = g._event?._throw;
+            if (!t || !t.c?.isPlayer) {
+                last = null;
+                return;
+            }
+            if (t.cross && rec && rec.wx === null) rec.wx = t.x;
+            if (t.phase === "run" && last !== "run") rec = { wx: null, from: null, cross: 0, block: null, err: null, foul: false, mark: null };
+            if (t.phase === "windup" && last === "run" && rec) {
+                const st = t.runup?.stride;
+                rec.from = t.cross ? +t.crossFrom.toFixed(2) : null;
+                rec.cross = t.crossSteps;
+                rec.block = rec.wx !== null ? +(t.crossFrom - (t.x - rec.wx)).toFixed(2) : null;
+                rec.err = st ? Math.round(((st.steps - Math.round(st.steps)) / st.cadence) * 1000) : null;
+            }
+            if ((t.phase === "stuck" || t.phase === "done") && last !== "stuck" && last !== "done" && rec) {
+                rec.foul = t.foul;
+                rec.mark = isFinite(t.mark) ? +t.mark.toFixed(2) : null;
+                window.__tech.push(rec);
+                rec = null;
+            }
+            last = t.phase;
+        });
+    });
 
 // the attempt in play, as tools/gallery.mjs reads it
 const phaseOf = () => {
@@ -54,10 +135,10 @@ for (const level of levels) {
                 if (i % 3 === 0 && idle.includes(phase)) {
                     const k = phase === "retake" ? "ArrowRight" : i % 2 ? "Space" : "Enter";
                     await page.keyboard.down(k);
-                    await page.evaluate(() => window.__game.advance(0.05, 1 / 30, false));
+                    await page.evaluate((fps) => window.__game.advance(0.05, 1 / fps, false), fps);
                     await page.keyboard.up(k);
                 }
-                await page.evaluate(() => window.__game.advance(0.25, 1 / 30, false));
+                await page.evaluate((fps) => window.__game.advance(0.25, 1 / fps, false), fps);
                 res = await page.evaluate(() => {
                     const r = window.__res;
                     if (!r) return null;
@@ -71,6 +152,16 @@ for (const level of levels) {
             await page.evaluate(() => { try { window.__game.quitEvent?.(); } catch {} });
             const stuck = res ? "" : `phase ${await page.evaluate(phaseOf)}, screen "${await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 120))}"`;
             lines.push(res ? (res.error ? `error ${res.error}` : `bot ${res.me} (#${res.rank})  top rivals ${res.field}`) : `did not finish: ${stuck}`);
+            if (detail) {
+                const tech = await page.evaluate(() => window.__tech.splice(0));
+                for (const r of tech)
+                    if (r.dv)
+                        lines.push(`    ${r.dv.code}: turned ${r.dv.halves}/${r.dv.plan} halves, ${r.dv.twists} half twists, entry off ${r.dv.err} rad, tuck ${r.dv.tuck}, spring ${r.dv.power}${r.dv.rip ? ", RIP" : ""}${r.dv.showtime ? ", SHOWTIME" : ""}`);
+                    else if (r.lj)
+                        lines.push(`    ${r.lj.board ?? "-"} m behind the board, plant ${r.lj.err ?? "-"} ms off the beat${r.lj.micro ? ", penultimate drop" : ""}, ${r.lj.speed} m/s, ${r.lj.angle}°, hitch ${r.lj.hitch}, legs out at ${r.lj.reach ?? "-"}${r.lj.foul ? ", FOUL" : ""} -> ${r.lj.mark ?? "X"}`);
+                    else
+                        lines.push(`    withdrew ${r.from ?? "-"} m, ${r.cross} clean crossovers, block ${r.block ?? "-"} m out, ${r.err ?? "-"} ms off the beat${r.foul ? ", FOUL" : ""} -> ${r.mark ?? "X"}`);
+            }
         }
         console.log(`${level} ${id}${query ? " " + query : ""}:\n  ${lines.join("\n  ")}`);
     }

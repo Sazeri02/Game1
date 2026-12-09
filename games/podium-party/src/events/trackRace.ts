@@ -14,6 +14,9 @@ import { StrideRibbon } from "../ui/stride";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 
+/** Seconds of head-to-head margin the booth will still quote in hundredths (see Commentary.margin). */
+const MARGIN_CAP = 2;
+
 /** Test harness: the bot holds its jumps (`?skim=1` clean take-offs, `?skim=2` greedy ones). */
 const BOT_SKIM = Number(new URLSearchParams(location.search).get("skim") ?? 0);
 
@@ -397,9 +400,12 @@ export class TrackRace extends SportEvent {
         const planted = this._plantAt !== null;
         const other = g.party ? done[1] : undefined;
         const w = mine.c.playerIndex ?? 1;
-        const gap = other ? (other.time - mine.time).toFixed(2) : "";
+        // past MARGIN_CAP the other player had stopped racing: no silly numbers from the booth
+        const gap = other ? cm.margin(other.time - mine.time, MARGIN_CAP) : null;
         const lines = other
-            ? [`Player ${w} by ${gap} seconds. Watch the lean.`, `Here's where Player ${w} got the better of Player ${3 - w}.`, `Two lanes, one sofa. Player ${w} has the bragging rights.`]
+            ? gap
+                ? [`Player ${w} by ${gap}. Watch the lean.`, `Here's where Player ${w} got the better of Player ${3 - w}.`, `Two lanes, one sofa. Player ${w} has the bragging rights.`]
+                : [`Player ${w} by a distance. Player ${3 - w} is still looking for the beat.`, `Player ${w} wins it going away. That was not a close one, Babs.`, `Player ${w} had time to wave. Watch the lean anyway.`]
             : planted
             ? ["Too much lean, too soon. Gravity wins the first round.", "Out of the blocks and straight into the lane. We'll go again, slowly.", "That's the drive phase, and that is the drive phase going wrong."]
             : place === 0
@@ -410,7 +416,7 @@ export class TrackRace extends SportEvent {
         const close = this._finishOrder[1] && Math.abs(this._finishOrder[1].time - this._finishOrder[0].time) < 0.08;
         await g.replay.play({
             focus: mine.a,
-            reel: { event: this.info.id, score: 1 + (planted ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.value * 0.15) },
+            reel: { event: this.info.id, score: 1 + (planted ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
             title: `${this.info.name} · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
@@ -865,8 +871,8 @@ export class TrackRace extends SportEvent {
                     if (this.isP1(r.c)) {
                         this.stats.reaction = raceT;
                         this.stats.coil = q;
-                        g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0);
                     }
+                    g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0, r.c);
                     const coilTxt = r.coiled ? ` · coil ${Math.round(q * 100)}%` : "";
                     g.hud.popup(`${this._tag(r)}${raceT < 0.14 ? "Flyer! " : "Reaction "}${raceT.toFixed(3)}${coilTxt}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 && q > 0.9 ? TONE.great : TONE.good);
                 }
@@ -1043,7 +1049,7 @@ export class TrackRace extends SportEvent {
         // ----- integrate
         const prev = r.dist;
         // SHOWTIME carries the humans: +3 % over the ground
-        const v = r.speed * (r.c.isPlayer ? this.game.hype.speed : 1);
+        const v = r.speed * this.game.hype.speedFor(r.c);
         r.dist += v * dt;
         if (!r.finished && r.dist >= this._length && this._phase === "race") {
             const frac = v > 0 ? (this._length - prev) / (v * dt) : 1;
@@ -1174,7 +1180,7 @@ export class TrackRace extends SportEvent {
             case "groove":
                 if (e.on) {
                     g.hud.popup(`${this._tag(r)}In the groove!`, px, 70, TONE.great);
-                    if (p1) g.hype.add(0.5);
+                    g.hype.add(0.5, r.c);
                     if (p1) this.bump("grooves");
                     g.stadium.crowd.cheer(0.7, 0.35);
                 }
@@ -1188,10 +1194,8 @@ export class TrackRace extends SportEvent {
                     g.audio.perfect();
                     g.impact("light");
                     g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
-                    if (p1) {
-                        g.hype.add(0.6);
-                        this.bump("cleanDrives");
-                    }
+                    g.hype.add(0.6, r.c);
+                    if (p1) this.bump("cleanDrives");
                 }
                 break;
             }
@@ -1215,10 +1219,8 @@ export class TrackRace extends SportEvent {
                 r.a.setExpression("wince", 1.0, "effort");
                 const cm = g.commentary;
                 cm.say(cm.pick([`${cm.name(r.c)} pitches straight onto the track!`, "Too much lean! Down she goes.", "Over-balanced out of the blocks!"]), 3);
-                if (p1) {
-                    g.hype.add(-0.8);
-                    this.bump("tumbles");
-                }
+                g.hype.add(-0.8, r.c);
+                if (p1) this.bump("tumbles");
                 break;
             }
         }
@@ -1253,10 +1255,8 @@ export class TrackRace extends SportEvent {
                     r.stride!.boost(0.06);
                     g.hud.popup(`${this._tag(r)}3-STRIDE${r.rhythm > 1 ? ` ×${r.rhythm}` : ""}`, px, 44, TONE.great);
                     g.audio.blip(1.2 + Math.min(4, r.rhythm) * 0.08);
-                    if (this.isP1(r.c)) {
-                        this.bump("threeStrides");
-                        g.hype.add(0.2 + Math.min(4, r.rhythm) * 0.05);
-                    }
+                    if (this.isP1(r.c)) this.bump("threeStrides");
+                    g.hype.add(0.2 + Math.min(4, r.rhythm) * 0.05, r.c);
                 } else {
                     r.rhythm = 0;
                     if (r.cadence >= 4) {
@@ -1268,12 +1268,10 @@ export class TrackRace extends SportEvent {
             r.cadence = -1;
             r.ribbon?.pips(null);
         }
-        r.skimErr = BOT_SKIM === 2 && r.c.isPlayer ? 1 : Math.abs(err) / (r.c.isPlayer ? g.hype.window : 1);
-        if (Math.abs(err) <= 0.38 * (r.c.isPlayer ? g.hype.window : 1)) {
-            if (this.isP1(r.c)) {
-                this.bump("perfectHurdles");
-                g.hype.add(0.7);
-            }
+        r.skimErr = BOT_SKIM === 2 && r.c.isPlayer ? 1 : Math.abs(err) / g.hype.windowFor(r.c);
+        if (Math.abs(err) <= 0.38 * g.hype.windowFor(r.c)) {
+            if (this.isP1(r.c)) this.bump("perfectHurdles");
+            g.hype.add(0.7, r.c);
             if (r.c.isPlayer) {
                 g.hud.popup("PERFECT!", 50, 55, TONE.great);
                 g.audio.perfect();
@@ -1312,9 +1310,9 @@ export class TrackRace extends SportEvent {
                 r.stride.speed = r.speed;
                 r.stride.boost(0.2);
             }
+            g.hype.add(1.1, r.c);
             if (this.isP1(r.c)) {
                 this.bump("skims");
-                g.hype.add(1.1);
                 g.replay.mark("SKIMMED IT", { cam: "close", slow: 0.3 });
             }
             g.hud.popup("SKIMMED!", 50, 52, TONE.great);
@@ -1335,10 +1333,8 @@ export class TrackRace extends SportEvent {
         if (h && !this._knocked.has(h) && h.rotation.z === 0) this._knocked.set(h, this.time);
         r.stumble = crash ? 0.7 : 0.35;
         r.speed *= crash ? 0.55 : 0.8;
-        if (this.isP1(r.c)) {
-            this.bump("knocks");
-            g.hype.add(crash ? -1 : -0.5);
-        }
+        if (this.isP1(r.c)) this.bump("knocks");
+        g.hype.add(crash ? -1 : -0.5, r.c);
         if (this.isP1(r.c)) g.replay.mark(crash ? "CLATTERED IT" : "CLIPPED IT", { cam: "close", slow: 0.32 });
         if (r.c.isPlayer) {
             r.stride!.speed = r.speed;

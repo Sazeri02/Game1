@@ -1,5 +1,6 @@
 import type { Game } from "./game";
 import type { EventId } from "./types";
+import { Controls } from "../core/input";
 import { TONE } from "../ui/tone";
 
 /**
@@ -168,6 +169,18 @@ export const DRILLS: Record<EventId, DrillSpec> = {
 
 type Verdict = "tight" | "ok" | "cold";
 
+export interface DrillOptions {
+    /** Whose keys drive the drill (solo: every key; party: that player's own set). */
+    ctl?: Controls;
+    /** Horizontal position (%) for the drill's popups: centred solo, each player's half in a party. */
+    x?: number;
+    /**
+     * Seconds a hold rep may wait for its first press before it counts as missed (party: the other
+     * player can't skip for you, so an idle partner never stalls the warm-up).
+     */
+    idle?: number;
+}
+
 /** The timing engine behind a drill; the event hosts it and reacts to what it reports. */
 export class Drill {
     public hits = 0;
@@ -190,12 +203,20 @@ export class Drill {
     private _holdRep = 0;
     private _gap = 0;
     private _endT = -1;
+    private _wait = 0;
+    private readonly _ctl: Controls;
+    private readonly _x: number;
+    private readonly _idle: number;
 
     constructor(
         private readonly _game: Game,
         public readonly spec: DrillSpec,
-        private readonly _botSkill = 0
+        private readonly _botSkill = 0,
+        opts: DrillOptions = {}
     ) {
+        this._ctl = opts.ctl ?? new Controls(_game.input, 0);
+        this._x = opts.x ?? 50;
+        this._idle = opts.idle ?? Infinity;
         let s = 0;
         this._res = new Array(spec.reps).fill(undefined);
         for (let k = 0; k < spec.reps; k++) {
@@ -236,7 +257,7 @@ export class Drill {
         this.resolved++;
         if (ok) this.hits++;
         const g = this._game;
-        g.hud.popup(text, 50, 31, ok ? TONE.great : TONE.bad);
+        g.hud.popup(text, this._x, 31, ok ? TONE.great : TONE.bad);
         if (ok) {
             g.audio.blip(1 + 0.08 * this.hits);
             g.audio.beep(true);
@@ -287,7 +308,7 @@ export class Drill {
     // -------------------------------------------------------------- beat & tap
     private _updateTiming(): void {
         const sp = this.spec;
-        const inp = this._game.input;
+        const inp = this._ctl;
         const k = this._first();
         if (k >= sp.reps) return;
         const T = this._target(k);
@@ -320,7 +341,7 @@ export class Drill {
     // -------------------------------------------------------------------- hold
     private _updateHold(dt: number): void {
         const sp = this.spec;
-        const inp = this._game.input;
+        const inp = this._ctl;
         const k = this._first();
         if (k >= sp.reps) return;
         this._holdRep = k;
@@ -335,7 +356,13 @@ export class Drill {
             if (start) {
                 this.holding = true;
                 this._heldT = 0;
+                this._wait = 0;
                 this._game.audio.beep(false);
+            } else if ((this._wait += dt) > this._idle) {
+                // nobody home: the rep goes by (a party partner can't skip it for you)
+                this._wait = 0;
+                this._judge(k, false, "MISSED");
+                this._gap = 0.4;
             }
             return;
         }

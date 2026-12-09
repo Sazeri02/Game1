@@ -31,6 +31,8 @@ const FLIP_RING = 3.2;
 const HOLD_ZONE = 10;
 const SURGE = 1.1;
 const SURGE_DRAIN = 1.3;
+/** Seconds of head-to-head margin the booth will still quote in hundredths (see Commentary.margin). */
+const MARGIN_CAP = 4;
 
 function worldX(u: number): number {
     return u <= TURN_X ? u : 2 * TURN_X - u;
@@ -316,8 +318,12 @@ export class Swimming extends SportEvent {
         const gasp = !other && this._gaspAt !== null && this._touchAt - this._gaspAt < 15;
         const close = margin < 0.1;
         const w = mine.c.playerIndex ?? 1;
+        // past MARGIN_CAP the other player had stopped swimming: no silly numbers from the booth
+        const gap = other ? cm.margin(other.time - mine.time, MARGIN_CAP) : null;
         const lines = other
-            ? [`Player ${w} touches ${(other.time - mine.time).toFixed(2)} seconds clear of Player ${3 - w}.`, `Lane against lane. Here's where Player ${w} pulled away.`, `One length, two players, and Player ${w} owns the wall.`]
+            ? gap
+                ? [`Player ${w} touches ${gap} clear of Player ${3 - w}.`, `Lane against lane. Here's where Player ${w} pulled away.`, `Two lengths, two players, and Player ${w} owns the wall.`]
+                : [`Player ${w} touches with half the pool to spare. Player ${3 - w} is still out there.`, `Player ${w} owns the wall. Player ${3 - w} owns a very relaxed paddle.`, `Not so much a race as a demonstration. Player ${w}, everybody.`]
             : gasp
             ? ["Out of air, and the pool knows it. Watch the shoulders go.", "That is the moment the lungs filed a complaint.", "Never breathe late. Here is why."]
             : place === 0
@@ -332,7 +338,7 @@ export class Swimming extends SportEvent {
         const touch = this._touchAt;
         await g.replay.play({
             focus: mine.a,
-            reel: { event: this.info.id, score: 1 + (gasp ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.value * 0.15) },
+            reel: { event: this.info.id, score: 1 + (gasp ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
             title: `50m freestyle · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
@@ -510,7 +516,7 @@ export class Swimming extends SportEvent {
                 // a human who stops stroking still paddles home (a party never waits forever)
                 if (isP) s.v = Math.max(s.v, 0.6);
                 // SHOWTIME carries the humans: +3 % through the water
-                s.x += s.v * dt * (isP ? g.hype.speed : 1);
+                s.x += s.v * dt * g.hype.speedFor(s.c);
                 if (!s.turned) {
                     const dw = TURN_X - s.x;
                     // rivals flip on their own judgement (skill sets how close they get it)
@@ -614,10 +620,8 @@ export class Swimming extends SportEvent {
         else g.hud.popup(`${tag}${TURN_X - s.x > FLIP_AT ? "EARLY FLIP" : "JAMMED"}`, slot.x, 52, TONE.warn);
         if (q > 0.85) {
             g.audio.perfect();
-            if (this.isP1(s.c)) {
-                g.hype.add(0.4);
-                this.bump("perfectTurns");
-            }
+            g.hype.add(0.4, s.c);
+            if (this.isP1(s.c)) this.bump("perfectTurns");
         } else g.audio.blip(open ? 0.7 : 1.1);
         if (this.isP1(s.c)) g.replay.mark(q > 0.85 ? "PERFECT FLIP" : open ? "OPEN TURN" : "THE TURN", { cam: "tele", slow: 0.4, hold: 0.9, core: 0.5 });
         if (!g.party) g.hud.prompt(["SPACE"], "Hold SPACE to streamline · let go to break out at the line");
@@ -661,10 +665,8 @@ export class Swimming extends SportEvent {
             s.v += 0.12;
             g.hud.popup(`${tag}BREAKOUT!`, slot.x, 50, TONE.great);
             g.audio.perfect();
-            if (this.isP1(s.c)) {
-                g.hype.add(0.35);
-                this.bump("perfectBreakouts");
-            }
+            g.hype.add(0.35, s.c);
+            if (this.isP1(s.c)) this.bump("perfectBreakouts");
         } else g.hud.popup(`${tag}${err > 0.15 ? "UP TOO SOON" : "STAYED DOWN"}`, slot.x, 50, TONE.warn);
         if (!g.party) g.hud.prompt(["←", "→"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
     }
@@ -724,12 +726,14 @@ export class Swimming extends SportEvent {
         if (outOfAir) {
             s.o2 = 0;
             s.surge = false;
-            if (!s.gasped && this.isP1(s.c)) {
+            if (!s.gasped && s.c.isPlayer) {
                 s.gasped = true;
-                this.bump("outOfAir");
-                g.hype.add(-0.4);
-                this._gaspAt = g.replay.time;
-                g.replay.mark("OUT OF AIR", { cam: "tele", slow: 0.45, hold: 1.2, core: 0.8 });
+                g.hype.add(-0.4, s.c);
+                if (this.isP1(s.c)) {
+                    this.bump("outOfAir");
+                    this._gaspAt = g.replay.time;
+                    g.replay.mark("OUT OF AIR", { cam: "tele", slow: 0.45, hold: 1.2, core: 0.8 });
+                }
             }
             if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup(`${this._tag(s)}NEED AIR!`, slot.x, 52, TONE.bad);
         }
@@ -740,16 +744,16 @@ export class Swimming extends SportEvent {
             const ratio = since / IDEAL;
             let q: number;
             const sameSide = mash.side !== "x" && mash.side === s.lastSide;
-            const w = g.hype.window;
+            const w = g.hype.windowFor(s.c);
             if (sameSide) q = 0.2;
             else if (ratio < 0.7) q = 0.12;
             else if (ratio < 1 - 0.14 * w) q = 0.7;
             else if (ratio <= 1 + 0.18 * w) q = 1.08;
             else q = 0.85;
-            if (this.isP1(s.c)) {
+            if (s.c.isPlayer) {
                 s.streak = q >= 1 ? s.streak + 1 : 0;
-                this.stats.bestStreak = Math.max(this.stats.bestStreak ?? 0, s.streak);
-                if (q >= 1 && s.streak % 4 === 0) g.hype.add(0.5);
+                if (this.isP1(s.c)) this.stats.bestStreak = Math.max(this.stats.bestStreak ?? 0, s.streak);
+                if (q >= 1 && s.streak % 4 === 0) g.hype.add(0.5, s.c);
             }
             if (outOfAir) q *= 0.45;
             if (ratio < 0.7) s.v *= 0.97;
@@ -789,10 +793,8 @@ export class Swimming extends SportEvent {
         g.fx.rings(new Vector3(POOL.startX + 0.6, 0, poolLaneZ(s.lane)), 0.9, 2, 0.9);
         if (s.c.isPlayer && s.surge) {
             g.hud.popup(`${this._tag(s)}NO BREATH TO THE WALL!`, this._slot(s).x, 44, TONE.great);
-            if (this.isP1(s.c)) {
-                g.hype.add(0.5);
-                this.bump("heldToWall");
-            }
+            g.hype.add(0.5, s.c);
+            if (this.isP1(s.c)) this.bump("heldToWall");
         }
         // the replay ends on the first human hand on the wall (either player's, in a party)
         if (g.party ? s.c.isPlayer && this._touchAt === null : this.isP1(s.c)) {

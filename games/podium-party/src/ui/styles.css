@@ -1619,6 +1619,38 @@ input[type="range"]::-moz-range-thumb {
     border-color: var(--paper);
 }
 
+/* party: one stripe per player, side by side, tagged in the player's colour */
+.hud-hype.p2 {
+    left: 356px;
+}
+
+.hud-hype.p1 .seg,
+.hud-hype.p2 .seg {
+    width: 24px;
+}
+
+.hud-hype .who {
+    margin-right: 3px;
+    padding: 0 6px 1px;
+    background: var(--vermilion);
+    color: var(--paper);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t-1);
+    box-shadow: 2px 2px 0 var(--ink);
+}
+
+.hud-hype.p2 .who {
+    background: var(--cobalt);
+}
+
+/* party, turn-based: the stripe of the player who is not up sits back */
+.hud-hype.off .seg,
+.hud-hype.off .lbl {
+    opacity: 0.45;
+}
+
 .hud-hype.showtime .seg .fill {
     animation: showtime 0.4s steps(2, end) infinite;
 }
@@ -4065,6 +4097,15 @@ input[type="range"]::-moz-range-thumb {
     pointer-events: auto;
     cursor: pointer;
     animation: rt-in 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+/* party: the slate is tagged in the colour of the player it is offered to */
+.rt.p1 .rt-slate {
+    box-shadow: 8px 8px 0 var(--vermilion);
+}
+
+.rt.p2 .rt-slate {
+    box-shadow: 8px 8px 0 var(--cobalt);
 }
 
 @keyframes rt-in {

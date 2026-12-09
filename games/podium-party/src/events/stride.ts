@@ -60,6 +60,16 @@ export class StrideRunner {
     public stand: "perfect" | "good" | "early" | "late" | null = null;
     /** sim time since the gun, advanced by update() */
     public time = 0;
+    /**
+     * Test bot only: the next foot strike is a key one (the javelin block step), so the bot plants
+     * it carefully (about +-10 ms instead of its usual +-30 ms wobble).
+     */
+    public focus = false;
+    /**
+     * Test bot only: how far (s) it means to tap behind the beat (ahead, if negative), the way a
+     * skilled long jumper stretches or shortens the last strides onto the board.
+     */
+    public botAim = 0;
 
     private _last: "left" | "right" | null = null;
     private _claimed = 0;
@@ -293,16 +303,20 @@ class BotPlayer {
     private _side: "left" | "right" = "left";
     private _stood = false;
 
-    public step(r: StrideRunner, _dt: number): { left: boolean; right: boolean; lean: boolean } {
+    public step(r: StrideRunner, dt: number): { left: boolean; right: boolean; lean: boolean } {
         let left = false;
         let right = false;
         const next = r.nextBeat();
-        // each beat's wobble is chosen once (about +-30 ms, sometimes a bit worse)
+        // each beat's wobble is chosen once (about +-30 ms, sometimes a bit worse; a key step,
+        // like the javelin block, about +-10 ms)
         if (this._forBeat !== next) {
             this._forBeat = next;
-            this._offset = (Math.random() + Math.random() + Math.random() - 1.5) * 0.045;
+            this._offset = (Math.random() + Math.random() + Math.random() - 1.5) * (r.focus ? 0.015 : 0.045);
         }
-        if (r.steps >= next + this._offset * r.cadence) {
+        // the tap is judged after this frame's turnover: press on the first frame that reaches the
+        // chosen moment, as a key press lands on the next frame (deciding on the steps before the
+        // turnover put every bot tap a whole frame later than a person's)
+        if (r.steps + r.cadence * dt >= next + (this._offset + r.botAim) * r.cadence) {
             if (this._side === "left") left = true;
             else right = true;
             this._side = this._side === "left" ? "right" : "left";

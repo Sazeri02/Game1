@@ -228,7 +228,7 @@ export class Game {
             this.stadium.update(dt);
             if (this._event && !replaying) {
                 this.hype.update(dt);
-                this.audio.setBandHype(this.hype.value / Hype.MAX, this.hype.active);
+                this.audio.setBandHype(this.hype.level / Hype.MAX, this.hype.anyActive);
             }
             this.pool?.update(dt);
             this.sky.update(dt);

@@ -23,7 +23,7 @@ const RING_TIME = 1.15;
 const SWEET_LO = 0.76;
 const SWEET_HI = 0.92;
 /** Degree of difficulty by somersaults, head first (0.5, 1.5, ... 4.5). */
-const DD_HEAD = [1.4, 1.9, 2.5, 3.1, 3.7];
+const DD_HEAD = [1.4, 1.9, 2.6, 3.1, 3.7];
 const DD_TWIST = 0.2;
 
 /**
@@ -45,8 +45,21 @@ const SHEET: SheetDive[] = [
     { id: "balanced", label: "Balanced", code: "105C", name: "Forward 2½ somersaults", halves: 5, dd: DD_HEAD[2] },
     { id: "risky", label: "Risky", code: "107C", name: "Forward 3½ somersaults", halves: 7, dd: DD_HEAD[3] },
 ];
+/**
+ * Test harness: the sheet the automated player goes for (URL flag `?sheet=safe|balanced|risky`,
+ * with `?twist=0|1`); by default it plans like an AI diver of its skill (the Risky sheet).
+ */
+const BOT_SHEET = new URLSearchParams(location.search).get("sheet");
+const BOT_TWIST = new URLSearchParams(location.search).get("twist");
 /** Seconds the sheet waits before it declares whatever is selected. */
 const SHEET_TIME = 9;
+/**
+ * The field pays for difficulty as a human does: a rival going for the Risky sheet (3½
+ * somersaults) is marked down for it (simulated dives), opens less precisely (live dives) and
+ * misses it more often. Without it a Legend field turned the 3½ as cleanly as the 2½, and no
+ * Balanced sheet could win.
+ */
+const RIVAL_RISKY = { cost: 1.5, spread: 0.45, fail: 0.09 } as const;
 /** Judges' cap for a dive that is not the one on the sheet, and the deduction for an undeclared (or missing) twist. */
 const WRONG_DIVE_CAP = 2;
 const TWIST_DEDUCT = 2;
@@ -197,8 +210,9 @@ export class Diving extends FieldEvent {
         const som = k > 0.78 ? 3 : k > 0.5 ? 2 : 1;
         const twists = k > 0.9 && Math.random() < 0.5 ? 1 : 0;
         const dd = DD_HEAD[som] + DD_TWIST * twists;
-        if (Math.random() < (0.05 + 0.08 * (1 - k)) * (1 - 0.5 * nerve)) return this._score([3, 2.5, 3.5, 2, 3], dd).total;
-        const q = 5.4 + 3.9 * k + noise() * 1.1 * (1 - 0.35 * nerve);
+        const risky = som === 3;
+        if (Math.random() < (0.05 + 0.08 * (1 - k)) * (1 - 0.5 * nerve) + (risky ? RIVAL_RISKY.fail : 0)) return this._score([3, 2.5, 3.5, 2, 3], dd).total;
+        const q = 5.4 + 3.9 * k - (risky ? RIVAL_RISKY.cost : 0) + noise() * 1.1 * (1 - 0.35 * nerve);
         return this._score(this._judges(q), dd).total;
     }
 
@@ -236,8 +250,9 @@ export class Diving extends FieldEvent {
         const skill = human ? 0.95 : c.skill;
         // what an AI (or the test bot) is going for
         const k = clamp(skill + 0.05 * difficultyFactor(g), 0, 1.1);
-        const planHalves = k > 0.82 ? 7 : k > 0.55 ? 5 : 3;
-        const planTwists = k > 0.9 && Math.random() < 0.5 ? 1 : 0;
+        const botSheet = bot ? SHEET.find((x) => x.id === BOT_SHEET) : undefined;
+        const planHalves = botSheet ? botSheet.halves : k > 0.82 ? 7 : k > 0.55 ? 5 : 3;
+        const planTwists = bot && BOT_TWIST !== null ? (BOT_TWIST === "1" ? 1 : 0) : k > 0.9 && Math.random() < 0.5 ? 1 : 0;
         const d: Dive = {
             c,
             a,
@@ -257,7 +272,7 @@ export class Diving extends FieldEvent {
             entry: null,
             planHalves,
             planTwists,
-            openErr: bot ? 0 : noise() * (0.08 + 0.45 * (1 - k)) * (1 - 0.4 * trait(c, "nerve")),
+            openErr: bot ? 0 : noise() * (0.08 + 0.45 * (1 - k) + (!human && planHalves === 7 ? RIVAL_RISKY.spread : 0)) * (1 - 0.4 * trait(c, "nerve")),
             springAt: bot ? 0.84 : 0.84 + noise() * 0.16 * (1 - k),
             human: human && !bot,
             takeAt: 0,
@@ -498,6 +513,29 @@ export class Diving extends FieldEvent {
         );
     }
 
+    /**
+     * Test bot: the somersault angle at the water if the diver stays tucked for `tucked` more frames
+     * and then opens, played forward with the flight's own steps (see _fly) and entry test.
+     */
+    private _openedAt(d: Dive, dt: number, tucked: number): number {
+        const a = d.a;
+        const h = Math.max(1 / 240, dt);
+        let tuck = d.tuck;
+        let theta = d.theta;
+        let vy = d.vel.y;
+        let y = d.com.y;
+        for (let i = 0; i < 2400; i++) {
+            tuck += ((i < tucked ? 1 : 0) - tuck) * (1 - Math.exp(-TUCK_RATE * h));
+            theta += (OMEGA_OPEN + (OMEGA_TUCK - OMEGA_OPEN) * tuck) * h;
+            vy -= G * h;
+            y += vy * h;
+            const up = Math.cos(theta);
+            const reach = Math.max(-up * (a.dims.height - a.pivotHeight + 0.32) * (1 - 0.5 * tuck), up * a.pivotHeight * (1 - 0.5 * tuck), 0.32);
+            if (y - reach <= POOL.waterY) break;
+        }
+        return theta;
+    }
+
     /** Remaining time until the diver reaches the water, from the current state. */
     private _timeLeft(d: Dive): number {
         const y = d.com.y - 1.0;
@@ -522,9 +560,15 @@ export class Diving extends FieldEvent {
             const tl = this._timeLeft(d);
             const coast = OMEGA_OPEN * Math.max(0, tl - 0.05) + ((OMEGA_TUCK - OMEGA_OPEN) * d.tuck) / TUCK_RATE;
             const target = d.planHalves * Math.PI + d.openErr;
-            if (d.t > 0.1 && d.theta + coast < target && tl > 0.3) d.tuckOn = true;
+            if (ctl?.bot) {
+                // the test bot dives like a practised human: it opens on the frame that brings the
+                // body round nearest to vertical at the water (it plays the rest of the fall forward)
+                const now = this._openedAt(d, dt, 0);
+                d.tuckOn = d.t > 0.1 && tl > 0.3 && now < target && this._openedAt(d, dt, 1) - target < target - now;
+            } else if (d.t > 0.1 && d.theta + coast < target && tl > 0.3) d.tuckOn = true;
             else if (d.tuckOn) d.tuckOn = false;
-            if (!d.tuckOn && d.tuck < 0.2 && d.halfTwists < d.planTwists * 2 && tl > 0.5 && Math.abs(d.twistTarget - d.twist) < 0.05) {
+            // the sheet counts half twists: turn exactly the ones declared (an extra is marked down)
+            if (!d.tuckOn && d.tuck < 0.2 && d.halfTwists < d.planTwists && tl > 0.5 && Math.abs(d.twistTarget - d.twist) < 0.05) {
                 d.twistTarget += Math.PI;
                 d.halfTwists++;
             }
