@@ -236,10 +236,28 @@ off every card. AI divers declare what they plan and are marked down when they s
   Simulated rival marks were `74 + 19·skill + 4·difficulty` and are now `71 + 19·skill +
   3·difficulty`. On Legend the old field threw 97–99 m every final, at or past the 98.48 m world
   record.
+* Javelin wind for off-screen rivals: `simulate` draws the same per-attempt wind as a live throw
+  (`windDraw`, ±2.4 m/s) and applies `−wind·(0.05 + 0.25·skill)` m. The term was fitted by flying
+  the live rival steer and aero offline over a gust-phase sweep: a 2.4 m/s headwind gives +0.3 to
+  +0.6 m and a tailwind −0.2 to −0.9 m, more for faster throwers. Live and simulated rivals now
+  answer to the same wind.
 * Swim: rival cruise speed was `1.95 + 0.3·skill + 0.1·difficulty` m/s and is now
   `1.82 + 0.3·skill + 0.05·difficulty`. Normal rivals swam 19.6 s, faster than the short-course
   world record, and the Legend field was within 0.2 s of each other. The seeded record is now the
   short-course mark, 19.90 (the race became two 25 m lengths), and the event tagline matches.
+
+**HUD clock and flag marshals (`ui/ui.ts`, `game/game.ts`, `world/officials.ts`).**
+* HUD cards (callouts, cutaways, captions, popups) used `setTimeout` and `performance.now()`. They
+  now run on a HUD clock: `Hud.tick(realDt)` is called from `Game._simulate`, and `Hud._after(fn,
+  ms)` replaces `setTimeout`. Cards age with the game's real time, so `advance()`-stepped harness
+  shots match play exactly, and a hidden tab no longer expires cards unseen. Menu transitions and
+  toasts (`Ui`) stay on wall-clock.
+* The long jump marshal stood with their back to the board and the cameras (yaw −1.0), and the
+  white flag was hidden behind them. The yaw is now 0.52, which faces the intro camera and the board,
+  the same rule as the javelin (−0.55) and hammer (−0.6) marshals.
+* The white flag's cloth is mirrored for the left hand, so its winding faced backwards and the toon
+  light shaded it dark grey on every marshal. `GeoBuilder.orient` now faces both cloths forward, and
+  the white flag reads paper-white.
 
 ### 2.6 Tools (`tools/`)
 
@@ -261,7 +279,11 @@ off every card. AI divers declare what they plan and are marked down when they s
   mark against the top three rivals. It presses keys only between attempts.
 * `loudness.mjs` (continuation): offline BS.1770 loudness and true-peak measurement of the mix.
 * `gallery.mjs` adds a javelin `pip` shot and archery draw/aim/hit timing; its overlap check skips
-  cards on their way out (`.out`), which run on wall-clock timers.
+  cards on their way out (`.out`).
+* `gallery.mjs` adds `marshal` shots for long jump, javelin and hammer. A target can carry a `setup`
+  that runs in the page just before the shot: here it raises the white flag and frames the marshal
+  from the event's intro-camera vantage (no live camera holds them with the flag up, because the
+  Retake offer and the replay come first).
 
 ---
 
@@ -323,7 +345,8 @@ Gallery and probe harness fixes found during the run:
 | `ui/aero.ts` | `AERO {liftFrom 4, liftTo 10, stall 13}` | Gauge bands |
 | `hammer.ts` | `CONE_LEN 30`, `CONE_HALF 0.07`, `GREED_BOOST 0.28`, `GREED_MAX 3`, `RELEASE_K 0.955` | Beam, greed and release speed |
 | `swimming.ts` | `TURN_X`, `FLIP_AT 1.25`, `FLIP_T 0.42`, `FLIP_RING 3.2`, `HOLD_ZONE 10`, `SURGE 1.1`, `SURGE_DRAIN 1.3`; rival `vTarget 1.82 + 0.3·skill + 0.05·difficulty` | Turn, glide, surge and rival pace |
-| `javelin.ts` | `simulate`: `71 + 19·skill + 3·difficulty ± 3.5` | Simulated rival marks |
+| `javelin.ts` | `simulate`: `71 + 19·skill + 3·difficulty − wind·(0.05 + 0.25·skill) ± 3.5`; `windDraw` ±2.4 m/s | Simulated rival marks, in the same wind as live throws |
+| `officials.ts` | Marshal yaw: long jump 0.52, javelin −0.55, hammer −0.6 | Each faces its event's intro camera |
 | `archery.ts` | `BEAT 0.85`, `DUB 0.3`, `LULL_FROM 0.42`, `LULL_TO 0.97`, `DRIFT 0.035`, `SIGHT_MAX 4` | Heartbeat, lull window, wind drift per m/s, sight dial range |
 | `diving.ts` | `DD_HEAD`, `DD_TWIST 0.2`, `SHEET_TIME 9`, `WRONG_DIVE_CAP 2` | Dive Sheet |
 | `hype.ts` | `MAX 5`, `LENGTH 8`, `SPEED 1.03`, `DD 0.25`, `INNER_TEN 1.8`, `RETAKE 2` | SHOWTIME ceiling and the Retake's price |
@@ -338,19 +361,14 @@ Gallery and probe harness fixes found during the run:
    has played the javelin aero, the archery lull and windage, the Dive Sheet risk or the hammer
    greed curve by hand. Check that a skilled human lands near the top on Legend without greed or
    a Risky sheet feeling mandatory.
-2. **Off-screen javelin rivals ignore wind.** Live rivals read gusts; rivals scored by
-   `simulate` still use a fixed spread.
-3. **Bundle size.** The main chunk grew by 23.9 kB this pass (2,196 kB). The optional `three` →
+2. **Bundle size.** The main chunk grew by 23.9 kB this pass (2,196 kB). The optional `three` →
    Babylon port was not attempted.
-4. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the
+3. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the
    limiter in place. Nobody has listened to the limiter, the diastolic lull or the SHOWTIME
    fanfare on real speakers.
-5. **Party mode** has no warm-ups and no Director's Retake. If one player stops, race booth lines
+4. **Party mode** has no warm-ups and no Director's Retake. If one player stops, race booth lines
    can quote very large gaps.
-6. **HUD timers are wall-clock.** Cards and cues use `setTimeout`, so stepped harness shots can
-   show a stale card. Moving them to the game clock would make gallery shots exact.
-7. **Saved records.** The swim record changed to 19.9 s; existing saves keep their old value.
-8. **Long jump marshal yaw** (−1.0) has still not been checked in a dedicated shot.
+5. **Saved records.** The swim record changed to 19.9 s; existing saves keep their old value.
 
 ---
 
@@ -365,12 +383,9 @@ Gallery and probe harness fixes found during the run:
 >
 > 1. **Playtest and tune** the §5 balance items by hand on Normal and Legend; record the numbers
 >    in §3 and keep `tools/balance.mjs` passing.
-> 2. **Wind for simulated javelin rivals** (`simulate` in `javelin.ts`), using the same gust read
->    as live rivals.
-> 3. **Game-clock HUD timers:** move card and cue timeouts to the game clock so stepped runs and
->    pauses match play.
-> 4. **Party extras:** warm-ups and Retake in 2P, and cap the race gap the booth quotes.
-> 5. **Optional:** replace `three` with native Babylon to shrink the 2.2 MB main chunk.
+> 2. **Party extras:** warm-ups and Retake in 2P, and cap the race gap the booth quotes.
+> 3. **Listen** to the mix on real speakers (limiter, lull, fanfare) and adjust by ear.
+> 4. **Optional:** replace `three` with native Babylon to shrink the 2.2 MB main chunk.
 >
 > **Verification (all required):**
 > * `npm run typecheck`, `npm run build` (log the main chunk before and after),

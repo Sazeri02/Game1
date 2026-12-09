@@ -208,6 +208,8 @@ export class Marshals {
             const v2 = f.vertex(w, -0.62, 0.03, [1, 1, 1], 1, 1);
             const v3 = f.vertex(0, -0.62, 0.03, [1, 1, 1], 0, 1);
             f.quad(v0, v1, v2, v3);
+            // both sides print to the front: mirrored for the left hand, the winding would face away
+            f.orient(() => [0, 0, 1]);
             const clothMat = toonMaterial(scene, `${name}Cloth`, { rim: 0.05, backFaceCulling: false });
             if (!clothMat.diffuseTexture) {
                 // printed flag: the field colour with an ink hem down the hoist and a paper keyline
@@ -236,7 +238,7 @@ export class Marshals {
         };
 
         const spots: Record<string, { x: number; z: number; yaw: number }> = {
-            longJump: { x: L.longJump.boardX - 2.4, z: L.longJump.z - L.longJump.pitWidth / 2 - 2, yaw: -1.0 },
+            longJump: { x: L.longJump.boardX - 2.4, z: L.longJump.z - L.longJump.pitWidth / 2 - 2, yaw: 0.52 },
             javelin: { x: L.javelin.lineX + 6.5, z: L.javelin.z - 4.6, yaw: -0.55 },
             hammer: { x: L.hammer.x + 5.5, z: L.hammer.z - 4.5, yaw: -0.6 },
         };

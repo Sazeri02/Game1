@@ -297,6 +297,28 @@ export class Hud {
         return p;
     }
 
+    /** HUD clock (ms of real game time): stepped test runs age cards exactly as play does. */
+    private _now = 0;
+    private _timers: { at: number; fn: () => void }[] = [];
+
+    /** Advances the HUD clock and fires what is due; called once per simulated frame. */
+    public tick(realDt: number): void {
+        this._now += realDt * 1000;
+        if (!this._timers.some((t) => t.at <= this._now)) return;
+        const due = this._timers.filter((t) => t.at <= this._now);
+        this._timers = this._timers.filter((t) => t.at > this._now);
+        for (const t of due) t.fn();
+    }
+
+    /** `setTimeout` on the HUD clock; returns a cancel. */
+    private _after(fn: () => void, ms: number): () => void {
+        const t = { at: this._now + ms, fn };
+        this._timers.push(t);
+        return () => {
+            this._timers = this._timers.filter((x) => x !== t);
+        };
+    }
+
     private _remove(key: string): void {
         const p = this._parts.get(key);
         if (p) {
@@ -377,7 +399,7 @@ export class Hud {
             const el = this._parts.get("caption");
             if (el) {
                 el.classList.add("out");
-                setTimeout(() => this._parts.get("caption") === el && this._remove("caption"), 220);
+                this._after(() => this._parts.get("caption") === el && this._remove("caption"), 220);
             }
             return;
         }
@@ -403,10 +425,10 @@ export class Hud {
             )
         );
         el.style.setProperty("--tone", tone);
-        setTimeout(() => {
+        this._after(() => {
             if (this._parts.get("cutaway") !== el) return;
             el.classList.add("out");
-            setTimeout(() => this._parts.get("cutaway") === el && this._remove("cutaway"), 220);
+            this._after(() => this._parts.get("cutaway") === el && this._remove("cutaway"), 220);
         }, ms);
     }
 
@@ -426,40 +448,40 @@ export class Hud {
     //   hero   - the five-band stripe, kept for the rare big moments (SHOWTIME, records)
     // A higher-priority callout replaces the current one; a lower one queues behind it.
 
-    private _callout: { el: HTMLElement; kind: CalloutKind; priority: number; until: number; timer: number } | null = null;
+    private _callout: { el: HTMLElement; kind: CalloutKind; priority: number; until: number; timer: () => void } | null = null;
     private _calloutQueue: { kind: CalloutKind; build: () => HTMLElement; ms: number; priority: number }[] = [];
 
     private _showCallout(kind: CalloutKind, build: () => HTMLElement, ms: number): void {
         const priority = CALLOUT_PRIORITY[kind];
         const cur = this._callout;
-        const busy = cur && performance.now() < cur.until - 250;
+        const busy = cur && this._now < cur.until - 250;
         if (cur && busy && (priority < cur.priority || (cur.kind === kind && CALLOUT_QUEUE_SAME.has(kind)))) {
             // keep only the latest of each kind waiting
             this._calloutQueue = this._calloutQueue.filter((q) => q.kind !== kind);
             this._calloutQueue.push({ kind, build, ms, priority });
             return;
         }
-        if (cur && cur.kind !== kind && cur.priority < priority && cur.until - performance.now() > 700 && (cur.kind === "mark" || cur.kind === "place")) {
+        if (cur && cur.kind !== kind && cur.priority < priority && cur.until - this._now > 700 && (cur.kind === "mark" || cur.kind === "place")) {
             // a big moment interrupted a result: bring the result back afterwards, briefly
             const el = cur.el;
-            this._calloutQueue.unshift({ kind: cur.kind, build: () => el.cloneNode(true) as HTMLElement, ms: Math.min(1600, cur.until - performance.now()), priority: cur.priority });
+            this._calloutQueue.unshift({ kind: cur.kind, build: () => el.cloneNode(true) as HTMLElement, ms: Math.min(1600, cur.until - this._now), priority: cur.priority });
         }
         this._dropCallout();
         const el = build();
         el.classList.add("callout", kind);
         this.el.append(el);
-        const until = ms > 0 ? performance.now() + ms : Infinity;
-        const timer = ms > 0 ? window.setTimeout(() => this._expireCallout(el), ms) : 0;
+        const until = ms > 0 ? this._now + ms : Infinity;
+        const timer = ms > 0 ? this._after(() => this._expireCallout(el), ms) : () => {};
         this._callout = { el, kind, priority, until, timer };
     }
 
     private _dropCallout(): void {
         const cur = this._callout;
         if (!cur) return;
-        clearTimeout(cur.timer);
+        cur.timer();
         const el = cur.el;
         el.classList.add("out");
-        setTimeout(() => el.remove(), 260);
+        this._after(() => el.remove(), 260);
         this._callout = null;
     }
 
@@ -467,13 +489,13 @@ export class Hud {
         if (this._callout?.el !== el) return;
         this._dropCallout();
         const next = this._calloutQueue.shift();
-        if (next) setTimeout(() => !this._callout && this._showCallout(next.kind, next.build, next.ms), 120);
+        if (next) this._after(() => !this._callout && this._showCallout(next.kind, next.build, next.ms), 120);
     }
 
     /** Clears every callout (current and queued). */
     public clearBanners(): void {
         this._calloutQueue.length = 0;
-        if (this._callout) clearTimeout(this._callout.timer);
+        this._callout?.timer();
         this._callout = null;
         this.el.querySelectorAll(".callout").forEach((e) => e.remove());
     }
@@ -561,7 +583,7 @@ export class Hud {
         const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `${yPct}%` } }, h("span", {}, text));
         if (color) p.style.setProperty("--tone", color);
         this.el.append(p);
-        setTimeout(() => p.remove(), 1000);
+        this._after(() => p.remove(), 1000);
     }
 
     public prompt(keys: string[], text: string): void {
