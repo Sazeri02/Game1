@@ -27,12 +27,22 @@ const TURN_X = (POOL.startX + POOL.endX) / 2;
 const FLIP_AT = 1.25;
 const FLIP_T = 0.42;
 const FLIP_RING = 3.2;
+/** The flip's share spent rolling over (the rest: soles on the wall, then the legs drive off it). */
+const ROLL = 0.65;
+/** How deep the hips leave the wall, below their swimming depth. */
+const STREAM_DEPTH = 0.38;
 /** The last stretch without a breath: hold it and every stroke surges, while the air drains faster. */
 const HOLD_ZONE = 10;
 const SURGE = 1.1;
 const SURGE_DRAIN = 1.3;
 /** Seconds of head-to-head margin the booth will still quote in hundredths (see Commentary.margin). */
 const MARGIN_CAP = 4;
+
+/** 0..1, eased at both ends (clamped). */
+function smooth01(x: number): number {
+    const t = clamp(x, 0, 1);
+    return t * t * (3 - 2 * t);
+}
 
 function worldX(u: number): number {
     return u <= TURN_X ? u : 2 * TURN_X - u;
@@ -62,6 +72,8 @@ interface Swimmer {
     /** the turn: done yet, its quality 0..1, the speed carried in, the push-off speed */
     turned: boolean;
     turnQ: number;
+    /** where the hips went into the flip */
+    flipX: number;
     vCruise: number;
     vPush: number;
     /** holding the breath through the final stretch */
@@ -158,6 +170,7 @@ export class Swimming extends SportEvent {
                 gasped: false,
                 turned: false,
                 turnQ: 0,
+                flipX: 0,
                 vCruise: 2,
                 vPush: 2,
                 surge: false,
@@ -540,14 +553,30 @@ export class Swimming extends SportEvent {
                 break;
             }
             case "flip": {
-                // a forward somersault about the hips, tucked in the middle, feet onto the wall
+                // a forward somersault about the hips, tucked in the middle; the feet come over onto
+                // the wall, the soles meet it, and the legs drive the body off it. The visible feet
+                // are kept on the wall (s.x is the hips here, before the wall).
                 const dur = s.turnQ < 0.15 ? FLIP_T * 1.7 : FLIP_T;
                 const u = clamp(s.t / dur, 0, 1);
-                s.x = Math.min(TURN_X - 0.7, s.x + s.v * 0.4 * dt);
+                const r = Math.min(1, u / ROLL);
+                const L = a.footBounds("L");
+                const R = a.footBounds("R");
+                const short = TURN_X - 0.01 - Math.max(L.max.x, R.max.x);
+                // the hips carry on toward the wall through the roll, to where the coiled legs reach it
+                if (u < ROLL) {
+                    const glide = s.flipX + (TURN_X - 0.56 * a.dims.legLength - s.flipX) * smooth01(r);
+                    // ...and once the feet come over, never through it
+                    s.x = r > 0.6 ? Math.min(glide, s.x + short) : glide;
+                } else s.x += short;
                 const hipY = surfaceY + a.dims.legLength;
-                a.pivot!.set(worldX(s.x), hipY - 0.3 * Math.sin(u * Math.PI), poolLaneZ(s.lane));
-                a.tumble = (u * u * (3 - 2 * u)) * Math.PI;
-                a.anim.params.amount = 1 - 0.85 * Math.sin(u * Math.PI);
+                a.pivot!.set(s.x, hipY - 0.3 * Math.sin(r * Math.PI) - STREAM_DEPTH * smooth01(r), poolLaneZ(s.lane));
+                a.tumble = smooth01(r) * Math.PI;
+                if (r < 0.6) a.anim.params.amount = 1 - 0.85 * Math.sin(r * Math.PI);
+                else {
+                    // coiled against the wall, then the drive
+                    if (a.anim.current !== "wallPush") a.play("wallPush", { fade: 0.35 * ROLL * dur });
+                    a.anim.params.amount = smooth01((u - ROLL) / (1 - ROLL) / 0.8 - 0.25);
+                }
                 if (isP) this._drainAir(s, dt);
                 if (u >= 1) this._pushOff(s);
                 break;
@@ -557,8 +586,8 @@ export class Swimming extends SportEvent {
                 s.v *= Math.exp(-dt * 0.3);
                 s.x += s.v * dt;
                 a.bank *= Math.exp(-dt * 6);
-                a.position.x = worldX(s.x);
-                a.position.y = surfaceY - 0.38 * (1 - clamp(s.t / 1.8, 0, 1));
+                // placed by the hips, which stay put as the body twists onto its front
+                a.pivot!.set(worldX(s.x), surfaceY + a.dims.legLength - STREAM_DEPTH * (1 - clamp(s.t / 1.8, 0, 1)), poolLaneZ(s.lane));
                 a.anim.params.amount = 1;
                 if (isP) {
                     this._drainAir(s, dt);
@@ -605,6 +634,7 @@ export class Swimming extends SportEvent {
         s.phase = "flip";
         s.t = 0;
         s.turnQ = q;
+        s.flipX = s.x;
         s.vCruise = clamp(s.v, 1.8, 2.6);
         a.play("dive", { fade: 0.12 });
         a.anim.params.amount = 1;
@@ -636,14 +666,14 @@ export class Swimming extends SportEvent {
         s.phase = "stream";
         s.t = 0;
         s.turned = true;
-        s.x = TURN_X + 0.7;
+        // the hips, where the legs left them, on the way home (unfolded)
+        s.x = 2 * TURN_X - s.x;
         s.vPush = 2.1 + 1.0 * s.turnQ;
         s.v = s.vPush;
-        a.pivot = null;
+        // the same attitude (on the back, head for home), held by the hips through the stream
         a.tumble = 0;
         a.bank = Math.PI;
         a.heading = -Math.PI / 2;
-        a.position.set(worldX(s.x), -a.dims.legLength - 0.14 - 0.38, poolLaneZ(s.lane));
         g.fx.rings(new Vector3(TURN_X - 0.3, 0, poolLaneZ(s.lane)), 0.9, 2, 0.8);
         g.fx.burst("splash", new Vector3(TURN_X - 0.3, 0.05, poolLaneZ(s.lane)), s.c.isPlayer ? 26 : 12, 0.25, 0.8);
         if (s.c.isPlayer) g.audio.splash(0.35);
@@ -656,6 +686,7 @@ export class Swimming extends SportEvent {
         s.phase = "swim";
         s.t = 0;
         a.bank = 0;
+        a.pivot = null;
         a.play("swim", { fade: 0.25 });
         s.lastStroke = this.time;
         g.fx.burst("spray", new Vector3(worldX(s.x) - 0.3, 0.05, poolLaneZ(s.lane)), 10, 0.25, 0.9);

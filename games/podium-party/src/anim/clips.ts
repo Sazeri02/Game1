@@ -615,6 +615,23 @@ export const CLIPS = {
     },
 
     /** Freestyle swimming; body horizontal, phase-driven strokes. p.aux = breath side (0 none). */
+    /**
+     * The flip turn's push (amount 0: coiled on the wall, soles flat against it; 1: streamlined, the
+     * dive's last frame). The body lies along the hips' pitch, arms locked overhead.
+     */
+    wallPush: {
+        loop: true,
+        fn: (o, _t, p) => {
+            const k = smooth(clamp01(p.amount));
+            const c = 1 - k;
+            hipsRest(o, 0, 0, 0, Math.PI / 2 + 0.25);
+            torso(o, -0.15 * c, 0, -0.2, 0);
+            arm(o, "L", Math.PI, 0.05, 0);
+            arm(o, "R", Math.PI, 0.05, 0);
+            leg(o, "L", 1.2 * c, 2.2 * c, 0.9 * k - 1.25 * c);
+            leg(o, "R", 1.2 * c, 2.2 * c, 0.9 * k - 1.25 * c);
+        },
+    },
     swim: {
         loop: true,
         fn: (o, _t, p, _d) => {
