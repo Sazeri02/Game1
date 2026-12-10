@@ -31,4 +31,5 @@ specs.forEach((sp, i) => {
 const cam = new FreeCamera("cam", new Vector3(0, 3.2, 12), scene);
 cam.setTarget(new Vector3(0, 0.2, -1.5));
 cam.fov = 0.9;
+(window as unknown as { __ath: Athlete[] }).__ath = ath; // for probes
 engine.runRenderLoop(() => scene.render());

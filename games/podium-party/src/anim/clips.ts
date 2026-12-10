@@ -203,6 +203,44 @@ export function faceplantPitch(e: number): number {
     return 1.34 * (1 - sm((e - 0.58) / 0.42));
 }
 
+/** The run cycle (also the take-off's starting pose). */
+const runFn: ClipFn = (o, _t, p, d) => {
+        const k = clamp01(p.speed);
+        const ph = p.phase - Math.floor(p.phase);
+        for (const [sd, off] of [
+            ["L", 0],
+            ["R", 0.5],
+        ] as [Side, number][]) {
+            const u = ph + off;
+            leg(o, sd, loopMix(RUN.thigh, u, k), loopMix(RUN.knee, u, k), loopMix(RUN.foot, u, k), 0.03, -0.04);
+        }
+        const th = ph * TAU;
+        // the body is lowest at mid-stance (u = 1/8 and 5/8), highest in flight
+        const low = 0.5 + 0.5 * cos(2 * TAU * (ph - 0.125));
+        const bob = (0.022 + 0.034 * k) * low;
+        const fwd = loopMix(RUN.thigh, ph, k) - loopMix(RUN.thigh, ph + 0.5, k);
+        // the bent stance leg is shorter than the standing one: carry the hips so the shoe meets the track
+        const carry = (0.085 + 0.08 * k) * (d.legLength / 0.79);
+        hipsRest(o, 0, carry - 0.03 - 0.05 * k - bob, 0, 0.07 + 0.1 * k + 0.03 * low, -(0.08 + 0.05 * k) * fwd, 0.035 * sin(2 * th + 0.6));
+        const lean = 0.1 + 0.2 * k;
+        // the chest turns against the pelvis; the head stays level and steady
+        const ch = sin(TAU * (ph - 0.04));
+        torso(o, lean, 0.04 + 0.08 * k - 0.02 * low, -(0.08 + 0.14 * k) + 0.02 * low, -(0.05 + 0.11 * k) - 0.03 * low, (0.2 + 0.12 * k) * ch, -(0.1 + 0.06 * k) * ch, -0.03 * sin(2 * th + 0.6));
+        const amp = 0.5 + 0.8 * k;
+        for (const [sd, off] of [
+            ["L", 0.5],
+            ["R", 0],
+        ] as [Side, number][]) {
+            // swing forward when the opposite leg is forward, slightly late (overlap)
+            const a = sin(TAU * (ph + off - 0.06));
+            const fwdA = max(0, a);
+            arm(o, sd, amp * a + 0.14 + 0.05 * k, 0.1 + 0.06 * k + 0.05 * fwdA, 1.2 + 0.35 * k + (0.25 + 0.2 * k) * fwdA - 0.25 * max(0, -a), 0.12 + 0.08 * fwdA, 0.1);
+        }
+};
+
+/** Scratch pose for clips that start from another one. */
+const fromPose = new Pose();
+
 export const CLIPS = {
     idle: {
         loop: true,
@@ -263,40 +301,7 @@ export const CLIPS = {
      * periodic splines, the hips drop at mid-stance and float in flight, and the arms answer
      * the opposite leg a beat late so the swing has follow-through.
      */
-    run: {
-        loop: true,
-        fn: (o, _t, p, _d) => {
-            const k = clamp01(p.speed);
-            const ph = p.phase - Math.floor(p.phase);
-            for (const [sd, off] of [
-                ["L", 0],
-                ["R", 0.5],
-            ] as [Side, number][]) {
-                const u = ph + off;
-                leg(o, sd, loopMix(RUN.thigh, u, k), loopMix(RUN.knee, u, k), loopMix(RUN.foot, u, k), 0.03, -0.04);
-            }
-            const th = ph * TAU;
-            // the body is lowest at mid-stance (u = 1/8 and 5/8), highest in flight
-            const low = 0.5 + 0.5 * cos(2 * TAU * (ph - 0.125));
-            const bob = (0.022 + 0.034 * k) * low;
-            const fwd = loopMix(RUN.thigh, ph, k) - loopMix(RUN.thigh, ph + 0.5, k);
-            hipsRest(o, 0, -0.03 - 0.05 * k - bob, 0, 0.07 + 0.1 * k + 0.03 * low, -(0.08 + 0.05 * k) * fwd, 0.035 * sin(2 * th + 0.6));
-            const lean = 0.1 + 0.2 * k;
-            // the chest turns against the pelvis; the head stays level and steady
-            const ch = sin(TAU * (ph - 0.04));
-            torso(o, lean, 0.04 + 0.08 * k - 0.02 * low, -(0.08 + 0.14 * k) + 0.02 * low, -(0.05 + 0.11 * k) - 0.03 * low, (0.2 + 0.12 * k) * ch, -(0.1 + 0.06 * k) * ch, -0.03 * sin(2 * th + 0.6));
-            const amp = 0.5 + 0.8 * k;
-            for (const [sd, off] of [
-                ["L", 0.5],
-                ["R", 0],
-            ] as [Side, number][]) {
-                // swing forward when the opposite leg is forward, slightly late (overlap)
-                const a = sin(TAU * (ph + off - 0.06));
-                const fwdA = max(0, a);
-                arm(o, sd, amp * a + 0.14 + 0.05 * k, 0.1 + 0.06 * k + 0.05 * fwdA, 1.2 + 0.35 * k + (0.25 + 0.2 * k) * fwdA - 0.25 * max(0, -a), 0.12 + 0.08 * fwdA, 0.1);
-            }
-        },
-    },
+    run: { loop: true, fn: runFn },
 
     walk: {
         loop: true,
@@ -344,6 +349,39 @@ export const CLIPS = {
             arm(o, "L", (1.6 * sin(wa) + 0.9) * kick + 1.5 * reach, 0.25 + 0.2 * kick, 0.3, 0);
             arm(o, "R", (1.6 * sin(wa + Math.PI) + 0.9) * kick + 1.5 * reach, 0.25 + 0.2 * kick, 0.3, 0);
             void d;
+        },
+    },
+
+    /**
+     * Long-jump take-off on the board: the take-off foot stays planted where it struck while the free
+     * knee drives up. amount = drive (0..1), aux = planted ankle ahead of the hips (m), side = take-off
+     * foot (1 = left).
+     */
+    takeoff: {
+        loop: true,
+        fn: (o, _t, p, d) => {
+            const k = smooth(clamp01(p.amount));
+            const plant: Side = p.side >= 0 ? "L" : "R";
+            const free: Side = plant === "L" ? "R" : "L";
+            const limb = plant === "L" ? "legL" : "legR";
+            const x = d.hipX * (plant === "L" ? 1 : -1);
+            hipsRest(o, 0, -0.02, 0, -0.1);
+            o.setIK(limb, 1, x, 0.11, p.aux, 1, 0);
+            leg(o, free, 1.4, 1.5, 0.15);
+            torso(o, -0.05, 0.05, -0.05, -0.1);
+            // the arm opposite the driving knee punches up
+            arm(o, plant, 1.6, 0.2, 0.7);
+            arm(o, free, -0.8, 0.3, 0.5);
+            // it grows out of the stride it took off from (frozen where the foot struck), the plant
+            // foot pinned from the first frame so the toe stays where it was judged
+            if (k < 1) {
+                fromPose.reset();
+                runFn(fromPose, 0, p, d);
+                // the hips sink onto the board so the struck leg can stand on it
+                fromPose.hips[1] -= 0.06;
+                fromPose.setIK(limb, 1, x, 0.11, p.aux, 1, 0);
+                o.copyFrom(fromPose.lerp(o, k));
+            }
         },
     },
 

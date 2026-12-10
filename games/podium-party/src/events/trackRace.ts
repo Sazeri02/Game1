@@ -883,7 +883,8 @@ export class TrackRace extends SportEvent {
                         return;
                     }
                     stride.begin();
-                    r.phase0 = a.anim.params.phase;
+                    // whole half-cycles only: the run clip's feet strike at phase 0 and 0.5, on the beat
+                    r.phase0 = Math.round(a.anim.params.phase * 2) / 2;
                     // the coil is the drive out of the blocks: a loaded, fresh coil is worth a stride
                     const q = r.coiled ? (r.coil >= COIL.sweet ? 1 : r.coil / COIL.sweet) * (r.coilHeld > COIL.shake ? 0.8 : 1) : 0;
                     if (q > 0) {

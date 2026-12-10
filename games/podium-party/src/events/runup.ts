@@ -58,7 +58,8 @@ export class FieldRunup {
         if (this.started) return;
         this.started = true;
         this.stride.begin();
-        this._phase0 = this._a.anim.params.phase;
+        // whole half-cycles only: the run clip's feet strike at phase 0 and 0.5, so they land on the beat
+        this._phase0 = Math.round(this._a.anim.params.phase * 2) / 2;
     }
 
     /** Advance the stride. SPACE is the take-off / throw here, so there is no lean on a runway. */

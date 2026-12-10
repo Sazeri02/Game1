@@ -46,6 +46,15 @@ interface Jump {
     hitchPhase: number;
     /** test bot: the foot strike it steers onto the board and takes off on (0: none yet) */
     botBeat: number;
+    /** this jumper's shoe toe ahead of the hips on a foot strike, and heels ahead of them on landing (m) */
+    toe: number;
+    heel: number;
+    /** the planted shoe's toe at take-off: the board is judged against it */
+    toeX: number;
+    /** rivals: the stride phase they steer a foot strike onto the take-off spot with (NaN: not yet) */
+    strike: number;
+    /** the heels have broken the sand: the mark is where they did */
+    touched: boolean;
 }
 
 /** Run-up length (m): short and sharp, the whole approach fits a broadcast shot. */
@@ -57,6 +66,16 @@ const RUNUP = 26;
  */
 const RUNUP_TOP = 11.4;
 const RIVAL_VMAX = 9.42;
+/**
+ * On a foot strike the planted shoe's toe sits this far ahead of the hips, per metre of leg: a human's
+ * take-off (pressed on the beat, as the foot comes down) and a rival's (on the strike itself).
+ */
+const TOE_PER_LEG = 0.31;
+const RIVAL_TOE_PER_LEG = 0.2;
+/** Landing: the heels break the sand this far ahead of the hips, per metre of leg. */
+const HEEL_PER_LEG = 0.82;
+/** The run clip's stride phase at a foot strike (either foot: every half cycle). */
+const STRIKE_PHASE = 0;
 
 export class LongJump extends FieldEvent {
     private _jump: Jump | null = null;
@@ -154,6 +173,11 @@ export class LongJump extends FieldEvent {
             hitchLast: null,
             botBeat: 0,
             hitchPhase: 0,
+            toe: (c.isPlayer ? TOE_PER_LEG : RIVAL_TOE_PER_LEG) * a.dims.legLength,
+            heel: HEEL_PER_LEG * a.dims.legLength,
+            toeX: 0,
+            strike: NaN,
+            touched: false,
         };
         this._jump = j;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
@@ -209,25 +233,45 @@ export class LongJump extends FieldEvent {
         switch (j.phase) {
             case "run": {
                 if (isP) {
+                    const drawn = a.anim.params.phase;
                     j.speed = j.runup!.update(dt);
                     g.hud.speedlines((j.speed - 9) / 3);
-                    const toBoard = LJ.boardX - (j.x + 0.15);
+                    const toBoard = LJ.boardX - (j.x + j.toe);
                     this._boardFinder(j, toBoard);
                     const ctl = g.controls(j.c);
                     if (toBoard < 9) this.promptFor(j.c, ["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
                     if (ctl.pressed("action")) this._takeoff(j);
                     else if (ctl.bot) this._botBoard(j, dt, toBoard);
+                    // the take-off grows from the stride as drawn, the one its toe was judged on
+                    if (j.phase !== "run") a.anim.params.phase = drawn;
                 } else {
                     j.speed = j.vmax * (1 - Math.exp(-j.t / 1.0));
-                    // take off exactly at the chosen spot even if this frame would step past it
-                    if (j.x + 0.15 + j.speed * dt >= LJ.boardX - j.err) {
-                        j.x = LJ.boardX - j.err - 0.15;
-                        this._takeoff(j);
-                    }
+                    // take off from the strike steered onto the chosen spot, as drawn last frame: the
+                    // planted shoe is judged where it is
+                    if (a.anim.params.phase === j.strike) this._takeoff(j);
                 }
-                j.x += j.speed * dt;
+                let dx = j.speed * dt;
+                if (!isP && j.phase === "run") {
+                    // steer the last strides so a foot comes down on the take-off spot, as a jumper does
+                    const len = runStrideLength(j.speed);
+                    const toGo = LJ.boardX - j.err - j.toe - j.x;
+                    const ph = a.anim.params.phase;
+                    if (toGo < 6) {
+                        if (isNaN(j.strike)) {
+                            j.strike = Math.round((ph + toGo / len - STRIKE_PHASE) * 2) / 2 + STRIKE_PHASE;
+                            if (j.strike - ph < (0.5 * toGo) / len) j.strike += 0.5;
+                        }
+                        // the strike lands on the spot within this frame: put it there exactly
+                        if (toGo <= dx) {
+                            a.anim.params.phase = j.strike;
+                            dx = Math.max(0, toGo);
+                        } else a.anim.params.phase += ((j.strike - ph) * dx) / toGo;
+                    } else a.anim.params.phase += dx / len;
+                }
+                // (a take-off this frame leaves the hips over the planted foot)
+                if (j.phase !== "run") break;
+                j.x += dx;
                 a.position.x = j.x;
-                if (!isP) a.anim.params.phase += (j.speed * dt) / runStrideLength(j.speed);
                 a.anim.params.speed = clamp(j.speed / 10.5, 0, 1);
                 if (!isP) a.play("run", { fade: 0.2 });
                 if (j.phase === "run" && j.x > LJ.pitStartX - 0.6) {
@@ -235,6 +279,7 @@ export class LongJump extends FieldEvent {
                     j.foul = true;
                     j.mark = NaN;
                     j.phase = "land";
+                    j.touched = true;
                     j.t = 0;
                     a.play("stumble", { fade: 0.1, restart: true });
                     this._result(j);
@@ -246,8 +291,10 @@ export class LongJump extends FieldEvent {
                 const holding = ctl ? ctl.down("action") || ctl.bot : j.angle < j.targetAngle;
                 if (holding) j.angle = Math.min(80, j.angle + g.realDt * 100);
                 g.hud.gauge(j.angle, 45, 6 * g.hype.window);
-                j.x += j.speed * 0.15 * dt;
-                a.position.x = j.x;
+                // the take-off foot stays planted on the board, its toe where it was judged; the free
+                // knee drives as the angle builds
+                a.anim.params.amount = clamp((j.angle - 8) / 40, 0, 1);
+                a.anim.params.aux += (j.toeX - a.footBounds(a.anim.params.side >= 0 ? "L" : "R").max.x) * 0.5;
                 if (ctl?.bot && j.angle >= 44) this._launch(j);
                 else if (!holding || j.angle >= 80) this._launch(j);
                 break;
@@ -258,10 +305,10 @@ export class LongJump extends FieldEvent {
                 if (isP) this._reach(j, u);
                 // the reach pulls the landing in smoothly rather than snapping it
                 const pull = j.reached ? j.reachBonus * clamp((u - j.reachU) / Math.max(0.08, 1 - j.reachU), 0, 1) : 0;
-                j.x = j.takeoffX + (j.landX + pull - 0.35 - j.takeoffX) * u;
+                j.x = j.takeoffX + (j.landX + pull - j.heel - j.takeoffX) * u;
                 a.position.x = j.x;
                 a.position.y = 4 * j.height * u * (1 - u);
-                if (!j.foul) this.trackLines(j.x + 0.35 - LJ.boardX, a.position.add(new Vector3(0, 1, 0)));
+                if (!j.foul) this.trackLines(j.x + j.heel - LJ.boardX, a.position.add(new Vector3(0, 1, 0)));
                 a.anim.params.amount = u;
                 if (u > 0.72 && !this._slowmoDone) {
                     this._slowmoDone = true;
@@ -277,18 +324,17 @@ export class LongJump extends FieldEvent {
                     j.phase = "land";
                     j.t = 0;
                     a.play("sandLand", { fade: 0.08, restart: true });
-                    a.squash(-0.3);
-                    g.audio.sand();
                     g.replay.mark("", { cam: "close", slow: 0.35 });
-                    g.fx.burst("sand", new Vector3(j.landX, 0.1, LJ.z), 90, 0.35, 1);
-                    g.stadium.marks.crater(j.landX, LJ.z, 0.045, 1);
-                    g.impact(j.foul ? "light" : j.mark >= 8.2 ? "heavy" : "medium", { stop: false });
-                    this._pin(j);
-                    this._result(j);
                 }
                 break;
             }
             case "land": {
+                if (!j.touched) {
+                    // the mark is the nearest break in the sand: where the heels come down
+                    const L = a.footBounds("L");
+                    const R = a.footBounds("R");
+                    if (Math.min(L.min.y, R.min.y) < 0.03 || j.t > 0.3) this._touch(j, Math.min(L.min.x, R.min.x));
+                }
                 if (j.t > 2.6) {
                     j.phase = "done";
                     a.position.y = 0;
@@ -399,7 +445,7 @@ export class LongJump extends FieldEvent {
             st.focus = true;
         }
         const onBeat = j.botBeat > 0 && st.steps >= j.botBeat - (st.cadence * dt) / 2;
-        if (onBeat || j.x + 0.15 + j.speed * dt > LJ.boardX) this._takeoff(j);
+        if (onBeat || j.x + j.toe + j.speed * dt > LJ.boardX) this._takeoff(j);
     }
 
     /** Hitch-kick: alternate ← → in the air to keep the body upright (it buys the legs-out reach). */
@@ -432,7 +478,20 @@ export class LongJump extends FieldEvent {
         j.phase = "angle";
         j.t = 0;
         j.takeoffX = j.x;
-        j.foul = j.x + 0.15 > LJ.boardX;
+        // the foot that has just come down takes off (the front one on the ground); its toe against
+        // the board decides the foul
+        const L = j.a.footBounds("L");
+        const R = j.a.footBounds("R");
+        const down = (b: { min: Vector3 }) => b.min.y < Math.min(L.min.y, R.min.y) + 0.06;
+        const side = down(L) && down(R) ? (L.max.x >= R.max.x ? "L" : "R") : L.min.y <= R.min.y ? "L" : "R";
+        j.toeX = (side === "L" ? L : R).max.x;
+        j.foul = j.toeX > LJ.boardX;
+        // ...and it stays planted where it came down while the angle builds
+        const foot = j.a.worldPos(`foot${side}`);
+        j.a.anim.params.side = side === "L" ? 1 : -1;
+        j.a.anim.params.aux = foot.x - j.x;
+        j.a.anim.params.amount = 0;
+        j.a.play("takeoff", { fade: 0.05 });
         j.angle = 8;
         // the plant: did the take-off foot come down on the beat? It decides how much speed survives
         // into the air (a flat-footed plant bleeds it).
@@ -448,7 +507,7 @@ export class LongJump extends FieldEvent {
         if (j.c.isPlayer) {
             this.promptFor(j.c, ["HOLD SPACE"], "Release inside the marked angle");
             g.hud.speedlines(0);
-            const off = LJ.boardX - (j.x + 0.15);
+            const off = LJ.boardX - j.toeX;
             const perfect = off < 0.08 * g.hype.window;
             if (!j.foul) g.hud.popup(perfect ? "PERFECT BOARD!" : `-${off.toFixed(2)} m`, 50, 60, perfect ? TONE.great : TONE.paper);
             if (plant && !j.foul) {
@@ -474,7 +533,7 @@ export class LongJump extends FieldEvent {
         let d = (0.74 * v * v * Math.sin(2 * th)) / 9.81;
         d *= 1 - 0.25 * Math.pow((j.angle - 44) / 30, 2);
         d = Math.max(1.5, d);
-        j.landX = j.takeoffX + 0.15 + d;
+        j.landX = j.toeX + d;
         j.mark = j.foul ? NaN : Math.max(0.3, j.landX - LJ.boardX); // a leap from the car park is still a (tiny) mark
         j.flightT = 0.5 + d * 0.065;
         j.height = clamp(d * Math.tan(th) * 0.12, 0.3, 1.3);
@@ -500,6 +559,21 @@ export class LongJump extends FieldEvent {
         g.fx.burst("dust", new Vector3(j.takeoffX + 0.2, 0.05, LJ.z), 10, 0.2);
     }
 
+    /** The heels hit the sand at `heelX`: the mark, the sand, the pin. */
+    private _touch(j: Jump, heelX: number): void {
+        const g = this.game;
+        j.touched = true;
+        j.landX = heelX;
+        if (!j.foul) j.mark = Math.max(0.3, heelX - LJ.boardX);
+        j.a.squash(-0.3);
+        g.audio.sand();
+        g.fx.burst("sand", new Vector3(heelX, 0.1, LJ.z), 90, 0.35, 1);
+        g.stadium.marks.crater(heelX, LJ.z, 0.045, 1);
+        g.impact(j.foul ? "light" : j.mark >= 8.2 ? "heavy" : "medium", { stop: false });
+        this._pin(j);
+        this._result(j);
+    }
+
     private _result(j: Jump): void {
         const g = this.game;
         const isP = j.c.isPlayer;
@@ -521,7 +595,7 @@ export class LongJump extends FieldEvent {
     private _pin(j: Jump): void {
         const s = this.game.scene;
         const pole = CreateCylinder("pin", { diameter: 0.03, height: 0.5, tessellation: 5 }, s);
-        pole.position.set(j.landX - 0.05, 0.25, LJ.z - LJ.pitWidth / 2 - 0.15);
+        pole.position.set(j.landX, 0.25, LJ.z - LJ.pitWidth / 2 - 0.15);
         pole.material = toonMaterial(s, "steel", { color: hex("#5d5874") });
         const flag = CreatePlane("pinFlag", { width: 0.22, height: 0.15, sideOrientation: Mesh.DOUBLESIDE }, s);
         flag.parent = pole;

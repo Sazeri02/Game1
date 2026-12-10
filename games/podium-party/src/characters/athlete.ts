@@ -1,4 +1,4 @@
-import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, CreatePlane, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, CreatePlane, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
 import { BoundingInfo } from "core/Culling/boundingInfo";
 import { kitColors, kitMaterial, type KitMode, type KitPlugin } from "../engine/kit";
 import { PALETTE } from "../engine/look";
@@ -509,11 +509,39 @@ export class Athlete {
         return this._nodes.get(name)!;
     }
 
+    /**
+     * World extent of a shoe (the bare foot in the pool): what the eye judges a plant, a foul or a touch
+     * by. Taken from the mesh's own vertices: a tilted foot's bounding box overshoots its sole and toe.
+     */
+    public footBounds(side: "L" | "R"): { min: Vector3; max: Vector3 } {
+        const i = side === "L" ? 0 : 1;
+        const m = this._shoes[i].isEnabled() ? this._shoes[i] : this._feet[i];
+        Athlete._fresh(m);
+        const w = m.getWorldMatrix();
+        const pos = m.getVerticesData(VertexBuffer.PositionKind)!;
+        const min = new Vector3(Infinity, Infinity, Infinity);
+        const max = min.scale(-1);
+        const v = new Vector3();
+        for (let k = 0; k < pos.length; k += 3) {
+            Vector3.TransformCoordinatesFromFloatsToRef(pos[k], pos[k + 1], pos[k + 2], w, v);
+            min.minimizeInPlace(v);
+            max.maximizeInPlace(v);
+        }
+        return { min, max };
+    }
+
     /** World position of a joint/attachment node (uses last computed world matrices). */
     public worldPos(name: string, out = new Vector3()): Vector3 {
         const n = this._nodes.get(name)!;
-        n.computeWorldMatrix(true);
+        Athlete._fresh(n);
         return out.copyFrom(n.getAbsolutePosition());
+    }
+
+    /** Recomputes a node's world matrix through its whole parent chain (cached ones go stale between renders). */
+    private static _fresh(n: TransformNode): void {
+        const chain: TransformNode[] = [];
+        for (let p: TransformNode | null = n; p; p = p.parent as TransformNode | null) chain.push(p);
+        for (let i = chain.length - 1; i >= 0; i--) chain[i].computeWorldMatrix(true);
     }
 
     public attach(node: TransformNode, slot: string): void {
