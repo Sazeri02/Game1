@@ -616,6 +616,7 @@ export class TrackRace extends SportEvent {
         const isMe = fs.c.isPlayer;
         fs.falseStarts++;
         const sub = { moved: "Moved in the blocks", flinched: "Flinched before the gun", rolled: "Held the coil too long", anticipated: "Reaction under 0.100" }[why] ?? "";
+        if (isMe) this.logDecision(fs.c, `False start ${fs.falseStarts}`, sub);
         if (isMe && fs.falseStarts >= 2) {
             fs.dq = true;
             fs.finished = true;
@@ -896,6 +897,7 @@ export class TrackRace extends SportEvent {
                         this.stats.coil = q;
                     }
                     g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0, r.c);
+                    if (r.c.isPlayer) this.logDecision(r.c, `Reaction ${raceT.toFixed(3)} s`, `coil ${Math.round(q * 100)}%`);
                     const coilTxt = r.coiled ? ` · coil ${Math.round(q * 100)}%` : "";
                     g.hud.popup(`${this._tag(r)}${raceT < 0.14 ? "Flyer! " : "Reaction "}${raceT.toFixed(3)}${coilTxt}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 && q > 0.9 ? TONE.great : TONE.good);
                 }

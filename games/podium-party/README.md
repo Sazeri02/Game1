@@ -441,11 +441,17 @@ ponytails swing on springs; landings squash & stretch.
 * `?quality=low` — no shadows or ink lines, half resolution
 * `?crowd=0` — hide the crowd
 * `?warmup=1` / `?warmup=bot` — open each event's warm-up straight away (bot plays it for the screenshots)
-* `?bot=1` — an expert bot taps the beat, leans and times jumps; used by the automated playtests
+* `?bot=1` — an expert bot taps the beat, leans and times jumps; used by the automated playtests.
+  `?bot=2` plays both party seats
 * `?greed=N` — the bot takes N greedy hammer turns; `?skim=1|2` — the bot skims the hurdles (clean / greedy)
 * `?sheet=safe|balanced|risky` and `?twist=0|1` — the Dive Sheet the bot declares; `?retake=1` — the bot
   buys every Director's Retake it is offered
 * `?maxdt=0.2` — larger frame-time cap for very slow machines
+* `?playtest=1` — a playtest log for sessions with people: each human's deciding frame (the measure
+  and the advice), field attempt (round, retake, mark or foul, the marshal's verdict), false start,
+  reaction, arrow and event result (with player 1's coaching stats: tumbles, knocks, fouls...), with
+  the player and the input used last. It is kept in `localStorage["pp-playtest"]` and echoed to the
+  console; export it there with `copy(localStorage["pp-playtest"])`
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
 

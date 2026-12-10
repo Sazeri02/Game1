@@ -717,8 +717,10 @@ export class Swimming extends SportEvent {
         const when = `${Math.abs(off).toFixed(2)} s ${off > 0 ? "early" : "late"}`;
         const word = open ? "OPEN TURN" : q > 0.85 ? "PERFECT FLIP" : q > 0.5 ? "GOOD TURN" : off > 0 ? "EARLY FLIP" : "JAMMED";
         const what = open ? "No flip: tumble as the ring lights" : q > 0.85 ? "Feet came over right onto the wall" : off > 0 ? "Flipped too far out: wait for the ring" : "Too close to the wall: flip sooner";
-        if (g.party && !this.practicing) g.hud.popup(`${tag}${word} · ${when}`, slot.x, 52, q > 0.85 ? TONE.great : q > 0.5 ? TONE.good : TONE.warn);
-        else this.decider(s.c, `${word} · ${when}`, what, q > 0.85 ? TONE.great : q > 0.5 ? TONE.good : TONE.warn, 0.45);
+        if (g.party && !this.practicing) {
+            g.hud.popup(`${tag}${word} · ${when}`, slot.x, 52, q > 0.85 ? TONE.great : q > 0.5 ? TONE.good : TONE.warn);
+            this.logDecision(s.c, `${word} · ${when}`, what);
+        } else this.decider(s.c, `${word} · ${when}`, what, q > 0.85 ? TONE.great : q > 0.5 ? TONE.good : TONE.warn, 0.45);
         if (q > 0.85) {
             g.audio.perfect();
             g.hype.add(0.4, s.c);
@@ -775,8 +777,11 @@ export class Swimming extends SportEvent {
             if (this.isP1(s.c)) this.bump("perfectBreakouts");
         }
         const word = good ? "BREAKOUT" : err > 0.15 ? "UP TOO SOON" : "STAYED DOWN";
-        if (g.party && !this.practicing) g.hud.popup(`${tag}${word} · ${when}`, slot.x, 50, good ? TONE.great : TONE.warn);
-        else this.decider(s.c, `${word} · ${when}`, good ? "Up as the glide fell to swimming speed" : err > 0.15 ? "Still faster than you swim: hold the streamline longer" : "The glide died under water: let go sooner", good ? TONE.great : TONE.warn, 0.35);
+        const what = good ? "Up as the glide fell to swimming speed" : err > 0.15 ? "Still faster than you swim: hold the streamline longer" : "The glide died under water: let go sooner";
+        if (g.party && !this.practicing) {
+            g.hud.popup(`${tag}${word} · ${when}`, slot.x, 50, good ? TONE.great : TONE.warn);
+            this.logDecision(s.c, `${word} · ${when}`, what);
+        } else this.decider(s.c, `${word} · ${when}`, what, good ? TONE.great : TONE.warn, 0.35);
         if (!g.party) g.hud.prompt(["←", "→"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
         g.hud.touch(["l", "r", "a"], "BREATHE");
     }

@@ -11,6 +11,7 @@ import { h } from "../ui/ui";
 import { RetakeCard } from "../ui/retake";
 import { bustLine, pickLine } from "../game/rivals";
 import { Hype } from "../game/hype";
+import { playtest } from "../game/playtest";
 
 /** Crowd bands a retake costs (of five): it competes with a banked SHOWTIME, which needs all five. */
 const RETAKE_COST = Hype.RETAKE;
@@ -133,6 +134,11 @@ export abstract class FieldEvent extends SportEvent {
             `ROUND ${this.round} / ${this.rounds}`,
             this.standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: (this.marks.get(c.id) ?? []).length ? this.formatMark(this.best(c)) : "—", me: c.isPlayer, active: c === this._up }))
         );
+    }
+
+    /** A human's attempt, retaken or not, goes to the playtest log (`?playtest=1`). */
+    private _logAttempt(c: Competitor, v: number, retake: boolean): void {
+        playtest({ kind: "attempt", event: this.info.id, player: c.playerIndex ?? 1, device: this.game.input.lastDevice, round: this.round, retake, mark: isFinite(v) ? this.formatMark(v) : "foul", verdict: this.verdict });
     }
 
     protected addMark(c: Competitor, v: number): void {
@@ -463,11 +469,13 @@ export abstract class FieldEvent extends SportEvent {
                 this._watch(me);
                 this.verdict = "";
                 let v = await this.attempt(me, false);
+                this._logAttempt(me, v, false);
                 if (await this._offerRetake(me, v)) {
                     // a clean take: fresh lines and the ghost back on its mark
                     this.prepareLines(me);
                     this.verdict = "";
                     v = await this.attempt(me, false);
+                    this._logAttempt(me, v, true);
                 }
                 this._callMark(me, v);
                 this.addMark(me, v);

@@ -7,6 +7,7 @@ import { Drill, DRILLS } from "../game/warmup";
 import { TONE, seatTag } from "../ui/tone";
 import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 import type { Controls } from "../core/input";
+import { playtest } from "../game/playtest";
 
 export class EventAborted extends Error {}
 
@@ -102,9 +103,15 @@ export abstract class SportEvent {
      */
     protected decider(c: Competitor, measure: string, what: string, tone: string, hold = 0.5): void {
         if (!c.isPlayer) return;
+        this.logDecision(c, measure, what);
         if (hold > 0) this.game.freeze(hold);
         const who = this.game.party && c.playerIndex ? `P${c.playerIndex} · ` : "";
         this.game.hud.stamp(`${who}${measure}`, { sub: what, tone, size: "md", ms: 1600 });
+    }
+
+    /** A human's deciding measure goes to the playtest log (`?playtest=1`), with the input used last. */
+    protected logDecision(c: Competitor, measure: string, what: string): void {
+        playtest({ kind: "decide", event: this.info.id, player: c.playerIndex ?? 1, device: this.game.input.lastDevice, rep: this.practiceRep, measure, what });
     }
 
     protected promptFor(c: Competitor, keys: string[], text: string, raw = false): void {
@@ -442,6 +449,7 @@ export abstract class SportEvent {
         for (const r of out) if (r.competitor.isPlayer && r.rank === 1 && isFinite(r.value)) hype.add(1, r.competitor);
         const p1 = playerRow?.competitor ?? this.field.find((c) => this.isP1(c)) ?? null;
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1) };
+        for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
         this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats });
     }
 }

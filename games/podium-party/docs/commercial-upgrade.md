@@ -59,7 +59,7 @@ distinct, learnable skill.
 | Readability (§2.9) | 3. The decisive contact in frame: javelin against the cage, long-jump boards, hammer through the cage mouth, muted backgrounds, heads that follow, P1/P2 symbols | Done |
 | Readability (§2.9) | 4. Weight and contact: hair, goggles, nocked arrow, heel-toe hammer pivots, faceplant, hurdle clearance, the long-jump shoe, the swim wall, the dive hands | Done, contact probes (§3.0) |
 | Readability (§2.9) | 5. Teaching: practice reps of the deciding moment, the deciding frame with its measure, the marshal's call before a Retake, archery arrow by arrow | Done |
-| Readability (§2.9) | 6. Verify with people | Bots and harnesses done (§3.0); the human sessions are the new §5.1 block |
+| Readability (§2.9) | 6. Verify with people | Bots and harnesses done (§3.0); the human sessions are the new §5.1 block, recorded with the `?playtest=1` log |
 
 ---
 
@@ -506,6 +506,13 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
   waits on the active player's own keys, and an idle Player 2 would stall it.
 * `shoot.mjs --size 960x540` (or `390x844`, emulated as a touch phone) screenshots the laptop and
   phone layouts. `?warmup=bot` has the bot take the practice reps, so a probe can capture them.
+* `?playtest=1` (`game/playtest.ts`): the log for the people sessions in §5.1. Every human deciding
+  frame (`SportEvent.logDecision`, called from `decider` and from the party swim's lane popups), field
+  attempt with its round, retake flag, mark or foul and the marshal's verdict, false start, reaction,
+  arrow, and event result with player 1's coaching stats goes to `localStorage["pp-playtest"]` and the
+  console, tagged with the player and `input.lastDevice`. Export with
+  `copy(localStorage["pp-playtest"])`. The device is the input used last, so in a party where one
+  player is on a pad and the other on the keyboard, note who used what.
 
 ---
 
@@ -525,6 +532,7 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
 | `node tools/gallery.mjs --low` | All 33 shots, no page errors. The overlap check reports only successive *GREAT* popups fading at one spot in `swim-turn` and `swim-surge` (popup over popup, both readable) |
 | Practice reps (`?warmup=bot`, 960×540) | Long jump, javelin, swim and dive each run two bot reps that stop on the deciding frame with *again* / *done*, then the competition runs normally. Party swim: P1's reps, then P2's, each in their own lane on their own keys |
 | Laptop 960×540 and phone 390×844 | Screenshots of all 8 events in play: booth caption, prompt, ring and standings apart; on the phone the athlete stays in frame (`PORTRAIT_KEEP`), the swim and hammer rings sit at the right edge, archery's wind and sight column is apart from the board, and long calls wrap |
+| `?playtest=1` log | Bot runs: long jump (two practice reps, three rounds and a retake, each with its measure and the marshal's verdict, then the result and stats), sprint (reaction and coil), archery (six arrows with cm from centre, wind and sight), party swim (both players' flip and breakout). Off by default |
 | Long jump contact, short and tall | Probes at `h=0.94` and `h=1.06`: no foul; the judged toe is the visible shoe's toe, which drifts ≤ 7 mm through the frozen frame; the plant sole reaches the board |
 
 **Balance on the final code** (`tools/balance.mjs`, bot vs the top rival, one run per cell unless noted):
@@ -727,10 +735,12 @@ anything that feels unfair or unclear, with the event and the moment.
       and in the pool.
 
 **Readability with people (goal item 6 of the readability pass, §2.9).** Recruit at least three
-first-timers per input (keyboard, one pad, a phone by touch) and two skilled players. For each
-first-timer, per sport, write down: fouls and false starts, cues they missed (and which), their
-mark on attempt one and attempt two, and, after a miss, what they say decided it. A pass needs every
-row below ticked.
+first-timers per input (keyboard, one pad, a phone by touch) and two skilled players. Open the game
+with `?playtest=1` and clear the log first (`localStorage.removeItem("pp-playtest")` in the console):
+it records each deciding measure, attempt, foul, false start, arrow and result with the input used,
+so attempt one and attempt two can be compared afterwards (§2.6). Beside it, write down for each
+first-timer, per sport, the cues they missed (and which), and, after a miss, what they say decided
+it. A pass needs every row below ticked.
 
 - [ ] **Each player controls their own attempt:** in a party, every sport, both seats. P2's keys (and
       their pad) draw, aim and loose in archery, toggle the half twist, run, take off and throw. The

@@ -621,6 +621,7 @@ export class Archery extends SportEvent {
             if (x) this.bump("innerTens");
             if (s.score >= 10) this.bump("tens");
         }
+        if (s.c.isPlayer) this.logDecision(s.c, `Arrow ${s.n}: ${x ? "X" : s.score}`, `${Math.round(r * 100)} cm from centre · wind ${s.wind.x.toFixed(1)} m/s · sight ${s.windage.toFixed(1)}`);
         // the archer who is up: their own stripe (hype.use)
         g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         const cm = g.commentary;
