@@ -517,9 +517,13 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
   frame (`SportEvent.logDecision`, called from `decider` and from the party swim's lane popups), field
   attempt with its round, retake flag, mark or foul and the marshal's verdict, false start, reaction,
   arrow, and event result with player 1's coaching stats goes to `localStorage["pp-playtest"]` and the
-  console, tagged with the player and `input.lastDevice`. Export with
-  `copy(localStorage["pp-playtest"])`. The device is the input used last, so in a party where one
-  player is on a pad and the other on the keyboard, note who used what.
+  console, tagged with the player and `input.lastDevice`. The main menu's *Save playtest log · n*
+  downloads it as `podium-playtest-<time>.json` and asks whether to clear it, so a phone needs no
+  console. `node tools/playtest-report.mjs <files>` prints, per file, player and sport: the input,
+  the practice and live deciding measures, the attempts with the marshal's verdicts, fouls and false
+  starts, and whether attempt two (races and archery: the second play) beat attempt one, then the
+  totals by input. The device is the input used last, so in a party where one player is on a pad and
+  the other on the keyboard, note who used what.
 
 ---
 
@@ -539,7 +543,7 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
 | `node tools/gallery.mjs --low` | All 33 shots, no page errors. The overlap check reports only successive *GREAT* popups fading at one spot in `swim-turn` and `swim-surge` (popup over popup, both readable) |
 | Practice reps (`?warmup=bot`, 960×540) | Long jump, javelin, swim and dive each run two bot reps that stop on the deciding frame with *again* / *done*, then the competition runs normally. Party swim: P1's reps, then P2's, each in their own lane on their own keys |
 | Laptop 960×540 and phone 390×844 | Screenshots of all 8 events in play: booth caption, prompt, ring and standings apart; on the phone the athlete stays in frame (`PORTRAIT_KEEP`), the swim and hammer rings sit at the right edge, archery's wind and sight column is apart from the board, and long calls wrap |
-| `?playtest=1` log | Bot runs: long jump (two practice reps, three rounds and a retake, each with its measure and the marshal's verdict, then the result and stats), sprint (reaction and coil), archery (six arrows with cm from centre, wind and sight), party swim (both players' flip and breakout). Off by default |
+| `?playtest=1` log | Bot runs: long jump (two practice reps, three rounds and a retake, each with its measure and the marshal's verdict, then the result and stats), sprint (reaction and coil), archery (six arrows with cm from centre, wind and sight), party swim (both players' flip and breakout). Off by default. *Save playtest log* downloads the file and clears the log at 960×540 and 390×844; the report reads it (long jump 9.10 → 9.38 *better*, sprint 9.45 → 9.76 *worse*) |
 | Long jump contact, short and tall | Probes at `h=0.94` and `h=1.06`: no foul; the judged toe is the visible shoe's toe, which drifts ≤ 7 mm through the frozen frame; the plant sole reaches the board |
 | Short and tall athletes, live and in slow motion | `tools/shoot.mjs --height 0.92` and `1.08` (the creator slider's ends) at each contact: long-jump take-off and landing plus the slow-motion replay, javelin block, hammer spin and release, dive flight and entry, archery loose, hurdle clearance, the swim turn, the sprint faceplant. Contact reads at both heights. Hurdles measured frame by frame: the lowest heel crosses the 0.78 m bar at 0.82–0.89 m (short, leg 0.819) and 0.81–0.87 m (tall, leg 0.788), with 10 of 10 clean and no knocks. Found and fixed: the long-jump marshal stood right behind the jumper in the slow-motion take-off close-up (now 4.5 m off the runway, still at the board); the one-off crowd hint toast at 960×540 ran over the scorebug's crowd label and the replay's *SLOW-MO* badge and pushed the booth caption (now 44vw and the small type on short screens) |
 
@@ -743,10 +747,12 @@ anything that feels unfair or unclear, with the event and the moment.
       and in the pool.
 
 **Readability with people (goal item 6 of the readability pass, §2.9).** Recruit at least three
-first-timers per input (keyboard, one pad, a phone by touch) and two skilled players. Open the game
-with `?playtest=1` and clear the log first (`localStorage.removeItem("pp-playtest")` in the console):
-it records each deciding measure, attempt, foul, false start, arrow and result with the input used,
-so attempt one and attempt two can be compared afterwards (§2.6). Beside it, write down for each
+first-timers per input (keyboard, one pad, a phone by touch) and two skilled players. Serve the game
+to the room with `npm run dev -- --host` and open `http://<laptop's address>:5173/?playtest=1` on
+each laptop and phone. The log records each deciding measure, attempt, foul, false start, arrow and
+result with the input used. After each person, *Save playtest log* on the main menu downloads it and
+clears it for the next; `node tools/playtest-report.mjs` on the files gives each person's fouls and
+whether attempt two improved, by input (§2.6). Beside it, write down for each
 first-timer, per sport, the cues they missed (and which), and, after a miss, what they say decided
 it. A pass needs every row below ticked.
 

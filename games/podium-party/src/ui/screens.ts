@@ -6,6 +6,7 @@ import { Championship } from "../game/championship";
 import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine } from "../game/rivals";
+import { PLAYTEST, playtestRows, savePlaytestLog } from "../game/playtest";
 import { ICONS, icon, pictogram } from "./icons";
 import { h, keycaps, lampDigits } from "./ui";
 
@@ -103,7 +104,8 @@ export function mainMenu(game: Game): void {
                 bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
                 bar("Records", () => records(game), { icon: ICONS.records }),
                 bar("How to play", () => howToPlay(game), { icon: ICONS.help }),
-                bar("Settings", () => settings(game), { icon: ICONS.settings })
+                bar("Settings", () => settings(game), { icon: ICONS.settings }),
+                PLAYTEST ? bar(`Save playtest log · ${playtestRows().length}`, () => (savePlaytestLog(), mainMenu(game)), { icon: ICONS.records, slim: true }) : null
             )
         ),
         h(

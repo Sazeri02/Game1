@@ -451,7 +451,8 @@ ponytails swing on springs; landings squash & stretch.
   and the advice), field attempt (round, retake, mark or foul, the marshal's verdict), false start,
   reaction, arrow and event result (with player 1's coaching stats: tumbles, knocks, fouls...), with
   the player and the input used last. It is kept in `localStorage["pp-playtest"]` and echoed to the
-  console; export it there with `copy(localStorage["pp-playtest"])`
+  console. The main menu gains *Save playtest log*, which downloads it as JSON (phones too) and offers
+  to clear it for the next player; `node tools/playtest-report.mjs <files>` summarises the files
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
 
