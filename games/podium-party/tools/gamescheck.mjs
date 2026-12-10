@@ -1,5 +1,5 @@
 // Smoke test for a two-player Summer Games, driven through the menus: a Games cut down to two
-// events, played by the bot (player 2 idle), on through results and ceremonies to the
+// events, played by the bot in both seats, on through results and ceremonies to the
 // end-of-Games highlight reel and the final medal table.
 //   node tools/gamescheck.mjs [--events longJump,sprint] [--out dir]
 import { chromium } from "playwright-core";
@@ -22,7 +22,7 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => {
     if (m.type() === "error" && !/404/.test(m.text())) errors.push("console: " + m.text().slice(0, 200));
 });
-await page.goto("http://127.0.0.1:5173/?manual=1&bot=1&quality=low");
+await page.goto("http://127.0.0.1:5173/?manual=1&bot=2&quality=low");
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 await page.evaluate(() => window.__game.audio.unlock());
 const adv = (s, render = false) => page.evaluate(([s, r]) => window.__game.advance(s, 1 / 30, r), [s, render]);

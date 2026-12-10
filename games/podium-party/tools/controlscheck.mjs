@@ -1,7 +1,7 @@
 // Party control check: plays turn-based events with real key presses (no bot) and asserts that each
 // player's own keys drive their own attempt, and only theirs.
 //   node tools/controlscheck.mjs [archery,dive,longJump,javelin,hammer]
-//   archery : P1 draws on Space, P2 on ↑ (then on Enter); the other player's keys do nothing.
+//   archery : P1 draws on Space, P2 on ↑ (then on Enter), arrow by arrow; the other player's keys do nothing.
 //   dive    : the Dive Sheet's half twist toggles on S (P1) and ↓ (P2), and from the ½ TWIST touch button.
 //   longJump, javelin, hammer : P2's ←/→ run the run-up and ↑ takes off / throws; P1's keys do not.
 // Needs the dev server (npm run dev) on http://127.0.0.1:5173.
@@ -79,14 +79,14 @@ async function archery() {
     await page.keyboard.up("Space");
     await step(0.1);
     check(["flight", "hit"].includes((await shot()).phase), "letting go of Space looses P1's arrow");
-    // P1's other two arrows, quickly
-    for (let k = 0; k < 2; k++) {
+    // the end goes arrow by arrow: P1, P2, then each rival's; P1's later arrows go quickly
+    const p1Quick = async () => {
         await waitFor(() => window.__game._event._shot?.phase === "ready" && window.__game._event._shot.c.playerIndex === 1, 20);
         await page.keyboard.down("Space");
         await step(1.1);
         await page.keyboard.up("Space");
         await step(0.2);
-    }
+    };
     // P2: ↑ draws (the reported bug), Space (P1's key) does not
     check(await waitFor(() => window.__game._event._shot?.c?.playerIndex === 2 && window.__game._event._shot.phase === "ready", 30), "P2 steps up to shoot");
     await page.keyboard.down("Space");
@@ -110,6 +110,7 @@ async function archery() {
     await step(0.1);
     check(["flight", "hit"].includes((await shot()).phase), "letting go of ↑ looses P2's arrow");
     // P2's second arrow on Enter, with ↑ free to aim up
+    await p1Quick();
     check(await waitFor(() => window.__game._event._shot?.c?.playerIndex === 2 && window.__game._event._shot.phase === "ready", 20), "P2's second arrow");
     await page.keyboard.down("Enter");
     await step(1.2);
@@ -125,6 +126,7 @@ async function archery() {
     await step(0.1);
     check(["flight", "hit"].includes((await shot()).phase), "letting go of Enter looses");
     // the shot clock: nobody draws P2's third arrow, and the clock calls it a miss
+    await p1Quick();
     check(await waitFor(() => window.__game._event._shot?.c?.playerIndex === 2 && window.__game._event._shot.phase === "ready", 20), "P2's third arrow, untouched");
     const clockShown = await waitFor(() => !!document.querySelector(".shot-clock"), 45);
     check(clockShown, "the shot clock shows for the last ten seconds");
@@ -147,6 +149,7 @@ async function dive() {
     await page.keyboard.press("KeyS");
     await step(0.1);
     check((await sheet()).includes(" on"), "P1's S ticks the half twist");
+    await step(0.3);
     await page.keyboard.press("KeyW");
     await step(0.3);
     const decl = await page.evaluate(() => window.__game._event._dive?.sheet);
@@ -171,6 +174,8 @@ async function dive() {
     await page.evaluate(() => document.querySelector(".tbtn.u").dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 9, cancelable: true })));
     await step(0.1);
     check((await sheet()).includes(" on"), "the ½ TWIST touch button ticks P2's twist");
+    // past the sheet's short guard against the press that opened it
+    await step(0.3);
     await page.keyboard.press("Enter");
     await step(0.3);
     const p2decl = await page.evaluate(() => window.__game._event._dive?.sheet);

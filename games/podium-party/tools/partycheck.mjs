@@ -1,5 +1,6 @@
-// Smoke test for 2-player party mode: runs each event with player 1 as the bot and player 2 idle,
-// and reports page errors and whether the event completes.
+// Smoke test for 2-player party mode: runs each event with the bot in both seats (each player's
+// turn waits on that player's own keys, so an idle seat would hold the event up), and reports page
+// errors and whether the event completes.
 //   node tools/partycheck.mjs [eventId,...]
 import { chromium } from "playwright-core";
 const ids = (process.argv[2] ?? "sprint,hurdles,longJump,javelin,hammer,swim,dive,archery").split(",");
@@ -8,7 +9,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push("console: " + m.text()); });
-await page.goto("http://127.0.0.1:5173/?manual=1&bot=1&quality=low");
+await page.goto("http://127.0.0.1:5173/?manual=1&bot=2&quality=low");
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 await page.evaluate(() => window.__game.audio.unlock());
 for (const id of ids) {
