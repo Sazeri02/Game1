@@ -17,7 +17,7 @@ import { trait } from "../game/rivals";
 /** Seconds of head-to-head margin the booth will still quote in hundredths (see Commentary.margin). */
 const MARGIN_CAP = 2;
 
-/** Test harness: the bot holds its jumps (`?skim=1` clean take-offs, `?skim=2` greedy ones). */
+/** Test harness: the bot holds its jumps (`?skim=1` clean take-offs, `?skim=2` greedy ones, `?skim=3` held past the bar). */
 const BOT_SKIM = Number(new URLSearchParams(location.search).get("skim") ?? 0);
 
 interface Runner {
@@ -39,6 +39,13 @@ interface Runner {
     jumping: boolean;
     jumpFrom: number;
     jumpLen: number;
+    /** flight fraction at the top of the arc: over the bar on a clean take-off */
+    jumpApex: number;
+    /** visual height of the arc, eased between skim and clear */
+    jumpLift: number;
+    /** a clipped barrier falls when the lead heel or trail knee reaches it: the distance that happens at */
+    clipAt: number;
+    clipHard: boolean;
     /** hurdles risk play: 1 = still holding the jump key, 2 = skimming, 0 = off */
     skim: number;
     skimErr: number;
@@ -82,7 +89,15 @@ const MIN_REACTION = 0.1;
 /** Hurdles skim arc: let go of the held jump while over the barrier (flight fraction). */
 const SKIM = [0.38, 0.56] as const;
 
-const HURDLE_VIS_HEIGHT = 0.84;
+const HURDLE_VIS_HEIGHT = 0.78;
+/** Flight arc heights (m): a clean clearance carries the lead heel and trail knee over the bar; a skim barely. */
+const CLEAR_LIFT = 0.52;
+const SKIM_LIFT = 0.45;
+/** The lead heel crosses the bar this far ahead of the hips, the trail knee this far behind. */
+const HEEL_REACH = 0.5;
+const KNEE_TRAIL = 0.1;
+/** A hanging trail leg catches the bar with its shin, this far behind the hips. */
+const SHIN_TRAIL = 0.25;
 
 export class TrackRace extends SportEvent {
     private readonly _hurdles: boolean;
@@ -161,6 +176,10 @@ export class TrackRace extends SportEvent {
                 jumping: false,
                 jumpFrom: 0,
                 jumpLen: 3.4,
+                jumpApex: 0.5,
+                jumpLift: CLEAR_LIFT,
+                clipAt: -1,
+                clipHard: false,
                 skim: 0,
                 skimErr: 9,
                 stumble: 0,
@@ -955,7 +974,7 @@ export class TrackRace extends SportEvent {
                 // clearance; hold on past the bar and the trail leg drags it down.
                 if (this._hurdles && r.skim === 1 && r.jumping) {
                     const p = (r.dist - r.jumpFrom) / r.jumpLen;
-                    const holding = ctl.bot ? BOT_SKIM > 0 && p < 0.47 : ctl.down("action");
+                    const holding = ctl.bot ? BOT_SKIM > 0 && p < (BOT_SKIM === 3 ? 0.7 : 0.47) : ctl.down("action");
                     r.ribbon?.setGauge("skim", p, p >= SKIM[0] && p <= SKIM[1] ? "sweet" : p > SKIM[1] ? "danger" : "");
                     if (!holding) {
                         r.skim = 0;
@@ -967,7 +986,10 @@ export class TrackRace extends SportEvent {
                     } else if (p > SKIM[1]) {
                         r.skim = 0;
                         r.ribbon?.hideGauge("skim");
-                        this._knock(r, false);
+                        // the trail knee hangs: the barrier goes when it gets there
+                        r.a.anim.params.aux = 1;
+                        r.clipAt = Math.max(r.dist, EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing + SHIN_TRAIL);
+                        r.clipHard = false;
                         g.hud.popup(`${this._tag(r)}DRAGGED IT!`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 52, TONE.bad);
                     }
                 }
@@ -1001,7 +1023,7 @@ export class TrackRace extends SportEvent {
                     if (r.dist > 60) v *= 1 + fin * 0.014;
                     v *= r.stumble > 0 ? 0.6 : 1;
                     v *= this._packDrama(r);
-                    // the Showboat celebrates before the line whenever she's clear
+                    // the Showboat celebrates before the line whenever they're clear
                     if (r.c.rival?.showboat && !this._hurdles) {
                         const rest = this._runners.filter((o) => o !== r && !o.dq);
                         const lead = rest.length ? r.dist - Math.max(...rest.map((o) => o.dist)) : 0;
@@ -1040,7 +1062,13 @@ export class TrackRace extends SportEvent {
             const H = EVENTS_LAYOUT.hurdles;
             if (r.next < H.count) {
                 const hd = H.first + r.next * H.spacing;
-                if (!r.jumping && r.dist >= hd - 0.25) {
+                if (r.clipAt >= 0) {
+                    if (r.dist >= r.clipAt) {
+                        r.clipAt = -1;
+                        this._knock(r, r.clipHard);
+                        r.next++;
+                    }
+                } else if (!r.jumping && r.dist >= hd - 0.25) {
                     this._knock(r, true);
                     r.next++;
                 } else if (r.jumping && r.dist > hd + 0.3) {
@@ -1078,11 +1106,16 @@ export class TrackRace extends SportEvent {
         a.anim.params.speed = clamp(r.speed / 10.5, 0, 1) * (1 - drive * 0.2) + drive * 0.35;
         if (r.jumping) {
             const p = clamp((r.dist - r.jumpFrom) / r.jumpLen, 0, 1);
-            a.anim.params.amount = p;
-            a.position.y = Math.sin(p * Math.PI) * (r.skim >= 1 ? 0.34 : 0.42);
+            // the top of the arc sits over the bar, wherever the take-off was
+            const pa = r.jumpApex;
+            const u = p < pa ? (0.5 * p) / pa : 0.5 + (0.5 * (p - pa)) / (1 - pa);
+            a.anim.params.amount = u;
+            r.jumpLift += ((r.skim >= 1 ? SKIM_LIFT : CLEAR_LIFT) - r.jumpLift) * (1 - Math.exp(-dt * 25));
+            a.position.y = Math.sin(u * Math.PI) * r.jumpLift;
             if (p >= 1) {
                 r.jumping = false;
                 a.position.y = 0;
+                a.anim.params.aux = 0;
                 if (this._hurdles && r.c.isPlayer) {
                     r.cadence = 0;
                     r.landStep = Math.floor(r.stride!.steps);
@@ -1231,16 +1264,22 @@ export class TrackRace extends SportEvent {
         r.jumping = true;
         r.jumpFrom = r.dist;
         r.jumpLen = 3.5;
+        r.jumpApex = 0.5;
+        r.clipAt = -1;
+        r.clipHard = false;
         r.skim = r.c.isPlayer && this._hurdles ? 1 : 0;
+        r.jumpLift = r.skim ? SKIM_LIFT : CLEAR_LIFT;
         r.skimErr = 9;
         r.a.anim.params.side = r.lane % 2 ? 1 : -1;
         r.a.anim.params.amount = 0;
+        r.a.anim.params.aux = 0;
         r.a.play("hurdle", { fade: 0.08 });
         r.a.squash(0.1);
         if (r.next >= H.count) return;
         const hd = H.first + r.next * H.spacing;
         const err = r.dist - (hd - 2.0);
         const g = this.game;
+        const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
         if (r.c.isPlayer && this._hurdles) {
             r.ribbon?.gauge("skim", "Skim", [
                 [SKIM[0], SKIM[1], "sweet"],
@@ -1248,7 +1287,6 @@ export class TrackRace extends SportEvent {
             ]);
             // the 3-stride rhythm: land, three strides, up. Real hurdlers never break it
             if (r.cadence >= 0) {
-                const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
                 if (r.cadence === 3) {
                     r.rhythm++;
                     r.stride!.speed *= 1.012;
@@ -1269,11 +1307,13 @@ export class TrackRace extends SportEvent {
             r.ribbon?.pips(null);
         }
         r.skimErr = BOT_SKIM === 2 && r.c.isPlayer ? 1 : Math.abs(err) / g.hype.windowFor(r.c);
+        const clean = hd >= r.dist + 0.7 && hd <= r.dist + 2.9;
+        if (clean) r.jumpApex = clamp((hd - r.dist - (HEEL_REACH - KNEE_TRAIL) / 2) / r.jumpLen, 0.2, 0.7);
         if (Math.abs(err) <= 0.38 * g.hype.windowFor(r.c)) {
             if (this.isP1(r.c)) this.bump("perfectHurdles");
             g.hype.add(0.7, r.c);
             if (r.c.isPlayer) {
-                g.hud.popup("PERFECT!", 50, 55, TONE.great);
+                g.hud.popup(`${this._tag(r)}PERFECT!`, px, 55, TONE.great);
                 g.audio.perfect();
                 g.impact("light");
                 g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 1.2, 0)), 12, 0.3);
@@ -1281,18 +1321,22 @@ export class TrackRace extends SportEvent {
                 r.stride!.boost(0.1);
             }
             r.speed *= 1.01;
-        } else if (hd < r.dist + 0.7 || hd > r.dist + 2.9) {
-            // the barrier is inside the take-off/landing zone: clip it
+        } else if (!clean) {
+            // the barrier is inside the take-off/landing zone: it goes down when the lead heel (too close)
+            // or the trail knee (too early) reaches it
             if (hd >= r.dist - 0.25 && hd <= r.dist + 3.6) {
-                this._knock(r, false);
-                r.next++;
+                r.clipAt = hd < r.dist + 1.5 ? Math.max(r.dist, hd - HEEL_REACH) : Math.min(hd + KNEE_TRAIL, r.dist + r.jumpLen);
+                if (r.skim) {
+                    r.skim = 0;
+                    r.ribbon?.hideGauge("skim");
+                }
             } else if (r.c.isPlayer) {
-                g.hud.popup("TOO EARLY", 50, 55, TONE.warn);
+                g.hud.popup(`${this._tag(r)}TOO EARLY`, px, 55, TONE.warn);
                 r.stride!.speed *= 0.93;
                 r.stride!.boost(-0.1);
             }
         } else if (r.c.isPlayer) {
-            g.hud.popup("GOOD", 50, 55, TONE.good);
+            g.hud.popup(`${this._tag(r)}GOOD`, px, 55, TONE.good);
         }
     }
 
@@ -1303,6 +1347,7 @@ export class TrackRace extends SportEvent {
     private _skim(r: Runner): void {
         const g = this.game;
         if (r.stumble > 0 || r.next >= EVENTS_LAYOUT.hurdles.count) return;
+        const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
         if (r.skimErr <= 0.26) {
             r.speed *= 1.035;
             r.dist += 0.3; // the flat clearance gains real ground (about 0.04 s a barrier)
@@ -1315,15 +1360,17 @@ export class TrackRace extends SportEvent {
                 this.bump("skims");
                 g.replay.mark("SKIMMED IT", { cam: "close", slow: 0.3 });
             }
-            g.hud.popup("SKIMMED!", 50, 52, TONE.great);
+            g.hud.popup(`${this._tag(r)}SKIMMED!`, px, 52, TONE.great);
             g.audio.perfect();
             g.impact("medium", { stop: false });
             g.fx.burst("sparkle", r.a.position.add(new Vector3(0, 0.6, 0)), 18, 0.35);
             g.commentary.say(g.commentary.pick(["Skimmed it! Barely a gap!", "That barrier hardly noticed.", "Low and flat. Lovely."]), 3);
         } else {
-            this._knock(r, true);
-            g.hud.popup("TOO GREEDY!", 50, 52, TONE.bad);
-            g.commentary.say(g.commentary.pick(["Too greedy! The hurdle wins.", "He wanted it flat. The hurdle disagreed."]), 3);
+            r.a.anim.params.aux = 1;
+            r.clipAt = Math.max(r.dist, EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing + SHIN_TRAIL);
+            r.clipHard = true;
+            g.hud.popup(`${this._tag(r)}TOO GREEDY!`, px, 52, TONE.bad);
+            g.commentary.say(g.commentary.pick(["Too greedy! The hurdle wins.", "Wanted it flat. The hurdle disagreed."]), 3);
         }
     }
 
@@ -1341,7 +1388,7 @@ export class TrackRace extends SportEvent {
             r.stride!.rattle(crash);
             g.audio.clank();
             g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
-            g.hud.popup(crash ? "OUCH!" : "CLIPPED!", 50, 55, TONE.bad);
+            g.hud.popup(`${this._tag(r)}${crash ? "OUCH!" : "CLIPPED!"}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
             g.impact(crash ? "medium" : "light");
         }

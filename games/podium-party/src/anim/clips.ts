@@ -397,8 +397,9 @@ export const CLIPS = {
             const lead: Side = p.side >= 0 ? "L" : "R";
             const trail: Side = lead === "L" ? "R" : "L";
             leg(o, lead, 0.6 + 1.0 * e, 0.9 * (1 - e) + 0.1, -0.2 * e);
-            // trail leg comes around the side, knee high
-            leg(o, trail, -0.3 + 0.7 * smooth(seg(f, 0.3, 1)), 1.6 * e + 0.3, 0.2, 0.9 * e, -0.4 * e);
+            // trail leg comes around the side, knee high; aux = 1: held too long, it hangs and drags the bar
+            const drag = clamp01(p.aux);
+            leg(o, trail, -0.3 + 0.7 * smooth(seg(f, 0.3, 1)) * (1 - 0.6 * drag), (1.6 * e + 0.3) * (1 - 0.55 * drag), 0.2, 1.25 * e * (1 - drag), -0.4 * e);
             hipsRest(o, 0, 0.0, 0, 0.1 + 0.25 * e, 0.15 * e * (lead === "L" ? -1 : 1));
             torso(o, 0.25 + 0.45 * e, 0.1 + 0.2 * e, -0.2 - 0.2 * e, -0.15 - 0.15 * e);
             // opposite arm reaches for the lead toe
