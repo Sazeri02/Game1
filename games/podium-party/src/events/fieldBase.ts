@@ -30,6 +30,13 @@ const BOT_RETAKE = new URLSearchParams(location.search).get("retake") === "1";
 export abstract class FieldEvent extends SportEvent {
     /** The human who is up (their row is the focus of the collapsed standings). */
     private _up: Competitor | null = null;
+    /** Whoever is on the runway or in the circle: the bench turns its heads to follow them. */
+    private _watching: Competitor | null = null;
+
+    private _watch(c: Competitor | null): void {
+        this._watching = c;
+        if (!c) for (const o of this.field) this.ath(o).lookAt(null);
+    }
     protected readonly marks = new Map<string, number[]>();
     protected rounds = 3;
     protected round = 0;
@@ -143,6 +150,11 @@ export abstract class FieldEvent extends SportEvent {
         this.lines?.update(realDt);
         if (this._ghost?.mesh.isEnabled()) this._placeGhost(this.time - this._flightT0);
         if (this._pip?.until && this.time > this._pip.until) this._closePip();
+        const up = this._watching;
+        if (up) {
+            const head = this.ath(up).position.add(new Vector3(0, 1.1, 0));
+            for (const c of this.field) if (c !== up) this.ath(c).lookAt(head);
+        }
     }
 
     /** Lines, ghost and picture-in-picture away (from the event's dispose). */
@@ -360,7 +372,7 @@ export abstract class FieldEvent extends SportEvent {
             g.audio.blip(spec.id === "record" ? 1.6 : spec.id === "leader" ? 1.35 : 1.15);
             if (!c.isPlayer) continue;
             const text = spec.id === "record" ? "Past the record!" : spec.id === "leader" ? "Past the leader!" : "Past your best!";
-            g.hud.popup(text, 50, spec.id === "record" ? 40 : spec.id === "leader" ? 46 : 52, spec.color);
+            g.hud.popup(text, 50, spec.id === "record" ? 26 : spec.id === "leader" ? 31 : 36, spec.color);
             g.audio.cheer(spec.id === "record" ? 1.2 : 0.7, 1.6);
             g.stadium.crowd.cheer(spec.id === "record" ? 1.2 : 0.7, 0.3);
         }
@@ -404,7 +416,9 @@ export abstract class FieldEvent extends SportEvent {
             for (const rv of live) {
                 this.prepareLines(rv);
                 if (this.lines) this._startPip(rv);
+                this._watch(rv);
                 const v = await this._watchRival(() => this.attempt(rv, true));
+                this._watch(null);
                 // a foul never flew: no inset
                 if (this._pip?.obs) this._closePip();
                 this._callMark(rv, v);
@@ -421,6 +435,7 @@ export abstract class FieldEvent extends SportEvent {
                 this._up = me;
                 this.showBoard();
                 this.game.hud.standingsCompact(true);
+                this._watch(me);
                 let v = await this.attempt(me, false);
                 if (await this._offerRetake(me, v)) {
                     // a clean take: fresh lines and the ghost back on its mark
@@ -430,6 +445,7 @@ export abstract class FieldEvent extends SportEvent {
                 this._callMark(me, v);
                 this.addMark(me, v);
                 this._up = null;
+                this._watch(null);
                 this.game.hud.standingsCompact(false);
                 this.showBoard();
                 await this.replayAttempt(me, v);

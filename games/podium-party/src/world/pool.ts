@@ -112,8 +112,9 @@ class WaterPlugin extends MaterialPluginBase {
                     vec3 V = normalize(vEyePosition.xyz - vPositionW);
                     float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
                     color.rgb = mix(color.rgb, vec3(0.93, 0.95, 0.92), fres * 0.55);
-                    float glint = waterNet(vPositionW.xz * vec2(0.35, 0.6), waterTime * 0.8, 0.05);
-                    color.rgb += vec3(1.0, 0.97, 0.88) * glint * (0.12 + 0.55 * sunAmt);
+                    // a soft sheen, not a bright net: the surface lies over the swimmers' limbs
+                    float glint = waterNet(vPositionW.xz * vec2(0.35, 0.6), waterTime * 0.8, 0.035);
+                    color.rgb += vec3(1.0, 0.97, 0.88) * glint * (0.04 + 0.16 * sunAmt);
                     #else
                     float net = waterNet(vPositionW.xz * 0.55, waterTime * 0.7, 0.085);
                     color.rgb = mix(color.rgb, vec3(1.0, 0.99, 0.92), net * (0.22 + 0.55 * sunAmt));

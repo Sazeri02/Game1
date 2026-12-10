@@ -464,6 +464,8 @@ export class Game {
             if (id === "swim" || id === "dive") a.setKit("aquatic", { cap: id === "swim" });
             else if (id === "archery") a.setKit("archery");
             else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" });
+            // party players wear their seat mark (P1 disc, P2 triangle) on the bib and the cap
+            a.setSeat(this.party && c.playerIndex ? c.playerIndex : 0);
             a.setBib(bibNumber(c));
         }
         const ev = createEvent(id, this, field);

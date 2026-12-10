@@ -551,7 +551,8 @@ export class Stadium {
             128,
             (ctx, w, h) => {
                 ctx.clearRect(0, 0, w, h);
-                ctx.strokeStyle = "rgba(93,88,116,0.95)";
+                // pale cord: a dark javelin shaft or hammer wire crossing the cage in the distance stays readable
+                ctx.strokeStyle = "rgba(236,229,212,0.95)";
                 ctx.lineWidth = 2;
                 for (let i = 0; i <= 4; i++) {
                     ctx.beginPath();
@@ -575,7 +576,10 @@ export class Stadium {
         netMat.alphaCutOff = 0.35;
         netMat.backFaceCulling = false;
         netMat.specularColor = new Color3(0, 0, 0);
-        netMat.emissiveColor = new Color3(0.45, 0.42, 0.5);
+        // unlit: the cord keeps its pale print from inside the cage and from across the field
+        netMat.disableLighting = true;
+        netMat.diffuseColor = new Color3(1, 1, 1);
+        netMat.emissiveColor = new Color3(0.08, 0.08, 0.08);
         const cage = new GeoBuilder();
         const open = (34.92 / 2 + 8) * (Math.PI / 180);
         const segs = 18;

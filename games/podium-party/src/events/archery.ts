@@ -1,4 +1,6 @@
-import { Mesh, Quaternion, TransformNode, Vector3 } from "../engine/babylon";
+import { CreatePlane, Mesh, Quaternion, TransformNode, Vector3 } from "../engine/babylon";
+import { toonMaterial } from "../engine/toon";
+import { hex } from "../world/geo";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
@@ -113,6 +115,14 @@ export class Archery extends SportEvent {
             t.rotation.y = -Math.PI / 2;
             this._targets.push(t);
         }
+        // a plain backstop behind the boards: in the scope the face reads against one calm tone,
+        // not the crowd (the pennants stay in front of it)
+        const back = CreatePlane("archeryBackstop", { width: 16, height: 5.4 }, g.scene);
+        back.position.set(AR.targetX + 2.6, 2.7, AR.z);
+        back.rotation.y = Math.PI / 2;
+        back.material = toonMaterial(g.scene, "backstop", { color: hex("#5c7d77"), rim: 0, backFaceCulling: false });
+        back.isPickable = false;
+        this._targets.push(back);
         this._bow = buildBow(g.scene);
         // pennants on the target stands (in the scope) and down both sides of the range
         const spots: { x: number; z: number; h: number; scale?: number }[] = [-1, 0, 1].map((i) => ({ x: AR.targetX + 0.4, z: AR.z + i * 3.2 + 0.85, h: 2.75 }));
@@ -299,6 +309,12 @@ export class Archery extends SportEvent {
         g.hud.stamp("Time", { sub: "The clock ran out: that arrow scores a miss", tone: TONE.bad, ms: 1800 });
         g.audio.aww();
         if (this._archer) this._archer.anim.params.amount = 0;
+        // the arrow never left the string: put it back in the quiver
+        if (s.arrow) {
+            this._arrows.splice(this._arrows.indexOf(s.arrow), 1);
+            s.arrow.dispose();
+            s.arrow = null;
+        }
     }
 
     private _windHud(w: { x: number; y: number }): void {
@@ -508,10 +524,26 @@ export class Archery extends SportEvent {
         const nock = this._shot && (this._shot.phase === "draw" || this._shot.phase === "aim") ? hand : top.add(bot).scale(0.5).add(new Vector3(-0.05, 0, 0));
         place(bow.stringTop, top, nock);
         place(bow.stringBottom, bot, nock);
+        // an arrow sits on the string from the set-up through the whole draw, its shaft through the
+        // bow's window towards the target; the same shaft is the one that flies
+        const s = this._shot;
+        if (s && (s.phase === "ready" || s.phase === "draw" || s.phase === "aim")) {
+            if (!s.arrow) {
+                s.arrow = buildArrow(this.game.scene);
+                s.arrow.rotationQuaternion = Quaternion.Identity();
+                this._arrows.push(s.arrow);
+            }
+            s.arrow.position.copyFrom(nock);
+            const d = a.worldPos("gripL").add(new Vector3(0, 0.03, 0)).subtract(nock);
+            if (d.x < 0.1) d.set(1, 0, 0);
+            Quaternion.RotationYawPitchRollToRef(Math.atan2(-d.z, d.x), 0, Math.atan2(d.y, Math.hypot(d.x, d.z)), s.arrow.rotationQuaternion!);
+        }
     }
 
     private _loose(s: Shot, a: Athlete, sw: { x: number; y: number }): void {
         const g = this.game;
+        // the nocked shaft, on the string at full draw: it leaves from there
+        this._updateString(a);
         s.phase = "flight";
         s.t = 0;
         s.showtime = g.hype.active;
@@ -528,11 +560,7 @@ export class Archery extends SportEvent {
         }
         s.impact.x = s.aim.x + sw.x + (s.wind.x - s.windage) * DRIFT + noise() * jitter;
         s.impact.y = s.aim.y + sw.y + s.wind.y * DRIFT + noise() * jitter;
-        const arrow = buildArrow(g.scene);
-        arrow.rotationQuaternion = Quaternion.Identity();
-        s.arrow = arrow;
-        this._arrows.push(arrow);
-        s.from = a.worldPos("gripL");
+        s.from = s.arrow ? s.arrow.position.clone() : a.worldPos("gripL");
         s.to = this._targetPos.add(new Vector3(-0.12, s.impact.y, -s.impact.x));
         a.anim.params.amount = 0.2;
         a.squash(0.06);

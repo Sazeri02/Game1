@@ -1,5 +1,5 @@
 // Character lineup rendered through the game's real renderer (print pass, toon materials, sun).
-// ?n=6&view=front|close|three|side&clip=idle&expr=neutral&seed=1&heading=0
+// ?n=6&view=front|close|three|side&clip=idle&expr=neutral&seed=1&heading=0&seat&goggles
 import { Color3, CreateGround, Vector3 } from "../src/engine/babylon";
 import { toonMaterial } from "../src/engine/toon";
 import { Renderer } from "../src/core/renderer";
@@ -38,6 +38,9 @@ for (let i = 0; i < n; i++) {
     if (kit) a.setKit(kit as any, { glove: params.has("glove"), chalk: params.has("chalk"), cap: !params.has("nocap") });
     const hands = (params.get("hands") ?? "").split(",").filter(Boolean);
     if (hands.length) a.setHands(hands[i % hands.length] as any);
+    // &seat: alternate P1 / P2 seat marks; &goggles: race goggles down (aquatic kit with a cap)
+    if (params.has("seat")) a.setSeat(((i % 2) + 1) as 1 | 2);
+    if (params.has("goggles")) a.setGoggles(true);
     if (!kit || kit === "track") a.setBib(String(100 + i * 37));
     const exprs = (params.get("exprs") ?? "").split(",").filter(Boolean);
     if (exprs.length) a.setExpression(exprs[i % exprs.length] as any);

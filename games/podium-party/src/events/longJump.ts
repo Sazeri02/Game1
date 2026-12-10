@@ -76,7 +76,8 @@ export class LongJump extends FieldEvent {
         this.lines = new FieldLines(this.game.scene, {
             width: 0.1,
             points: (d) => [new Vector3(LJ.boardX + d, 0.07, LJ.z - half), new Vector3(LJ.boardX + d, 0.07, LJ.z + half)],
-            label: (d) => ({ pos: new Vector3(LJ.boardX + d, 0.3, LJ.z + half + 0.55), size: 0.4 }),
+            // the boards stand beyond the pit, so the jumper lands in front of them, never behind
+            label: (d) => ({ pos: new Vector3(LJ.boardX + d, 0.3, LJ.z - half - 0.55), size: 0.4 }),
         });
         this.placeBench();
         for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "LONG JUMP", "FINAL", this.info.color);
@@ -318,17 +319,17 @@ export class LongJump extends FieldEvent {
         g.replay.mark(u < GOOD ? "SAT DOWN EARLY" : u < PERFECT ? "LEGS OUT" : u <= 0.97 ? "LEGS OUT!" : "", { cam: "lead", slow: 0.3 });
         if (u < GOOD) {
             j.reachBonus = -0.28;
-            g.hud.popup("Sat down early!", 50, 62, TONE.bad);
+            g.hud.popup("Sat down early!", 50, 30, TONE.bad);
             g.audio.aww();
             j.a.setExpression("wince", 1.2);
             g.commentary.say(g.commentary.pick(["Sat down in mid-air! The sand is not impressed.", "Legs out far too soon.", "That was a very early landing."]), 3);
         } else if (u < PERFECT) {
             j.reachBonus = 0.1 * (0.55 + 0.45 * j.hitch);
-            g.hud.popup("Legs out", 50, 62, TONE.good);
+            g.hud.popup("Legs out", 50, 30, TONE.good);
         } else if (u <= 0.97) {
             // without the hitch-kick the body rotates forward and the legs cannot come up far
             j.reachBonus = 0.3 * (0.55 + 0.45 * j.hitch) + (j.hitch >= 1 ? 0.06 : 0);
-            g.hud.popup(j.hitch >= 1 ? "HITCH-KICK, LEGS OUT!" : "LEGS OUT!", 50, 62, TONE.great);
+            g.hud.popup(j.hitch >= 1 ? "HITCH-KICK, LEGS OUT!" : "LEGS OUT!", 50, 30, TONE.great);
             g.audio.perfect();
             g.impact("light");
             j.a.squash(0.18);
@@ -520,7 +521,7 @@ export class LongJump extends FieldEvent {
     private _pin(j: Jump): void {
         const s = this.game.scene;
         const pole = CreateCylinder("pin", { diameter: 0.03, height: 0.5, tessellation: 5 }, s);
-        pole.position.set(j.landX - 0.05, 0.25, LJ.z + LJ.pitWidth / 2 + 0.15);
+        pole.position.set(j.landX - 0.05, 0.25, LJ.z - LJ.pitWidth / 2 - 0.15);
         pole.material = toonMaterial(s, "steel", { color: hex("#5d5874") });
         const flag = CreatePlane("pinFlag", { width: 0.22, height: 0.15, sideOrientation: Mesh.DOUBLESIDE }, s);
         flag.parent = pole;

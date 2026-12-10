@@ -18,3 +18,11 @@ export const TONE = {
     p1: PALETTE.vermilion,
     p2: PALETTE.cobalt,
 } as const;
+
+/** Party seat marks, matching the bib and cap prints: P1 a disc, P2 a triangle (shape reads in monochrome). */
+export const SEAT_MARK = ["", "●", "▲"] as const;
+
+/** "●P1" / "▲P2": the seat mark and name used wherever a party player is labelled. */
+export function seatTag(seat: number | undefined): string {
+    return seat === 1 || seat === 2 ? `${SEAT_MARK[seat]}P${seat}` : "";
+}

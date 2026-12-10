@@ -4,7 +4,7 @@ import type { Game } from "../game/game";
 import { flagDataUrl, shortName } from "../game/nations";
 import { NOTES } from "../game/notes";
 import { Drill, DRILLS } from "../game/warmup";
-import { TONE } from "../ui/tone";
+import { TONE, seatTag } from "../ui/tone";
 import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 import type { Controls } from "../core/input";
 
@@ -94,7 +94,7 @@ export abstract class SportEvent {
         const party = this.game.party && c.isPlayer;
         this.game.hud.prompt(
             keys.map((key) => map[key] ?? key),
-            party ? `P${c.playerIndex}: ${raw ? text : text.replace(/\bSPACE\b/g, k.action)}` : text
+            party ? `${seatTag(c.playerIndex)}: ${raw ? text : text.replace(/\bSPACE\b/g, k.action)}` : text
         );
     }
 
@@ -319,7 +319,7 @@ export abstract class SportEvent {
             el.append(cap);
         }
         const t = document.createElement("span");
-        t.textContent = `P${n}: ${text.replace(/\bSPACE\b/g, k.action)}`;
+        t.textContent = `${seatTag(n)}: ${text.replace(/\bSPACE\b/g, k.action)}`;
         el.append(t);
         this.game.hud.custom(`prompt${n}`, el);
     }

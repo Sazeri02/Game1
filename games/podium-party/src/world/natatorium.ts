@@ -44,6 +44,7 @@ const C = {
     soffit: hex("#f3eadb"),
     ink: hex(PALETTE.ink),
     steel: hex("#4b4560"),
+    mullion: hex("#e4e2da"),
     tile: hex("#e8dcc2"),
     paper: hex(PALETTE.paper),
     teal: hex(PALETTE.teal),
@@ -137,8 +138,9 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             g.box(0, (ringBottom + valleyY) / 2, z, 2 * HX + 1, valleyY - ringBottom, 1.1, C.concrete);
             g.box(0, ringBottom + 0.12, z - side * 0.56, 2 * HX, 0.24, 0.04, C.concreteDark);
             // mullions and transoms: their own mesh, inked as a hairline (busy behind a diver)
-            for (let x = -HX + 1.1; x < HX; x += 2.2) mull.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.steel);
-            for (const y of [13.6, 17.6]) mull.box(0, y, z, 2 * HX, 0.16, 0.24, C.steel);
+            // pale frames close to the sky's value, so a diver in the tuck is never read against a grid
+            for (let x = -HX + 1.1; x < HX; x += 2.2) mull.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.mullion);
+            for (const y of [13.6, 17.6]) mull.box(0, y, z, 2 * HX, 0.16, 0.24, C.mullion);
             // deep concrete fins outside the glass, on the valley lines
             for (let k = 0; k <= Math.round((2 * HX) / period); k++) {
                 const x = -HX + k * period;
@@ -165,7 +167,7 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         meshes.push(m);
         casters.push(m);
         const mm = mull.build("hallMullions", scene, toonMaterial(scene, "hallMullion", { rim: 0.04 }), { flat: true });
-        mm.metadata = { inkWeight: INK_WEIGHT.thin, clutter: true };
+        mm.metadata = { inkWeight: INK_WEIGHT.hairline, clutter: true };
         meshes.push(mm);
         casters.push(mm);
         // the glass itself: a faint tint, not a caster (the sun comes through it)
@@ -178,7 +180,7 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             const d = glass.vertex(-HX, ringBottom, z);
             glass.quad(a, b, c, d);
         }
-        const gm = glass.build("hallGlass", scene, toonMaterial(scene, "hallGlass", { color: hex("#bfe3ea"), alpha: 0.16, backFaceCulling: false, unlit: true }));
+        const gm = glass.build("hallGlass", scene, toonMaterial(scene, "hallGlass", { color: hex("#e8eff0"), alpha: 0.42, backFaceCulling: false, unlit: true }));
         gm.metadata = { noInk: true };
         gm.alphaIndex = 5;
         meshes.push(gm);

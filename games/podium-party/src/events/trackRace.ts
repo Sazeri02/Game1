@@ -11,7 +11,7 @@ import { buildHurdle, buildStartingBlock } from "../world/props";
 import { SportEvent, clamp, difficultyFactor, noise, pureRacing, runStrideLength } from "./base";
 import { StrideRunner, type StrideEvent } from "./stride";
 import { StrideRibbon } from "../ui/stride";
-import { TONE } from "../ui/tone";
+import { SEAT_MARK, TONE, seatTag } from "../ui/tone";
 import { trait } from "../game/rivals";
 
 /** Seconds of head-to-head margin the booth will still quote in hundredths (see Commentary.margin). */
@@ -123,7 +123,7 @@ export class TrackRace extends SportEvent {
     }
 
     private _tag(r: Runner): string {
-        return this.game.party && r.c.playerIndex ? `P${r.c.playerIndex} ` : "";
+        return this.game.party && r.c.playerIndex ? `${seatTag(r.c.playerIndex)} ` : "";
     }
 
     protected setup(): void {
@@ -284,7 +284,8 @@ export class TrackRace extends SportEvent {
             r.a.play(r.c.isPlayer ? "wave" : Math.random() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
             r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
             r.a.lookAt(g.cam.position.clone());
-            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, this.introNote(r.c));
+            const seat = g.party ? r.c.playerIndex : undefined;
+            hud.lowerThird(seat ? `${SEAT_MARK[seat]} ${r.lane}` : String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, this.introNote(r.c), seat ? (seat === 2 ? TONE.p2 : TONE.p1) : undefined);
             g.audio.blip(0.8);
             let t = 0;
             await this.until(() => {
@@ -726,7 +727,7 @@ export class TrackRace extends SportEvent {
                 const el = document.createElement("div");
                 el.className = `prompt p${n}`;
                 el.style.left = n === 1 ? "25%" : "75%";
-                el.innerHTML = `<span><span class="keycap">${k.left}</span><span class="keycap">${k.right}</span><span class="keycap">${k.action}</span></span><span>P${n}: ${text}</span>`;
+                el.innerHTML = `<span><span class="keycap">${k.left}</span><span class="keycap">${k.right}</span><span class="keycap">${k.action}</span></span><span>${seatTag(n)}: ${text}</span>`;
                 g.hud.custom(`prompt${n}`, el);
             }
         } else {

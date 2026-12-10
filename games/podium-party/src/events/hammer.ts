@@ -282,11 +282,12 @@ export class Hammer extends FieldEvent {
 
     private _cageShot(s: Spin): { position: Vector3; target: Vector3; fov: number } {
         const k = clamp(s.omega / 16, 0, 1);
-        // each greedy turn pushes the lens in through the cage mouth, lower and wider
+        // each greedy turn pushes the lens in, lower and wider
         const e = s.phase === "flight" ? 0 : s.extra;
-        const pos = new Vector3(HM.x + 6.6 + k - 1.2 * e, 2.3 + k * 0.5 - 0.4 * e, HM.z + 2.2 - 0.6 * e);
-        // look back into the cage through its open side
-        return { position: pos, target: new Vector3(HM.x - 0.2, 1.0 + 0.05 * e, HM.z - 0.2), fov: 0.74 + k * 0.08 + 0.07 * e };
+        // out on the sector's axis, clear of the cord: the cage mouth frames the thrower, the poles
+        // stand at the edges, and both sector lines and the release beam run out under the lens
+        const pos = new Vector3(HM.x + 16 - 2 * e, 5.4 - 0.5 * e, HM.z + 1.2);
+        return { position: pos, target: new Vector3(HM.x + 2.4, 1.0, HM.z + 0.1), fov: 0.44 + k * 0.04 + 0.05 * e };
     }
 
     /** The release beam on the grass: it sweeps with the hammer, lit while it points into the sector. */
@@ -368,7 +369,7 @@ export class Hammer extends FieldEvent {
                             s.pressedThisTurn = true;
                             if (Math.abs(dLow) < PERFECT * g.hype.window) {
                                 s.omega += 3.2;
-                                g.hud.popup("PERFECT!", 50, 50, TONE.great);
+                                g.hud.popup("PERFECT!", 50, 30, TONE.great);
                                 g.audio.perfect();
                                 g.impact("light", { stop: false });
                                 s.perfects++;
@@ -376,11 +377,11 @@ export class Hammer extends FieldEvent {
                                 this.credit(s.c, 0.35);
                             } else if (inWindow) {
                                 s.omega += 2.4;
-                                g.hud.popup("GOOD", 50, 50, TONE.good);
+                                g.hud.popup("GOOD", 50, 30, TONE.good);
                                 g.audio.blip(1.4);
                             } else {
                                 s.omega = Math.max(4, s.omega - 0.6);
-                                g.hud.popup("OFF BEAT", 50, 50, TONE.warn);
+                                g.hud.popup("OFF BEAT", 50, 30, TONE.warn);
                                 g.audio.bad();
                             }
                         }
@@ -487,7 +488,7 @@ export class Hammer extends FieldEvent {
         s.omega = Math.min(s.omega + GREED_BOOST, 17.5 + GREED_BOOST * GREED_MAX);
         // the greed turn has to complete before the next judging window, so the loop counter keeps up
         const tight = Math.abs(dLow) < 0.1;
-        g.hud.popup(tight ? "ONE MORE!" : "GREEDY!", 50, 46, TONE.great);
+        g.hud.popup(tight ? "ONE MORE!" : "GREEDY!", 50, 26, TONE.great);
         g.audio.perfect();
         g.audio.build(s.extra, s.omega / (Math.PI * 2));
         g.audio.boom(s.extra);
@@ -537,7 +538,7 @@ export class Hammer extends FieldEvent {
         g.hud.touch(null);
         if (s.c.isPlayer) {
             const q = Math.abs(dev);
-            g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 55, q < SECTOR_HALF ? TONE.good : TONE.bad);
+            g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 64, q < SECTOR_HALF ? TONE.good : TONE.bad);
             g.impact(q < 0.06 ? "medium" : "light");
             g.replay.mark(q < 0.06 ? "PERFECT RELEASE" : q < SECTOR_HALF ? "RELEASE" : "WIDE!", { cam: "lead", slow: 0.25 });
             g.replay.mark("", { cam: "prop", slow: 0.55, at: 0.35 });

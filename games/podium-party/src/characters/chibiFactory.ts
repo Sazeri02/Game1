@@ -526,29 +526,31 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         }
         case "spiky": {
             cap(0.94, 1.5, 2.42);
-            // three rows of tapered spikes, the front ones kicking up over the brow
-            const spikes: [number, number, number, number][] = [
-                // theta, phi, length, width
-                [0.55, -0.45, 0.15, 0.085],
-                [0.55, 0.0, 0.17, 0.09],
-                [0.55, 0.45, 0.15, 0.085],
-                [0.25, -1.6, 0.17, 0.09],
-                [0.15, 0.4, 0.19, 0.095],
-                [0.25, 1.6, 0.17, 0.09],
-                [0.6, 2.4, 0.16, 0.09],
-                [0.6, -2.4, 0.16, 0.09],
-                [0.55, Math.PI, 0.17, 0.09],
-                [1.0, 1.4, 0.13, 0.08],
-                [1.0, -1.4, 0.13, 0.08],
-                [1.05, 2.4, 0.13, 0.08],
-                [1.05, -2.4, 0.13, 0.08],
-                [1.0, Math.PI, 0.14, 0.08],
+            // broad, flat locks all raked back over the crown, so the profile reads as combed hair
+            // with a sharp back edge (not a ring of thorns); the fringe kicks up off the brow
+            const spikes: [number, number, number, number, number][] = [
+                // theta, phi, length, width, lift (how much the tip rises off the head)
+                [0.62, -0.42, 0.16, 0.12, 0.5],
+                [0.6, 0.0, 0.19, 0.13, 0.55],
+                [0.62, 0.42, 0.16, 0.12, 0.5],
+                [0.3, -0.9, 0.2, 0.13, 0.35],
+                [0.22, 0.0, 0.22, 0.14, 0.4],
+                [0.3, 0.9, 0.2, 0.13, 0.35],
+                [0.55, -1.7, 0.18, 0.12, 0.2],
+                [0.55, 1.7, 0.18, 0.12, 0.2],
+                [0.5, -2.5, 0.17, 0.12, 0.25],
+                [0.5, 2.5, 0.17, 0.12, 0.25],
+                [0.55, Math.PI, 0.17, 0.12, 0.3],
+                [1.0, -1.5, 0.13, 0.1, 0.05],
+                [1.0, 1.5, 0.13, 0.1, 0.05],
+                [1.05, -2.4, 0.13, 0.1, 0.1],
+                [1.05, 2.4, 0.13, 0.1, 0.1],
             ];
-            for (const [theta, phi, len, width] of spikes) {
+            for (const [theta, phi, len, width, lift] of spikes) {
                 const d0 = sph(theta, phi);
-                // up and out, with a little backward rake
-                const sweep = d0.scale(0.8).addInPlace(new Vector3(0, 0.55, -0.18));
-                freeLock(d0, sweep, len, width, width * 0.55, 0.12, hr * 0.88);
+                // mostly backwards, a little up (more at the crown), following the side of the head
+                const sweep = d0.scale(0.45).addInPlace(new Vector3(0, lift, -0.85));
+                freeLock(d0, sweep, len, width, width * 0.42, 0.2, hr * 0.9);
             }
             break;
         }
@@ -789,6 +791,34 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const goggles = bodyPart("goggles", mergeGeometries(gParts.map((q) => q.toNonIndexed())));
         goggles.visible = false;
         joints.head.add(goggles);
+        // the race fit: the strap at eye height over the cap (its front is the nose bridge); the
+        // lenses themselves sit on the eye nodes below
+        const capSide = R * (big ? 1.16 : 1.045);
+        // an ellipse hugging the cap at the sides and back, its front across the bridge of the nose
+        const sx = Math.max(capSide, headShape.surface([1, 0, 0]) + 0.012) + 0.004;
+        const front = headShape.surface([0, 0, 1]) + 0.012;
+        const back = Math.max(capSide, headShape.surface([0, 0, -1]) + 0.012) + 0.004;
+        const sz = (front + back) / 2;
+        const strapGeo = torus(sx, 0.01, 5, 44).place([0, HC.y + 0.012, HC.z + (front - back) / 2], [Math.PI / 2, 0, 0], [1, sz / sx, 1]);
+        const raceStrap = bodyPart("raceStrap", finish(strapGeo, frame));
+        raceStrap.visible = false;
+        joints.head.add(raceStrap);
+        // anchors for a party player's seat mark, printed on both sides of the cap above the ears
+        for (const side of [1, -1]) {
+            const dir = unit(new Vector3(side * 0.9, 0.42, -0.12));
+            const o = new Part(side === 1 ? "capMarkL" : "capMarkR");
+            // the cap's own surface along that direction (its shell bulges over hair and ears)
+            let r = capSide;
+            const P = capGeo.positions;
+            for (let i = 0; i < P.length; i += 3) {
+                const v = new Vector3(P[i] - HC.x, P[i + 1] - HC.y, P[i + 2] - HC.z);
+                const d = v.length();
+                if (d > 0 && Vector3.Dot(v, dir) / d > 0.985) r = Math.max(r, d);
+            }
+            o.position.copyFrom(dir.scale(r + 0.022).addInPlace(HC));
+            o.rotationQuaternion.copyFrom(fromTo(new Vector3(0, 0, 1), dir));
+            joints.head.add(o);
+        }
     }
     {
         const m = bodyPart("headSkinMesh", headSkin, { kind: "skin" });
@@ -841,6 +871,15 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         closed.visible = false;
         eye.add(closed);
 
+        // race goggles: a tinted lens in a dark rim over each eye, down for the swim only
+        {
+            const rg = new Part(side === 1 ? "raceGogglesL" : "raceGogglesR");
+            rg.add(decal(torus(0.058, 0.012, 6, 20), faceMat("#2a2440"), 0, 0, 0.02));
+            rg.add(decal(ellipsoid(0.056, 0.056, 0.01, 16, 8), faceMat("#3a8fc4"), 0, 0, 0.022));
+            rg.add(decal(ellipsoid(0.016, 0.01, 0.003, 8, 4), glintMat, side * 0.02, 0.026, 0.032).turn(0, 0, -0.5));
+            rg.visible = false;
+            eye.add(rg);
+        }
         // shades: dark lenses over each eye (the face behind them stays expressive via brows/mouth)
         if (app.accessory === "shades") {
             const shades = new Part("eyewear");

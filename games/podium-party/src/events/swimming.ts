@@ -9,7 +9,7 @@ import { POOL, poolLaneZ, type Pool } from "../world/pool";
 import { SportEvent, clamp, difficultyFactor, noise, pureRacing } from "./base";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
-import { TONE } from "../ui/tone";
+import { TONE, seatTag } from "../ui/tone";
 import { trait } from "../game/rivals";
 
 const IDEAL = 0.44; // seconds between strokes for a perfect rhythm
@@ -102,7 +102,7 @@ export class Swimming extends SportEvent {
     }
 
     private _tag(s: Swimmer): string {
-        return this.game.party && s.c.playerIndex ? `P${s.c.playerIndex} ` : "";
+        return this.game.party && s.c.playerIndex ? `${seatTag(s.c.playerIndex)} ` : "";
     }
 
     /** HUD slot for a human: centred in solo play, left/right halves in party mode. */
@@ -239,6 +239,8 @@ export class Swimming extends SportEvent {
             s.a.anim.params.amount = 0;
             s.a.play("dive", { fade: 0.5 });
             s.a.setExpression("determined");
+            // goggles down over the eyes for the race
+            s.a.setGoggles(true);
         }
         const humans = this._humans.filter((h) => h.phase === "block");
         const z = humans.length ? humans.reduce((a, h) => a + poolLaneZ(h.lane), 0) / humans.length : 0;
@@ -788,6 +790,8 @@ export class Swimming extends SportEvent {
         void dt;
         s.phase = "done";
         this._finishOrder.push(s);
+        // goggles back up on the cap: the face is free to react to the board
+        s.a.setGoggles(false);
         const place = this._finishOrder.length;
         g.fx.burst("splash", new Vector3(POOL.startX + 0.5, 0.1, poolLaneZ(s.lane)), 30, 0.3);
         g.fx.rings(new Vector3(POOL.startX + 0.6, 0, poolLaneZ(s.lane)), 0.9, 2, 0.9);

@@ -499,7 +499,7 @@ export class Diving extends FieldEvent {
             g.replay.mark(perfect ? "BIG SPRING" : d.power > 0.6 ? "TAKE-OFF" : "LOST THE SPRING", { cam: "close", slow: 0.4, hold: 1.0, core: 0.5 });
             this.stats.bestSpring = Math.max(this.stats.bestSpring ?? 0, d.power);
             if (perfect) {
-                g.hud.popup("Big spring!", 50, 40, TONE.great);
+                g.hud.popup("Big spring!", 50, 72, TONE.great);
                 g.hype.add(0.35);
                 g.audio.perfect();
             }

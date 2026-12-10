@@ -2,7 +2,7 @@ import type { Action, Input } from "../core/input";
 import type { AudioSystem } from "../core/audio";
 import type { EventInfo } from "../game/types";
 import { ICONS, icon, pictogram } from "./icons";
-import { TONE } from "./tone";
+import { TONE, seatTag } from "./tone";
 
 type Child = Node | string | null | undefined | false;
 
@@ -390,7 +390,7 @@ export class Hud {
             const stripe = h(
                 "div",
                 { class: `hud-hype${seat ? ` p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
-                seat ? h("span", { class: "who" }, `P${seat}`) : null,
+                seat ? h("span", { class: "who" }, seatTag(seat)) : null,
                 ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))),
                 h("span", { class: "lbl" }, "Crowd")
             );

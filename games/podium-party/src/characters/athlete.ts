@@ -346,6 +346,9 @@ export class Athlete {
         for (const m of this._feet) m.setEnabled(aquatic);
         this._nodes.get("swimCap")?.setEnabled(capped);
         this._nodes.get("goggles")?.setEnabled(capped);
+        this._goggled = false;
+        for (const n of ["raceStrap", "raceGogglesL", "raceGogglesR"]) this._nodes.get(n)?.setEnabled(false);
+        for (const m of this._capMarks) m.setEnabled(capped && this._seat > 0);
         this._nodes.get("hairMesh")?.setEnabled(!capped);
         this._nodes.get("hairTailMesh")?.setEnabled(!capped);
         this._nodes.get("headwearMesh")?.setEnabled(!aquatic);
@@ -567,6 +570,68 @@ export class Athlete {
 
     private _bib: Mesh | null = null;
     private _bibText = "";
+    private _goggled = false;
+    /** Party seat (1 or 2) printed on the bib and the cap; 0 for everyone else. */
+    private _seat: 0 | 1 | 2 = 0;
+    private readonly _capMarks: Mesh[] = [];
+
+    /** Swim goggles down over the eyes for the race (true) or pushed up on the cap (false). */
+    public setGoggles(down: boolean): void {
+        if (this._kitMode !== "aquatic" || !this._nodes.get("swimCap")?.isEnabled(false)) return;
+        this._goggled = down;
+        this._nodes.get("goggles")?.setEnabled(!down);
+        for (const n of ["raceStrap", "raceGogglesL", "raceGogglesR"]) this._nodes.get(n)?.setEnabled(down);
+    }
+
+    public get goggled(): boolean {
+        return this._goggled;
+    }
+
+    /**
+     * A party player's seat mark: P1 a disc, P2 a triangle, each with its numeral, printed on the
+     * bib and both sides of the swim cap. Shape and numeral both read in shadow and in monochrome.
+     */
+    public setSeat(seat: 0 | 1 | 2): void {
+        if (seat === this._seat) return;
+        this._seat = seat;
+        const scene = this.root.getScene();
+        if (seat && !this._capMarks.length) {
+            for (const n of ["capMarkL", "capMarkR"]) {
+                const tex = new DynamicTexture(`${this.name}-${n}Tex`, { width: 64, height: 64 }, scene, true);
+                // a disc's uvs run the other way up from a plane's: flip both so the numeral reads
+                tex.wrapU = 1;
+                tex.uScale = -1;
+                tex.wrapV = 1;
+                tex.vScale = -1;
+                const mat = toonMaterial(scene, `${this.name}-${n}`, { character: true, halftone: 0, rim: 0, threshold: 0.12 });
+                mat.diffuseTexture = tex;
+                // a round paper sticker on the cap with the mark printed on it
+                const p = CreateDisc(`${this.name}-${n}`, { radius: 0.072, tessellation: 24 }, scene);
+                p.material = mat;
+                p.rotation.y = Math.PI;
+                p.parent = this._nodes.get(n)!;
+                p.isPickable = false;
+                p.metadata = { noInk: true };
+                this._capMarks.push(p);
+            }
+        }
+        for (const m of this._capMarks) {
+            if (seat) {
+                const tex = (m.material as StandardMaterial).diffuseTexture as DynamicTexture;
+                const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+                c.fillStyle = PALETTE.paper;
+                c.fillRect(0, 0, 64, 64);
+                drawSeatMark(c, seat, 32, 34, 25);
+                tex.update(true);
+            }
+            m.setEnabled(!!seat && this._kitMode === "aquatic" && !!this._nodes.get("swimCap")?.isEnabled(false));
+        }
+        if (this._bibText) {
+            const t = this._bibText;
+            this._bibText = "";
+            this.setBib(t);
+        }
+    }
 
     /** Race bib on the chest (null removes it). Printed like the rest of the game's graphics. */
     public setBib(text: string | null): void {
@@ -605,10 +670,18 @@ export class Athlete {
             c.fillRect((i * 128) / n, 0, 128 / n + 1, 12);
         });
         c.fillStyle = PALETTE.ink;
-        c.font = `italic 800 ${text.length > 2 ? 62 : 72}px ${FONT_DISPLAY}`;
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(text, 64, 58);
+        if (this._seat) {
+            // a party player: the seat mark first, the number beside it
+            drawSeatMark(c, this._seat, 34, 56, 27);
+            c.fillStyle = PALETTE.ink;
+            c.font = `italic 800 ${text.length > 2 ? 40 : 54}px ${FONT_DISPLAY}`;
+            c.fillText(text, 94, 58);
+        } else {
+            c.font = `italic 800 ${text.length > 2 ? 62 : 72}px ${FONT_DISPLAY}`;
+            c.fillText(text, 64, 58);
+        }
         c.strokeStyle = PALETTE.ink;
         c.lineWidth = 6;
         c.strokeRect(0, 0, 128, 96);
@@ -878,6 +951,30 @@ export class Athlete {
 }
 
 /** Babylon keeps triangles clockwise; the sculptor emits them counter-clockwise. */
+/** P1: an ink-rimmed vermilion disc; P2: an ink-rimmed cobalt triangle. The numeral sits inside. */
+export function drawSeatMark(c: CanvasRenderingContext2D, seat: 1 | 2, x: number, y: number, r: number): void {
+    c.save();
+    c.beginPath();
+    if (seat === 1) c.arc(x, y, r * 0.86, 0, Math.PI * 2);
+    else {
+        c.moveTo(x, y - r);
+        c.lineTo(x + r * 0.98, y + r * 0.72);
+        c.lineTo(x - r * 0.98, y + r * 0.72);
+        c.closePath();
+    }
+    c.fillStyle = seat === 1 ? PALETTE.vermilion : PALETTE.cobalt;
+    c.fill();
+    c.lineWidth = Math.max(3, r * 0.16);
+    c.strokeStyle = PALETTE.ink;
+    c.stroke();
+    c.fillStyle = PALETTE.paper;
+    c.font = `italic 900 ${Math.round(r * (seat === 1 ? 1.15 : 0.95))}px ${FONT_DISPLAY}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(String(seat), x, y + (seat === 1 ? 1 : r * 0.24));
+    c.restore();
+}
+
 function flipWinding(src: Uint32Array): Uint32Array {
     const out = new Uint32Array(src.length);
     for (let i = 0; i < src.length; i += 3) {
