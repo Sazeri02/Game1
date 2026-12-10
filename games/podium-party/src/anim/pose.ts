@@ -1,6 +1,9 @@
 import { Quaternion, Vector3 } from "../engine/babylon";
 import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT } from "../characters/rig";
 
+/** Floats per limb in Pose.ik: weight, x, y, z, pole, foot pitch. */
+export const IK_STRIDE = 6;
+
 /** Limbs that can be driven by two-bone IK. */
 export const LIMBS = ["legL", "legR", "armL", "armR"] as const;
 export type Limb = (typeof LIMBS)[number];
@@ -22,8 +25,8 @@ const LIMB_JOINTS: Record<Limb, [number, number, number]> = {
 export class Pose {
     public readonly rot = new Float32Array(JOINT_COUNT * 3);
     public readonly hips = new Float32Array(3);
-    /** Per limb: weight, x, y, z (root space), pole hint z. */
-    public readonly ik = new Float32Array(LIMBS.length * 5);
+    /** Per limb: weight, x, y, z (root space), pole hint z, foot pitch (legs: > 0 toes down). */
+    public readonly ik = new Float32Array(LIMBS.length * IK_STRIDE);
 
     public reset(): this {
         this.rot.fill(0);
@@ -62,14 +65,18 @@ export class Pose {
         return this;
     }
 
-    /** Plant a limb end (ankle / wrist) at a root-space position. */
-    public setIK(limb: Limb, weight: number, x: number, y: number, z: number, pole = 1): this {
-        const i = LIMB_INDEX[limb] * 5;
+    /**
+     * Plant a limb end (ankle / wrist) at a root-space position. For a leg, `pitch` tips the
+     * planted foot (> 0 up on the ball with the heel raised, < 0 back on the heel, toes up).
+     */
+    public setIK(limb: Limb, weight: number, x: number, y: number, z: number, pole = 1, pitch = 0): this {
+        const i = LIMB_INDEX[limb] * IK_STRIDE;
         this.ik[i] = weight;
         this.ik[i + 1] = x;
         this.ik[i + 2] = y;
         this.ik[i + 3] = z;
         this.ik[i + 4] = pole;
+        this.ik[i + 5] = pitch;
         return this;
     }
 
@@ -83,14 +90,14 @@ export class Pose {
         for (let i = 0; i < 3; i++) this.hips[i] += (o.hips[i] - this.hips[i]) * t;
         // IK targets: blend positions weighted by which side actually uses them
         for (let l = 0; l < LIMBS.length; l++) {
-            const i = l * 5;
+            const i = l * IK_STRIDE;
             const wa = this.ik[i];
             const wb = o.ik[i];
             const w = wa + (wb - wa) * t;
             if (wa <= 0 && wb > 0) {
-                this.ik.set(o.ik.subarray(i + 1, i + 5), i + 1);
+                this.ik.set(o.ik.subarray(i + 1, i + IK_STRIDE), i + 1);
             } else if (wb > 0) {
-                for (let k = 1; k < 5; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * t;
+                for (let k = 1; k < IK_STRIDE; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * t;
             }
             this.ik[i] = w;
         }
@@ -114,9 +121,9 @@ export class Pose {
             for (let l = 0; l < LIMBS.length; l++) {
                 const w = limbMask[l] * t;
                 if (w <= 0) continue;
-                const i = l * 5;
-                if (this.ik[i] <= 0 && o.ik[i] > 0) this.ik.set(o.ik.subarray(i + 1, i + 5), i + 1);
-                else for (let k = 1; k < 5; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * w;
+                const i = l * IK_STRIDE;
+                if (this.ik[i] <= 0 && o.ik[i] > 0) this.ik.set(o.ik.subarray(i + 1, i + IK_STRIDE), i + 1);
+                else for (let k = 1; k < IK_STRIDE; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * w;
                 this.ik[i] += (o.ik[i] - this.ik[i]) * w;
             }
         }
@@ -225,9 +232,10 @@ export class PoseSolver {
         }
         this._forward(0);
         for (let l = 0; l < LIMBS.length; l++) {
-            const w = pose.ik[l * 5];
+            const i = l * IK_STRIDE;
+            const w = pose.ik[i];
             if (w > 0.001) {
-                this._solveLimb(l, Math.min(1, w), pose.ik[l * 5 + 1], pose.ik[l * 5 + 2], pose.ik[l * 5 + 3], pose.ik[l * 5 + 4]);
+                this._solveLimb(l, Math.min(1, w), pose.ik[i + 1], pose.ik[i + 2], pose.ik[i + 3], pose.ik[i + 4], pose.ik[i + 5]);
             }
         }
     }
@@ -247,7 +255,7 @@ export class PoseSolver {
         }
     }
 
-    private _solveLimb(limbIndex: number, weight: number, tx: number, ty: number, tz: number, poleSign: number): void {
+    private _solveLimb(limbIndex: number, weight: number, tx: number, ty: number, tz: number, poleSign: number, footPitch = 0): void {
         const limb = LIMBS[limbIndex];
         const [j0, j1, j2] = LIMB_JOINTS[limb];
         const isLeg = limbIndex < 2;
@@ -294,12 +302,12 @@ export class PoseSolver {
         Quaternion.RotationYawPitchRollToRef(0, bend * sign, 0, tmpQ);
         Quaternion.SlerpToRef(this.local[j1], tmpQ, weight, this.local[j1]);
         if (isLeg) {
-            // keep the sole flat: foot world rotation = parent hips yaw only
+            // keep the sole flat (foot world rotation = the hips' yaw), or tipped onto heel / ball
             this._forward(j0);
             const hipsYaw = this.world[J.hips];
             // extract yaw of the hips
             const yaw = Math.atan2(2 * (hipsYaw.w * hipsYaw.y + hipsYaw.x * hipsYaw.z), 1 - 2 * (hipsYaw.y * hipsYaw.y + hipsYaw.x * hipsYaw.x));
-            Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, this._ikQ);
+            Quaternion.RotationYawPitchRollToRef(yaw, footPitch, 0, this._ikQ);
             Quaternion.InverseToRef(this.world[j1], tmpQ);
             tmpQ.multiplyToRef(this._ikQ, tmpQ);
             Quaternion.SlerpToRef(this.local[j2], tmpQ, weight, this.local[j2]);

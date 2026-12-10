@@ -1,6 +1,6 @@
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
-import { CELEBRATIONS, DISAPPOINTMENTS, type ClipName } from "../anim/clips";
+import { CELEBRATIONS, DISAPPOINTMENTS, faceplantPitch, type ClipName } from "../anim/clips";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
@@ -1095,7 +1095,8 @@ export class TrackRace extends SportEvent {
                 if (r.c.isPlayer) g.audio.step(1.2);
             }
         } else if (r.speed > 0.3 && !r.posed) {
-            if (r.stumble > 0.25) a.play("stumble", { fade: 0.1 });
+            if (st && st.tumbling > 0) a.play("faceplant", { fade: 0.06 });
+            else if (r.stumble > 0.25) a.play("stumble", { fade: 0.1 });
             else a.play("run", { fade: r.finished ? 0.5 : 0.2 });
         } else if (r.finished && !r.celebrated) {
             r.celebrated = true;
@@ -1160,12 +1161,8 @@ export class TrackRace extends SportEvent {
 
     /** Body pitch for a human runner: a drive lean out of the blocks, or the faceplant. */
     private _pitch(st: StrideRunner): number {
-        if (st.tumbling > 0) {
-            const e = clamp(1 - st.tumbling, 0, 1);
-            const down = clamp(e / 0.28, 0, 1);
-            const up = clamp((e - 0.62) / 0.38, 0, 1);
-            return 1.45 * down * down * (3 - 2 * down) * (1 - up * up * (3 - 2 * up));
-        }
+        // on the same clock as the faceplant clip: hands, chest, push back up
+        if (st.tumbling > 0) return faceplantPitch(clamp(1 - st.tumbling, 0, 1));
         return 0.3 * st.lean + 0.18 * st.balance * Math.sin(this.time * 38);
     }
 
@@ -1221,7 +1218,7 @@ export class TrackRace extends SportEvent {
                 g.fx.burst("dust", new Vector3(r.a.position.x + 0.8, 0.2, r.a.position.z), 14, 0.25);
                 r.a.setExpression("wince", 1.0, "effort");
                 const cm = g.commentary;
-                cm.say(cm.pick([`${cm.name(r.c)} pitches straight onto the track!`, "Too much lean! Down she goes.", "Over-balanced out of the blocks!"]), 3);
+                cm.say(cm.pick([`${cm.name(r.c)} pitches straight onto the track!`, "Too much lean! Down on the hands.", "Over-balanced out of the blocks!"]), 3);
                 g.hype.add(-0.8, r.c);
                 if (p1) this.bump("tumbles");
                 break;

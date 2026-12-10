@@ -1,5 +1,5 @@
 import { J } from "../characters/rig";
-import { Pose, type Limb } from "./pose";
+import { IK_STRIDE, Pose, type Limb } from "./pose";
 
 /** Parameters shared by every clip of an animator (driven by gameplay code). */
 export interface AnimParams {
@@ -109,12 +109,12 @@ function interpolatePoses(out: Pose, a: Pose, b: Pose, c: Pose, e: Pose, u: numb
     // IK weights must stay in range, and targets of limbs that are off on one side should not
     // get dragged from the origin
     for (let l = 0; l < 4; l++) {
-        const i = l * 5;
+        const i = l * IK_STRIDE;
         const w1 = b.ik[i];
         const w2 = c.ik[i];
         out.ik[i] = clamp01(w1 + (w2 - w1) * smooth(u));
-        if (w1 <= 0 && w2 > 0) for (let k = 1; k < 5; k++) out.ik[i + k] = c.ik[i + k];
-        else if (w2 <= 0 && w1 > 0) for (let k = 1; k < 5; k++) out.ik[i + k] = b.ik[i + k];
+        if (w1 <= 0 && w2 > 0) for (let k = 1; k < IK_STRIDE; k++) out.ik[i + k] = c.ik[i + k];
+        else if (w2 <= 0 && w1 > 0) for (let k = 1; k < IK_STRIDE; k++) out.ik[i + k] = b.ik[i + k];
     }
 }
 
@@ -191,6 +191,18 @@ const stand: KeyFn = (o, d) => {
 // ---------------------------------------------------------------------------------------
 // Clips
 // ---------------------------------------------------------------------------------------
+/**
+ * Whole-body forward pitch through the faceplant clip (e = 0..1 of the tumble): over onto the
+ * hands, lower to the chest, hold, then back up.
+ */
+export function faceplantPitch(e: number): number {
+    const sm = (x: number) => smooth(x);
+    if (e < 0.24) return 1.2 * sm(e / 0.24);
+    if (e < 0.44) return 1.2 + 0.14 * sm((e - 0.24) / 0.2);
+    if (e < 0.58) return 1.34;
+    return 1.34 * (1 - sm((e - 0.58) / 0.42));
+}
+
 export const CLIPS = {
     idle: {
         loop: true,
@@ -497,10 +509,18 @@ export const CLIPS = {
             const hy = d.shoulderY - 0.25 - 0.18 * lowPoint * (0.6 + 0.4 * k);
             o.setIK("armL", 1, hx + 0.03, hy, hz);
             o.setIK("armR", 1, hx - 0.03, hy, hz);
-            hipsRest(o, 0, -0.08 - 0.06 * k, -0.04 * k, -0.12 * k, sin(a) * 0.15, 0);
+            // footwork, once per turn (p.phase = turns): the left foot is the pivot, back on its
+            // heel for the first half and up on the ball for the second; the right foot is down
+            // for the double support, then lifts and sweeps round the left before it lands again
+            const ph = ((p.phase % 1) + 1) % 1;
+            const sw = ph > 0.42 ? (ph - 0.42) / 0.58 : 0;
+            const lift = sin(sw * Math.PI);
+            const ball = smooth(seg(ph, 0.4, 0.55)) * (1 - smooth(seg(ph, 0.9, 1)));
+            const drop = 0.04 * k * (1 - lift);
+            hipsRest(o, 0, -0.08 - 0.06 * k - drop, -0.04 * k, -0.12 * k, sin(a) * 0.15 + 0.12 * lift, 0);
             torso(o, -0.08 - 0.08 * k, 0.04, -0.05, 0.0, sin(a) * 0.35, sin(a) * 0.25, -sin(a) * 0.1);
-            o.setIK("legL", 1, d.hipX * 1.5, 0.1, 0.02);
-            o.setIK("legR", 1, -d.hipX * 1.5, 0.1, -0.02);
+            o.setIK("legL", 1, d.hipX * 1.4, 0.1 + 0.045 * ball, 0.02, 1, -0.28 * (1 - ball) * (1 - lift) + 0.5 * ball);
+            o.setIK("legR", 1, -d.hipX * (1.5 - 0.35 * lift), 0.1 + (0.12 + 0.08 * k) * lift, -0.02 - 0.16 * lift * cos(sw * Math.PI * 0.5), 1, 0.35 * lift);
         },
     },
 
@@ -515,7 +535,9 @@ export const CLIPS = {
                     torso(o, -0.15, 0.05, -0.05, 0);
                     o.setIK("armL", 1, 0.02, d.shoulderY - 0.45, 0.45);
                     o.setIK("armR", 1, -0.02, d.shoulderY - 0.45, 0.45);
-                    plantFeet(o, d, 1, 0, 0, 1.5);
+                    // both feet down, wide: the left heel digs in to brace the block
+                    o.setIK("legL", 1, d.hipX * 1.55, 0.1, 0.04, 1, -0.12);
+                    o.setIK("legR", 1, -d.hipX * 1.55, 0.1, -0.04);
                 },
             },
             {
@@ -525,7 +547,10 @@ export const CLIPS = {
                     torso(o, -0.35, -0.2, 0.15, 0.25, 0.5, 0.6);
                     o.setIK("armL", 1, 0.25, d.shoulderY + 0.4, 0.25);
                     o.setIK("armR", 1, 0.15, d.shoulderY + 0.4, 0.25);
-                    plantFeet(o, d, 1, 0, 0, 1.5);
+                    // the release: a straight left leg braced on its heel, the right foot driving
+                    // round on the ball
+                    o.setIK("legL", 1, d.hipX * 1.55, 0.1, 0.04, 1, -0.16);
+                    o.setIK("legR", 1, -d.hipX * 1.4, 0.15, -0.06, 1, 0.6);
                 },
             },
             {
@@ -830,6 +855,37 @@ export const CLIPS = {
                 },
             },
         ]),
+    },
+
+    /**
+     * Over-leaned out of the blocks (one-shot, 1 s; the race pitches the whole body with
+     * faceplantPitch on the same clock): arms thrown out ahead, a two-handed catch on the track,
+     * elbows giving until the chest meets the track, then a push back up into the run.
+     */
+    faceplant: {
+        duration: 1.0,
+        fn: (o, t, _p, d) => {
+            const e = clamp01(t);
+            const P = faceplantPitch(e);
+            const plant = smooth(seg(e, 0.12, 0.24)) * (1 - smooth(seg(e, 0.72, 0.9)));
+            const give = smooth(seg(e, 0.26, 0.44)) * (1 - smooth(seg(e, 0.56, 0.74)));
+            const rise = smooth(seg(e, 0.6, 1));
+            // hands under the shoulders on the track: in the pitched body that is straight ahead
+            // of the shoulders, as far as the lean puts the ground (elbows bend as it gets closer)
+            const hy = d.shoulderY - 0.04;
+            const hz = Math.min(d.armLength * 1.05, hy / Math.tan(Math.max(0.35, P)));
+            hipsRest(o, 0, -0.05 - 0.05 * give + 0.03 * rise, 0, 0.15 * (1 - rise));
+            // the head comes up off the track; the back arches a little on the catch
+            torso(o, 0.05 - 0.15 * give, 0.05 - 0.1 * give, -0.35 * plant, -0.45 * plant - 0.25 * give);
+            for (const s of [1, -1]) {
+                const x = s * (d.shoulderX + 0.06 + 0.05 * give);
+                const reach = 1 - plant;
+                o.setIK(s === 1 ? "armL" : "armR", 1, x, hy + 0.12 * reach, hz + 0.08 * reach, -1);
+            }
+            // legs: trailing as the body goes down, then a knee comes through to stand up
+            leg(o, "L", -0.25 + 0.9 * rise, 0.3 + 0.9 * rise * (1 - rise) * 2, 0.4 * (1 - rise));
+            leg(o, "R", -0.4 + 0.3 * rise, 0.25, 0.5 * (1 - rise));
+        },
     },
 
     /** Finish-line dip: chest thrown forward, arms swept back. */

@@ -318,6 +318,8 @@ export class Hammer extends FieldEvent {
         // face the hammer: forward (sin h, cos h) == (cos angle, sin angle)
         a.heading = Math.PI / 2 - s.angle;
         a.anim.params.aux = Math.sin(s.t * 3) * 0.08;
+        // one footwork cycle per turn of the hammer (heel-toe pivot, lifted sweep, landing)
+        a.anim.params.phase = s.angle / (Math.PI * 2);
         a.anim.params.speed = clamp(s.omega / 16, 0, 1);
         const center = a.position;
         const tilt = Math.sin(s.angle - LOW_ANGLE + Math.PI / 2); // +1 high at release side
