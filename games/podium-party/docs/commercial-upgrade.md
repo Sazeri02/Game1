@@ -463,6 +463,12 @@ and know what to change on the next attempt, in the same print look and cast.
   a time after yours; the board shows each archer's latest arrow beside the total, and the booth sets
   your arrow against the best of theirs. In a party the players alternate arrow by arrow.
 
+**Found in the short and tall review (§3.0).** The long-jump marshal moved from 2 m to 4.5 m off the
+runway (`world/officials.ts`): the take-off replay's close camera looked straight through the jumper
+at them, so the two white silhouettes merged at the moment that decides the jump. On short screens
+the crowd hint toast is capped at 44vw in the small type, so it stays between the scorebug and the
+standings and above the booth's lane.
+
 **Found in verification.** The block call's freeze let the javelin keep its run-up speed through
 the windup: during a hit-stop the world's `dt` is 0, but the windup needle runs on real time and the
 slow-motion easing kept going, so the bot threw ~114 m instead of ~103 m. A hit-stop now holds slow
@@ -505,7 +511,8 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
 * `partycheck.mjs` and `gamescheck.mjs` pass `?bot=2`, so the bot plays both party seats: a turn now
   waits on the active player's own keys, and an idle Player 2 would stall it.
 * `shoot.mjs --size 960x540` (or `390x844`, emulated as a touch phone) screenshots the laptop and
-  phone layouts. `?warmup=bot` has the bot take the practice reps, so a probe can capture them.
+  phone layouts; `--height 0.92` (or `1.08`) makes the player short or tall. `?warmup=bot` has the
+  bot take the practice reps, so a probe can capture them.
 * `?playtest=1` (`game/playtest.ts`): the log for the people sessions in §5.1. Every human deciding
   frame (`SportEvent.logDecision`, called from `decider` and from the party swim's lane popups), field
   attempt with its round, retake flag, mark or foul and the marshal's verdict, false start, reaction,
@@ -534,6 +541,7 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
 | Laptop 960×540 and phone 390×844 | Screenshots of all 8 events in play: booth caption, prompt, ring and standings apart; on the phone the athlete stays in frame (`PORTRAIT_KEEP`), the swim and hammer rings sit at the right edge, archery's wind and sight column is apart from the board, and long calls wrap |
 | `?playtest=1` log | Bot runs: long jump (two practice reps, three rounds and a retake, each with its measure and the marshal's verdict, then the result and stats), sprint (reaction and coil), archery (six arrows with cm from centre, wind and sight), party swim (both players' flip and breakout). Off by default |
 | Long jump contact, short and tall | Probes at `h=0.94` and `h=1.06`: no foul; the judged toe is the visible shoe's toe, which drifts ≤ 7 mm through the frozen frame; the plant sole reaches the board |
+| Short and tall athletes, live and in slow motion | `tools/shoot.mjs --height 0.92` and `1.08` (the creator slider's ends) at each contact: long-jump take-off and landing plus the slow-motion replay, javelin block, hammer spin and release, dive flight and entry, archery loose, hurdle clearance, the swim turn, the sprint faceplant. Contact reads at both heights. Hurdles measured frame by frame: the lowest heel crosses the 0.78 m bar at 0.82–0.89 m (short, leg 0.819) and 0.81–0.87 m (tall, leg 0.788), with 10 of 10 clean and no knocks. Found and fixed: the long-jump marshal stood right behind the jumper in the slow-motion take-off close-up (now 4.5 m off the runway, still at the board); the one-off crowd hint toast at 960×540 ran over the scorebug's crowd label and the replay's *SLOW-MO* badge and pushed the booth caption (now 44vw and the small type on short screens) |
 
 **Balance on the final code** (`tools/balance.mjs`, bot vs the top rival, one run per cell unless noted):
 
@@ -760,7 +768,8 @@ it. A pass needs every row below ticked.
 - [ ] **Prompts on laptop and phone:** at 960×540 and on a 390×844 phone, the next action, the timing
       ring or ribbon, the booth caption and the standings never cover each other, and the athlete stays
       in frame. In close party races both human lanes stay visible.
-- [ ] **Contact agrees with the result:** watch the long jump take-off and landing, hurdle clearance,
+- [ ] **Contact agrees with the result** (a first look by screenshot is in §3.0; `tools/shoot.mjs
+      --height` repeats it): watch the long jump take-off and landing, hurdle clearance,
       the javelin block, the hammer release, the swim wall and the dive entry at full speed and in the
       replay's slow motion, with a short and a tall athlete (the creator's *Height* slider at each end;
       the §3.0 probes used 0.94 and 1.06). The shoe on the

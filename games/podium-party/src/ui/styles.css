@@ -3493,6 +3493,12 @@ input[type="range"]::-moz-range-thumb {
     .caption .txt {
         font-size: var(--t0);
     }
+    /* the toast keeps between the scorebug and the standings, and clear of the booth's lane below */
+    .toast {
+        max-width: 44vw;
+        font-size: var(--t0);
+        padding: 6px 14px;
+    }
     .lower-third .nm {
         font-size: var(--t2);
     }

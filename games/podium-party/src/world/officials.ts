@@ -238,7 +238,8 @@ export class Marshals {
         };
 
         const spots: Record<string, { x: number; z: number; yaw: number }> = {
-            longJump: { x: L.longJump.boardX - 2.4, z: L.longJump.z - L.longJump.pitWidth / 2 - 2, yaw: 0.52 },
+            // 4.5 m off the runway: nearer, the take-off replay's close camera saw them right behind the jumper
+            longJump: { x: L.longJump.boardX - 2.4, z: L.longJump.z - L.longJump.pitWidth / 2 - 4.5, yaw: 0.52 },
             javelin: { x: L.javelin.lineX + 6.5, z: L.javelin.z - 4.6, yaw: -0.55 },
             hammer: { x: L.hammer.x + 5.5, z: L.hammer.z - 4.5, yaw: -0.6 },
         };
