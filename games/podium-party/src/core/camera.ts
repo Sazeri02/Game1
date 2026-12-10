@@ -18,6 +18,9 @@ export interface CameraState {
     targetStiffness: number;
 }
 
+/** The narrowest width a shot keeps, as a multiple of its height (1: its square middle). */
+const PORTRAIT_KEEP = 1.3;
+
 /**
  * Cinematic camera: critically damped follow of a desired position/target, screen shake and
  * FOV kicks. Gameplay code either sets static shots or provides a shot function every frame.
@@ -132,7 +135,11 @@ export class CameraDirector {
             cam.position.z += Math.sin(this._t * 67 + 2) * k;
             if (this._shakeTime <= 0) this._shake = 0;
         }
-        cam.fov = this.fov + this._fovKick;
+        // shots are framed for landscape; a portrait phone widens the view (the fov is vertical) so
+        // it keeps at least the shot's square middle instead of a sliver of it
+        const fov = this.fov + this._fovKick;
+        const aspect = cam.getEngine().getAspectRatio(cam);
+        cam.fov = aspect < PORTRAIT_KEEP ? 2 * Math.atan((Math.tan(fov / 2) * PORTRAIT_KEEP) / aspect) : fov;
         cam.setTarget(this.target);
     }
 }

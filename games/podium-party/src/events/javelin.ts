@@ -312,7 +312,9 @@ export class Javelin extends FieldEvent {
                 // crossover steps decelerating; hold to raise the angle
                 const ctl = isP ? g.controls(t.c) : null;
                 const holding = ctl ? ctl.down("action") || (ctl.bot && t.angle < 39) : t.angle < t.targetAngle;
-                if (holding) t.angle = Math.min(75, t.angle + g.realDt * 80);
+                // the needle runs in real time (slow motion doesn't slow it) but holds while the
+                // world is frozen on the deciding frame, so the run-up can't keep its speed through it
+                if (holding && dt > 0) t.angle = Math.min(75, t.angle + g.realDt * 80);
                 g.hud.gauge(t.angle, 40, 5 * g.hype.window);
                 t.speed *= Math.exp(-dt * 0.6);
                 t.x += t.speed * 0.5 * dt;
@@ -499,8 +501,8 @@ export class Javelin extends FieldEvent {
         // foul if the thrower is over the line
         const over = t.a.position.x + 0.25 - JV.lineX;
         if (over > 0) t.foul = true;
-        if (t.c.isPlayer && !this.verdict) this.verdict = `front foot ${Math.round(Math.abs(over) * 100)} cm ${over > 0 ? "over" : "behind"} the line`;
-        if (over > 0) this.decider(t.c, `${Math.round(over * 100)} cm over`, "Front foot past the line: foul. Block a stride earlier", TONE.bad);
+        if (t.c.isPlayer && !this.verdict) this.verdict = `front foot ${Math.max(over > 0 ? 1 : 0, Math.round(Math.abs(over) * 100))} cm ${over > 0 ? "over" : "behind"} the line`;
+        if (over > 0) this.decider(t.c, `${Math.max(1, Math.round(over * 100))} cm over`, "Front foot past the line: foul. Block a stride earlier", TONE.bad);
         // practice stops at the release: the run-up, the crossover and the block were the rep
         if (this.practicing && t.c.isPlayer) {
             if (t.foul) this.repClean = false;

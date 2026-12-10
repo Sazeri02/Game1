@@ -563,6 +563,7 @@ export class Swimming extends SportEvent {
                         g.audio.splash(0.6);
                         if (g.party) g.hud.prompt(["A", "D", "←", "→"], "Stroke in rhythm, breathe with W or ↑");
                         else g.hud.prompt(["←", "→"], "Stroke in time with the ring, SPACE to breathe");
+                        g.hud.touch(["l", "r", "a"], "BREATHE");
                     }
                 }
                 break;
@@ -777,6 +778,7 @@ export class Swimming extends SportEvent {
         if (g.party && !this.practicing) g.hud.popup(`${tag}${word} · ${when}`, slot.x, 50, good ? TONE.great : TONE.warn);
         else this.decider(s.c, `${word} · ${when}`, good ? "Up as the glide fell to swimming speed" : err > 0.15 ? "Still faster than you swim: hold the streamline longer" : "The glide died under water: let go sooner", good ? TONE.great : TONE.warn, 0.35);
         if (!g.party) g.hud.prompt(["←", "→"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
+        g.hud.touch(["l", "r", "a"], "BREATHE");
     }
 
     private _playerStroke(s: Swimmer, dt: number): void {
@@ -883,6 +885,7 @@ export class Swimming extends SportEvent {
             const p = (d: number) => clamp(1 - (d - 0.2) / (FLIP_RING - 0.2), 0, 1);
             g.hud.ring(p(dw), p(FLIP_AT + 0.4), p(FLIP_AT - 0.4), `${tag}FLIP`, true, slot.key, slot.x);
             if (!g.party) g.hud.prompt(["SPACE"], "FLIP! Tumble as the ring lights · feet onto the wall");
+            g.hud.touch(["l", "r", "a"], "FLIP");
             return;
         }
         const ring = clamp(since / IDEAL, 0, 1.4) / 1.4;

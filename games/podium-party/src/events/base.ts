@@ -264,7 +264,7 @@ export abstract class SportEvent {
         const g = this.game;
         const ctl = this.take(c);
         this.promptFor(c, [ctl.keys.action, ctl.keys.right], `Rep ${n}: again, or done`);
-        g.hud.touch(["a", "r"], "AGAIN");
+        g.hud.touch(["a", "r"], "AGAIN", undefined, "DONE");
         const t0 = this.time;
         let again = false;
         await this.until(() => {

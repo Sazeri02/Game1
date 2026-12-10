@@ -169,7 +169,8 @@ export class Hype {
             save.write();
             const dev = this._game.input.lastDevice;
             const call = dev === "gamepad" ? "press SELECT" : dev === "touch" ? "tap the stripe" : "press Shift";
-            this._game.ui.toast(`The crowd liked that. Fill all five bands, then ${call} for SHOWTIME`, 3800);
+            // after the call that earned it (a stamp in the same lane) has cleared
+            setTimeout(() => this._game.ui.toast(`The crowd liked that. Fill all five bands, then ${call} for SHOWTIME`, 5200), 1700);
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
         this._render();

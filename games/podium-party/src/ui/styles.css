@@ -1895,6 +1895,15 @@ input[type="range"]::-moz-range-thumb {
     transform: skewX(var(--slant));
 }
 
+/* a phone: a long measure or its advice wraps inside the screen instead of running off it */
+@media (max-width: 760px) {
+    .callout.stamp {
+        white-space: normal;
+        width: max-content;
+        max-width: calc(100vw - 24px);
+    }
+}
+
 @keyframes stamp-in {
     0% {
         opacity: 0;
@@ -3234,6 +3243,10 @@ input[type="range"]::-moz-range-thumb {
         width: max-content;
         max-width: calc(100vw - 32px);
     }
+    /* the toast shares the callouts' height on a phone: it steps aside while one is up */
+    .hud:has(.callout:not(.out)) ~ .toast {
+        opacity: 0;
+    }
     /* archery: wind, sight and clock in a left column, the standings in their own right column,
        the booth under both */
     .wind-chip,
@@ -3280,6 +3293,13 @@ input[type="range"]::-moz-range-thumb {
     /* the pool: the place chip rides above the stroke ring and the oxygen bar */
     .hud:has(.ring-meter) .racepos {
         bottom: calc(var(--ring-b) + 215px);
+    }
+    /* a lone ring moves to the right edge, so the swimmer and the thrower stay clear in the middle */
+    .ring-meter.solo {
+        left: auto !important;
+        right: 6px;
+        transform: scale(0.8);
+        transform-origin: 100% 100%;
     }
     .racepos {
         left: 15vw;

@@ -878,7 +878,7 @@ export class Hud {
     /** Circular rhythm meter: a pointer travelling round with a target window. */
     public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false, key = "", xPct = 50): void {
         const r = this._part(`ring${key}`, () => {
-            const el = h("div", { class: "ring-meter" });
+            const el = h("div", { class: `ring-meter${key ? "" : " solo"}` });
             el.style.left = `${xPct}%`;
             el.innerHTML = `<svg width="170" height="170" viewBox="-85 -85 170 170">
                 <circle r="64" fill="${TONE.ink}" stroke="${TONE.ink}" stroke-width="22"/>
@@ -964,7 +964,7 @@ export class Hud {
     }
 
     /** Shows on-screen buttons on touch devices. */
-    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = "ACTION", upLabel = "½ TWIST"): void {
+    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = "ACTION", upLabel = "½ TWIST", rightLabel = "R"): void {
         const isTouch = matchMedia("(pointer: coarse)").matches || this._input.lastDevice === "touch";
         if (!buttons || !isTouch) {
             this._touch.classList.remove("show");
@@ -976,7 +976,10 @@ export class Hud {
         for (const c of ["l", "r", "a", "u"] as const) {
             (this._touch.querySelector(`.tbtn.${c}`) as HTMLElement).style.display = buttons.includes(c) ? "flex" : "none";
         }
-        (this._touch.querySelector(".tbtn.a") as HTMLElement).textContent = actionLabel;
-        (this._touch.querySelector(".tbtn.u") as HTMLElement).textContent = upLabel;
+        // labels change only when they differ (a caller may set them every frame)
+        for (const [c, t] of [["a", actionLabel], ["u", upLabel], ["r", rightLabel]]) {
+            const b = this._touch.querySelector(`.tbtn.${c}`) as HTMLElement;
+            if (b.textContent !== t) b.textContent = t;
+        }
     }
 }

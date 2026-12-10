@@ -183,16 +183,20 @@ export class Game {
         this._clock += realDt;
         this.input.poll(this._clock);
 
-        // slow motion easing
-        if (this._slowTimer > 0) {
-            this._slowTimer -= realDt;
-            if (this._slowTimer <= 0) this._timeTarget = 1;
+        // hit-stop: the world holds for a few frames (slow motion's easing and timer with it, so a
+        // frozen frame never changes what happens next), the camera and UI keep living
+        const held = this._hitStop > 0 && !this._paused;
+        if (!held) {
+            // slow motion easing
+            if (this._slowTimer > 0) {
+                this._slowTimer -= realDt;
+                if (this._slowTimer <= 0) this._timeTarget = 1;
+            }
+            this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
+            if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
         }
-        this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
-        if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
         let dt = this._paused ? 0 : realDt * this.timeScale;
-        if (this._hitStop > 0 && !this._paused) {
-            // hit-stop: the world holds for a few frames, the camera and UI keep living
+        if (held) {
             this._hitStop -= realDt;
             dt = 0;
         }
