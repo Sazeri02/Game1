@@ -28,6 +28,8 @@ const BOT_RETAKE = new URLSearchParams(location.search).get("retake") === "1";
  * running leaderboard is kept on screen.
  */
 export abstract class FieldEvent extends SportEvent {
+    /** The human who is up (their row is the focus of the collapsed standings). */
+    private _up: Competitor | null = null;
     protected readonly marks = new Map<string, number[]>();
     protected rounds = 3;
     protected round = 0;
@@ -113,7 +115,7 @@ export abstract class FieldEvent extends SportEvent {
     protected showBoard(): void {
         this.game.hud.leaderboard(
             `ROUND ${this.round} / ${this.rounds}`,
-            this.standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: (this.marks.get(c.id) ?? []).length ? this.formatMark(this.best(c)) : "—", me: c.isPlayer }))
+            this.standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: (this.marks.get(c.id) ?? []).length ? this.formatMark(this.best(c)) : "—", me: c.isPlayer, active: c === this._up }))
         );
     }
 
@@ -415,6 +417,10 @@ export abstract class FieldEvent extends SportEvent {
                 // the crowd's goodwill is the thrower's own: their stripe wins, burns and pays
                 this.game.hype.use(me);
                 this.prepareLines(me);
+                // while they throw, the board is just them and the rival to beat
+                this._up = me;
+                this.showBoard();
+                this.game.hud.standingsCompact(true);
                 let v = await this.attempt(me, false);
                 if (await this._offerRetake(me, v)) {
                     // a clean take: fresh lines and the ghost back on its mark
@@ -423,6 +429,8 @@ export abstract class FieldEvent extends SportEvent {
                 }
                 this._callMark(me, v);
                 this.addMark(me, v);
+                this._up = null;
+                this.game.hud.standingsCompact(false);
                 this.showBoard();
                 await this.replayAttempt(me, v);
                 this.returnToBench(me);

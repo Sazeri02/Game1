@@ -167,7 +167,9 @@ export class Hype {
         if (amount > 0 && !save.data.hints.includes("crowd")) {
             save.data.hints.push("crowd");
             save.write();
-            this._game.ui.toast("The crowd liked that. Fill all five bands, then call SHOWTIME (Shift)", 3800);
+            const dev = this._game.input.lastDevice;
+            const call = dev === "gamepad" ? "press SELECT" : dev === "touch" ? "tap the stripe" : "press Shift";
+            this._game.ui.toast(`The crowd liked that. Fill all five bands, then ${call} for SHOWTIME`, 3800);
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
         this._render();

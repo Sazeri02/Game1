@@ -99,7 +99,8 @@ export class Game {
         this.replay = new Replay(this);
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
-        this.input.bot = this.debug.get("bot") === "1";
+        this.input.bot = this.debug.get("bot") === "1" || this.debug.get("bot") === "2";
+        this.input.botSeats = this.debug.get("bot") === "2" ? 2 : 1;
         this.ui.hud.onPause = () => this.pause();
         window.addEventListener("pointerdown", () => this.audio.unlock());
         // auto-pause when the tab/app goes to the background mid-event

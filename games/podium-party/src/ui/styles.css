@@ -1521,6 +1521,27 @@ input[type="range"]::-moz-range-thumb {
     pointer-events: none;
     /* own stacking context: the full-frame speed/focus lines sit under every HUD element */
     isolation: isolate;
+    /*
+     * Three lanes that never share space: the instruction strip sits on the bottom row, the
+     * timing graphic (stride ribbon, meter, ring, gauge) and the status chips beside it sit above
+     * that, and the booth's commentary has its own lane at the top centre, under the toasts.
+     * --stack-b is the floor for anything parked above the timing row (lower thirds).
+     */
+    --prompt-b: 32px;
+    --timing-b: 96px;
+    --ring-b: 100px;
+    --stack-b: 200px;
+    --cap-top: 96px;
+    /* call-outs (PERFECT, Cross 2...) float above the timing graphic, never on it */
+    --popup-floor: calc(var(--ring-b) + 205px);
+}
+
+/* the on-screen buttons fill the bottom corners: the strip and the timing row move above them */
+.hud.touching {
+    --prompt-b: 140px;
+    --timing-b: 196px;
+    --ring-b: 196px;
+    --stack-b: 300px;
 }
 
 /* scorebug */
@@ -2203,7 +2224,7 @@ input[type="range"]::-moz-range-thumb {
 .prompt {
     position: absolute;
     left: 50%;
-    bottom: 32px;
+    bottom: var(--prompt-b);
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -2214,7 +2235,15 @@ input[type="range"]::-moz-range-thumb {
     box-shadow: var(--shadow-sm);
     font-size: var(--t1);
     font-weight: 600;
-    white-space: nowrap;
+    /* never clipped: a long instruction wraps inside the strip */
+    width: max-content;
+    max-width: calc(100vw - 28px);
+    box-sizing: border-box;
+}
+
+.prompt > span:last-child {
+    min-width: 0;
+    line-height: 1.15;
 }
 
 /* bottom-right skip chip (ceremony, lane introductions), twin of the replay's */
@@ -2247,7 +2276,7 @@ input[type="range"]::-moz-range-thumb {
 /* live running order chip, docked to the left of the speed meter */
 .racepos {
     position: absolute;
-    bottom: 96px;
+    bottom: var(--timing-b);
     left: calc(50% - min(235px, 35vw) - 18px);
     display: flex;
     align-items: stretch;
@@ -2365,7 +2394,7 @@ input[type="range"]::-moz-range-thumb {
 .meter {
     position: absolute;
     left: 50%;
-    bottom: 96px;
+    bottom: var(--timing-b);
     transform: translateX(-50%);
     width: min(470px, 70vw);
     height: 34px;
@@ -2421,7 +2450,7 @@ input[type="range"]::-moz-range-thumb {
 .gauge {
     position: absolute;
     right: 6vw;
-    bottom: 120px;
+    bottom: var(--ring-b);
     width: 230px;
     height: 230px;
 }
@@ -2484,9 +2513,10 @@ input[type="range"]::-moz-range-thumb {
 /* commentary caption */
 .caption {
     position: absolute;
-    left: 5vw;
-    bottom: calc(11vh + 112px); /* sits on top of the lower-third */
-    max-width: min(560px, 60vw);
+    left: 50%;
+    top: var(--cap-top); /* the booth's own lane, under the scorebug row and the toasts */
+    max-width: min(600px, 54vw);
+    width: max-content;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2494,7 +2524,7 @@ input[type="range"]::-moz-range-thumb {
     background: var(--ink);
     color: var(--paper);
     box-shadow: var(--shadow-sm);
-    transform: skewX(var(--slant));
+    transform: translateX(-50%) skewX(var(--slant));
     animation: caption-in 0.22s ease-out both;
 }
 
@@ -2535,11 +2565,6 @@ input[type="range"]::-moz-range-thumb {
     line-height: 1.15;
 }
 
-/* a two-player warm-up: the rings fill the lower corners, so the caption sits above them */
-.warm-pair .caption {
-    bottom: calc(120px + 190px);
-}
-
 .caption.out {
     animation: caption-out 0.2s ease-in both;
 }
@@ -2547,15 +2572,20 @@ input[type="range"]::-moz-range-thumb {
 @keyframes caption-in {
     from {
         opacity: 0;
-        transform: skewX(var(--slant)) translateY(10px);
+        transform: translateX(-50%) skewX(var(--slant)) translateY(-10px);
     }
 }
 
 @keyframes caption-out {
     to {
         opacity: 0;
-        transform: skewX(var(--slant)) translateY(10px);
+        transform: translateX(-50%) skewX(var(--slant)) translateY(-10px);
     }
+}
+
+/* a party has a second crowd stripe under the scorebug row: the booth drops below it */
+.hud:has(.hud-hype.p2) .caption {
+    top: calc(var(--cap-top) + 22px);
 }
 
 /* archery wind */
@@ -2594,7 +2624,7 @@ input[type="range"]::-moz-range-thumb {
 .lower-third {
     position: absolute;
     left: 5vw;
-    bottom: 11vh;
+    bottom: max(11vh, var(--stack-b));
     display: flex;
     align-items: stretch;
     background: var(--ink);
@@ -2931,14 +2961,15 @@ input[type="range"]::-moz-range-thumb {
 
 .ring-meter {
     position: absolute;
-    bottom: 120px;
+    bottom: var(--ring-b);
     transform: translateX(-50%);
+    transform-origin: 50% 100%;
 }
 
 .oxygen {
     position: absolute;
     left: 24px;
-    bottom: 120px;
+    bottom: var(--ring-b);
     width: 40px;
     height: 200px;
     background: var(--ink);
@@ -3152,9 +3183,78 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 760px) {
+    /* portrait phones: the ribbon takes the width, so the place chip stacks above it */
+    .hud {
+        --prompt-b: 18px;
+        --timing-b: 86px;
+        --ring-b: 86px;
+        --stack-b: 250px;
+        --cap-top: 92px;
+    }
+    .hud.touching {
+        --prompt-b: 166px;
+        --timing-b: 236px;
+        --ring-b: 236px;
+        --stack-b: 400px;
+    }
+    .caption {
+        max-width: calc(100vw - 24px);
+    }
+    .toast {
+        top: 160px;
+        width: max-content;
+        max-width: calc(100vw - 32px);
+    }
+    /* archery: wind, sight and clock in a left column, the standings in their own right column,
+       the booth under both */
+    .wind-chip,
+    .wind-sight,
+    .shot-clock {
+        left: 10px;
+        gap: 6px;
+        padding: 3px 9px 3px 7px;
+    }
+    .wind-chip {
+        top: 94px;
+    }
+    .wind-sight {
+        top: 134px;
+    }
+    .shot-clock {
+        top: 174px;
+    }
+    .wind-chip .lbl,
+    .wind-sight .lbl,
+    .shot-clock .lbl,
+    .wind-chip .v,
+    .wind-sight .v {
+        font-size: var(--t0);
+    }
+    .wind-chip .wind-arrow svg {
+        width: 22px;
+        height: 22px;
+    }
+    .wind-sight .sight-bar svg {
+        width: 84px;
+    }
+    .wind-sight .v {
+        min-width: 3.6em;
+    }
+    .hud:has(.wind-chip) .leaderboard {
+        top: 94px;
+        right: 10px;
+        width: 158px;
+    }
+    .hud:has(.wind-chip) .caption {
+        top: 218px;
+    }
+    /* the pool: the place chip rides above the stroke ring and the oxygen bar */
+    .hud:has(.ring-meter) .racepos {
+        bottom: calc(var(--ring-b) + 215px);
+    }
     .racepos {
         left: 15vw;
-        bottom: 268px;
+        bottom: calc(var(--timing-b) + 84px);
         height: 48px;
         transform: skewX(var(--slant));
     }
@@ -3188,15 +3288,10 @@ input[type="range"]::-moz-range-thumb {
     }
     .gauge {
         right: 8px;
-        bottom: 200px;
         width: 160px;
         height: 160px;
     }
-    .meter {
-        bottom: 210px;
-    }
     .prompt {
-        bottom: 210px;
         font-size: var(--t0);
     }
     .flag-grid {
@@ -3312,20 +3407,38 @@ input[type="range"]::-moz-range-thumb {
         min-width: 100px;
         padding: 4px 10px;
     }
+    .hud {
+        --prompt-b: 10px;
+        --timing-b: 58px;
+        --ring-b: 54px;
+        --stack-b: 150px;
+        --cap-top: 76px;
+        --popup-floor: calc(var(--ring-b) + 165px);
+    }
+    .hud.touching {
+        --prompt-b: 106px;
+        --timing-b: 150px;
+        --ring-b: 150px;
+        --stack-b: 230px;
+    }
     .racepos {
-        bottom: 150px;
         height: 50px;
     }
     .racepos .rp-ord {
         font-size: 38px;
     }
-    .meter {
-        bottom: 150px;
-    }
     .prompt {
-        bottom: 150px;
-        font-size: var(--t-1);
-        padding: 6px 12px;
+        font-size: var(--t0);
+        padding: 5px 12px 5px 8px;
+    }
+    .ring-meter {
+        transform: translateX(-50%) scale(0.78);
+    }
+    .caption .txt {
+        font-size: var(--t0);
+    }
+    .lower-third .nm {
+        font-size: var(--t2);
     }
     .tbtn {
         width: 84px;
@@ -3509,7 +3622,7 @@ input[type="range"]::-moz-range-thumb {
 .stride {
     position: absolute;
     left: 50%;
-    bottom: 96px;
+    bottom: var(--timing-b);
     width: 440px;
     max-width: 70vw;
     transform: translateX(-50%);
@@ -4335,6 +4448,11 @@ input[type="range"]::-moz-range-thumb {
     align-items: center;
     gap: 6px;
     opacity: 0.35;
+}
+
+/* the pitch strip only appears once the spear is in the air and the nose can be flown */
+.aero:not(.live) .aero-right {
+    display: none;
 }
 
 .aero.live .aero-right {

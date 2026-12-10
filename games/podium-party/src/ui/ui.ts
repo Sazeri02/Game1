@@ -272,6 +272,14 @@ function focusLines(seed: number): string {
     return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="none">${wedges}</svg>`)}`;
 }
 
+interface LbRow {
+    flag: string;
+    name: string;
+    value: string;
+    me?: boolean;
+    active?: boolean;
+}
+
 export class Hud {
     public readonly el: HTMLElement;
     private readonly _parts = new Map<string, HTMLElement>();
@@ -346,6 +354,8 @@ export class Hud {
 
     public clear(): void {
         for (const k of Array.from(this._parts.keys())) this._remove(k);
+        this._lb = null;
+        this._lbCompact = false;
         this.el.classList.remove("warm-pair");
         this.clearBanners();
         this.el.querySelectorAll(".popup").forEach((e) => e.remove());
@@ -592,7 +602,7 @@ export class Hud {
     }
 
     public popup(text: string, xPct = 50, yPct = 45, color?: string): void {
-        const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `${yPct}%` } }, h("span", {}, text));
+        const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `min(${yPct}%, calc(100% - var(--popup-floor)))` } }, h("span", {}, text));
         if (color) p.style.setProperty("--tone", color);
         this.el.append(p);
         this._after(() => p.remove(), 1000);
@@ -741,15 +751,44 @@ export class Hud {
         this._remove("gauge");
     }
 
-    public leaderboard(title: string, rows: { flag: string; name: string; value: string; me?: boolean }[]): void {
+    private _lb: { title: string; rows: LbRow[] } | null = null;
+    private _lbCompact = false;
+
+    /** Live standings, best first. `active` marks the human who is up (else the first `me`). */
+    public leaderboard(title: string, rows: LbRow[]): void {
+        this._lb = { title, rows };
+        this._renderLb();
+    }
+
+    /**
+     * During an attempt the standings collapse to the one line that matters: the thrower and the
+     * rival just ahead of them (or just behind, when they lead). Between attempts, the full board.
+     */
+    public standingsCompact(on: boolean): void {
+        if (this._lbCompact === on) return;
+        this._lbCompact = on;
+        if (this._lb && this._parts.has("lb")) this._renderLb();
+    }
+
+    private _renderLb(): void {
+        const { title, rows } = this._lb!;
         const lb = this._part("lb", () => h("div", { class: "leaderboard" }));
         lb.innerHTML = "";
-        lb.append(h("h4", {}, title));
-        rows.forEach((r, i) => lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${i + 1}`), h("img", { src: r.flag }), h("span", {}, r.name), h("span", { class: "v" }, lampDigits(r.value)))));
+        let show = rows.map((r, i) => ({ r, rank: i + 1 }));
+        const focus = rows.findIndex((r) => r.active) >= 0 ? rows.findIndex((r) => r.active) : rows.findIndex((r) => r.me);
+        // a portrait phone has no room for the full board over the play: it stays collapsed there
+        const compact = (this._lbCompact || matchMedia("(max-width: 760px)").matches) && focus >= 0 && rows.length > 2;
+        lb.classList.toggle("compact", compact);
+        // off the podium, the mark that matters is the medal line; on it, the rival just ahead
+        const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
+        if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
+        lb.append(h("h4", {}, compact ? `${focus > 2 ? "Medal line" : focus > 0 ? "To beat" : "Leading"} · ${title}` : title));
+        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), h("img", { src: r.flag }), h("span", {}, r.name), h("span", { class: "v" }, lampDigits(r.value))));
     }
 
     public hideLeaderboard(): void {
         this._remove("lb");
+        this._lb = null;
     }
 
     public lowerThird(lane: string, flag: string, name: string, note: string, laneColor?: string): void {
@@ -927,9 +966,11 @@ export class Hud {
         const isTouch = matchMedia("(pointer: coarse)").matches || this._input.lastDevice === "touch";
         if (!buttons || !isTouch) {
             this._touch.classList.remove("show");
+            this.el.classList.remove("touching");
             return;
         }
         this._touch.classList.add("show");
+        this.el.classList.add("touching");
         for (const c of ["l", "r", "a", "u"] as const) {
             (this._touch.querySelector(`.tbtn.${c}`) as HTMLElement).style.display = buttons.includes(c) ? "flex" : "none";
         }

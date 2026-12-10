@@ -165,7 +165,7 @@ export class Archery extends SportEvent {
     private _board(): void {
         this.game.hud.leaderboard(
             `END ${this._end} / ${ENDS}`,
-            this._standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: String(this._total(c)), me: c.isPlayer }))
+            this._standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: String(this._total(c)), me: c.isPlayer, active: c === this._shot?.c && this._shot.phase !== "done" }))
         );
     }
 
@@ -256,6 +256,9 @@ export class Archery extends SportEvent {
         this._shot = shot;
         this._windHud(wind);
         this._sightHud(shot.windage);
+        // while the archer shoots, the board is them and the archer to beat
+        this._board();
+        g.hud.standingsCompact(true);
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `Arrow ${(this._end - 1) * ARROWS + n} of ${ENDS * ARROWS}`);
         // a party archer is shown the draw key that leaves their up key free to aim (Space / Enter)
         this.promptFor(c, [ctl.keys.left, ctl.keys.right, `HOLD ${this._drawKey(ctl)}`], `Click the sight into the wind, then hold ${this._drawKey(ctl)} to draw`, true);
@@ -263,6 +266,7 @@ export class Archery extends SportEvent {
         g.cam.shot({ position: new Vector3(AR.x - 2.6, 1.8, AR.z + 2.4), target: new Vector3(AR.x + 4, 1.4, AR.z), fov: 0.7 });
         await this.until(() => shot.phase === "done");
         this._sight.set(c.id, shot.windage);
+        g.hud.standingsCompact(false);
         g.hud.hideLowerThird();
         g.hud.custom("aim", null);
         g.hud.custom("shotclock", null);

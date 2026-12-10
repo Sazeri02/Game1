@@ -751,8 +751,10 @@ export class TrackRace extends SportEvent {
             // finish line shot from the outside of the track, looking back down the lanes
             return { position: new Vector3(TRACK.finishX + 9, 1.7, laneZ(8) + 2.8), target: new Vector3(fx - 1, 0.95, laneFocus), fov: 0.5 };
         }
+        // two players racing: a higher shot from further ahead, so the near lane never hides the far one
+        const pair = liveHumans.length > 1 ? 1 : 0;
         return {
-            position: new Vector3(fx + 2.2 + speedK * 1.6, 1.55 + speedK * 0.35, laneFocus + 5.6 - speedK * 0.6),
+            position: new Vector3(fx + 2.2 + 2.8 * pair + speedK * 1.6, 1.55 + 1.3 * pair + speedK * 0.35, laneFocus + 5.6 - speedK * 0.6),
             target: new Vector3(fx + 0.6 + speedK * 0.8, 0.95, laneFocus - 0.4),
             fov: 0.74 + speedK * 0.2,
         };

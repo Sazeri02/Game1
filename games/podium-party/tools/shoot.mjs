@@ -6,6 +6,7 @@
 //   --rshots 1,2.5,4: when the player's broadcast replay starts, capture at those seconds of replay
 //   (real time; also prints the playhead, camera mode and playback rate)
 //   --hq: 1920x1080 with shadows and ink outlines (for README screenshots); default is fast/low
+//   --size 960x540: another viewport (a width under 600 is emulated as a touch phone)
 //
 // Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
 // and seven rivals, steps the simulation and writes a JPEG at each requested second.
@@ -36,7 +37,10 @@ const browser = await chromium.launch({
     headless: true,
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
 });
-const page = await browser.newPage({ viewport: hq ? { width: 1920, height: 1080 } : { width: 1600, height: 900 } });
+// --size 960x540 / 390x844: the laptop and phone layouts
+const size = opt("size", "");
+const [vw, vh] = size ? size.split("x").map(Number) : hq ? [1920, 1080] : [1600, 900];
+const page = await browser.newPage({ viewport: { width: vw, height: vh }, ...(vw < 600 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : {}) });
 page.on("console", (m) => {
     if (m.type() === "error" || m.type() === "warning") console.log(`[page ${m.type()}]`, m.text().slice(0, 300));
 });
@@ -55,13 +59,13 @@ await page.evaluate(async (ev) => {
 
 for (let i = 0; i < 60 && !(await page.evaluate(() => !!window.__game._event)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
 if (opt("hype", "")) await page.evaluate((h) => window.__game.hype.add(h), Number(opt("hype", "0")));
-const isField = await page.evaluate(() => !window.__game._event?._runners);
+const isField = !["sprint", "hurdles", "swim"].includes(event);
 if (isField) {
     await fieldMode();
     await browser.close();
     process.exit(0);
 }
-for (let i = 0; i < 60 && !(await page.evaluate(() => window.__game._event?._runners?.length)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
+for (let i = 0; i < 60 && !(await page.evaluate(() => window.__game._event?._runners?.length || window.__game._event?._swimmers?.length)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
 if (args.includes("--lean-forever")) {
     // test: the bot never lets go of LEAN, so it pitches onto its face
     await page.evaluate(() => {
@@ -79,7 +83,8 @@ const press = async (key) => {
     await page.keyboard.up(key);
 };
 for (let i = 0; i < 160; i++) {
-    const phase = await page.evaluate(() => window.__game._event?._phase ?? "none");
+    // the pool has no phase: it starts on the horn
+    const phase = await page.evaluate(() => { const e = window.__game._event; return e?._horn >= 0 ? "race" : (e?._phase ?? "none"); });
     if (phase === "race") break;
     await press(i % 2 ? "Space" : "Enter");
     await page.evaluate(() => window.__game.advance(0.4, 1 / 30, false));
@@ -91,7 +96,7 @@ for (const s of at) {
     await page.evaluate((d) => window.__game.advance(d, 1 / 30, false), Math.max(0, s - t - 0.1));
     await page.evaluate(() => window.__game.advance(0.1));
     t = s;
-    const file = `${out}/${event}-${String(s).padStart(2, "0")}.jpg`;
+    const file = `${out}/${event}${size ? "-" + size : ""}-${String(s).padStart(2, "0")}.jpg`;
     await page.screenshot({ path: file, type: "jpeg", quality: 88 });
     console.log("shot", file);
 }
@@ -122,7 +127,8 @@ async function fieldMode() {
         }
         const st = await page.evaluate(() => {
             const e = window.__game._event;
-            const j = e?._jump ?? e?._throw ?? e?._shot ?? e?._dive;
+            // (hammer's _shot is its camera method, not an attempt)
+            const j = [e?._jump, e?._throw, e?._shot, e?._dive, e?._spin].find((x) => x && typeof x === "object");
             if (e?.offering) return { phase: "retake" };
             return j && (j.c?.isPlayer ?? j.p1) ? { phase: j.phase, speed: +(j.speed ?? 0).toFixed(2), x: +(j.x ?? 0).toFixed(1), mark: j.mark } : { phase: "none" };
         });
@@ -135,7 +141,7 @@ async function fieldMode() {
             if (!w.done && w.phase === cur && inPhase >= w.off) {
                 w.done = true;
                 await page.evaluate(() => window.__game.advance(0.04));
-                const file = `${out}/${event}-${w.phase}-${w.off}.jpg`;
+                const file = `${out}/${event}${size ? "-" + size : ""}-${w.phase}-${w.off}.jpg`;
                 await page.screenshot({ path: file, type: "jpeg", quality: 88 });
                 console.log("shot", file);
             }
