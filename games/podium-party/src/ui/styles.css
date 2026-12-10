@@ -2510,6 +2510,28 @@ input[type="range"]::-moz-range-thumb {
     color: var(--lamp);
 }
 
+/* names stay on one line, trimmed rather than wrapped */
+.leaderboard .lb-row > span:nth-child(3) {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* the latest score beside the total (an archer's last arrow) */
+.leaderboard .lb-row .last {
+    min-width: 2.2em;
+    text-align: right;
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: var(--paper-3);
+}
+
+.leaderboard .lb-row .last + .v {
+    margin-left: 6px;
+}
+
 /* commentary caption */
 .caption {
     position: absolute;
@@ -3398,6 +3420,13 @@ input[type="range"]::-moz-range-thumb {
         top: 70px;
         font-size: var(--t-1);
         width: 190px;
+    }
+    /* a board that also carries the last score (archery) needs the names' room back */
+    .leaderboard:has(.last) {
+        width: 216px;
+    }
+    .leaderboard .lb-row {
+        gap: 6px;
     }
     .hud-badge .ev {
         font-size: var(--t0);

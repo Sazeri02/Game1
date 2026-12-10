@@ -70,6 +70,8 @@ export class Archery extends SportEvent {
     private readonly _scores = new Map<string, number[]>();
     private readonly _targets: TransformNode[] = [];
     private readonly _arrows: Mesh[] = [];
+    /** each archer's latest arrow this end (the board shows it beside the total) */
+    private readonly _last = new Map<string, number>();
     private _bow: { bow: Mesh; stringTop: Mesh; stringBottom: Mesh } | null = null;
     private _shot: Shot | null = null;
     private _archer: Athlete | null = null;
@@ -175,7 +177,10 @@ export class Archery extends SportEvent {
     private _board(): void {
         this.game.hud.leaderboard(
             `END ${this._end} / ${ENDS}`,
-            this._standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: String(this._total(c)), me: c.isPlayer, active: c === this._shot?.c && this._shot.phase !== "done" }))
+            this._standings().map((c) => {
+                const last = this._last.get(c.id);
+                return { flag: this.flag(c), name: this.short(c), value: String(this._total(c)), last: last === undefined ? undefined : last === 0 ? "M" : `+${last}`, me: c.isPlayer, active: c === this._shot?.c && this._shot.phase !== "done" };
+            })
         );
     }
 
@@ -201,30 +206,41 @@ export class Archery extends SportEvent {
         g.hud.badge(this.info, "Final, two ends of three arrows");
         await this.showIntro();
         const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
+        const rivals = this.field.filter((c) => !c.isPlayer);
         for (this._end = 1; this._end <= ENDS; this._end++) {
-            for (const c of this.field) {
-                if (c.isPlayer) continue;
-                const list = this._scores.get(c.id) ?? [];
-                for (let k = 0; k < ARROWS; k++) list.push(this._aiArrow(c));
-                this._scores.set(c.id, list);
-            }
+            // the rivals shoot on the next butts: their arrows come up one at a time, each beside
+            // yours, so every arrow you shoot is set against one from each of them
+            const pending = new Map(rivals.map((c) => [c.id, Array.from({ length: ARROWS }, () => this._aiArrow(c))]));
+            this._last.clear();
             this._board();
             g.hud.slate(this._end === 2 ? "Final end" : `End ${this._end}`, this._end === 2 ? "three arrows" : "of 2", 1300);
             await this.wait(1.2);
-            for (const me of humans) {
-                // the archer's own stripe: their tens win it, their SHOWTIME burns it
-                g.hype.use(me);
-                if (g.party) {
-                    g.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
-                    await this.wait(0.8);
-                }
-                for (let k = 0; k < ARROWS; k++) {
+            let up: Competitor | null = null;
+            for (let k = 0; k < ARROWS; k++) {
+                for (const me of humans) {
+                    // the archer's own stripe: their tens win it, their SHOWTIME burns it
+                    g.hype.use(me);
+                    if (g.party && up !== me) {
+                        g.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
+                        await this.wait(0.8);
+                    }
+                    up = me;
                     const sc = await this._playerArrow(me, k + 1);
                     const list = this._scores.get(me.id) ?? [];
                     list.push(sc);
                     this._scores.set(me.id, list);
+                    this._last.set(me.id, sc);
                     this._board();
                 }
+                // ...and the same arrow from each rival
+                for (const c of rivals) {
+                    const sc = pending.get(c.id)![k];
+                    this._scores.set(c.id, [...(this._scores.get(c.id) ?? []), sc]);
+                    this._last.set(c.id, sc);
+                }
+                this._board();
+                if (humans.length) this._callRivalArrows(humans, rivals, k);
+                await this.wait(humans.length ? 1.1 : 0.2);
             }
             g.hype.use(null);
         }
@@ -239,6 +255,22 @@ export class Archery extends SportEvent {
         g.stadium.drawScreensList("ARCHERY RESULTS", this._standings().map((c) => ({ name: this.short(c), value: String(this._total(c)) })));
         await this.wait(2.5);
         this.finish(this.field.map((c) => ({ competitor: c, value: this._total(c), note: (this._scores.get(c.id) ?? []).join(" ") })));
+    }
+
+    /** The booth sets your arrow against the best of the rivals' same arrow. */
+    private _callRivalArrows(humans: Competitor[], rivals: Competitor[], k: number): void {
+        const cm = this.game.commentary;
+        const at = (c: Competitor) => (this._scores.get(c.id) ?? [])[(this._end - 1) * ARROWS + k] ?? 0;
+        const best = rivals.slice().sort((a, b) => at(b) - at(a))[0];
+        if (!best) return;
+        const me = humans[0];
+        const mine = at(me);
+        const theirs = at(best);
+        const n = ["first", "second", "third"][k] ?? "next";
+        if (humans.length > 1) cm.say(`Their ${n} arrows in: ${cm.name(best)} best of the rest with ${theirs}.`, 1, 2.2);
+        else if (mine > theirs) cm.say(`Your ${mine} beats every rival's ${n} arrow. ${cm.name(best)} had ${theirs}.`, 2, 2.4);
+        else if (mine === theirs) cm.say(`${mine} against ${cm.name(best)}'s ${theirs}. Level on that ${n} arrow.`, 1, 2.4);
+        else cm.say(`${cm.name(best)}'s ${n} arrow: ${theirs}, against your ${mine}.`, 1, 2.4);
     }
 
     private async _playerArrow(c: Competitor, n: number): Promise<number> {

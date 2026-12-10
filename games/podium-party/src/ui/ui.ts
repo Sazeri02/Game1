@@ -278,6 +278,8 @@ interface LbRow {
     value: string;
     me?: boolean;
     active?: boolean;
+    /** the last score added (e.g. an archer's latest arrow), shown beside the total */
+    last?: string;
 }
 
 export class Hud {
@@ -783,7 +785,7 @@ export class Hud {
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
         if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
         lb.append(h("h4", {}, compact ? `${focus > 2 ? "Medal line" : focus > 0 ? "To beat" : "Leading"} · ${title}` : title));
-        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), h("img", { src: r.flag }), h("span", {}, r.name), h("span", { class: "v" }, lampDigits(r.value))));
+        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
     }
 
     public hideLeaderboard(): void {
