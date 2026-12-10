@@ -761,7 +761,7 @@ export class Hud {
         this._remove("lt");
     }
 
-    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = [], onWarm?: () => void): void {
+    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = [], onWarm?: () => void, pbLabel = "Your best"): void {
         this._remove("intro");
         const card = h(
             "div",
@@ -774,7 +774,7 @@ export class Hud {
                 h("div", { class: "tag" }, info.tagline),
                 ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
                 notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
-                h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, "Your best", h("b", {}, pbText)) : null),
+                h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
                 h(
                     "div",
                     { class: "go" },

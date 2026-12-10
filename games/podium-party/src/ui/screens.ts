@@ -83,7 +83,10 @@ export function mainMenu(game: Game): void {
     game.setAttractMode("orbit");
     const p = game.playerCompetitor();
     const m = game.save.data.medals;
-    const first = bar("Summer Games", () => championshipStart(game), { icon: ICONS.podium, primary: true });
+    const saved = game.save.data.games;
+    const first = saved
+        ? bar(`Resume the Games · ${saved.results.length} of ${saved.events?.length ?? 8} done`, () => resumeChampionship(game), { icon: ICONS.podium, primary: true })
+        : bar("Summer Games", () => championshipStart(game), { icon: ICONS.podium, primary: true });
     const el = h(
         "div",
         { class: "main-menu" },
@@ -95,6 +98,7 @@ export function mainMenu(game: Game): void {
                 "div",
                 { class: "menu" },
                 first,
+                saved ? bar("New Summer Games", () => championshipStart(game), { icon: ICONS.podium }) : null,
                 bar("Quick play", () => eventSelect(game), { icon: ICONS.stopwatch }),
                 bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
                 bar("Records", () => records(game), { icon: ICONS.records }),
@@ -264,8 +268,10 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
 // ======================================================================================
 function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTMLElement | null; done?: boolean; meta?: HTMLElement | string; no?: number } = {}): HTMLElement {
     const info = EVENT_INFOS[id];
-    const pb = game.save.data.personalBests[id];
-    const meta = opts.meta ?? (pb !== undefined ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
+    const pb = game.save.pbs(1)[id];
+    const pb2 = game.save.pbs(2)[id];
+    const both = game.party && (pb !== undefined || pb2 !== undefined);
+    const meta = opts.meta ?? (both ? h("span", {}, "P1 ", h("b", {}, pb !== undefined ? formatValue(info, pb) : "–"), " · P2 ", h("b", {}, pb2 !== undefined ? formatValue(info, pb2) : "–")) : pb !== undefined ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
     const got = NOTES[id].filter((n) => game.save.hasNote(id, n.id)).length;
     const stars = h("div", { class: "stars", "aria-label": `${got} of 3 coach's notes` }, ...[0, 1, 2].map((i) => icon(ICONS.star, `ico star${i < got ? " got" : ""}`)));
     return h(
@@ -444,7 +450,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
 }
 
 function rivalQuote(game: Game, o: EventOutcome): HTMLElement | null {
-    if (game.party) return null;
+    if (game.party) return duelLine(game, o);
     const me = o.playerRow;
     const winner = o.rows[0];
     let speaker: ResultRow | undefined;
@@ -467,6 +473,20 @@ function rivalQuote(game: Game, o: EventOutcome): HTMLElement | null {
     );
 }
 
+/** Party results: the two players' running duel, in this event and over every event. */
+function duelLine(game: Game, o: EventOutcome): HTMLElement | null {
+    const d = game.save.data.duel[o.eventId];
+    const all = game.save.duelTotal;
+    if (!d) return null;
+    const p1 = shortName(game.save.data.profile.name);
+    const p2 = shortName(game.save.data.profile2.name);
+    return h(
+        "div",
+        { class: "res-quote" },
+        h("div", {}, h("div", { class: "who" }, "Party duel"), h("div", { class: "h2h" }, `${EVENT_INFOS[o.eventId].name}: ${p1} ${d.p1}, ${p2} ${d.p2}`), h("div", { class: "h2h" }, `Every event: ${p1} ${all.p1}, ${p2} ${all.p2}`))
+    );
+}
+
 // ======================================================================================
 // Summer Games (championship)
 // ======================================================================================
@@ -478,7 +498,8 @@ export function championshipStart(game: Game): void {
         game.championship = ch;
         game.reel.clear();
         game.save.data.championships.played++;
-        game.save.write();
+        // a new Games replaces any one in progress
+        game.save.checkpoint(ch.checkpoint(game));
         championshipHub(game);
     };
     const field = h(
@@ -488,13 +509,15 @@ export function championshipStart(game: Game): void {
             .filter((c) => c.rival)
             .map((c) => {
                 const rv = c.rival!;
-                const rec = game.save.data.rivalry[rv.id];
+                const rec = game.save.rivals(1)[rv.id];
+                const rec2 = ch.party ? game.save.rivals(2)[rv.id] : undefined;
+                const recText = ch.party ? (rec || rec2 ? `P1 ${rec ? `${rec.w}–${rec.l}` : "–"} · P2 ${rec2 ? `${rec2.w}–${rec2.l}` : "–"}` : "") : rec ? `${rec.w}–${rec.l}` : "";
                 return h(
                     "div",
                     { class: "rival" },
                     h("img", { class: "flag", src: flagDataUrl(c.nation), alt: c.nation.name }),
                     h("div", {}, h("div", { class: "nm" }, c.name), h("div", { class: "nick" }, rv.nickname), h("div", { class: "persona" }, rv.persona)),
-                    rec ? h("div", { class: "rec" }, `${rec.w}–${rec.l}`) : null
+                    recText ? h("div", { class: "rec" }, recText) : null
                 );
             })
     );
@@ -520,6 +543,19 @@ export function championshipStart(game: Game): void {
         )
     );
     game.ui.show(el, { onBack: () => mainMenu(game), focus: go });
+}
+
+/** Picks up the Summer Games saved after its last result: same field, same table, same momentum. */
+function resumeChampionship(game: Game): void {
+    const cp = game.save.data.games;
+    if (!cp) return championshipStart(game);
+    game.party = cp.party;
+    game.save.data.settings.difficulty = cp.difficulty;
+    const ch = new Championship(game, cp);
+    game.championship = ch;
+    game.reel.clear();
+    game.hype.restore(cp.hype);
+    championshipHub(game);
 }
 
 function medalTableEl(ch: Championship): HTMLElement {
@@ -594,8 +630,14 @@ function confirmQuit(game: Game): void {
             "div",
             { class: "panel dialog" },
             h("h2", {}, "Leave the Summer Games?"),
-            h("p", {}, "Results from these Games will not be kept."),
-            h("div", { class: "row", style: { justifyContent: "flex-end", gap: "26px" } }, stay, bar("Leave", () => (game.ui.overlay(null), (game.championship = null), mainMenu(game)), { primary: true, slim: true }))
+            h("p", {}, "The Games is saved after every event: resume it from the main menu. Abandon it to start again."),
+            h(
+                "div",
+                { class: "row", style: { justifyContent: "flex-end", gap: "26px" } },
+                stay,
+                bar("Abandon", () => (game.ui.overlay(null), game.save.checkpoint(null), (game.championship = null), mainMenu(game)), { slim: true }),
+                bar("Save and leave", () => (game.ui.overlay(null), (game.championship = null), mainMenu(game)), { primary: true, slim: true })
+            )
         )
     );
     game.ui.overlay(el, { onBack: () => game.ui.overlay(null), focus: stay });
@@ -613,6 +655,8 @@ async function playChampionship(game: Game): Promise<void> {
     if (!outcome) return;
     ch.record(outcome);
     tallyMedals(game, outcome);
+    // checkpoint after every result: a closed tab or a crash resumes from the next event
+    game.save.checkpoint(ch.checkpoint(game));
     results(game, outcome, {
         onContinue: async () => {
             game.endEvent();
@@ -630,10 +674,9 @@ export function championshipFinal(game: Game): void {
     const table = ch.medalTable();
     const myRank = table.findIndex((r) => r.isPlayer) + 1;
     const top = table[myRank - 1];
-    if (myRank === 1 && !ch.party) {
-        game.save.data.championships.won++;
-        game.save.write();
-    }
+    if (myRank === 1 && !ch.party) game.save.data.championships.won++;
+    // the Games is over: nothing left to resume
+    game.save.checkpoint(null);
     game.audio.playMusic("finale");
     game.mood.set("dusk", 2.5);
     game.audio.cheer(1, 4);
@@ -659,10 +702,13 @@ export function championshipFinal(game: Game): void {
 // Records, how to play, settings, pause
 // ======================================================================================
 export function records(game: Game): void {
+    const showP2 = Object.keys(game.save.pbs(2)).length > 0;
+    const duel = game.save.duelTotal;
     const rows = EVENT_ORDER.map((id) => {
         const info = EVENT_INFOS[id];
         const rec = game.save.record(id);
-        const pb = game.save.data.personalBests[id];
+        const pb = game.save.pbs(1)[id];
+        const pb2 = game.save.pbs(2)[id];
         const holder = rec.name && rec.name !== "World Record" ? shortName(rec.name) : "Real-world mark";
         return h(
             "tr",
@@ -670,7 +716,8 @@ export function records(game: Game): void {
             h("td", { style: { width: "46px" } }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto"))),
             h("td", {}, info.name),
             h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, holder)),
-            h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(info, pb)) : h("span", { class: "hint" }, "Not yet"))
+            h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(info, pb)) : h("span", { class: "hint" }, "Not yet")),
+            showP2 ? h("td", {}, pb2 !== undefined ? h("span", { class: "num" }, formatValue(info, pb2)) : h("span", { class: "hint" }, "Not yet")) : null
         );
     });
     const m = game.save.data.medals;
@@ -682,7 +729,8 @@ export function records(game: Game): void {
         h(
             "div",
             { class: "panel", style: { width: "min(720px, 94vw)", padding: "16px 24px" } },
-            h("table", { class: "ledger compact" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, "Your best")), ...rows),
+            h("table", { class: "ledger compact" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, showP2 ? `${shortName(game.save.data.profile.name)} (P1)` : "Your best"), showP2 ? h("th", {}, `${shortName(game.save.data.profile2.name)} (P2)`) : null), ...rows),
+            duel.p1 + duel.p2 > 0 ? h("div", { class: "row", style: { marginTop: "8px", gap: "12px" } }, h("strong", {}, "Party duels"), h("span", { class: "num" }, `P1 ${duel.p1} – ${duel.p2} P2`)) : null,
             h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
             h(
                 "div",

@@ -1,5 +1,7 @@
 import type { Game } from "./game";
-import type { Nation } from "./nations";
+import { nationByCode, type Nation } from "./nations";
+import { rivalById } from "./rivals";
+import type { GamesCheckpoint } from "./save";
 import { EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export interface MedalRow {
@@ -29,9 +31,38 @@ export class Championship {
     /** The closing highlight reel has run. */
     public reelShown = false;
 
-    constructor(game: Game) {
-        this.party = game.party;
-        this.field = this.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)];
+    constructor(game: Game, from?: GamesCheckpoint) {
+        this.party = from ? from.party : game.party;
+        if (from) {
+            // a Games resumed from its checkpoint: the same field, the results so far
+            this.field = from.field.map((s) => ({ id: s.id, name: s.name, nation: nationByCode(s.nation), appearance: s.appearance, isPlayer: s.isPlayer, skill: s.skill, playerIndex: s.playerIndex, rival: s.rival ? rivalById(s.rival) : undefined }));
+            if (Array.isArray(from.events) && from.events.length) this.events.splice(0, this.events.length, ...from.events);
+            const byId = new Map(this.field.map((c) => [c.id, c]));
+            for (const r of from.results) {
+                const rows = r.rows.filter((x) => byId.has(x.id)).map((x) => ({ competitor: byId.get(x.id)!, value: x.value ?? NaN, display: x.display, note: x.note, rank: x.rank }));
+                const playerRow = rows.find((x) => x.competitor.isPlayer && (x.competitor.playerIndex ?? 1) === 1);
+                this.results.set(r.eventId, { eventId: r.eventId, rows, playerRow, newRecord: r.newRecord, personalBest: r.personalBest, stats: {} });
+            }
+            this.index = Math.min(this.events.length, from.results.length);
+        } else this.field = this.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)];
+    }
+
+    /** The Games as it stands, for the save: written after every result. */
+    public checkpoint(game: Game): GamesCheckpoint {
+        return {
+            party: this.party,
+            difficulty: game.save.data.settings.difficulty,
+            events: this.events.slice(),
+            field: this.field.map((c) => ({ id: c.id, name: c.name, nation: c.nation.code, appearance: c.appearance, isPlayer: c.isPlayer, skill: c.skill, playerIndex: c.playerIndex, rival: c.rival?.id })),
+            results: this.events
+                .filter((id) => this.results.has(id))
+                .map((id) => {
+                    const o = this.results.get(id)!;
+                    return { eventId: id, newRecord: o.newRecord, personalBest: o.personalBest, rows: o.rows.map((r) => ({ id: r.competitor.id, value: isFinite(r.value) ? r.value : null, display: r.display, note: r.note, rank: r.rank })) };
+                }),
+            hype: game.hype.snapshot(),
+            savedAt: Date.now(),
+        };
     }
 
     /** Medal-table row key: a nation, or each human on their own in a two-player Games. */

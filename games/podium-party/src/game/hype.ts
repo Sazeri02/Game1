@@ -220,6 +220,17 @@ export class Hype {
         return true;
     }
 
+    /** Bands in each stripe (solo, P1, P2), for a Games checkpoint. */
+    public snapshot(): number[] {
+        return this._seats.map((s) => s.value);
+    }
+
+    /** Puts a checkpoint's stripes back (a resumed Games keeps its momentum). */
+    public restore(values: number[]): void {
+        this._seats.forEach((s, i) => (s.value = Math.max(0, Math.min(Hype.MAX, values[i] ?? 0))));
+        this._render();
+    }
+
     /** New event: keep half the momentum in a Games, start cold otherwise. */
     public beginEvent(carry: boolean): void {
         for (const s of this._seats) {

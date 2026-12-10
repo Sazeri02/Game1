@@ -10,6 +10,34 @@ export interface RecordEntry {
     date: number;
 }
 
+/** A competitor as stored in a Games checkpoint (nation and rival by id). */
+export interface StoredCompetitor {
+    id: string;
+    name: string;
+    nation: string;
+    appearance: Appearance;
+    isPlayer: boolean;
+    skill: number;
+    playerIndex?: 1 | 2;
+    rival?: string;
+}
+
+/** A Summer Games in progress, written after every result so it survives a closed tab. */
+export interface GamesCheckpoint {
+    party: boolean;
+    difficulty: Difficulty;
+    /** the Games' events, in order */
+    events: EventId[];
+    field: StoredCompetitor[];
+    /** finished events in order: each row names its competitor by id */
+    results: { eventId: EventId; newRecord: boolean; personalBest: boolean; rows: { id: string; value: number | null; display: string; note?: string; rank: number }[] }[];
+    /** bands in each stripe (solo, P1, P2), carried into the next event as momentum */
+    hype: number[];
+    savedAt: number;
+}
+
+export type PlayerNo = 1 | 2;
+
 export interface SaveData {
     version: number;
     profile: { name: string; nation: string; appearance: Appearance };
@@ -18,12 +46,20 @@ export interface SaveData {
     settings: { master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
+    /** Player 2's personal bests (their own profile's). */
+    personalBests2: Partial<Record<EventId, number>>;
     medals: { gold: number; silver: number; bronze: number };
     championships: { played: number; won: number };
     /** Coach's notes earned, by event (note ids). */
     notes: Partial<Record<EventId, string[]>>;
     /** Head-to-head against each rival: player 1 finished ahead (w) or behind (l). */
     rivalry: Record<string, { w: number; l: number }>;
+    /** Player 2's head-to-head against each rival. */
+    rivalry2: Record<string, { w: number; l: number }>;
+    /** Party duels: how often each player finished ahead of the other, per event. */
+    duel: Partial<Record<EventId, { p1: number; p2: number }>>;
+    /** The Summer Games in progress, if any. */
+    games: GamesCheckpoint | null;
     /** One-time hints already shown. */
     hints: string[];
 }
@@ -51,10 +87,14 @@ function defaults(): SaveData {
         settings: { master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
         records: {},
         personalBests: {},
+        personalBests2: {},
         medals: { gold: 0, silver: 0, bronze: 0 },
         championships: { played: 0, won: 0 },
         notes: {},
         rivalry: {},
+        rivalry2: {},
+        duel: {},
+        games: null,
         hints: [],
     };
 }
@@ -79,6 +119,11 @@ export class Save {
                     championships: { ...d.championships, ...parsed.championships },
                     notes: { ...parsed.notes },
                     rivalry: { ...parsed.rivalry },
+                    rivalry2: { ...parsed.rivalry2 },
+                    personalBests: { ...parsed.personalBests },
+                    personalBests2: { ...parsed.personalBests2 },
+                    duel: { ...parsed.duel },
+                    games: parsed.games && Array.isArray(parsed.games.field) && Array.isArray(parsed.games.results) ? parsed.games : null,
                     hints: Array.isArray(parsed.hints) ? parsed.hints : [],
                     version: typeof parsed.version === "number" ? parsed.version : 1,
                 };
@@ -110,6 +155,8 @@ export class Save {
         // player 1's PB is their own mark, whatever they were called when they set it
         const pb = d.personalBests[id];
         if (pb !== undefined && Math.abs(pb - rec.value) < 1e-6) return true;
+        const pb2 = d.personalBests2?.[id];
+        if (pb2 !== undefined && Math.abs(pb2 - rec.value) < 1e-6) return true;
         return [d.profile, d.profile2].some((p) => p.name === rec.name && p.nation === rec.nation);
     }
 
@@ -176,30 +223,65 @@ export class Save {
         return { notes: earned, unlocks };
     }
 
-    /** Updates head-to-head records against the named rivals in an outcome (player 1 only). */
+    /** A player's personal bests (player 1's or player 2's own profile). */
+    public pbs(player: PlayerNo = 1): Partial<Record<EventId, number>> {
+        return player === 2 ? this.data.personalBests2 : this.data.personalBests;
+    }
+
+    /** A player's head-to-head records against the named rivals. */
+    public rivals(player: PlayerNo = 1): Record<string, { w: number; l: number }> {
+        return player === 2 ? this.data.rivalry2 : this.data.rivalry;
+    }
+
+    /**
+     * Updates each human's head-to-head against the named rivals in an outcome, on their own
+     * profile, and in a party the duel between the two players.
+     */
     public recordRivalry(o: EventOutcome): void {
-        const me = o.playerRow;
-        if (!me) return;
-        const mine = isFinite(me.value) ? me.rank : 99;
-        for (const r of o.rows) {
-            const rv = r.competitor.rival;
-            if (!rv) continue;
-            const theirs = isFinite(r.value) ? r.rank : 99;
-            if (mine === theirs) continue;
-            const rec = (this.data.rivalry[rv.id] ??= { w: 0, l: 0 });
-            if (mine < theirs) rec.w++;
-            else rec.l++;
+        const place = (r: { value: number; rank: number }) => (isFinite(r.value) ? r.rank : 99);
+        const humans = o.rows.filter((r) => r.competitor.isPlayer);
+        for (const me of humans) {
+            const mine = place(me);
+            const book = this.rivals(me.competitor.playerIndex === 2 ? 2 : 1);
+            for (const r of o.rows) {
+                const rv = r.competitor.rival;
+                if (!rv) continue;
+                const theirs = place(r);
+                if (mine === theirs) continue;
+                const rec = (book[rv.id] ??= { w: 0, l: 0 });
+                if (mine < theirs) rec.w++;
+                else rec.l++;
+            }
+        }
+        const p1 = humans.find((r) => r.competitor.playerIndex !== 2);
+        const p2 = humans.find((r) => r.competitor.playerIndex === 2);
+        if (p1 && p2 && place(p1) !== place(p2)) {
+            const d = (this.data.duel[o.eventId] ??= { p1: 0, p2: 0 });
+            if (place(p1) < place(p2)) d.p1++;
+            else d.p2++;
         }
         this.write();
     }
 
-    public submitPB(id: EventId, value: number): boolean {
+    /** The party duel summed over every event. */
+    public get duelTotal(): { p1: number; p2: number } {
+        return Object.values(this.data.duel).reduce((t, d) => ({ p1: t.p1 + (d?.p1 ?? 0), p2: t.p2 + (d?.p2 ?? 0) }), { p1: 0, p2: 0 });
+    }
+
+    public submitPB(id: EventId, value: number, player: PlayerNo = 1): boolean {
         const info = EVENT_INFOS[id];
-        const pb = this.data.personalBests[id];
+        const book = this.pbs(player);
+        const pb = book[id];
         if (pb !== undefined && !isBetter(info, value, pb)) return false;
         if (!isFinite(value)) return false;
-        this.data.personalBests[id] = value;
+        book[id] = value;
         this.write();
         return true;
+    }
+
+    /** Stores (or clears) the Summer Games in progress. */
+    public checkpoint(games: GamesCheckpoint | null): void {
+        this.data.games = games;
+        this.write();
     }
 }

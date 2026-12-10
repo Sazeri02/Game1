@@ -181,7 +181,9 @@ export abstract class SportEvent {
     /** Shows the intro card and resolves when the player is ready. */
     protected async showIntro(): Promise<void> {
         const rec = this.game.save.record(this.info.id);
-        const pb = this.game.save.data.personalBests[this.info.id];
+        const pb = this.game.save.pbs(1)[this.info.id];
+        const pb2 = this.game.party ? this.game.save.pbs(2)[this.info.id] : undefined;
+        const pbs = this.game.party ? [pb, pb2].map((v, i) => `P${i + 1} ${v !== undefined ? formatValue(this.info, v) : "–"}`).join(" · ") : pb !== undefined ? formatValue(this.info, pb) : "";
         let go = false;
         let warm = false;
         // party: both players warm up side by side, each on their own keys and their own stripe
@@ -189,7 +191,7 @@ export abstract class SportEvent {
         const queryWarm = new URLSearchParams(location.search).get("warmup");
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
         const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
-        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pb !== undefined ? formatValue(this.info, pb) : "", () => (go = true), notes, warmable ? () => (warm = true) : undefined);
+        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best");
         await this.wait(0.3, true);
         if (warmable && queryWarm) warm = true;
         await this.until(() => go || warm || this.game.input.pressed("action") || this.game.input.pressed("confirm") || (warmable && this.game.input.pressed("up")));
@@ -350,6 +352,9 @@ export abstract class SportEvent {
             personalBest = this.game.save.submitPB(info.id, playerRow.value);
             if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note}, PB` : "PB";
         }
+        // player 2's marks go on player 2's own profile
+        const p2Row = this.game.party ? out.find((r) => r.competitor.isPlayer && r.competitor.playerIndex === 2) : undefined;
+        if (p2Row && isFinite(p2Row.value) && this.game.save.submitPB(info.id, p2Row.value, 2) && !p2Row.note?.includes("WR")) p2Row.note = p2Row.note ? `${p2Row.note}, PB` : "PB";
         const hype = this.game.hype;
         // a win warms the winner's crowd (in a party, whichever player won it)
         for (const r of out) if (r.competitor.isPlayer && r.rank === 1 && isFinite(r.value)) hype.add(1, r.competitor);
