@@ -138,6 +138,8 @@ interface Dive {
     /** Replay clock (take seconds) at take-off and at the water. */
     takeAt: number;
     entryAt: number;
+    /** the splash has gone up (it waits for the head or hips to follow the hands in) */
+    splashed: boolean;
     apex: boolean;
     /** the dive on the sheet */
     sheet: Declared;
@@ -285,6 +287,7 @@ export class Diving extends FieldEvent {
             human: human && !bot,
             takeAt: 0,
             entryAt: 0,
+            splashed: false,
             apex: false,
             // AI divers (and the test bot) declare the dive they are going for
             sheet: declare(SHEET.find((x) => x.halves === planHalves) ?? SHEET[1], planTwists),
@@ -460,7 +463,14 @@ export class Diving extends FieldEvent {
             return;
         }
         if (d.phase === "under") {
-            // carried on under the surface, slowing, then gone
+            // the hands (or feet) are in: the body follows at full speed until the head or hips
+            // reach the surface and the water goes up; then it slows under the surface, and is gone
+            if (!d.splashed) {
+                d.com.addInPlace(d.vel.scale(dt));
+                d.a.pivot = d.com;
+                if (Math.min(d.a.worldPos("head").y, d.com.y) <= POOL.waterY) this._splashNow(d);
+                return;
+            }
             d.vel.scaleInPlace(Math.exp(-dt * 6));
             d.com.addInPlace(d.vel.scale(dt));
             d.a.pivot = d.com;
@@ -540,11 +550,19 @@ export class Diving extends FieldEvent {
             theta += (OMEGA_OPEN + (OMEGA_TUCK - OMEGA_OPEN) * tuck) * h;
             vy -= G * h;
             y += vy * h;
-            const up = Math.cos(theta);
-            const reach = Math.max(-up * (a.dims.height - a.pivotHeight + 0.32) * (1 - 0.5 * tuck), up * a.pivotHeight * (1 - 0.5 * tuck), 0.32);
-            if (y - reach <= POOL.waterY) break;
+            if (y - this._reach(a, theta, tuck) <= POOL.waterY) break;
         }
         return theta;
+    }
+
+    /**
+     * How far below the hips the body reaches toward the water at angle `theta`: the hands locked
+     * overhead (head first) or the feet; tucked, about half that.
+     */
+    private _reach(a: Athlete, theta: number, tuck: number): number {
+        const up = Math.cos(theta);
+        const k = 1 - 0.5 * tuck;
+        return Math.max(-up * (a.dims.shoulderY - a.pivotHeight + a.dims.armLength) * k, up * a.pivotHeight * k, 0.32);
     }
 
     /** Remaining time until the diver reaches the water, from the current state. */
@@ -609,12 +627,9 @@ export class Diving extends FieldEvent {
             d.apex = true;
             g.replay.mark("", { cam: "tele", slow: 0.55, hold: 0.8, core: 0.5 });
         }
-        // ---- the lowest point of the body, from its pose and angle
-        const up = Math.cos(d.theta);
-        const headSide = (a.dims.height - a.pivotHeight + 0.32) * (1 - 0.5 * d.tuck);
-        const footSide = a.pivotHeight * (1 - 0.5 * d.tuck);
-        const reach = Math.max(-up * headSide, up * footSide, 0.32);
-        const lowest = d.com.y - reach;
+        // ---- the lowest point of the body, from its pose and angle: the entry is judged as it
+        // breaks the surface
+        const lowest = d.com.y - this._reach(a, d.theta, d.tuck);
         if (!d.slowed && lowest < 2.4 && d.vel.y < 0) {
             d.slowed = true;
             g.slowMo(0.35, 0.7);
@@ -636,25 +651,40 @@ export class Diving extends FieldEvent {
         d.entry = { somersaults: halves / 2, headFirst, err, tuck: d.tuck, halfTwists: d.halfTwists - (twistLeft > 1.2 ? 1 : 0), twistLeft, rip, flat, cannonball };
         d.phase = "under";
         d.t = 0;
-        d.vel.set(d.vel.x * 0.3, d.vel.y * 0.5, 0);
-        const at = new Vector3(d.com.x, POOL.waterY + 0.05, d.com.z);
+        if (d.c.isPlayer) d.entryAt = g.replay.time;
         if (flat) {
             a.play("diveFlop", { fade: 0.05 });
             a.setExpression("wince");
         }
-        // ---- the splash says it all
-        const splash = (): void => this._splash(at, rip, cannonball, flat, err);
-        splash();
-        if (flat || cannonball) g.impact(flat ? "heavy" : "medium", { stop: true });
-        if (d.c.isPlayer) {
-            d.entryAt = g.replay.time;
-            const offSheet = !cannonball && !flat && halves !== d.sheet.dive.halves;
-            g.replay.mark(offSheet ? "OFF THE SHEET" : rip ? "RIP ENTRY" : flat ? "SMACK!" : cannonball ? "CANNONBALL" : err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
+        // a flat body or a cannonball hits the water all at once; a straight one pierces it first
+        if (flat || cannonball) this._splashNow(d);
+        else {
+            d.splashed = false;
+            const hand = a.worldPos("handL");
+            const foot = a.worldPos("footL");
+            const tip = hand.y < foot.y ? hand : foot;
+            g.fx.rings(new Vector3(tip.x, POOL.waterY, d.com.z), 0.18, 1, 0.35);
         }
         // a low shot on the water for the entry
-        g.cam.shot({ position: new Vector3(at.x + 2.6, 1.15, 6.2), target: new Vector3(at.x, 0.45, 0), fov: 0.6 });
+        g.cam.shot({ position: new Vector3(d.com.x + 2.6, 1.15, 6.2), target: new Vector3(d.com.x, 0.45, 0), fov: 0.6 });
         g.cam.stiffness = 3;
         g.cam.targetStiffness = 4;
+    }
+
+    /** The water goes up: the splash where the body went in, and the broadcast's entry call. */
+    private _splashNow(d: Dive): void {
+        const g = this.game;
+        const e = d.entry!;
+        d.splashed = true;
+        d.vel.set(d.vel.x * 0.3, d.vel.y * 0.5, 0);
+        const at = new Vector3(d.com.x, POOL.waterY + 0.05, d.com.z);
+        const splash = (): void => this._splash(at, e.rip, e.cannonball, e.flat, e.err);
+        splash();
+        if (e.flat || e.cannonball) g.impact(e.flat ? "heavy" : "medium", { stop: true });
+        if (d.c.isPlayer) {
+            const offSheet = !e.cannonball && !e.flat && e.somersaults * 2 !== d.sheet.dive.halves;
+            g.replay.mark(offSheet ? "OFF THE SHEET" : e.rip ? "RIP ENTRY" : e.flat ? "SMACK!" : e.cannonball ? "CANNONBALL" : e.err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
+        }
     }
 
     /** The water's reaction to an entry: a rip barely moves it, a smack throws it. Also re-played by the broadcast replay. */
