@@ -6,6 +6,7 @@ import { NOTES } from "../game/notes";
 import { Drill, DRILLS } from "../game/warmup";
 import { TONE } from "../ui/tone";
 import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
+import type { Controls } from "../core/input";
 
 export class EventAborted extends Error {}
 
@@ -72,6 +73,29 @@ export abstract class SportEvent {
         if (!c.isPlayer) return;
         if (hype) this.game.hype.add(hype, c);
         if (stat && this.isP1(c)) this.bump(stat);
+    }
+
+    /**
+     * A human's turn starts: returns their controls and hands them the on-screen buttons (in a
+     * party's turn-based events the one touch screen belongs to whoever is up).
+     */
+    protected take(c: Competitor): Controls {
+        this.game.hud.touchChannel = this.game.party && c.playerIndex ? c.playerIndex : 0;
+        return this.game.controls(c);
+    }
+
+    /**
+     * A prompt in this competitor's own keys (party players see A / D / W or ← / → / ↑). With `raw`
+     * the keys and text are already in that player's keys and only the P1 / P2 tag is added.
+     */
+    protected promptFor(c: Competitor, keys: string[], text: string, raw = false): void {
+        const k = this.game.controls(c).keys;
+        const map: Record<string, string> = raw ? {} : { "←": k.left, "→": k.right, SPACE: k.action, "HOLD SPACE": `HOLD ${k.action}`, "↑": k.up, "↓": k.down };
+        const party = this.game.party && c.isPlayer;
+        this.game.hud.prompt(
+            keys.map((key) => map[key] ?? key),
+            party ? `P${c.playerIndex}: ${raw ? text : text.replace(/\bSPACE\b/g, k.action)}` : text
+        );
     }
 
     /** Is this competitor player 1 (whose stats and notes count)? */

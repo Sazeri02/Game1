@@ -3019,6 +3019,16 @@ input[type="range"]::-moz-range-thumb {
 .tbtn.r {
     left: 146px;
 }
+.tbtn.u {
+    right: 168px;
+    width: 88px;
+    height: 88px;
+    bottom: 44px;
+    background: var(--butter);
+    font-size: var(--t-1);
+    text-align: center;
+    line-height: 0.95;
+}
 .tbtn.a {
     right: 28px;
     width: 124px;
@@ -3324,6 +3334,12 @@ input[type="range"]::-moz-range-thumb {
     }
     .tbtn.r {
         left: 118px;
+    }
+    .tbtn.u {
+        right: 136px;
+        width: 74px;
+        height: 74px;
+        bottom: 30px;
     }
     .tbtn.a {
         width: 100px;
@@ -4663,6 +4679,39 @@ input[type="range"]::-moz-range-thumb {
     font-size: var(--t1);
     color: var(--lamp);
     min-width: 4.2em;
+}
+
+/* archery: the last ten seconds to loose an arrow */
+.shot-clock {
+    position: absolute;
+    left: 18px;
+    top: 192px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 14px 4px 10px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow-sm);
+}
+.shot-clock .lbl {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: var(--t1);
+}
+.shot-clock b {
+    font-family: var(--font-lamp);
+    font-weight: 900;
+    font-size: var(--t2);
+    color: var(--lamp);
+    min-width: 1.4em;
+}
+.shot-clock.late {
+    background: var(--vermilion);
+}
+.shot-clock.late b {
+    color: var(--paper);
 }
 
 /* field events: the ghost being chased, and the freeze-frame inset of a live rival's release */

@@ -94,6 +94,11 @@ export class StrideRunner {
         if (bot) this._bot = new BotPlayer();
     }
 
+    /** Played by the test bot? */
+    public get bot(): boolean {
+        return !!this._bot;
+    }
+
     /** The run starts on the athlete's first tap: it lands as the first, clean, foot strike. */
     public begin(): void {
         this.steps = 0.97;

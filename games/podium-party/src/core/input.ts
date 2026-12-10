@@ -8,11 +8,12 @@
  *   showtime     : call a banked SHOWTIME (Shift, the pad's Select or a stick click)
  *   p1s / p2s    : a party player's own SHOWTIME call (left / right Shift, pad 1 / pad 2 Select)
  */
-export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p2l" | "p2r" | "p2a" | "showtime" | "p1s" | "p2s";
+export type Action = "left" | "right" | "action" | "up" | "down" | "confirm" | "back" | "pause" | "aimLeft" | "aimRight" | "p1l" | "p1r" | "p1a" | "p1u" | "p1d" | "p2l" | "p2r" | "p2a" | "p2u" | "p2d" | "showtime" | "p1s" | "p2s";
 
 /**
  * Solo play: every mash/action key works. Party (2 players, one keyboard):
  * Player 1 = A / D + W (or Space), Player 2 = ← / → + ↑ (or Enter). Gamepad 1 / 2 likewise.
+ * Each party player also has their own up / down (W S, ↑ ↓) for aiming and the Dive Sheet's twist.
  */
 const KEYMAP: Record<string, Action[]> = {
     ArrowLeft: ["left", "aimLeft", "p2l"],
@@ -20,10 +21,10 @@ const KEYMAP: Record<string, Action[]> = {
     ArrowRight: ["right", "aimRight", "p2r"],
     KeyD: ["right", "aimRight", "p1r"],
     Space: ["action", "p1a"],
-    ArrowUp: ["up", "p2a"],
-    KeyW: ["up", "p1a"],
-    ArrowDown: ["down"],
-    KeyS: ["down"],
+    ArrowUp: ["up", "p2a", "p2u"],
+    KeyW: ["up", "p1a", "p1u"],
+    ArrowDown: ["down", "p2d"],
+    KeyS: ["down", "p1d"],
     Enter: ["confirm", "p2a"],
     NumpadEnter: ["confirm", "p2a"],
     Escape: ["back", "pause"],
@@ -57,6 +58,11 @@ export class Input {
     /** Analog aim from sticks / pointer (-1..1). */
     public aimX = 0;
     public aimY = 0;
+    /** Each pad's own left stick (pad 1, pad 2), for a party player's aim. */
+    public readonly padAim = [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+    ];
     public pointerAim = false;
     public lastDevice: "keyboard" | "gamepad" | "touch" = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
     /** Debug: simulate an expert masher (used by automated playtests, ?bot=1). */
@@ -65,7 +71,7 @@ export class Input {
     public onAnyPress: ((a: Action) => void) | null = null;
 
     constructor() {
-        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p2l", "p2r", "p2a", "showtime", "p1s", "p2s"];
+        const all: Action[] = ["left", "right", "action", "up", "down", "confirm", "back", "pause", "aimLeft", "aimRight", "p1l", "p1r", "p1a", "p1u", "p1d", "p2l", "p2r", "p2a", "p2u", "p2d", "showtime", "p1s", "p2s"];
         for (const a of all) {
             this._state.set(a, { down: false, pressed: false, released: false, pressedNext: false, releasedNext: false, pressTime: 0 });
             this._sources.set(a, new Set());
@@ -177,6 +183,15 @@ export class Input {
         return this._state.get(a)!.released;
     }
 
+    /** True when every key holding `a` down is also holding `b` (e.g. the draw is held on W, which is also aim-up). */
+    public heldOnlyWith(a: Action, b: Action): boolean {
+        const sa = this._sources.get(a)!;
+        const sb = this._sources.get(b)!;
+        if (!sa.size) return false;
+        for (const k of sa) if (!sb.has(k)) return false;
+        return true;
+    }
+
     public heldFor(a: Action): number {
         const st = this._state.get(a)!;
         return st.down ? this._now - st.pressTime : 0;
@@ -213,6 +228,8 @@ export class Input {
             const R = `${pl}r` as Action;
             const A = `${pl}a` as Action;
             const S = `${pl}s` as Action;
+            const U = `${pl}u` as Action;
+            const D = `${pl}d` as Action;
             const map: [number, Action[]][] = [
                 [0, ["left", "confirm", L]], // A
                 [1, ["right", "back", R]], // B
@@ -226,8 +243,8 @@ export class Input {
                 [9, ["pause"]], // Start
                 [10, ["showtime", S]], // left stick click
                 [11, ["showtime", S]], // right stick click
-                [12, ["up"]],
-                [13, ["down"]],
+                [12, ["up", U]],
+                [13, ["down", D]],
                 [14, ["aimLeft"]],
                 [15, ["aimRight"]],
             ];
@@ -249,6 +266,11 @@ export class Input {
             const ly = gp.axes[1] ?? 0;
             if (Math.abs(lx) > 0.18) ax = lx;
             if (Math.abs(ly) > 0.18) ay = ly;
+            const own = this.padAim[gp.index];
+            if (own) {
+                own.x = Math.abs(lx) > 0.18 ? lx : 0;
+                own.y = Math.abs(ly) > 0.18 ? ly : 0;
+            }
             const stickKey = `gp${gp.index}:stick`;
             const stickUp = ly < -0.6;
             const stickDown = ly > 0.6;
@@ -265,13 +287,16 @@ export class Input {
 }
 
 /** The controls of one competitor: solo (channel 0) uses every key, party players use their own set. */
+export type Button = "left" | "right" | "action" | "up" | "down";
+
 export class Controls {
     constructor(
         private readonly _input: Input,
         public readonly channel: 0 | 1 | 2
     ) {}
 
-    private _a(base: "left" | "right" | "action"): Action {
+    /** The input action behind one of this player's buttons. */
+    public action(base: Button): Action {
         if (this.channel === 0) return base;
         return `p${this.channel}${base[0]}` as Action;
     }
@@ -280,16 +305,36 @@ export class Controls {
         return this._input.bot && this.channel <= 1;
     }
 
-    public pressed(a: "left" | "right" | "action"): boolean {
-        return this._input.pressed(this._a(a));
+    public pressed(a: Button): boolean {
+        return this._input.pressed(this.action(a));
     }
 
-    public down(a: "left" | "right" | "action"): boolean {
-        return this._input.down(this._a(a));
+    public down(a: Button): boolean {
+        return this._input.down(this.action(a));
     }
 
-    public released(a: "left" | "right" | "action"): boolean {
-        return this._input.released(this._a(a));
+    public released(a: Button): boolean {
+        return this._input.released(this.action(a));
+    }
+
+    /**
+     * Aim up / down, kept apart from the action key: a party player's W / ↑ is both, so while
+     * that same key is what holds the action down it does not also aim.
+     */
+    public aimDown(a: "up" | "down"): boolean {
+        if (!this.down(a)) return false;
+        return !(this.down("action") && this._input.heldOnlyWith(this.action("action"), this.action(a)));
+    }
+
+    /** This player's analogue stick (solo: any pad or the pointer; party: their own pad). */
+    public get stick(): { x: number; y: number } {
+        if (this.channel === 0) return { x: this._input.aimX, y: this._input.aimY };
+        return this._input.padAim[this.channel - 1];
+    }
+
+    /** Press or release this player's button from a touch control or the pointer. */
+    public virtual(a: Button, down: boolean, id: string): void {
+        this._input.virtual(this.action(a), down, id);
     }
 
     public consumeMash(): { good: number; bad: number } {
@@ -301,9 +346,9 @@ export class Controls {
     }
 
     /** Key labels for prompts. */
-    public get keys(): { left: string; right: string; action: string } {
-        if (this.channel === 1) return { left: "A", right: "D", action: "W" };
-        if (this.channel === 2) return { left: "←", right: "→", action: "↑" };
-        return { left: "←", right: "→", action: "SPACE" };
+    public get keys(): { left: string; right: string; action: string; up: string; down: string } {
+        if (this.channel === 1) return { left: "A", right: "D", action: "W", up: "W", down: "S" };
+        if (this.channel === 2) return { left: "←", right: "→", action: "↑", up: "↑", down: "↓" };
+        return { left: "←", right: "→", action: "SPACE", up: "↑", down: "↓" };
     }
 }

@@ -328,7 +328,7 @@ export class Replay {
             if (this._ending > 0.4) this._finish(true);
             return;
         }
-        if (this._age > 0.5 && (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p2a"))) {
+        if (this._age > 0.5 && (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p1a") || g.input.pressed("p2a"))) {
             this._beginEnding();
             return;
         }

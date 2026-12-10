@@ -1,4 +1,4 @@
-import type { Input } from "../core/input";
+import type { Action, Input } from "../core/input";
 import type { AudioSystem } from "../core/audio";
 import type { EventInfo } from "../game/types";
 import { ICONS, icon, pictogram } from "./icons";
@@ -276,6 +276,8 @@ export class Hud {
     public readonly el: HTMLElement;
     private readonly _parts = new Map<string, HTMLElement>();
     private _touch: HTMLElement;
+    /** Whose buttons the on-screen controls press: 0 solo, 1 / 2 the party player whose turn it is. */
+    public touchChannel: 0 | 1 | 2 = 0;
 
     constructor(
         root: HTMLElement,
@@ -889,18 +891,26 @@ export class Hud {
 
     private _buildTouch(): HTMLElement {
         const wrap = h("div", { class: "touch-controls" });
-        const mk = (cls: string, label: string, action: "left" | "right" | "action") => {
+        const mk = (cls: string, label: string, base: "left" | "right" | "action" | "up") => {
             const b = h("div", { class: `tbtn ${cls}` }, label);
+            let held: Action | null = null;
             const down = (e: PointerEvent) => {
                 e.preventDefault();
                 b.classList.add("down");
-                b.setPointerCapture?.(e.pointerId);
-                this._input.virtual(action, true, `touch-${cls}`);
+                try {
+                    b.setPointerCapture?.(e.pointerId);
+                } catch {
+                    // a pointer the browser no longer tracks: the press still counts
+                }
+                // a party's turn-based events hand the one screen to whoever is up
+                held = this.touchChannel ? (`p${this.touchChannel}${base[0]}` as Action) : base;
+                this._input.virtual(held, true, `touch-${cls}`);
             };
             const up = (e: PointerEvent) => {
                 e.preventDefault();
                 b.classList.remove("down");
-                this._input.virtual(action, false, `touch-${cls}`);
+                if (held) this._input.virtual(held, false, `touch-${cls}`);
+                held = null;
             };
             b.addEventListener("pointerdown", down);
             b.addEventListener("pointerup", up);
@@ -908,21 +918,22 @@ export class Hud {
             b.addEventListener("pointerleave", up);
             return b;
         };
-        wrap.append(mk("l", "L", "left"), mk("r", "R", "right"), mk("a", "ACTION", "action"));
+        wrap.append(mk("l", "L", "left"), mk("r", "R", "right"), mk("u", "½ TWIST", "up"), mk("a", "ACTION", "action"));
         return wrap;
     }
 
     /** Shows on-screen buttons on touch devices. */
-    public touch(buttons: ("l" | "r" | "a")[] | null, actionLabel = "ACTION"): void {
+    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = "ACTION", upLabel = "½ TWIST"): void {
         const isTouch = matchMedia("(pointer: coarse)").matches || this._input.lastDevice === "touch";
         if (!buttons || !isTouch) {
             this._touch.classList.remove("show");
             return;
         }
         this._touch.classList.add("show");
-        for (const c of ["l", "r", "a"] as const) {
+        for (const c of ["l", "r", "a", "u"] as const) {
             (this._touch.querySelector(`.tbtn.${c}`) as HTMLElement).style.display = buttons.includes(c) ? "flex" : "none";
         }
         (this._touch.querySelector(".tbtn.a") as HTMLElement).textContent = actionLabel;
+        (this._touch.querySelector(".tbtn.u") as HTMLElement).textContent = upLabel;
     }
 }

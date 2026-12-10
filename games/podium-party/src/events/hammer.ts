@@ -243,10 +243,11 @@ export class Hammer extends FieldEvent {
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(s), true, 3, 5);
         if (c.isPlayer) {
-            g.hud.prompt(["SPACE"], "Press to start the swings");
+            const ctl = this.take(c);
+            this.promptFor(c, ["SPACE"], "Press to start the swings");
             g.hud.touch(["a"], "SPIN");
-            await this.until(() => g.input.pressed("action") || g.input.bot);
-            g.hud.prompt(["SPACE"], "Tap as the dot crosses the lit zone");
+            await this.until(() => ctl.pressed("action") || ctl.bot);
+            this.promptFor(c, ["SPACE"], "Tap as the dot crosses the lit zone");
         } else {
             await this.wait(1.0);
         }
@@ -358,9 +359,11 @@ export class Hammer extends FieldEvent {
                 // crossed the low point -> a new turn
                 const dLow = wrap(s.angle - LOW_ANGLE);
                 const inWindow = Math.abs(dLow) < WINDOW * (isP ? g.hype.window : 1);
+                const ctl = isP ? g.controls(s.c) : null;
+                const bot = !!ctl?.bot;
                 if (s.phase === "spin") {
                     if (isP) {
-                        const pressed = g.input.pressed("action");
+                        const pressed = ctl!.pressed("action");
                         if (pressed && !s.pressedThisTurn) {
                             s.pressedThisTurn = true;
                             if (Math.abs(dLow) < PERFECT * g.hype.window) {
@@ -388,7 +391,7 @@ export class Hammer extends FieldEvent {
                     if (s.phase === "spin") {
                         // AI timing is resolved per turn so it doesn't depend on frame rate
                         if (!isP) s.omega += Math.random() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
-                        else if (g.input.bot) s.omega += 3.2;
+                        else if (bot) s.omega += 3.2;
                         else if (!s.pressedThisTurn) s.omega += 0.6;
                         s.turns++;
                         s.pressedThisTurn = false;
@@ -397,7 +400,7 @@ export class Hammer extends FieldEvent {
                             s.phase = "release";
                             if (isP) {
                                 g.hud.stamp("Release!", { tone: TONE.great, size: "md", ms: 900 });
-                                g.hud.prompt(["SPACE"], "Top: let go  ·  Bottom: one more turn (greedy)");
+                                this.promptFor(s.c, ["SPACE"], "Top: let go  ·  Bottom: one more turn (greedy)");
                                 g.hud.touch(["a"], "RELEASE");
                             }
                         }
@@ -439,11 +442,11 @@ export class Hammer extends FieldEvent {
                     // the test bot takes its greedy turn as the hammer sweeps through the bottom (a fast
                     // spin can step clean over a fixed window between two frames)
                     const lowSwept = wrap(prev - LOW_ANGLE) < 0 && dLow >= 0 && dLow - wrap(prev - LOW_ANGLE) < Math.PI;
-                    if (isP && g.input.bot && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops && (Math.abs(dLow) < 0.1 || lowSwept)) this._greed(s, dLow);
-                    if (isP && !g.input.bot && g.input.pressed("action")) {
+                    if (isP && bot && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops && (Math.abs(dLow) < 0.1 || lowSwept)) this._greed(s, dLow);
+                    if (isP && !bot && ctl!.pressed("action")) {
                         if (s.extra < GREED_MAX && s.greedLoop !== s.releaseLoops && Math.abs(dLow) < greedWin) this._greed(s, dLow);
                         else this._release(s, dRel);
-                    } else if ((!isP || g.input.bot) && crossed && !(isP && s.extra < BOT_GREED)) {
+                    } else if ((!isP || bot) && crossed && !(isP && s.extra < BOT_GREED)) {
                         s.angle = RELEASE_ANGLE + aim;
                         this._placeHammer(s);
                         this._release(s, aim);

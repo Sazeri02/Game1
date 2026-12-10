@@ -158,7 +158,7 @@ export class LongJump extends FieldEvent {
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(j), true, 4, 6);
         if (c.isPlayer) {
-            this._runup = j.runup = new FieldRunup(g, a, RUNUP_TOP);
+            this._runup = j.runup = new FieldRunup(g, a, RUNUP_TOP, this.take(c));
             j.runup.onMicro = (n, grade) => {
                 const ok = grade === "perfect" || grade === "good";
                 g.hud.popup(ok ? `Step ${n}` : grade === "early" ? "Short step" : "Long step", 50, 66, ok ? TONE.good : TONE.warn);
@@ -169,7 +169,7 @@ export class LongJump extends FieldEvent {
                     j.a.squash(-0.1);
                 }
             };
-            g.hud.prompt(["←", "→"], "Tap on the beat down the runway");
+            this.promptFor(c, ["←", "→"], "Tap on the beat down the runway");
             g.hud.touch(["l", "r", "a"], "JUMP");
             await this.until(() => j.runup!.wantsStart());
             j.runup.begin();
@@ -212,9 +212,10 @@ export class LongJump extends FieldEvent {
                     g.hud.speedlines((j.speed - 9) / 3);
                     const toBoard = LJ.boardX - (j.x + 0.15);
                     this._boardFinder(j, toBoard);
-                    if (toBoard < 9) g.hud.prompt(["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
-                    if (g.input.pressed("action")) this._takeoff(j);
-                    else if (g.input.bot) this._botBoard(j, dt, toBoard);
+                    const ctl = g.controls(j.c);
+                    if (toBoard < 9) this.promptFor(j.c, ["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
+                    if (ctl.pressed("action")) this._takeoff(j);
+                    else if (ctl.bot) this._botBoard(j, dt, toBoard);
                 } else {
                     j.speed = j.vmax * (1 - Math.exp(-j.t / 1.0));
                     // take off exactly at the chosen spot even if this frame would step past it
@@ -240,12 +241,13 @@ export class LongJump extends FieldEvent {
                 break;
             }
             case "angle": {
-                const holding = isP ? g.input.down("action") || g.input.bot : j.angle < j.targetAngle;
+                const ctl = isP ? g.controls(j.c) : null;
+                const holding = ctl ? ctl.down("action") || ctl.bot : j.angle < j.targetAngle;
                 if (holding) j.angle = Math.min(80, j.angle + g.realDt * 100);
                 g.hud.gauge(j.angle, 45, 6 * g.hype.window);
                 j.x += j.speed * 0.15 * dt;
                 a.position.x = j.x;
-                if (isP && g.input.bot && j.angle >= 44) this._launch(j);
+                if (ctl?.bot && j.angle >= 44) this._launch(j);
                 else if (!holding || j.angle >= 80) this._launch(j);
                 break;
             }
@@ -305,9 +307,10 @@ export class LongJump extends FieldEvent {
         const w = g.hype.window;
         const GOOD = 0.72;
         const PERFECT = 0.84 - 0.02 * (w - 1);
-        const bot = g.input.bot;
-        if (u >= GOOD) g.hud.prompt(["SPACE"], "Legs out!");
-        const press = bot ? u >= 0.88 : g.input.pressed("action");
+        const ctl = g.controls(j.c);
+        const bot = ctl.bot;
+        if (u >= GOOD) this.promptFor(j.c, ["SPACE"], "Legs out!");
+        const press = bot ? u >= 0.88 : ctl.pressed("action");
         if (!press) return;
         j.reached = true;
         g.hud.hidePrompt();
@@ -401,7 +404,7 @@ export class LongJump extends FieldEvent {
     /** Hitch-kick: alternate ← → in the air to keep the body upright (it buys the legs-out reach). */
     private _hitchKick(j: Jump, u: number, dt: number): void {
         const g = this.game;
-        const i = g.input;
+        const i = g.controls(j.c);
         if (j.reached || u > 0.72) {
             j.a.anim.params.aux = j.hitchPhase > 0 ? j.hitchPhase : 0;
             return;
@@ -442,7 +445,7 @@ export class LongJump extends FieldEvent {
         j.a.squash(-0.12);
         g.audio.thud(0.4);
         if (j.c.isPlayer) {
-            g.hud.prompt(["HOLD SPACE"], "Release inside the marked angle");
+            this.promptFor(j.c, ["HOLD SPACE"], "Release inside the marked angle");
             g.hud.speedlines(0);
             const off = LJ.boardX - (j.x + 0.15);
             const perfect = off < 0.08 * g.hype.window;
@@ -480,7 +483,7 @@ export class LongJump extends FieldEvent {
         j.a.anim.params.amount = 0;
         j.a.anim.params.aux = j.c.isPlayer ? 0.01 : 0;
         j.hitchPhase = 0.01;
-        if (j.c.isPlayer) g.hud.prompt(["←", "→"], "Hitch-kick! Run in the air, then SPACE: legs out");
+        if (j.c.isPlayer) this.promptFor(j.c, ["←", "→"], "Hitch-kick! Run in the air, then SPACE: legs out");
         j.a.squash(0.25);
         j.a.setExpression(j.c.isPlayer ? "surprised" : "determined");
         g.audio.whoosh(0.9, 0.3);

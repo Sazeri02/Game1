@@ -557,7 +557,7 @@ export abstract class FieldEvent extends SportEvent {
         let ff = false;
         const hook = () => {
             if (ff) return;
-            if (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p2a")) {
+            if (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p1a") || g.input.pressed("p2a")) {
                 ff = true;
                 g.fastForward = 4;
                 g.hud.prompt(["4×"], "Fast forward");

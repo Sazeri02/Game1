@@ -253,7 +253,7 @@ export class Diving extends FieldEvent {
         const g = this.game;
         const a = this.ath(c);
         const human = c.isPlayer;
-        const ctl = human ? g.controls(c) : null;
+        const ctl = human ? this.take(c) : null;
         const bot = !!ctl?.bot;
         const skill = human ? 0.95 : c.skill;
         // what an AI (or the test bot) is going for
@@ -316,7 +316,7 @@ export class Diving extends FieldEvent {
         this._targetChip(d);
         g.hud.hideLowerThird();
         if (d.human) {
-            g.hud.prompt(["HOLD SPACE"], "Crouch, let go at the top of the ring");
+            this.promptFor(c, ["HOLD SPACE"], "Crouch, let go at the top of the ring");
             g.hud.touch(["a"], "SPRING");
         }
         await this.until(() => d.phase === "done");
@@ -331,21 +331,23 @@ export class Diving extends FieldEvent {
     // ------------------------------------------------------------------ the dive sheet
 
     /**
-     * The pre-round dive sheet: Safe, Balanced or Risky (left / right), a half twist on top (up, solo
-     * only: in a party both players' action keys are up keys), action to declare. Whatever is
-     * selected is declared when the time runs out.
+     * The pre-round dive sheet: Safe, Balanced or Risky (left / right), a half twist on top, action to
+     * declare. The twist toggles on the player's own down key (S / ↓ in a party, where W and ↑ are
+     * action keys; ↑ or ↓ solo), the pad's d-pad, or the ½ TWIST touch button. Whatever is selected
+     * is declared when the time runs out.
      */
     private async _declare(c: Competitor): Promise<Declared> {
         const g = this.game;
-        const ctl = g.controls(c);
-        const twistable = !g.party;
+        const ctl = this.take(c);
+        const twistable = true;
+        const twistKey = g.party ? ctl.keys.down : "↑";
         let pick = 1;
         let twist = 0;
         const t0 = this.time;
-        const draw = (): void => g.hud.custom("divesheet", this._sheetEl(c, pick, twist, twistable, 1 - (this.time - t0) / SHEET_TIME));
+        const draw = (): void => g.hud.custom("divesheet", this._sheetEl(c, pick, twist, twistable, 1 - (this.time - t0) / SHEET_TIME, twistKey));
         draw();
-        g.hud.prompt([ctl.keys.left, ctl.keys.right, ...(twistable ? ["↑"] : []), ctl.keys.action], twistable ? "Pick your dive · ↑ adds a half twist · declare it" : "Pick your dive, then declare it");
-        g.hud.touch(["l", "r", "a"], "DECLARE");
+        g.hud.prompt([ctl.keys.left, ctl.keys.right, twistKey, ctl.keys.action], `Pick your dive · ${twistKey} adds a half twist · ${ctl.keys.action} declares it`);
+        g.hud.touch(["l", "r", "u", "a"], "DECLARE");
         let last = -1;
         await this.until(() => {
             const age = this.time - t0;
@@ -358,7 +360,8 @@ export class Diving extends FieldEvent {
                 pick++;
                 moved = true;
             }
-            if (twistable && g.input.pressed("up")) {
+            // W and ↑ are also a party player's action key: a press that declares does not twist
+            if (ctl.pressed("down") || (ctl.pressed("up") && !ctl.pressed("action"))) {
                 twist = twist ? 0 : 1;
                 moved = true;
             }
@@ -381,7 +384,7 @@ export class Diving extends FieldEvent {
         return out;
     }
 
-    private _sheetEl(c: Competitor, pick: number, twist: number, twistable: boolean, time: number): HTMLElement {
+    private _sheetEl(c: Competitor, pick: number, twist: number, twistable: boolean, time: number, twistKey = "↑"): HTMLElement {
         const cols = SHEET.map((dv, i) => {
             const decl = declare(dv, twist);
             const pips = Array.from({ length: Math.ceil(dv.halves / 2) }, (_, k) => h("i", { class: `ds-pip${k * 2 + 1 === dv.halves ? " half" : ""}` }));
@@ -400,7 +403,7 @@ export class Diving extends FieldEvent {
             { class: "dive-sheet" },
             h("div", { class: "ds-head" }, h("span", {}, "Dive sheet"), h("span", {}, `${this.short(c)} · Round ${this.round} of ${this.rounds}`)),
             h("div", { class: "ds-cols" }, ...cols),
-            twistable ? h("div", { class: `ds-twist${twist ? " on" : ""}` }, h("span", { class: "box" }), "Add a half twist, +0.2 DD") : null,
+            twistable ? h("div", { class: `ds-twist${twist ? " on" : ""}` }, h("span", { class: "box" }), h("span", { class: "keycap" }, twistKey), "Add a half twist, +0.2 DD") : null,
             h("div", { class: "ds-rule" }, "Turn what you declare. A different dive is marked down."),
             h("div", { class: "ds-time" }, h("i", { style: { width: `${Math.max(0, Math.min(1, time)) * 100}%` } }))
         );
@@ -501,7 +504,7 @@ export class Diving extends FieldEvent {
                 g.audio.perfect();
             }
             if (d.human) {
-                g.hud.prompt(["HOLD SPACE"], "Tuck to spin, let go to open. ← → when straight: twist");
+                this.promptFor(d.c, ["HOLD SPACE"], "Tuck to spin, let go to open. ← → when straight: twist");
                 g.hud.touch(["l", "r", "a"], "TUCK");
             }
         }

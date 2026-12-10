@@ -1,6 +1,7 @@
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
+import type { Controls } from "../core/input";
 import { TONE } from "../ui/tone";
 import { StrideRibbon } from "../ui/stride";
 import { StrideRunner, WINDOW, type PlantGrade, type StrideEvent } from "./stride";
@@ -34,9 +35,11 @@ export class FieldRunup {
     constructor(
         private readonly _game: Game,
         private readonly _a: Athlete,
-        maxSpeed: number
+        maxSpeed: number,
+        /** whose feet these are: in a party, only that player's keys run the run-up */
+        private readonly _ctl: Controls
     ) {
-        this.stride = new StrideRunner(maxSpeed, _game.input.bot);
+        this.stride = new StrideRunner(maxSpeed, _ctl.bot);
         this._ribbon = new StrideRibbon({ leanGauge: false });
         _game.hud.custom("stride1", this._ribbon.el);
     }
@@ -47,7 +50,7 @@ export class FieldRunup {
 
     /** True when a first tap (or the bot) should start the run. */
     public wantsStart(): boolean {
-        const i = this._game.input;
+        const i = this._ctl;
         return i.bot || i.pressed("left") || i.pressed("right");
     }
 
@@ -61,7 +64,7 @@ export class FieldRunup {
     /** Advance the stride. SPACE is the take-off / throw here, so there is no lean on a runway. */
     public update(dt: number): number {
         const g = this._game;
-        const i = g.input;
+        const i = this._ctl;
         const st = this.stride;
         const a = this._a;
         const tapL = !i.bot && i.pressed("left");
@@ -69,8 +72,8 @@ export class FieldRunup {
         const evs = st.update(dt, { left: tapL, right: tapR, lean: false }, { leanAllowed: false });
         for (const e of evs) this._on(e);
         this._ribbon.update(dt, st, `${(st.speed * 3.6).toFixed(0)} km/h`);
-        g.hud.litKey("←", i.down("left"));
-        g.hud.litKey("→", i.down("right"));
+        g.hud.litKey(i.keys.left, i.down("left"));
+        g.hud.litKey(i.keys.right, i.down("right"));
         // the feet land on the beat, so the animation is driven by the stride itself
         if (st.tumbling <= 0) {
             a.anim.params.phase = this._phase0 + (st.steps - 0.97) / 2;

@@ -493,6 +493,7 @@ export class Game {
         }
         this.audio.playBand(null);
         this.hud.clear();
+        this.hud.touchChannel = 0;
         this.commentary.clear();
         this.setTimeScale(1);
         this.cam.stiffness = 5;
