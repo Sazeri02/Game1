@@ -651,7 +651,22 @@ export class Diving extends FieldEvent {
         d.entry = { somersaults: halves / 2, headFirst, err, tuck: d.tuck, halfTwists: d.halfTwists - (twistLeft > 1.2 ? 1 : 0), twistLeft, rip, flat, cannonball };
         d.phase = "under";
         d.t = 0;
-        if (d.c.isPlayer) d.entryAt = g.replay.time;
+        if (d.c.isPlayer) {
+            d.entryAt = g.replay.time;
+            // the deciding frame: the body against the vertical as the hands go in
+            const off = d.theta - halves * Math.PI;
+            const deg = Math.round((Math.abs(off) * 180) / Math.PI);
+            const what = cannonball
+                ? "Still tucked at the water: open sooner"
+                : twistLeft > 0.1
+                  ? "The twist wasn't finished: start it earlier"
+                  : deg <= 3
+                    ? "Straight down the line"
+                    : off > 0
+                      ? "Past the vertical: opened late"
+                      : "Short of the vertical: opened early";
+            this.decider(d.c, `${deg}° from vertical`, what, rip ? TONE.great : err < 0.35 ? TONE.good : flat || cannonball ? TONE.bad : TONE.warn, 0.6);
+        }
         if (flat) {
             a.play("diveFlop", { fade: 0.05 });
             a.setExpression("wince");

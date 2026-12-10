@@ -88,6 +88,18 @@ export abstract class SportEvent {
      * A prompt in this competitor's own keys (party players see A / D / W or ← / → / ↑). With `raw`
      * the keys and text are already in that player's keys and only the P1 / P2 tag is added.
      */
+    /**
+     * The deciding frame of a human's attempt: the picture holds for a moment and prints what
+     * decided it - the measure, and what it means for the next try. `hold` 0 keeps time running
+     * (a race with someone else in it).
+     */
+    protected decider(c: Competitor, measure: string, what: string, tone: string, hold = 0.5): void {
+        if (!c.isPlayer) return;
+        if (hold > 0) this.game.freeze(hold);
+        const who = this.game.party && c.playerIndex ? `P${c.playerIndex} · ` : "";
+        this.game.hud.stamp(`${who}${measure}`, { sub: what, tone, size: "md", ms: 1600 });
+    }
+
     protected promptFor(c: Competitor, keys: string[], text: string, raw = false): void {
         const k = this.game.controls(c).keys;
         const map: Record<string, string> = raw ? {} : { "←": k.left, "→": k.right, SPACE: k.action, "HOLD SPACE": `HOLD ${k.action}`, "↑": k.up, "↓": k.down };

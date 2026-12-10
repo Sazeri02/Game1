@@ -269,6 +269,16 @@ export class Marshals {
         }
     }
 
+    /** A camera on `eventId`'s marshal, from the front, flag arms in frame (null: no marshal). */
+    public shot(eventId: string): { position: Vector3; target: Vector3; fov: number } | null {
+        const m = this._list.get(eventId);
+        if (!m) return null;
+        const p = m.root.position;
+        const yaw = m.root.rotation.y;
+        const front = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        return { position: p.add(front.scale(3.6)).addInPlaceFromFloats(0, 1.35, 0), target: p.add(new Vector3(0, 1.25, 0)), fov: 0.62 };
+    }
+
     /** The call on the last attempt: white for a fair mark, red for a foul. */
     public flag(eventId: string, fair: boolean): void {
         const m = this._list.get(eventId);

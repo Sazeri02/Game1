@@ -524,6 +524,10 @@ export class Hammer extends FieldEvent {
         s.pos.copyFrom(this._ball.position);
         s.vel.set(dir.x * v * Math.cos(elev), v * Math.sin(elev), dir.z * v * Math.cos(elev));
         s.foul = Math.abs(dev) > SECTOR_HALF;
+        if (s.c.isPlayer) {
+            const deg = Math.round(((Math.abs(dev) - SECTOR_HALF) * 180) / Math.PI);
+            this.verdict = s.foul ? `released ${Math.max(1, deg)}° wide of the sector` : `released ${Math.round((Math.abs(dev) * 180) / Math.PI)}° off the centre line`;
+        }
         s.a.play("hammerRelease", { fade: 0.1, restart: true });
         s.a.heading = Math.PI / 2 - s.angle;
         s.a.setExpression("grit");
@@ -540,7 +544,9 @@ export class Hammer extends FieldEvent {
         g.hud.touch(null);
         if (s.c.isPlayer) {
             const q = Math.abs(dev);
-            g.hud.popup(q < 0.06 ? "PERFECT RELEASE!" : q < SECTOR_HALF ? "IN!" : "WIDE!", 50, 64, q < SECTOR_HALF ? TONE.good : TONE.bad);
+            // the deciding frame: where the release pointed, in degrees off the sector's centre line
+            const deg = Math.round((q * 180) / Math.PI);
+            this.decider(s.c, q < 0.06 ? `PERFECT RELEASE · ${deg}°` : q < SECTOR_HALF ? `IN · ${deg}° off centre` : `WIDE · ${deg}° off centre`, q < SECTOR_HALF ? "Released with the ball pointing down the sector" : `Out of the sector: let go ${dev > 0 ? "earlier" : "later"} in the turn`, q < 0.06 ? TONE.great : q < SECTOR_HALF ? TONE.good : TONE.bad);
             g.impact(q < 0.06 ? "medium" : "light");
             g.replay.mark(q < 0.06 ? "PERFECT RELEASE" : q < SECTOR_HALF ? "RELEASE" : "WIDE!", { cam: "lead", slow: 0.25 });
             g.replay.mark("", { cam: "prop", slow: 0.55, at: 0.35 });
@@ -551,7 +557,7 @@ export class Hammer extends FieldEvent {
             // into the cage netting
             s.vel.scaleInPlace(0.35);
             g.audio.clank();
-            g.hud.stamp("Foul", { tone: TONE.bad, sub: "Out of the sector", ms: 1800 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: s.c.isPlayer && this.verdict ? this.verdict : "Out of the sector", ms: 1800 });
         }
     }
 

@@ -281,6 +281,7 @@ export class LongJump extends FieldEvent {
                     j.phase = "land";
                     j.touched = true;
                     j.t = 0;
+                    if (isP) this.verdict = "ran through without taking off";
                     a.play("stumble", { fade: 0.1, restart: true });
                     this._result(j);
                 }
@@ -486,6 +487,7 @@ export class LongJump extends FieldEvent {
         const side = down(L) && down(R) ? (L.max.x >= R.max.x ? "L" : "R") : L.min.y <= R.min.y ? "L" : "R";
         j.toeX = (side === "L" ? L : R).max.x;
         j.foul = j.toeX > LJ.boardX;
+        if (j.c.isPlayer) this.verdict = `toe ${Math.round(Math.abs(j.toeX - LJ.boardX) * 100)} cm ${j.foul ? "over" : "behind"} the board`;
         // ...and it stays planted where it came down while the angle builds
         const foot = j.a.worldPos(`foot${side}`);
         j.a.anim.params.side = side === "L" ? 1 : -1;
@@ -509,7 +511,10 @@ export class LongJump extends FieldEvent {
             g.hud.speedlines(0);
             const off = LJ.boardX - j.toeX;
             const perfect = off < 0.08 * g.hype.window;
-            if (!j.foul) g.hud.popup(perfect ? "PERFECT BOARD!" : `-${off.toFixed(2)} m`, 50, 60, perfect ? TONE.great : TONE.paper);
+            // the deciding frame: the toe against the board, in centimetres
+            const cm = Math.round(Math.abs(off) * 100);
+            if (j.foul) this.decider(j.c, `${cm} cm over`, "Toe past the board: foul. Plant a stride earlier", TONE.bad);
+            else this.decider(j.c, perfect ? `${cm} cm · PERFECT BOARD` : `${cm} cm short`, perfect ? "Toe right on the board" : "Behind the board: that much is lost from the jump. Stretch the last strides", perfect ? TONE.great : TONE.paper);
             if (plant && !j.foul) {
                 const line = { perfect: "On the beat!", good: "Solid plant", off: "Flat-footed" }[plant.quality];
                 g.hud.popup(line, 50, 69, plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
@@ -519,7 +524,7 @@ export class LongJump extends FieldEvent {
                 }
             }
             g.impact(perfect && !j.foul ? "medium" : "light");
-            g.replay.mark(j.foul ? "OVER THE BOARD" : plant?.quality === "perfect" ? "ON THE BEAT" : plant?.quality === "off" ? "FLAT-FOOTED" : perfect ? "PERFECT BOARD" : "TAKE-OFF", { cam: "close", slow: 0.25 });
+            g.replay.mark(j.foul ? `OVER THE BOARD · ${Math.round(-off * 100)} CM` : plant?.quality === "perfect" ? "ON THE BEAT" : plant?.quality === "off" ? "FLAT-FOOTED" : perfect ? "PERFECT BOARD" : `TAKE-OFF · ${Math.round(off * 100)} CM SHORT`, { cam: "close", slow: 0.25 });
             if (j.foul) this.credit(j.c, -0.6, "fouls");
             else if (perfect) this.credit(j.c, 1.2, "perfectBoards");
         }
@@ -578,7 +583,7 @@ export class LongJump extends FieldEvent {
         const g = this.game;
         const isP = j.c.isPlayer;
         if (j.foul || !isFinite(j.mark)) {
-            g.hud.stamp("Foul", { tone: TONE.bad, sub: "Red flag", ms: 1800 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: isP && this.verdict ? this.verdict : "Red flag", ms: 1800 });
             g.audio.aww();
             g.audio.bad();
             j.a.setExpression("sad", 2.5);

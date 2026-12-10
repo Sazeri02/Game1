@@ -49,6 +49,8 @@ export abstract class FieldEvent extends SportEvent {
     private readonly _retaken = new Set<string>();
     /** True while the retake offer is on screen (the test harness waits on it). */
     public offering = false;
+    /** What decided the human's last attempt, in the marshal's words (e.g. "3 cm over the board"). Set by the event. */
+    protected verdict = "";
     /** Which flank the reaction and winner shots are taken from (hammer's cage is in the way on one). */
     protected reactSide: 1 | -1 = 1;
     /** Diving has no bench to step out of: it only gets the card. */
@@ -436,10 +438,12 @@ export abstract class FieldEvent extends SportEvent {
                 this.showBoard();
                 this.game.hud.standingsCompact(true);
                 this._watch(me);
+                this.verdict = "";
                 let v = await this.attempt(me, false);
                 if (await this._offerRetake(me, v)) {
                     // a clean take: fresh lines and the ghost back on its mark
                     this.prepareLines(me);
+                    this.verdict = "";
                     v = await this.attempt(me, false);
                 }
                 this._callMark(me, v);
@@ -505,6 +509,15 @@ export abstract class FieldEvent extends SportEvent {
         if (!bust) return false;
         const cm = g.commentary;
         const party = g.party ? (me.playerIndex ?? 1) : 0;
+        // the marshal's call first: the flag up, and why, before anything is offered
+        const view = g.stadium.marshals.shot(this.info.id);
+        const back = view ? g.cam.save() : null;
+        if (view) {
+            g.stadium.marshals.flag(this.info.id, isFinite(v));
+            g.cam.shot(view, true);
+            g.hud.stamp(isFinite(v) ? "White flag" : "Red flag", { tone: isFinite(v) ? TONE.paper : TONE.bad, sub: [isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : "Foul", this.verdict].filter(Boolean).join(" · "), ms: 1700 });
+            await this.wait(1.5);
+        }
         cm.say(cm.pick(party ? [`The director is offering Player ${party} a second take.`, `Player ${party}, two of your bands buys a retake. Worth it?`] : ["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
         let take = false;
         let keep = false;
@@ -530,6 +543,7 @@ export abstract class FieldEvent extends SportEvent {
         g.hud.custom("retake", null);
         g.hud.hidePrompt();
         g.hud.touch(null);
+        if (back) g.cam.restore(back);
         if (!take) return false;
         this._retaken.add(me.id);
         if (this.isP1(me)) this.bump("retakes");

@@ -286,6 +286,11 @@ export class Game {
         this.audio.cue(key, ahead, this.timeScale * Math.max(1, this.fastForward), play);
     }
 
+    /** Holds the frame for `seconds` of real time: the game stops, the picture and the HUD stay live. */
+    public freeze(seconds: number): void {
+        this._hitStop = Math.max(this._hitStop, seconds);
+    }
+
     /** Briefly slow time (e.g. photo finishes, big landings). */
     public slowMo(scale: number, seconds: number): void {
         this._timeTarget = scale;

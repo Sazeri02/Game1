@@ -646,10 +646,13 @@ export class Swimming extends SportEvent {
         const slot = this._slot(s);
         g.hud.hideRing(slot.key);
         const tag = this._tag(s);
-        if (open) g.hud.popup(`${tag}OPEN TURN`, slot.x, 52, TONE.warn);
-        else if (q > 0.85) g.hud.popup(`${tag}PERFECT FLIP!`, slot.x, 52, TONE.great);
-        else if (q > 0.5) g.hud.popup(`${tag}GOOD TURN`, slot.x, 52, TONE.good);
-        else g.hud.popup(`${tag}${TURN_X - s.x > FLIP_AT ? "EARLY FLIP" : "JAMMED"}`, slot.x, 52, TONE.warn);
+        // the deciding frame: when the flip began against the perfect spot, in seconds of swimming
+        const off = (TURN_X - s.x - FLIP_AT) / Math.max(0.5, s.v);
+        const when = `${Math.abs(off).toFixed(2)} s ${off > 0 ? "early" : "late"}`;
+        const word = open ? "OPEN TURN" : q > 0.85 ? "PERFECT FLIP" : q > 0.5 ? "GOOD TURN" : off > 0 ? "EARLY FLIP" : "JAMMED";
+        const what = open ? "No flip: tumble as the ring lights" : q > 0.85 ? "Feet came over right onto the wall" : off > 0 ? "Flipped too far out: wait for the ring" : "Too close to the wall: flip sooner";
+        if (g.party) g.hud.popup(`${tag}${word} · ${when}`, slot.x, 52, q > 0.85 ? TONE.great : q > 0.5 ? TONE.good : TONE.warn);
+        else this.decider(s.c, `${word} · ${when}`, what, q > 0.85 ? TONE.great : q > 0.5 ? TONE.good : TONE.warn, 0.45);
         if (q > 0.85) {
             g.audio.perfect();
             g.hype.add(0.4, s.c);
@@ -694,13 +697,19 @@ export class Swimming extends SportEvent {
         const slot = this._slot(s);
         const tag = this._tag(s);
         const err = s.v - s.vCruise;
-        if (err <= 0.15 && err >= -0.05) {
+        // how long the glide had left to the line (the stream slows as exp(-0.3 t)): early or late
+        const off = Math.log(Math.max(0.2, s.v) / (s.vCruise + 0.05)) / 0.3;
+        const when = `${Math.abs(off).toFixed(2)} s ${off > 0 ? "early" : "late"}`;
+        const good = err <= 0.15 && err >= -0.05;
+        if (good) {
             s.v += 0.12;
-            g.hud.popup(`${tag}BREAKOUT!`, slot.x, 50, TONE.great);
             g.audio.perfect();
             g.hype.add(0.35, s.c);
             if (this.isP1(s.c)) this.bump("perfectBreakouts");
-        } else g.hud.popup(`${tag}${err > 0.15 ? "UP TOO SOON" : "STAYED DOWN"}`, slot.x, 50, TONE.warn);
+        }
+        const word = good ? "BREAKOUT" : err > 0.15 ? "UP TOO SOON" : "STAYED DOWN";
+        if (g.party) g.hud.popup(`${tag}${word} · ${when}`, slot.x, 50, good ? TONE.great : TONE.warn);
+        else this.decider(s.c, `${word} · ${when}`, good ? "Up as the glide fell to swimming speed" : err > 0.15 ? "Still faster than you swim: hold the streamline longer" : "The glide died under water: let go sooner", good ? TONE.great : TONE.warn, 0.35);
         if (!g.party) g.hud.prompt(["←", "→"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
     }
 

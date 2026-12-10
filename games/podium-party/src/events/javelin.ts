@@ -302,6 +302,7 @@ export class Javelin extends FieldEvent {
                 if (!isP) a.play("run", { fade: 0.2 });
                 if (t.phase === "run" && t.x > JV.lineX + 0.3) {
                     t.foul = true;
+                    if (isP) this.verdict = "ran over the line before the throw";
                     this._windup(t);
                 }
                 break;
@@ -409,8 +410,11 @@ export class Javelin extends FieldEvent {
         }
         if (plant && !t.foul) {
             t.speed *= plant.quality === "perfect" ? 1.07 : plant.quality === "good" ? 1 : 0.88;
-            const line = { perfect: "SOLID BLOCK!", good: "Block", off: "Arm only" }[plant.quality];
-            g.hud.popup(line, 50, 69, plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
+            // the deciding frame: the block foot against the beat, in milliseconds
+            const line = { perfect: "SOLID BLOCK", good: "BLOCK", off: "ARM ONLY" }[plant.quality];
+            const ms = Math.round(Math.abs(plant.err) * 1000);
+            const when = plant.quality === "perfect" ? "" : plant.err < 0 ? " early" : " late";
+            this.decider(t.c, `${line} · ${ms} ms${when}`, plant.quality === "perfect" ? "The block foot landed on the beat" : plant.err < 0 ? "Blocked before the beat: let the last step land first" : "Blocked after the beat: press as the last foot lands", plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
             if (plant.quality === "perfect") {
                 g.audio.perfect();
                 this.credit(t.c, 0.6, "perfectBlocks");
@@ -491,7 +495,10 @@ export class Javelin extends FieldEvent {
         t.phase = "flight";
         t.t = 0;
         // foul if the thrower is over the line
-        if (t.a.position.x + 0.25 > JV.lineX) t.foul = true;
+        const over = t.a.position.x + 0.25 - JV.lineX;
+        if (over > 0) t.foul = true;
+        if (t.c.isPlayer && !this.verdict) this.verdict = `front foot ${Math.round(Math.abs(over) * 100)} cm ${over > 0 ? "over" : "behind"} the line`;
+        if (over > 0) this.decider(t.c, `${Math.round(over * 100)} cm over`, "Front foot past the line: foul. Block a stride earlier", TONE.bad);
         const vr = 15.5 + t.speed * 1.75;
         const th = (t.angle * Math.PI) / 180;
         const eff = 1 - 0.3 * Math.pow((t.angle - 40) / 30, 2);
@@ -522,7 +529,7 @@ export class Javelin extends FieldEvent {
         this._trail.metadata = { noInk: true };
         if (t.c.isPlayer && !t.foul) g.impact(Math.abs(t.angle - 40) <= 1.5 * g.hype.window ? "medium" : "light");
         if (t.foul) {
-            g.hud.stamp("Foul", { tone: TONE.bad, sub: "Over the line", ms: 1800 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: t.c.isPlayer && this.verdict ? this.verdict : "Over the line", ms: 1800 });
             g.audio.bad();
         }
     }
