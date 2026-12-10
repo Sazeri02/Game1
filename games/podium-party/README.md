@@ -58,12 +58,13 @@ Node 20+ is required.
 | Action (lean, jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
 | Diving: spring, tuck, open | hold / let go `Space` | hold / let go `X` | hold / let go ACTION |
 | Diving: half twist (when stretched out) | `←` / `→` | `A` / `B` | on-screen L / R |
-| Diving: Dive Sheet (before each round) | `←` / `→` pick, `↑` half twist, `Space` declare | `A` / `B`, `X` | L / R / DECLARE |
+| Diving: Dive Sheet (before each round) | `←` / `→` pick, `↑` half twist (party: `S` / `↓`), `Space` declare | `A` / `B`, d-pad for the twist, `X` | L / R / ½ TWIST / DECLARE |
 | Archery: sight windage (before the draw) | hold `←` / `→` | `A` / `B` | hold L / R |
 | Call a banked SHOWTIME | `Shift` (party: left `Shift` for P1, right `Shift` for P2) | Select / stick click (each pad calls its own player's) | tap the hype stripe |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
 | Showboat (100 m, when clear late) | hold `Space` | hold `X` | hold ACTION |
+| Practice rep: again / done | `Space` / `→` (or `Enter`) | `X` / `B` | AGAIN / DONE |
 | Celebrate (top three in a race) | `←` / `→` / `Space` | `A` / `B` / `X` | L / R / ACTION |
 | Pause | `Esc` / `P` | Start | pause button |
 
@@ -72,7 +73,11 @@ Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Spri
 head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
 *My Athlete → Player 2*. Each player has a hype stripe of their own: what you earn, you spend, on
 your own SHOWTIME (left / right `Shift`) or your own Director's Retake (P1 answers on `W` / `D`, P2 on
-`↑` / `→`). Both athletes warm up side by side before an event, each on their own ring. The booth
+`↑` / `→`). Every turn-based attempt (run-up, take-off, block, swings, draw, aim and loose) answers only
+to the player who is up, and the touch buttons follow them. P1 is marked with a disc and P2 with a
+triangle (and numerals) on the bib, swim cap, lane chip, prompts and crowd stripe, so the two read
+apart in shadow and in monochrome. Both athletes warm up side by side before most events; in the
+long jump, javelin, swimming and diving each player takes practice reps in turn. The booth
 calls a close head-to-head to the hundredth, and stops quoting the gap once one player has stopped
 racing (over 2 s on the track, 4 s in the pool). The **Summer Games** can be played two-player too (*Players: 2P* on the Games
 card): both players and six rivals share one medal table (ties on medals go to placing points), the
@@ -121,9 +126,22 @@ programme and the TV broadcast graphics.
   `Space` to roll it again, `→` to keep it, or let the five seconds run out. Once per event per player: in a
   party game each player is offered their own and pays from their own stripe.
   So the risky plays (the hammer's greedy turn, showboating) don't just score: they buy insurance. A retake
-  is not offered during SHOWTIME, and its slate warns you when it would spend a banked one.
+  is not offered during SHOWTIME, and its slate warns you when it would spend a banked one. Before the
+  slate, the camera cuts to the marshal with the white or red flag up and the reason under it (*toe 3 cm
+  over the board*, *released 4° wide of the sector*, *front foot 12 cm over the line*), so you know what
+  you would be retaking.
 
 ![The director's retake slate](../../docs/screenshots/retake-slate.jpg)
+* **The deciding frame** — at the moment that decides your attempt, the picture holds for half a second
+  and prints the measure and what to change: centimetres over or short of the board (long jump),
+  the block in milliseconds against the beat and the front foot against the line (javelin), the
+  release in degrees off the centre line (hammer), the flip and the breakout in seconds early or late
+  (swimming), and degrees from vertical at the water, opened early or late (diving). The call is read
+  from what you can see: the toe of the take-off shoe, the heels in the sand, the hands entering the
+  water. In a party race the measure pops up beside your lane and the race keeps running.
+* **Archery, arrow by arrow** — each arrow you loose is followed by the same arrow from every rival; the
+  board shows each archer's latest arrow beside the total and the booth sets yours against the best of
+  theirs. In a party the two players alternate arrow by arrow.
 * **Showboating** — clear of the field late in the 100 m, hold action to play to the crowd: big hype,
   but you slow down and the rivals can catch you.
 * **Races stay races** — on Easy and Normal, mid-race the solo field is drawn gently towards you (runners
@@ -217,6 +235,18 @@ are done, and a partner who sits it out times out after a few seconds.
 
 Each ends with a verdict in the event's voice (*"Hamstrings: informed. Gun: bring it."*, *"Red flag. Practice flag.
 Still a flag."*). `?warmup=1` opens the warm-up automatically and `?warmup=bot` lets the test bot play it.
+
+**Practice reps.** In the long jump, javelin, swimming and diving the warm-up is the real thing, repeated
+in isolation: the decision that costs attempts, played live, stopped on its deciding frame (frozen, with
+the measure), then *again* (`Space`) or *done* (`→`). Nothing counts; the crowd keeps a warm-up's worth
+for clean reps. In a party each player takes their reps in turn.
+
+| Event | Rep | Stops on |
+| --- | --- | --- |
+| Long jump | *The last three strides*: the run-in, steering the last three steps onto the board | the take-off: centimetres over or short of the board |
+| Javelin | *Crossover and block*: withdraw, cross over on the beat, block on the beat | the release: the block in ms against the beat, the front foot against the line |
+| Swimming | *The turn and breakout*: from 7 m out, flip as the ring lights, streamline, come up | the breakout: flip and breakout, each in seconds early or late |
+| Diving | *The opening*: the Dive Sheet, the spring, the tuck and the opening | the hands entering the water: degrees from vertical |
 
 ![The warm-up button on the intro card](../../docs/screenshots/warmup-intro.jpg)
 ![Build the cadence](../../docs/screenshots/warmup-sprint.jpg)
@@ -314,7 +344,9 @@ so quick play stays snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs e
   coach's-notes star track.
 * **Settings** — volumes, shadows, post-processing, camera shake, resolution.
 
-Progress (profile, records, PBs, medals, settings) is saved in `localStorage`.
+Progress (profile, records, PBs, medals, settings) is saved in `localStorage`. Each player's profile keeps
+its own personal bests and head-to-heads, and a Summer Games is checkpointed when it begins and after
+every result: close the tab and the main menu offers to resume it.
 
 ---
 
@@ -434,9 +466,12 @@ is documented, with its open items and a handoff goal, in
 * Nothing in the audio (the house band, the booth mumbles, the heartbeat) has been auditioned by a human ear yet;
   every tempo, window and gain is a first guess verified only through the headless bot.
 * No online play yet (local 2-player only); audio is synthesised, there is no recorded sound.
-* Balance has been tuned with the automated player, which plays like a skilled human and wins every event on
-  Legend without hammer greed or a Risky dive; it still needs human playtesting (the checklist is in
-  [`docs/commercial-upgrade.md`](docs/commercial-upgrade.md) §5.1, the listening checklist in §5.2).
+* Balance has been tuned with the automated player, which plays like a skilled human. On Legend it wins every
+  event, the dive with a clean Balanced sheet and no Risky one; the hammer without greed is the closest call: a perfect
+  no-greed throw (87.10 m) won 3 of 10 Legend finals in the latest probe (6 of 8 in the one before) and
+  was second by 0.1–0.6 m in six of the rest, so there one greedy turn is the margin. It still
+  needs human playtesting (the checklist is in [`docs/commercial-upgrade.md`](docs/commercial-upgrade.md)
+  §5.1, the listening checklist in §5.2).
 * Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
 
 ## Originality note

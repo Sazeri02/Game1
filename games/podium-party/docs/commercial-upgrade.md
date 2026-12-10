@@ -6,7 +6,10 @@ from `343cc33` to the end of branch `claude/modest-goodall-62x4ps`, merged into 
 the continuation pass on branch `claude/laughing-rubin-zqjtnz` (§2.7), which finished the event,
 hype, rivals, audio, 2P and balance items, and the release-candidate pass on branch
 `claude/nifty-maxwell-wfi6m6` (§2.8): party warm-ups and Retake, the swim record migration, a fairer
-test bot with Legend tuning, and the move off `three`.
+test bot with Legend tuning, and the move off `three`. The readability pass on branch
+`claude/upbeat-curie-ku7nfm` (§2.9, verified in §3.0) made every sport readable and fair enough that a
+player can see what decided a mark and what to change: equal party controls, HUD lanes on laptop and
+phone, framing of the decisive contact, contact-true motion, and practice reps on the deciding frame.
 
 The goal was a game where every frame reads as a 1970s screen-printed sports broadcast
 (`PALETTE` and the print pass in `src/engine/look.ts`), and where each event asks for a
@@ -50,7 +53,13 @@ distinct, learnable skill.
 | 2P | Warm-ups and Director's Retake in Party mode, each player spending their own bands; booth race gap capped | Done (§2.8) |
 | Saves | Reset a stored swim record still on the old long-course seed; keep player-set records | Done (§2.8): save format v2 |
 | Balance | Swim turn and surge, hammer greed, javelin aero, rival wind handling | Done (§2.7), checked with `tools/balance.mjs` (bot only) |
-| Balance | Test bot as a skilled-human stand-in (four javelin crossovers, clean block); every event winnable on Legend without hammer greed or a Risky sheet | Done (§2.8), bot-measured (§3.1): a clean Balanced dive with the twist won all 13 Legend finals probed, and the hammer without greed 6 of 8 |
+| Balance | Test bot as a skilled-human stand-in (four javelin crossovers, clean block); every event winnable on Legend without hammer greed or a Risky sheet | Done (§2.8), bot-measured (§3.1): a clean Balanced dive with the twist won all 13 Legend finals probed, and the hammer without greed 6 of 8. Re-measured in §3.0: the dive 3 of 3; the hammer without greed 3 of 10 (second by 0.1–0.6 m in six) |
+| Readability (§2.9) | 1. Equal control: party archery, the Dive Sheet's half twist in party and by touch, per-profile bests and rivalries, Games checkpoints | Done, `tools/controlscheck.mjs` and `tools/savecheck.mjs` |
+| Readability (§2.9) | 2. Timing, instructions and commentary in separate lanes at 960×540 and 390×844; standings collapse in play; both human lanes in view | Done, screenshots (§3.0) |
+| Readability (§2.9) | 3. The decisive contact in frame: javelin against the cage, long-jump boards, hammer through the cage mouth, muted backgrounds, heads that follow, P1/P2 symbols | Done |
+| Readability (§2.9) | 4. Weight and contact: hair, goggles, nocked arrow, heel-toe hammer pivots, faceplant, hurdle clearance, the long-jump shoe, the swim wall, the dive hands | Done, contact probes (§3.0) |
+| Readability (§2.9) | 5. Teaching: practice reps of the deciding moment, the deciding frame with its measure, the marshal's call before a Retake, archery arrow by arrow | Done |
+| Readability (§2.9) | 6. Verify with people | Bots and harnesses done (§3.0); the human sessions are the new §5.1 block |
 
 ---
 
@@ -369,6 +378,97 @@ be won on Legend without greed or the Risky sheet, and were tuned:
 * The party warm-up's booth caption sat on player 1's ring. It now rides above both rings.
 
 
+### 2.9 Readability pass (branch `claude/upbeat-curie-ku7nfm`)
+
+The goal: make all eight sports readable and fair enough that players can see what decided a mark
+and know what to change on the next attempt, in the same print look and cast.
+
+**1. Equal control (`events/*.ts`, `core/input.ts`, `game/save.ts`, `game/championship.ts`).**
+* Every turn-based attempt goes through the active player's `Controls` (`game.controls(c)`): the
+  run-up, take-off, block, swings, the archery draw, aim and loose, each with their own up and down
+  keys for aiming and a stick per pad. Party archery used the solo keys, so Player 2's `↑` or
+  `Enter` left the bow at zero; that is fixed. Archery has a visible shot clock so an idle partner
+  cannot stall the match.
+* The Dive Sheet's +0.2 half twist is offered in a party (`S` / `↓`) and by touch (a *½ TWIST*
+  button). Touch buttons follow whoever is up. The sheet ignores presses for its first 0.35 s, so
+  the press that opened it does not declare.
+* Each profile keeps its own personal bests and head-to-heads, the party duel is tallied per event,
+  and the intro card, tickets, results and Records show both players. A Summer Games is written when
+  it begins and after every result (field, results, stripes): a closed tab resumes from the main
+  menu, and leaving offers *Save and leave* or *Abandon*.
+
+**2. Separate lanes for timing, instructions and commentary (`ui/styles.css`, `ui/ui.ts`).**
+* At 960×540 and 390×844 the booth caption has its own top-centre lane, prompts wrap instead of
+  clipping, rings and ribbons sit above the prompt, and popups stay above the ring. The javelin's
+  pitch gauge shows only while pitch can be changed. During an attempt the standings collapse to the
+  athlete who is up and the mark to beat (always, on a portrait phone). Archery on a phone keeps the
+  wind, sight and clock in a left column apart from the standings. Party races lift the camera so the
+  near lane never hides the other player.
+* Phones: a portrait screen widens the camera (`core/camera.ts`, `PORTRAIT_KEEP 1.3`) so a shot keeps
+  at least 1.3× its height in width; before, a phone saw a centre sliver of the landscape shot and
+  lost the jumper in the air. The lone stroke or spin ring moves to the right edge, clear of the
+  swimmer and the hammer thrower. A long call or its advice wraps inside the screen. The swim's touch
+  button reads *BREATHE*, then *FLIP* in the turn zone. The one-off crowd hint waits until the call
+  that earned it has cleared, and on a phone it steps aside while a callout is up.
+
+**3. The decisive contact in frame (`world/*.ts`, `events/*.ts`).**
+* Hammer: the camera stands out on the sector axis, so the cage mouth frames the thrower with both
+  sector lines and the release beam. The cage net prints pale and unlit, so a dark javelin shaft or
+  hammer wire crossing it stays readable.
+* Long jump: the record and leader boards and the landing pin stand beyond the pit, and landing calls
+  sit above the jumper, never over the feet.
+* The diving hall's glazing is frosted with pale mullions; archery has a plain backstop behind the
+  boards; pool glints are softened over submerged limbs. Waiting throwers turn their heads to follow
+  the attempt.
+* Party identity: P1 wears a disc and P2 a triangle (with numerals) on the bib, swim cap, lane chip,
+  prompts and crowd stripe, so the two survive shadow and monochrome.
+
+**4. Weight and contact (`characters/*.ts`, `anim/*.ts`, `events/*.ts`).**
+* Spiky hair is broad, back-raked locks that read as hair in profile. Swimmers pull their goggles down
+  over the eyes for the race. An archer carries a nocked arrow from set-up through the draw, and that
+  shaft flies.
+* Foot IK has a pitch channel, so a foot can roll onto the ball or heel. The hammer spin alternates
+  heel-toe pivots and lifts the free foot each turn; the release braces on the ball of the back foot.
+  A sprint tumble is a faceplant with a hand catch, the chest held off the track, and a push back up.
+* Hurdles: the flight arc peaks over the barrier for a clean take-off, so the lead heel and trailing
+  knee clear the bar (drawn at 0.78 m for the cast's legs). A clipped barrier falls when the lead heel
+  or trail knee reaches it, not at take-off.
+* Long jump: the foul and the board gap are read from the visible take-off shoe's toe, and the mark
+  from where the heels meet the sand; the pin goes there. Rivals steer a strike onto their spot
+  (`RIVAL_TOE_PER_LEG 0.2`) and take off on it. The take-off pose grows out of the struck stride with
+  the foot pinned, so the toe stays where it was judged (within 7 mm through the freeze).
+* Swimming: the flip turn rolls the hips toward the bulkhead (`ROLL 0.65`, `STREAM_DEPTH 0.38`) and
+  ends coiled with the soles flat on the wall (`wallPush` clip), then the legs drive the streamline
+  off it. The hips stay continuous through the push and the stream.
+* Diving: the entry is judged as the hands (or feet) reach the water, from the arms locked overhead;
+  a straight entry pierces with a small ring and the splash goes up as the head or hips follow.
+
+**5. Teaching (`events/base.ts`, `events/fieldBase.ts`, `world/officials.ts`, `events/archery.ts`).**
+* The deciding frame: `SportEvent.decider` holds the picture (`game.freeze`) and stamps the measure
+  and what to change: centimetres over or short of the board; the javelin block in ms against the beat
+  and the front foot against the line; the hammer release in degrees off the centre line; the swim
+  flip and breakout in seconds early or late; the dive in degrees from vertical, opened early or late.
+  A foul never reads *0 cm over*. A party race shows it beside the lane and keeps running.
+* The marshal's call before a Retake: `Marshals.shot` cuts to the marshal with the flag up, and the
+  stamp carries the mark (or *Foul*) and `FieldEvent.verdict` (*toe 3 cm over the board*, *released 4°
+  wide of the sector*, *front foot 12 cm over the line*). Then the slate.
+* Practice reps (`SportEvent.reps`, `FieldEvent.liveDrill`, `Swimming.warmUp`): in the long jump,
+  javelin, swimming and diving the warm-up repeats the deciding part of the real attempt in isolation
+  (the last three strides, the crossover and block, the turn and breakout from 7 m out, the opening)
+  and stops on the deciding frame. Then *again* or *done* (`Space` / `→`, *AGAIN* / *DONE* on touch).
+  Nothing counts (`practicing` blocks stats), and the crowd ends where it started plus a warm-up's
+  worth for clean reps. In a party each player takes their reps in turn. The other four events keep
+  their abstract drills.
+* Archery arrow by arrow: the rivals' arrows for an end are drawn in advance and revealed one arrow at
+  a time after yours; the board shows each archer's latest arrow beside the total, and the booth sets
+  your arrow against the best of theirs. In a party the players alternate arrow by arrow.
+
+**Found in verification.** The block call's freeze let the javelin keep its run-up speed through
+the windup: during a hit-stop the world's `dt` is 0, but the windup needle runs on real time and the
+slow-motion easing kept going, so the bot threw ~114 m instead of ~103 m. A hit-stop now holds slow
+motion's easing and timer too (`game.ts`), and the javelin and long-jump needles hold while the frame
+is frozen. Bisected against the pre-pass commit with a worktree on a second dev server.
+
 ### 2.6 Tools (`tools/`)
 
 * `gallery.mjs`: 1080p harness covering Title, Menu, the 8 events, Replay and Ceremony, with HUD
@@ -397,10 +497,56 @@ be won on Legend without greed or the Risky sheet, and were tuned:
 * `balance.mjs` (release candidate): steps the game at `--fps` (60 by default, the game's own rate)
   and `--detail` prints the bot's technique on each attempt. `--query` passes harness flags through,
   e.g. `--query sheet=balanced&twist=1` or `--query greed=0`.
+* `controlscheck.mjs` (readability): plays party archery, the Dive Sheet, long jump, javelin and
+  hammer with real key presses (no bot) and asserts that each player's own keys drive their own
+  attempt and the partner's keys do nothing. It also covers the ½ TWIST touch button.
+* `savecheck.mjs` (readability): a two-player Games is checkpointed after every result and resumes
+  after the tab closes; rivalries and the party duel land on each player's own profile.
+* `partycheck.mjs` and `gamescheck.mjs` pass `?bot=2`, so the bot plays both party seats: a turn now
+  waits on the active player's own keys, and an idle Player 2 would stall it.
+* `shoot.mjs --size 960x540` (or `390x844`, emulated as a touch phone) screenshots the laptop and
+  phone layouts. `?warmup=bot` has the bot take the practice reps, so a probe can capture them.
 
 ---
 
 ## 3. Verification
+
+### 3.0 Readability pass (`claude/upbeat-curie-ku7nfm`, final run)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass |
+| `npm run build` | Pass. Main chunk **2,046.55 → 2,072.60 kB** (gzip 542.77 → 551.67 kB), +26.1 kB |
+| `npm run simulate:stride` | Unchanged: bot 9.85 s (99 %), sd 25 ms 9.90, 45 ms 10.07, 70 ms 10.36, 100 ms 10.94, never leans 10.15, leans 4 s 12.59 (1 tumble), mash 8 Hz 13.20, 12 Hz 16.18, 5 Hz 11.73, 3 Hz 10.85, nobody taps 30.17 |
+| `node tools/controlscheck.mjs` | **All 60 checks pass**: P2 draws, aims and looses on `↑` and `Enter` while P1's keys do nothing (and the reverse), arrow by arrow; the half twist toggles on `S`, `↓` and the touch button; P2's run-up, take-off and throw in long jump, javelin and hammer |
+| `node tools/savecheck.mjs` | **All 12 checks pass**: the Games checkpoint after each result, resume after a closed tab, per-profile rivalries and party duel |
+| `node tools/partycheck.mjs` (`bot=2`) | **8/8 pass in 2P, zero errors** (sprint 28 s, hurdles 37, long jump 98, javelin 120, hammer 105, swim 46, dive 125, archery 129 s simulated) |
+| `node tools/gamescheck.mjs` (`bot=2`) | Two-player Games of long jump and sprint to the highlight reel (2 clips) and the final table, no page errors |
+| `node tools/gallery.mjs --low` | All 33 shots, no page errors. The overlap check reports only successive *GREAT* popups fading at one spot in `swim-turn` and `swim-surge` (popup over popup, both readable) |
+| Practice reps (`?warmup=bot`, 960×540) | Long jump, javelin, swim and dive each run two bot reps that stop on the deciding frame with *again* / *done*, then the competition runs normally. Party swim: P1's reps, then P2's, each in their own lane on their own keys |
+| Laptop 960×540 and phone 390×844 | Screenshots of all 8 events in play: booth caption, prompt, ring and standings apart; on the phone the athlete stays in frame (`PORTRAIT_KEEP`), the swim and hammer rings sit at the right edge, archery's wind and sight column is apart from the board, and long calls wrap |
+| Long jump contact, short and tall | Probes at `h=0.94` and `h=1.06`: no foul; the judged toe is the visible shoe's toe, which drifts ≤ 7 mm through the frozen frame; the plant sole reaches the board |
+
+**Balance on the final code** (`tools/balance.mjs`, bot vs the top rival, one run per cell unless noted):
+
+| Event | Normal | Legend |
+|---|---|---|
+| 100 m | 9.43 vs 9.88 (#1) | 9.40 vs 9.46 (#1) |
+| 110 m hurdles | 11.88 vs 13.17 (#1) | 11.72 vs 12.59 (#1) |
+| Long jump | 9.56 vs 8.36 (#1) | 9.57 vs 9.33 (#1) |
+| Javelin | 102.52 vs 87.89 (#1) | 103.50 vs 95.44 (#1) |
+| Hammer, no greed | 87.10 vs 78.51 (#1); Hard 3 of 3 (#1, rivals ≤ 86.03) | 87.10: **#1 in 3 of 10**, second by 0.12–0.54 m in six, 1.95 m in one (rivals 86.86–89.05) |
+| 50 m free | 19.84 vs 20.42 (#1) | 19.84 vs 20.06 (#1) |
+| Dive, Balanced + half twist | 285 vs 208.8 (#1) | 267, 270, 270: **#1 in 3 of 3** vs 241.15–262.35, every entry a rip |
+| Archery | 60 vs 57 (#1) | 60 vs 60 |
+
+The javelin read 113–118 m partway through the pass, against ~103 m before it. Bisecting the pass's
+commits on a second dev server traced it to the block's freeze (§2.9, *Found in verification*); after
+the fix it is back to 102.5–103.5 m, and the long jump (9.56–9.57) sits inside its pre-pass range
+(9.14–9.63). The hammer without greed won 6 of 8 Legend finals in §3.1 and 3 of 10 here, against the
+same rivals and release model: with the bot's throw fixed at 87.10 m, it is the top rival's draw that
+varies (85–89 m). One greedy turn (+≈3 m) is the margin on Legend; §5.1 asks people whether that
+feels like a choice.
 
 ### 3.1 Release-candidate pass (`claude/nifty-maxwell-wfi6m6`, final run)
 
@@ -510,21 +656,26 @@ Gallery and probe harness fixes found during the run:
 | `hype.ts` | `MAX 5`, `LENGTH 8`, `SPEED 1.03`, `DD 0.25`, `INNER_TEN 1.8`, `RETAKE 2`; seat 0 solo, seats 1–2 party | SHOWTIME ceiling, the Retake's price, and whose stripe it is |
 | `core/master.ts` | `MIX_TRIM 2.24` (+7 dB), `CEILING_DB -1.5`, lookahead 5 ms, release 80 ms | Master loudness and limiter |
 | `fieldBase.ts` | `ghostSize`, `ghostOffset`, `pipLabel` (per event) | Ghost disc and PiP caption |
+| `core/camera.ts` | `PORTRAIT_KEEP 1.3` | On a portrait screen a shot keeps at least 1.3× its height in width (the camera widens) |
+| `longJump.ts` | `TOE_PER_LEG 0.31`, `RIVAL_TOE_PER_LEG 0.2`, `HEEL_PER_LEG 0.82` (per metre of leg) | Where the planted shoe's toe sits ahead of the hips at take-off (human, rival), and where the heels break the sand |
+| `swimming.ts` | `ROLL 0.65`, `STREAM_DEPTH 0.38` | Share of the flip spent rolling (the rest: soles on the wall, then the drive); how deep the hips leave the wall |
 
 ---
 
 ## 5. Known issues and follow-ups
 
-1. **Balance is bot-measured only.** §3.1 shows that the stand-in, playing clean, wins every event on
-   Legend without hammer greed or a Risky sheet. It is still a bot. The two tightest are the hammer
-   (no greed won 6 Legend finals of 8) and the dive: a Balanced sheet with the half twist won 13 of 13,
-   but only with three rips (270 against fields up to 267.5), and a Risky sheet scores more. Nobody has played the javelin
+1. **Balance is bot-measured only.** §3.1 and §3.0 show that the stand-in, playing clean, wins every
+   event on Legend without a Risky sheet. It is still a bot. The two tightest are the hammer and the
+   dive. A clean no-greed hammer (87.10 m) won 6 Legend finals of 8 in §3.1 but 3 of 10 in §3.0, second
+   by 0.1–0.6 m in six, so on Legend one greedy turn is the margin. A Balanced sheet with the half twist
+   won 16 of 16, but only with three rips (267–270 against fields up to 267.5), and a Risky sheet
+   scores more. Nobody has played the javelin
    aero, the archery lull and windage, the Dive Sheet or the hammer greed curve by hand. §5.1 is the
    checklist.
 2. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the limiter
    in place. Nobody has listened to the limiter, the diastolic lull or the SHOWTIME fanfare on real
    speakers. §5.2 is the checklist.
-3. **Bundle.** `three` is gone (§2.8) and the main chunk is 2,046.5 kB (gzip 542.8 kB). What is left is
+3. **Bundle.** `three` is gone (§2.8) and the main chunk is 2,072.6 kB (gzip 551.7 kB) after §2.9. What is left is
    mostly Babylon itself (engine, materials, post-processes) and the game, in one chunk. Vite still
    warns about chunks over 500 kB. The next cut would be code-splitting: load each event and the
    natatorium on demand. Not attempted.
@@ -533,6 +684,14 @@ Gallery and probe harness fixes found during the run:
    players finish, or 3.5 s after a partner stops playing. Check by hand that this does not feel
    slow.
 5. **Saved records:** done (§2.8, save format v2).
+6. **Readability is checked by harness and screenshot, not by newcomers.** §3.0 proves the keys,
+   saves, lanes and frames; whether a first-timer can explain a miss from the deciding frame and fix it
+   on attempt two needs people (§5.1, *Readability with people*).
+7. **Practice reps cover four events.** The long jump, javelin, swim and dive rehearse the deciding
+   moment; the sprint, hurdles, hammer and archery keep their abstract warm-up drills. If newcomers
+   miss the coil, the skim, the release sector or the lull, those are the next reps to build.
+8. **Successive popups stack in the swim.** Two *GREAT* stroke popups can overlap for a frame as the
+   first fades (the gallery's only overlap report). Both stay readable; not changed.
 
 ### 5.1 Hand playtest checklist (for a person: keyboard, one pad, then two people)
 
@@ -567,6 +726,40 @@ anything that feels unfair or unclear, with the event and the moment.
 - [ ] **Performance:** steady 60 fps on a mid-range laptop at the default settings, in the stadium
       and in the pool.
 
+**Readability with people (goal item 6 of the readability pass, §2.9).** Recruit at least three
+first-timers per input (keyboard, one pad, a phone by touch) and two skilled players. For each
+first-timer, per sport, write down: fouls and false starts, cues they missed (and which), their
+mark on attempt one and attempt two, and, after a miss, what they say decided it. A pass needs every
+row below ticked.
+
+- [ ] **Each player controls their own attempt:** in a party, every sport, both seats. P2's keys (and
+      their pad) draw, aim and loose in archery, toggle the half twist, run, take off and throw. The
+      partner's keys never move the active attempt.
+- [ ] **Explain and correct a miss:** after a long-jump foul, a javelin block off the beat, a late
+      flip, a dive that opened late, or a hammer outside the sector, the newcomer reads the deciding
+      frame (*cm over the board*, *ms late*, *s early*, *° from vertical*) and says what they will
+      change. Does attempt two (or a practice rep) improve on that measure?
+- [ ] **Practice reps:** in the long jump, javelin, swim and dive warm-ups, do *again* / *done* make
+      sense without help? Do players use the reps, and do the reps transfer to the live attempt?
+- [ ] **The marshal's call before a Retake:** does the flag and the stamp make it clear why a Retake
+      is offered before the slate appears?
+- [ ] **Archery arrow by arrow:** after the first arrow, can a player say which rival they beat with
+      it and by how much?
+- [ ] **Every sport solo and in party** on keyboard, one pad and touch (in a party the touch buttons
+      follow whoever is up).
+- [ ] **Prompts on laptop and phone:** at 960×540 and on a 390×844 phone, the next action, the timing
+      ring or ribbon, the booth caption and the standings never cover each other, and the athlete stays
+      in frame. In close party races both human lanes stay visible.
+- [ ] **Contact agrees with the result:** watch the long jump take-off and landing, hurdle clearance,
+      the javelin block, the hammer release, the swim wall and the dive entry at full speed and in the
+      replay's slow motion, with a short and a tall athlete (the creator's *Height* slider at each end;
+      the §3.0 probes used 0.94 and 1.06). The shoe on the
+      board, the heels in the sand, the hands on the water and the soles on the wall must match the
+      call.
+- [ ] **Skilled routes on Legend:** a clean Balanced sheet with the half twist (three rip entries)
+      wins the dive; a clean hammer with no greedy turn wins or comes within a metre. Record each
+      skilled player's marks against the field.
+
 ### 5.2 Listening checklist (real speakers, then headphones)
 
 Use laptop speakers, a pair of desktop speakers and headphones, at the game's default volume. Note
@@ -596,26 +789,33 @@ the event, the moment and the speaker for anything that needs a change.
 > **GOAL: Ship "Podium Party — Summer Games" 1.0.**
 >
 > Work in `games/podium-party` on a fresh branch from `master`. Read `docs/commercial-upgrade.md`
-> first, especially §2.8 (release-candidate pass), §3.1 (verification and balance) and §5 (open items
-> and the two checklists). Everything through the release candidate is done; what is left needs a
-> person. Keep every frame in the 1970s screen-print broadcast look (`PALETTE`,
+> first, especially §2.9 (readability pass), §3.0 and §3.1 (verification and balance) and §5 (open
+> items and the checklists). Everything through the readability pass is done; what is left needs
+> people. Keep every frame in the 1970s screen-print broadcast look (`PALETTE`,
 > `src/engine/look.ts`, §2.1).
 >
-> 1. **Act on the §5.1 playtest and §5.2 listening notes** once a person has filled them in. Tune the
->    §4 constants only where the notes, or `tools/balance.mjs`, show a problem, and record before and
->    after in §3. Watch the dive first: a Legend win on the Balanced sheet takes three rips. If a skilled
->    player finds that out of reach by hand, ease it (the Balanced DD, or `RIVAL_RISKY`).
-> 2. **Optional:** code-split the build (events and the natatorium on demand) to shrink the 2,046 kB
+> 1. **Act on the §5.1 playtest, readability and §5.2 listening notes** once people have filled them
+>    in. Tune the §4 constants only where the notes, or `tools/balance.mjs`, show a problem, and record
+>    before and after in §3. Watch the dive and hammer first: a Legend win on the Balanced sheet takes
+>    three rips, and a no-greed hammer wins about half of Legend finals. If skilled players find those
+>    out of reach by hand, ease them (the Balanced DD or `RIVAL_RISKY`; `RELEASE_K`). Where newcomers
+>    cannot explain a miss, add a practice rep for that event (§5, item 7) or sharpen its deciding
+>    frame.
+> 2. **Optional:** code-split the build (events and the natatorium on demand) to shrink the 2,073 kB
 >    main chunk. Log the size before and after.
-> 3. **Release:** once both checklists pass, move the version to 1.0 (`package.json`, the README title and
+> 3. **Release:** once the checklists pass, move the version to 1.0 (`package.json`, the README title and
 >    *beta* wording) and turn the README's *Known beta limitations* into release notes.
 >
 > **Verification (all required):**
 > * `npm run typecheck`, `npm run build` (log the main chunk before and after), `npm run simulate:stride`.
-> * `node tools/gallery.mjs` at 1920×1080: all 33 shots with no page errors and an empty overlap report.
+> * `node tools/gallery.mjs` at 1920×1080: all 33 shots with no page errors, and an overlap report with
+>   nothing beyond the swim's fading popups (§5, item 8).
 >   Look at every frame: bare aquatic feet, smooth shadows, crisp silhouettes, clear podium faces and
 >   `1/2/3`, readable targets and stunts.
 > * `node tools/partycheck.mjs` passes all 8 events in 2P with zero errors. Run it alone.
+> * `node tools/controlscheck.mjs` and `node tools/savecheck.mjs` pass every check.
+> * Screenshots at 960×540 and 390×844 (`tools/shoot.mjs --size`) keep prompts, timing, commentary and
+>   standings apart in every event.
 > * `node tools/gamescheck.mjs --events sprint,swim` reaches the highlight reel and the final table.
 > * Never edit `src` while a Playwright harness is running.
 > * Update `docs/commercial-upgrade.md` and the README with what changed.
