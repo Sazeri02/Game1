@@ -523,7 +523,7 @@ is frozen. Bisected against the pre-pass commit with a worktree on a second dev 
 | Check | Result |
 |---|---|
 | `npm run typecheck` | Pass |
-| `npm run build` | Pass. Main chunk **2,046.55 → 2,072.60 kB** (gzip 542.77 → 551.67 kB), +26.1 kB |
+| `npm run build` | Pass. Main chunk **2,046.55 → 2,073.97 kB** (gzip 542.77 → 552.13 kB), +27.4 kB, with the playtest log |
 | `npm run simulate:stride` | Unchanged: bot 9.85 s (99 %), sd 25 ms 9.90, 45 ms 10.07, 70 ms 10.36, 100 ms 10.94, never leans 10.15, leans 4 s 12.59 (1 tumble), mash 8 Hz 13.20, 12 Hz 16.18, 5 Hz 11.73, 3 Hz 10.85, nobody taps 30.17 |
 | `node tools/controlscheck.mjs` | **All 60 checks pass**: P2 draws, aims and looses on `↑` and `Enter` while P1's keys do nothing (and the reverse), arrow by arrow; the half twist toggles on `S`, `↓` and the touch button; P2's run-up, take-off and throw in long jump, javelin and hammer |
 | `node tools/savecheck.mjs` | **All 12 checks pass**: the Games checkpoint after each result, resume after a closed tab, per-profile rivalries and party duel |
@@ -683,7 +683,7 @@ Gallery and probe harness fixes found during the run:
 2. **Audio is measured, not heard.** The offline render measures about −14.3 LUFS with the limiter
    in place. Nobody has listened to the limiter, the diastolic lull or the SHOWTIME fanfare on real
    speakers. §5.2 is the checklist.
-3. **Bundle.** `three` is gone (§2.8) and the main chunk is 2,072.6 kB (gzip 551.7 kB) after §2.9. What is left is
+3. **Bundle.** `three` is gone (§2.8) and the main chunk is 2,074.0 kB (gzip 552.1 kB) after §2.9. What is left is
    mostly Babylon itself (engine, materials, post-processes) and the game, in one chunk. Vite still
    warns about chunks over 500 kB. The next cut would be code-splitting: load each event and the
    natatorium on demand. Not attempted.
@@ -811,7 +811,7 @@ the event, the moment and the speaker for anything that needs a change.
 >    out of reach by hand, ease them (the Balanced DD or `RIVAL_RISKY`; `RELEASE_K`). Where newcomers
 >    cannot explain a miss, add a practice rep for that event (§5, item 7) or sharpen its deciding
 >    frame.
-> 2. **Optional:** code-split the build (events and the natatorium on demand) to shrink the 2,073 kB
+> 2. **Optional:** code-split the build (events and the natatorium on demand) to shrink the 2,074 kB
 >    main chunk. Log the size before and after.
 > 3. **Release:** once the checklists pass, move the version to 1.0 (`package.json`, the README title and
 >    *beta* wording) and turn the README's *Known beta limitations* into release notes.
