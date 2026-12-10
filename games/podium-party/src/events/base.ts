@@ -32,6 +32,12 @@ export abstract class SportEvent {
     private _resolve!: (o: EventOutcome) => void;
     private _reject!: (e: Error) => void;
     public readonly done: Promise<EventOutcome>;
+    /**
+     * Live practice reps are running (see reps): nothing counts, and the event stops each rep at
+     * its deciding frame. `practiceRep` is the rep number (0: not practising).
+     */
+    public practicing = false;
+    protected practiceRep = 0;
 
     constructor(
         protected readonly game: Game,
@@ -62,6 +68,7 @@ export abstract class SportEvent {
 
     /** Counts a player-1 stat. */
     protected bump(key: string, n = 1): void {
+        if (this.practicing) return;
         this.stats[key] = (this.stats[key] ?? 0) + n;
     }
 
@@ -117,6 +124,7 @@ export abstract class SportEvent {
 
     /** Lower-third note for a field-event attempt: a rival's persona on their first, then the count. */
     protected attemptNote(c: Competitor, round: number): string {
+        if (this.practicing) return `Practice, rep ${this.practiceRep}`;
         if (c.rival && round === 1) return this.introNote(c);
         const you = c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : "";
         return `${c.nation.name}, attempt ${round}${you}`;
@@ -212,6 +220,68 @@ export abstract class SportEvent {
         this.game.ui.hud.hideIntro();
         if (warm) await this.warmUp(queryWarm === "bot" ? 0.6 : 0);
         this.game.commentary.banter(this.info.id);
+    }
+
+    /**
+     * Live practice: each human in turn repeats the deciding part of the real thing (`rep`, which
+     * stops at its deciding frame - frozen and measured - and says whether it was clean), then
+     * chooses: again, or done. Nothing counts; the crowd ends where it started plus a warm-up's
+     * worth for clean reps.
+     */
+    protected async reps(title: string, coach: string, rep: (c: Competitor) => Promise<boolean>, botSkill = 0): Promise<void> {
+        const g = this.game;
+        const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
+        const players = g.party ? humans : humans.slice(0, 1);
+        const before = players.map((c) => g.hype.valueFor(c));
+        const clean = players.map(() => 0);
+        this.practicing = true;
+        g.hud.warmup(title, "");
+        g.commentary.say(coach, 3, 3.2, "babs");
+        for (const [i, c] of players.entries()) {
+            for (let n = 1; ; n++) {
+                this.practiceRep = n;
+                g.hype.use(c);
+                if (await rep(c)) clean[i]++;
+                g.replay.cancel();
+                g.setTimeScale(1);
+                if (!(await this._again(c, n, botSkill))) break;
+            }
+        }
+        this.practicing = false;
+        this.practiceRep = 0;
+        g.hud.warmup(null);
+        g.hud.hidePrompt();
+        g.hud.touch(null);
+        players.forEach((c, i) => {
+            g.hype.add(before[i] - g.hype.valueFor(c), c);
+            if (clean[i]) g.hype.add(Math.min(1.6, 0.4 * clean[i]), c);
+        });
+        g.hype.use(null);
+    }
+
+    /** After a practice rep: again (action) or done (right, or confirm in solo). The bot does two. */
+    private async _again(c: Competitor, n: number, botSkill: number): Promise<boolean> {
+        const g = this.game;
+        const ctl = this.take(c);
+        this.promptFor(c, [ctl.keys.action, ctl.keys.right], `Rep ${n}: again, or done`);
+        g.hud.touch(["a", "r"], "AGAIN");
+        const t0 = this.time;
+        let again = false;
+        await this.until(() => {
+            const age = this.time - t0;
+            if (ctl.bot) {
+                again = n < 2 && botSkill > 0;
+                return age > 0.8;
+            }
+            // a short grace, so the press that ended the rep doesn't start the next one
+            if (age < 0.45) return false;
+            if (ctl.pressed("action")) again = true;
+            return again || ctl.pressed("right") || (!g.party && g.input.pressed("confirm"));
+        });
+        g.hud.hidePrompt();
+        for (const k of [1, 2]) g.hud.custom(`prompt${k}`, null);
+        g.hud.touch(null);
+        return again;
     }
 
     /**

@@ -73,6 +73,7 @@ interface Throw {
 }
 
 export class Javelin extends FieldEvent {
+    protected override liveDrill = { title: "CROSSOVER AND BLOCK", coach: "Withdraw, cross over on the beat, then block on the beat. We stop at the release and measure the block." };
     private _throw: Throw | null = null;
     private _runup: FieldRunup | null = null;
     private readonly _javelin: Mesh;
@@ -412,6 +413,7 @@ export class Javelin extends FieldEvent {
             t.speed *= plant.quality === "perfect" ? 1.07 : plant.quality === "good" ? 1 : 0.88;
             // the deciding frame: the block foot against the beat, in milliseconds
             const line = { perfect: "SOLID BLOCK", good: "BLOCK", off: "ARM ONLY" }[plant.quality];
+            this.repClean = plant.quality !== "off" && t.cross && t.crossSteps >= 3;
             const ms = Math.round(Math.abs(plant.err) * 1000);
             const when = plant.quality === "perfect" ? "" : plant.err < 0 ? " early" : " late";
             this.decider(t.c, `${line} · ${ms} ms${when}`, plant.quality === "perfect" ? "The block foot landed on the beat" : plant.err < 0 ? "Blocked before the beat: let the last step land first" : "Blocked after the beat: press as the last foot lands", plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
@@ -499,6 +501,12 @@ export class Javelin extends FieldEvent {
         if (over > 0) t.foul = true;
         if (t.c.isPlayer && !this.verdict) this.verdict = `front foot ${Math.round(Math.abs(over) * 100)} cm ${over > 0 ? "over" : "behind"} the line`;
         if (over > 0) this.decider(t.c, `${Math.round(over * 100)} cm over`, "Front foot past the line: foul. Block a stride earlier", TONE.bad);
+        // practice stops at the release: the run-up, the crossover and the block were the rep
+        if (this.practicing && t.c.isPlayer) {
+            if (t.foul) this.repClean = false;
+            t.phase = "done";
+            return;
+        }
         const vr = 15.5 + t.speed * 1.75;
         const th = (t.angle * Math.PI) / 180;
         const eff = 1 - 0.3 * Math.pow((t.angle - 40) / 30, 2);

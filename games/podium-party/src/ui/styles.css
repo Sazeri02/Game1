@@ -2878,6 +2878,13 @@ input[type="range"]::-moz-range-thumb {
     transform: skewX(var(--unslant, 6deg));
 }
 
+/* a practice rep's measured verdict takes the chip's place while it is up */
+.callout:not(.out) ~ .warm-chip,
+.warm-chip:has(~ .callout:not(.out)) {
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
 .warm-chip .k {
     background: var(--butter);
     color: var(--ink);

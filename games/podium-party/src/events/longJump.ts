@@ -82,6 +82,7 @@ export class LongJump extends FieldEvent {
     private readonly _props: Mesh[] = [];
     private _slowmoDone = false;
     private _runup: FieldRunup | null = null;
+    protected override liveDrill = { title: "THE LAST THREE STRIDES", coach: "Run it in and steer the last three steps onto the board. We stop on the board and measure the toe." };
     protected override ghostSize = 0.75;
     protected override ghostOffset = new Vector3(0, 0.45, 0);
     protected override pipLabel = "Take-off";
@@ -527,6 +528,11 @@ export class LongJump extends FieldEvent {
             g.replay.mark(j.foul ? `OVER THE BOARD · ${Math.round(-off * 100)} CM` : plant?.quality === "perfect" ? "ON THE BEAT" : plant?.quality === "off" ? "FLAT-FOOTED" : perfect ? "PERFECT BOARD" : `TAKE-OFF · ${Math.round(off * 100)} CM SHORT`, { cam: "close", slow: 0.25 });
             if (j.foul) this.credit(j.c, -0.6, "fouls");
             else if (perfect) this.credit(j.c, 1.2, "perfectBoards");
+        }
+        // practice stops here, on the board: the deciding frame stays up while you choose
+        if (this.practicing && j.c.isPlayer) {
+            this.repClean = !j.foul && LJ.boardX - j.toeX < 0.2 && plant?.quality !== "off";
+            j.phase = "done";
         }
     }
 

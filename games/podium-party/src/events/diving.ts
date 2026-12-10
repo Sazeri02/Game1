@@ -156,6 +156,7 @@ function half(v: number): number {
 
 export class Diving extends FieldEvent {
     protected override reactShots = false;
+    protected override liveDrill = { title: "THE OPENING", coach: "Spring, tuck, and open so you're straight up and down at the water. We stop as your hands go in." };
     private _dive: Dive | null = null;
 
     protected override unitSuffix = " pts";
@@ -328,6 +329,8 @@ export class Diving extends FieldEvent {
         g.hud.hideRing();
         g.hud.custom("divecount", null);
         g.audio.setCrowd(0.35);
+        // a practice rep ends on the measured entry: no cards
+        if (this.practicing) return 0;
         return this._present(d);
     }
 
@@ -684,6 +687,11 @@ export class Diving extends FieldEvent {
         g.cam.shot({ position: new Vector3(d.com.x + 2.6, 1.15, 6.2), target: new Vector3(d.com.x, 0.45, 0), fov: 0.6 });
         g.cam.stiffness = 3;
         g.cam.targetStiffness = 4;
+        // practice stops as the hands go in: the deciding frame stays up while you choose
+        if (this.practicing && d.c.isPlayer) {
+            this.repClean = !flat && !cannonball && err < 0.35;
+            d.phase = "done";
+        }
     }
 
     /** The water goes up: the splash where the body went in, and the broadcast's entry call. */

@@ -51,6 +51,13 @@ export abstract class FieldEvent extends SportEvent {
     public offering = false;
     /** What decided the human's last attempt, in the marshal's words (e.g. "3 cm over the board"). Set by the event. */
     protected verdict = "";
+    /**
+     * The warm-up as live practice (events that set it): the human's own attempt, stopped by the
+     * event at its deciding frame (frozen and measured), as often as they like.
+     */
+    protected liveDrill: { title: string; coach: string } | null = null;
+    /** Set by the event at a practice rep's deciding frame: was it clean? */
+    protected repClean = false;
     /** Which flank the reaction and winner shots are taken from (hammer's cage is in the way on one). */
     protected reactSide: 1 | -1 = 1;
     /** Diving has no bench to step out of: it only gets the card. */
@@ -378,6 +385,22 @@ export abstract class FieldEvent extends SportEvent {
             g.audio.cheer(spec.id === "record" ? 1.2 : 0.7, 1.6);
             g.stadium.crowd.cheer(spec.id === "record" ? 1.2 : 0.7, 0.3);
         }
+    }
+
+    protected override async warmUp(botSkill = 0): Promise<void> {
+        if (!this.liveDrill) return super.warmUp(botSkill);
+        await this.reps(
+            this.liveDrill.title,
+            this.liveDrill.coach,
+            async (c) => {
+                this.repClean = false;
+                this.verdict = "";
+                await this.attempt(c, false);
+                return this.repClean;
+            },
+            botSkill
+        );
+        for (const c of this.field) if (c.isPlayer) this.returnToBench(c);
     }
 
     /** Runs all rounds. */
