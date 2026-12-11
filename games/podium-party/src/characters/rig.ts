@@ -1,5 +1,5 @@
 /**
- * Shared skeleton layout used by the Three.js character factory (authoring side) and the
+ * Shared skeleton layout used by the character factory (authoring side, on `kit.ts`) and the
  * Babylon animation system (runtime side). The index order is the layout of pose buffers.
  *
  * Conventions (rest pose = standing straight, arms hanging down, facing +Z, character's

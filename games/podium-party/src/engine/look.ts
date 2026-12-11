@@ -54,10 +54,12 @@ uniform vec4 pressParams;
 // x: AO radius in px at 1 m  y: strength  z: depth range (m)  w: enabled
 uniform vec4 aoParams;
 uniform vec3 aoTint;
-// semantic ink channel (G-buffer object id): b = ink weight, g = flags (1 athlete, 2 clutter, 4 no AO)
+// semantic ink channel (G-buffer object id): b = ink weight, g = flags (1 athlete, 2 clutter, 4 no AO, 8 fine)
 uniform sampler2D idSampler;
 // x: athlete line boost  y: paper haze strength  z: haze radius (px)  w: ids available
 uniform vec4 inkParams2;
+// x: a finger's width in px at 1 m (fine detail drops its inner lines below a few line widths)
+uniform vec4 inkParams3;
 
 float depthAt(vec2 uv) {
     float d = abs(texture2D(depthSampler, uv).r);
@@ -141,8 +143,11 @@ void main(void) {
     if (extraParams.y > 0.5) {
         // hand-printed line: the stroke swells and thins a little along its length
         float swell = 0.78 + 0.5 * vnoise(pp / 7.0);
+        // fine detail (fingers, toes) small on screen: how far it is from carrying its own lines
+        float fine = inkParams2.w > 0.5 ? bit(bits, 8.0) : 0.0;
+        float fineKeep = smoothstep(4.0, 9.0, inkParams3.x / (min(dc, 1e4) * inkParams.x));
         // semantic weight: hairline on cages, mullions and seating, full brush on athletes
-        float lw = inkParams.x * swell * (0.5 + 0.5 * inkW) * (1.0 + inkParams2.x * hero);
+        float lw = inkParams.x * swell * (0.5 + 0.5 * inkW) * (1.0 + inkParams2.x * hero) * mix(1.0, 0.65 + 0.35 * fineKeep, fine);
         vec2 ox = vec2(texel.x * lw, 0.0);
         vec2 oy = vec2(0.0, texel.y * lw);
         float dl = depthAt(vUV - ox);
@@ -168,6 +173,14 @@ void main(void) {
             crease *= step(dc, nearest * 1.04 + 0.02);
         }
         ink = max(silhouette, crease * 0.85) * pow(max(inkW, 0.05), 0.75);
+        // fine detail: the lines between its own parts drop out while it is small on screen, so
+        // a hand in the middle distance prints as a clean mitt rather than a smudge of strokes;
+        // where a neighbour is something else the outline stays, thinner and lighter
+        if (fine > 0.5) {
+            float nb = bit(idBits(texture2D(idSampler, vUV + ox)), 8.0) + bit(idBits(texture2D(idSampler, vUV - ox)), 8.0)
+                + bit(idBits(texture2D(idSampler, vUV + oy)), 8.0) + bit(idBits(texture2D(idSampler, vUV - oy)), 8.0);
+            ink *= mix(0.7 + 0.3 * fineKeep, fineKeep, step(3.5, nb));
+        }
         // distant geometry gets lighter, thinner-reading lines (athletes keep theirs)
         ink *= 1.0 - smoothstep(extraParams.z, extraParams.w, min(dc, 1e4)) * 0.7 * (1.0 - hero * 0.6);
     }
@@ -230,6 +243,8 @@ void main(void) {
  *   metadata.body       athlete (full-weight line, a touch wider, paper haze behind it)
  *   metadata.clutter    busy background (cage, glazing): athletes in front get the paper haze
  *   metadata.noAO       keep out of ambient occlusion (archery faces, scoreboards)
+ *   metadata.fine       small jointed detail (fingers, toes): no lines between its own parts
+ *                       until it is big enough on screen to carry them
  *
  * The weight and flags travel through the geometry buffer's object-id target, so the print pass
  * knows per pixel what it is inking.
@@ -237,9 +252,9 @@ void main(void) {
 export const INK_WEIGHT = { hairline: 0.28, thin: 0.38, light: 0.55, world: 0.8, hero: 1 } as const;
 
 export function inkId(m: AbstractMesh): number {
-    const md = m.metadata as { inkWeight?: number; body?: boolean; clutter?: boolean; noAO?: boolean } | null;
+    const md = m.metadata as { inkWeight?: number; body?: boolean; clutter?: boolean; noAO?: boolean; fine?: boolean } | null;
     const w = Math.max(0, Math.min(1, md?.inkWeight ?? (md?.body ? 1 : INK_WEIGHT.world)));
-    const flags = (md?.body ? 1 : 0) | (md?.clutter ? 2 : 0) | (md?.noAO ? 4 : 0);
+    const flags = (md?.body ? 1 : 0) | (md?.clutter ? 2 : 0) | (md?.noAO ? 4 : 0) | (md?.fine ? 8 : 0);
     return (flags << 8) | Math.max(1, Math.round(w * 255));
 }
 
@@ -323,7 +338,7 @@ export class PrintPass {
         const pp = new PostProcess(
             "print",
             "printPass",
-            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "aoParams", "aoTint", "inkParams2"],
+            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "aoParams", "aoTint", "inkParams2", "inkParams3"],
             ["depthSampler", "normalSampler", "idSampler"],
             1,
             camera,
@@ -363,6 +378,7 @@ export class PrintPass {
             effect.setFloat4("aoParams", focal * this.aoRadius, this.ao, this.aoRadius, hasInk && this.ao > 0 ? 1 : 0);
             effect.setColor3("aoTint", this.aoTint);
             effect.setFloat4("inkParams2", this.heroLine, this.haze, 3.2 * Math.max(1, h / 720), hasInk && this._ids ? 1 : 0);
+            effect.setFloat4("inkParams3", focal * 0.017, 0, 0, 0);
 
         };
         this.postProcess = pp;

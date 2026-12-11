@@ -670,7 +670,8 @@ function sculptHandBase(pose: HandPose): RigidPart {
             const r0 = RAD[f] * s * (1 - j * 0.08);
             const r1 = RAD[f] * s * (j === 2 ? 0.8 : 1 - (j + 1) * 0.08);
             prims.push(roundCone(p, q, r0, r1, j === 0 ? 0.004 : 0.0025, 0));
-            if (j === 2) tips.push({ c: p, n: [-sx * Math.sin(theta), cy * Math.sin(theta), -Math.cos(theta)], d, r: r1, len });
+            // the back of the bone: the hand's back (-z) turned through the same curl, square to d
+            if (j === 2) tips.push({ c: p, n: [sx * Math.sin(theta), -cy * Math.sin(theta), -Math.cos(theta)], d, r: r1, len });
             p = q;
         }
     }
@@ -712,10 +713,22 @@ function sculptHandBase(pose: HandPose): RigidPart {
             const rx = x - t.c[0];
             const ry = y - t.c[1];
             const rz = z - t.c[2];
-            const along = (rx * t.d[0] + ry * t.d[1] + rz * t.d[2]) / t.len;
+            const a = rx * t.d[0] + ry * t.d[1] + rz * t.d[2];
+            const along = a / t.len;
             if (along < 0.2 || along > 1.25) continue;
-            const up = (rx * t.n[0] + ry * t.n[1] + rz * t.n[2]) / t.r;
-            const w = Math.min(1, Math.max(0, (up - 0.35) / 0.25)) * Math.min(1, Math.max(0, (along - 0.2) / 0.15));
+            // only this finger's own skin: off its bone by no more than its radius (plus the
+            // sculpt's rounding), so the back of the hand and the next finger stay skin
+            const px = rx - t.d[0] * a;
+            const py = ry - t.d[1] * a;
+            const pz = rz - t.d[2] * a;
+            const off = Math.hypot(px, py, pz) / t.r;
+            if (off > 1.6) continue;
+            const up = (px * t.n[0] + py * t.n[1] + pz * t.n[2]) / t.r;
+            const lateral = Math.sqrt(Math.max(0, off * off - up * up));
+            const w =
+                Math.min(1, Math.max(0, (up - 0.35) / 0.25)) *
+                Math.min(1, Math.max(0, (along - 0.2) / 0.15)) *
+                Math.min(1, Math.max(0, (0.95 - lateral) / 0.25));
             if (w > best) best = w;
         }
         nail[i] = best;

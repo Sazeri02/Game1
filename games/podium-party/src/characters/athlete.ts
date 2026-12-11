@@ -456,6 +456,8 @@ export class Athlete {
             for (const pose of HAND_POSES) {
                 const part = sculptHand(sgn, limbW, pose);
                 const hand = this._rigidPart(scene, `hand${side}-${pose}`, part, () => skin, skinMat, true);
+                // fingers are fine detail: the printer drops the lines between them when small
+                hand.metadata = { ...hand.metadata, fine: true };
                 hand.parent = joint;
                 hand.setEnabled(pose === "relaxed");
                 this._hands.push({ mesh: hand, side, pose, part });
@@ -465,6 +467,7 @@ export class Athlete {
             this._shoes.push(shoeMesh);
             const footSkin = (_x: number, y: number) => (y < -0.0985 ? Color3.Lerp(skin, sole, 0.3) : skin);
             const foot = this._rigidPart(scene, `foot${side}`, sculptFoot(sgn, limbW), footSkin, skinMat);
+            foot.metadata = { ...foot.metadata, fine: true };
             foot.parent = this._nodes.get(`foot${side}`)!;
             foot.setEnabled(false);
             this._feet.push(foot);
@@ -550,7 +553,7 @@ export class Athlete {
         const leather = Color3.FromHexString("#4a3428");
         const cuff = Color3.FromHexString(this.appearance.topAccent);
         const tab = Color3.FromHexString("#6b4430");
-        const nailCol = Color3.Lerp(skin, Color3.FromHexString("#f7d6cf"), 0.55);
+        const nailCol = Color3.Lerp(skin, Color3.FromHexString("#f7d6cf"), 0.42);
         const o = this._kitOpts;
         const archery = this._kitMode === "archery";
         const c = new Color3();
