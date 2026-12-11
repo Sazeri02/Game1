@@ -151,6 +151,9 @@ export class KitPlugin extends MaterialPluginBase {
                     baseColor.rgb = kc;
                     // whatever the kit leaves bare is skin: it takes the warm shadow ramp
                     toonSkinMask = 1.0 - max(max(max(cSock, cBand), cGuard), max(cShorts, cTop));
+                    // knit and nylon catch a sheen toward the silhouette; the swimsuit is glossy
+                    toonSheenMask = max(max(cTop, cShorts) * mix(0.75, 0.35, aquatic), max(cSock, cBand) * 0.55);
+                    toonGlossMask = max(cTop, cShorts) * aquatic * 0.35 + cGuard * 0.25;
                 }
                 #endif
             `,

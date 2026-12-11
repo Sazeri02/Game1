@@ -272,14 +272,14 @@ export class PrintPass {
     private _ids = false;
     private _time = 0;
     public lineWidth = 1.35;
-    public paperStrength = 0.6;
-    public saturation = 1.14;
-    public grain = 0.028;
-    public vignette = 0.5;
+    public paperStrength = 0.22;
+    public saturation = 1.2;
+    public grain = 0.01;
+    public vignette = 0.38;
     /** Ink density variation across flat colour (uneven press). */
-    public mottle = 0.13;
+    public mottle = 0.045;
     /** Paper fibre strength. */
-    public fibre = 0.06;
+    public fibre = 0.02;
     /** Registration slip in px (set by impacts, decays on its own). */
     public slip = 0;
     /** Paper flash 0..1 (set by impacts, decays on its own). */

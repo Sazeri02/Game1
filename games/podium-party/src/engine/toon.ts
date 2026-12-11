@@ -32,6 +32,14 @@ export const ToonLighting = {
     skinShadeMix: 0.5,
     /** Halftone ceiling on skin: faces print clean, dots stay on the clothes and the world. */
     skinHalftone: 0.12,
+    /** Global multiplier on every material's halftone (the dots are a texture, not the whole shade). */
+    halftoneScale: 0.42,
+    /** Cool back light that catches silhouettes on the shade side (characters, sky-tinted). */
+    backRim: new Color3(0.62, 0.72, 1.0),
+    /** Specular highlight colour (the sun on gloss: hair, eyes, shoes, water). */
+    spec: new Color3(1.0, 0.97, 0.9),
+    /** Warm band at the light/shade terminator on skin (light scattered under the skin). */
+    sss: new Color3(0.95, 0.32, 0.2),
 };
 
 /**
@@ -59,6 +67,12 @@ export class ToonPlugin extends MaterialPluginBase {
     public sunShade = true;
     /** The whole surface is skin (heads, hands): warm shadow ramp, near-clean halftone. */
     public skin = false;
+    /** Crisp specular highlight strength (0 = matte). */
+    public gloss = 0;
+    /** Specular tightness (higher = smaller, sharper highlight). */
+    public glossPower = 40;
+    /** Fabric sheen at grazing angles (0 = none). */
+    public sheen = 0;
 
     constructor(material: Material) {
         super(material, "Toon", 250, { TOON: false, TOON_CHAR: false, TOON_SHADE: false, TOON_SKIN: false, CUSTOMUSERLIGHTING: false, NDOTL: false }, true, true);
@@ -97,6 +111,10 @@ export class ToonPlugin extends MaterialPluginBase {
                 { name: "toonShadeParams", size: 4, type: "vec4" },
                 { name: "toonShadeParams2", size: 4, type: "vec4" },
                 { name: "toonSkinShade", size: 4, type: "vec4" },
+                { name: "toonParams3", size: 4, type: "vec4" },
+                { name: "toonBackRim", size: 3, type: "vec3" },
+                { name: "toonSpec", size: 3, type: "vec3" },
+                { name: "toonSss", size: 3, type: "vec3" },
             ],
             fragment: `#ifdef TOON
                 uniform vec3 toonSunDir;
@@ -112,6 +130,10 @@ export class ToonPlugin extends MaterialPluginBase {
                 uniform vec4 toonShadeParams;
                 uniform vec4 toonShadeParams2;
                 uniform vec4 toonSkinShade;
+                uniform vec4 toonParams3;
+                uniform vec3 toonBackRim;
+                uniform vec3 toonSpec;
+                uniform vec3 toonSss;
             #endif`,
         };
     }
@@ -125,7 +147,11 @@ export class ToonPlugin extends MaterialPluginBase {
         ubo.updateColor3("toonGround", ToonLighting.ground);
         ubo.updateColor3("toonRim", ToonLighting.rim);
         ubo.updateColor3("toonDot", ToonLighting.dot);
-        ubo.updateFloat4("toonParams", this.threshold, this.softness, this.rimStrength, this.halftone);
+        ubo.updateFloat4("toonParams", this.threshold, this.softness, this.rimStrength, this.halftone * ToonLighting.halftoneScale);
+        ubo.updateFloat4("toonParams3", this.gloss, this.glossPower, this.sheen, this.character ? 1 : 0);
+        ubo.updateColor3("toonBackRim", ToonLighting.backRim);
+        ubo.updateColor3("toonSpec", ToonLighting.spec);
+        ubo.updateColor3("toonSss", ToonLighting.sss);
         const shade = SunShade.current;
         ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), ToonLighting.skinHalftone, 0, 0);
         const ss = ToonLighting.skinShade;
@@ -153,7 +179,12 @@ export class ToonPlugin extends MaterialPluginBase {
                 vec3 toonN = vec3(0., 1., 0.);
                 vec3 toonV = vec3(0., 0., 1.);
                 float toonLit = 0.;
+                float toonLitRaw = 0.;
+                vec3 toonKeyL = vec3(0., 1., 0.);
                 float toonShade = 1.;
+                // per-pixel overrides a painter (the kit) may set: < 0 keeps the material's own
+                float toonGlossMask = -1.;
+                float toonSheenMask = -1.;
                 // 1 where the surface is skin (set per material, or by the kit painter per pixel)
                 float toonSkinMask = 0.;
                 #ifdef TOON_SHADE
@@ -220,14 +251,23 @@ export class ToonPlugin extends MaterialPluginBase {
                 #endif
                 vec3 computeCustomDiffuseLighting(lightingInfo info, vec3 diffuseBase, float shadow) {
                     #ifdef TOON_CHAR
-                    // key light: the sun, swung toward the viewer and lifted a little
-                    vec3 L = normalize(toonSunDir * 0.4 + toonV * 1.0 + vec3(0., 0.45, 0.));
+                    // key light: the sun, swung toward the viewer and lifted a little, so faces read
+                    // from any broadcast camera but the body still turns into its own shade
+                    vec3 L = normalize(toonSunDir * 0.78 + toonV * 0.72 + vec3(0., 0.42, 0.));
+                    // skin wraps the light a little further round (light travels under it)
+                    float wrap = 0.16 * toonSkinMask;
+                    float ndl = (dot(toonN, L) + wrap) / (1. + wrap);
+                    float soft = toonParams.y * 1.8;
                     #else
                     vec3 L = toonSunDir;
+                    float ndl = dot(toonN, L);
+                    float soft = toonParams.y;
                     #endif
-                    float l = max(dot(toonN, L), 0.) * shadow * toonShade;
-                    float t = smoothstep(toonParams.x - toonParams.y, toonParams.x + toonParams.y, l);
+                    toonKeyL = L;
+                    float l = max(ndl, 0.) * shadow * toonShade;
+                    float t = smoothstep(toonParams.x - soft, toonParams.x + soft, l);
                     toonLit = max(toonLit, t);
+                    toonLitRaw = max(toonLitRaw, l);
                     return toonSun * t;
                 }
                 #ifdef SPECULARTERM
@@ -258,13 +298,42 @@ export class ToonPlugin extends MaterialPluginBase {
                 vec3 finalDiffuse=clamp(diffuseBase*diffuseColor`,
             CUSTOM_FRAGMENT_BEFORE_FOG: `
                 #ifdef TOON
-                float toonFres = smoothstep(0.62, 0.72, 1.0 - clamp(dot(normalW, viewDirectionW), 0., 1.));
+                float toonNdV = clamp(dot(normalW, viewDirectionW), 0., 1.);
+                float toonFres = smoothstep(0.62, 0.72, 1.0 - toonNdV);
                 color.rgb += toonRim * toonFres * toonParams.z * toonLit;
+                // characters: a cool back light catches the silhouette on the shade side
+                if (toonParams3.w > 0.5) {
+                    float back = smoothstep(0.55, 0.82, 1.0 - toonNdV) * (1.0 - toonLit);
+                    color.rgb += toonBackRim * back * 0.2 * (0.35 + baseColor.rgb);
+                }
+                // crisp specular: a printed highlight shape, not a smear (hair, eyes, shoes, water)
+                float toonG = toonGlossMask >= 0. ? toonGlossMask : toonParams3.x;
+                if (toonG > 0.) {
+                    vec3 H = normalize(toonKeyL + viewDirectionW);
+                    float nh = max(dot(normalW, H), 0.);
+                    float sp = pow(nh, toonParams3.y);
+                    float crisp = smoothstep(0.42, 0.52, sp);
+                    color.rgb += toonSpec * (crisp * 0.75 + sp * 0.25) * toonG * (0.25 + 0.75 * toonLit);
+                }
+                // fabric sheen: knit and nylon lighten toward the silhouette
+                float toonSh = toonSheenMask >= 0. ? toonSheenMask : toonParams3.z;
+                if (toonSh > 0.) {
+                    float sh = pow(1.0 - toonNdV, 2.6);
+                    color.rgb += mix(toonSky, toonSun + vec3(0.5), toonLit) * sh * toonSh * 0.32;
+                }
                 // skin: the shade side warms toward a red-shifted plum instead of cool violet
                 if (toonSkinMask > 0.) {
                     vec3 skinShadow = mix(baseColor.rgb, toonSkinShade.rgb, toonSkinShade.w) * 0.94;
                     float skinShadeAmt = 1.0 - toonLit;
                     color.rgb = mix(color.rgb, skinShadow, toonSkinMask * skinShadeAmt * 0.88);
+                    // subsurface: a warm, saturated band just inside the terminator
+                    float band = toonLit * (1.0 - toonLit) * 4.0;
+                    float inner = smoothstep(0.0, 0.35, toonLitRaw) * (1.0 - smoothstep(0.35, 0.75, toonLitRaw));
+                    color.rgb += toonSss * baseColor.rgb * (band * 0.5 + inner * 0.22) * toonSkinMask;
+                    // a soft sheen on skin (cheekbones, shoulders, the bridge of the nose)
+                    vec3 Hs = normalize(toonKeyL + viewDirectionW);
+                    float ss = pow(max(dot(normalW, Hs), 0.), 22.0);
+                    color.rgb += toonSpec * ss * 0.07 * toonSkinMask * toonLit;
                 }
                 // halftone dots printed into the shade, on a 45 degree screen (barely on skin)
                 float toonHt = mix(toonParams.w, min(toonParams.w, toonParams2.y), toonSkinMask);
@@ -310,11 +379,17 @@ export interface ToonOptions {
     unlit?: boolean;
     specular?: Color3;
     specularPower?: number;
+    /** Crisp printed highlight (0 = matte). */
+    gloss?: number;
+    /** Highlight tightness (default 40). */
+    glossPower?: number;
+    /** Fabric sheen toward the silhouette. */
+    sheen?: number;
 }
 
 /** Creates (or reuses) a toon material. Materials with equal options are shared. */
 export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {}): StandardMaterial {
-    const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}|${opts.sunShade ?? true}|${opts.skin ? 1 : 0}`;
+    const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}|${opts.sunShade ?? true}|${opts.skin ? 1 : 0}|${opts.gloss ?? 0}|${opts.glossPower ?? 40}|${opts.sheen ?? 0}`;
     const cached = materialCache.get(key);
     if (cached && cached.getScene() === scene) {
         return cached;
@@ -344,6 +419,9 @@ export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {})
         plugin.character = !!opts.character;
         plugin.sunShade = opts.sunShade ?? true;
         plugin.skin = !!opts.skin;
+        plugin.gloss = opts.gloss ?? 0;
+        plugin.glossPower = opts.glossPower ?? 40;
+        plugin.sheen = opts.sheen ?? 0;
         (mat as any).toon = plugin;
     }
     materialCache.set(key, mat);
