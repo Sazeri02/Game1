@@ -256,6 +256,9 @@ export class Athlete {
     private readonly _headSmooth = new Float32Array(6);
     // inertia: the upper body lags behind changes of speed and overshoots as it settles
     private readonly _inertia = new Spring(0, 8.5, 0.3);
+    // breathing: a phase, and how hard the athlete has been working (0..1, ebbs slowly)
+    private _breath = Math.random() * Math.PI * 2;
+    private _exertion = 0;
     private readonly _prevRoot = new Vector3();
     private _prevSpeed = 0;
     private _rootFrames = 0;
@@ -939,6 +942,7 @@ export class Athlete {
         const pose = this.anim.update(dt);
         if (this.pivot) this._rootFrames = 0;
         else this._applyInertia(pose.rot, dt);
+        this._breathe(pose.rot, dt);
 
         // smooth head/neck a touch for follow-through, plus look-at
         this._updateLook(dt);
@@ -1004,6 +1008,28 @@ export class Athlete {
         // the arms swing on: forward when braking
         rot[J.shoulderL * 3] -= v * 0.9;
         rot[J.shoulderR * 3] -= v * 0.9;
+    }
+
+    /**
+     * Breathing on top of any clip: the chest opens on each breath (the neck keeps the head level),
+     * slow and shallow at rest, quick and deep after effort, and masked while running.
+     */
+    private _breathe(rot: Float32Array, dt: number): void {
+        if (dt <= 0) return;
+        const speed = Math.abs(this._prevSpeed);
+        const want = Math.min(1, speed / 7);
+        this._exertion += (want - this._exertion) * (1 - Math.exp(-dt * (want > this._exertion ? 0.5 : 0.09)));
+        this._breath += dt * (0.27 + this._exertion * 0.8) * Math.PI * 2;
+        // a quick inhale, a longer exhale
+        const sn = Math.sin(this._breath);
+        const b = sn > 0 ? Math.pow(sn, 0.75) : sn * 0.65;
+        const amp = (0.02 + this._exertion * 0.055) * (1 - Math.min(1, speed / 2.5));
+        rot[J.chest * 3] -= b * amp;
+        rot[J.spine * 3] -= b * amp * 0.35;
+        rot[J.neck * 3] += b * amp * 0.7;
+        // the arms drift with the ribcage
+        rot[J.shoulderL * 3] -= b * amp * 0.25;
+        rot[J.shoulderR * 3] -= b * amp * 0.25;
     }
 
     private _updateBlob(): void {

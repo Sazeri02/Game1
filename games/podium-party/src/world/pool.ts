@@ -125,6 +125,55 @@ class WaterPlugin extends MaterialPluginBase {
     }
 }
 
+/** Lane-line floats ride the swell (the same waves as the water surface) and spin on the rope. */
+class RopePlugin extends MaterialPluginBase {
+    constructor(material: Material) {
+        super(material, "Rope", 300, { ROPE: false }, true, true);
+    }
+    public override prepareDefines(defines: any): void {
+        defines.ROPE = true;
+    }
+    public override getClassName(): string {
+        return "RopePlugin";
+    }
+    public override getUniforms() {
+        return {
+            ubo: [{ name: "ropeTime", size: 1, type: "float" }],
+            vertex: `#ifdef ROPE\nuniform float ropeTime;\n#endif`,
+        };
+    }
+    public override bindForSubMesh(ubo: UniformBuffer): void {
+        ubo.updateFloat("ropeTime", WaterPlugin.time);
+    }
+    public override getCustomCode(shaderType: string): { [k: string]: string } | null {
+        if (shaderType !== "vertex") return null;
+        return {
+            CUSTOM_VERTEX_UPDATE_POSITION: `
+                #if defined(ROPE) && defined(INSTANCES)
+                {
+                    vec2 wp = world3.xz;
+                    float t = ropeTime;
+                    float h = sin(wp.x * 1.7 + t * 1.6) * 0.025 + sin(wp.y * 2.3 - t * 1.3) * 0.02;
+                    float slope = cos(wp.x * 1.7 + t * 1.6) * 0.0425;
+                    float a = t * 1.1 + wp.x * 2.3 + wp.y;
+                    float c = cos(a), sn = sin(a);
+                    float tz = slope * 0.8;
+                    float cz = cos(tz), sz = sin(tz);
+                    vec3 p = positionUpdated;
+                    p = vec3(p.x, p.y * c - p.z * sn, p.y * sn + p.z * c);
+                    p = vec3(p.x * cz - p.y * sz, p.x * sz + p.y * cz, p.z);
+                    positionUpdated = p + vec3(0.0, h, 0.0);
+                    #ifdef NORMAL
+                    vec3 nn = normalUpdated;
+                    nn = vec3(nn.x, nn.y * c - nn.z * sn, nn.y * sn + nn.z * c);
+                    normalUpdated = vec3(nn.x * cz - nn.y * sz, nn.x * sz + nn.y * cz, nn.z);
+                    #endif
+                }
+                #endif`,
+        };
+    }
+}
+
 export class Pool {
     public readonly root: TransformNode;
     public readonly crowd: Crowd;
@@ -236,10 +285,44 @@ export class Pool {
 
     private _buildRopes(): void {
         const s = this._scene;
-        const float = CreateCylinder("float", { diameter: 0.14, height: 0.12, tessellation: 8 }, s);
-        float.rotation.z = Math.PI / 2;
-        float.bakeCurrentTransformIntoVertices();
-        float.material = toonMaterial(s, "float", { color: new Color3(1, 1, 1) });
+        // a racing lane-line disc: a hub flaring to a finned rim (the fins kill the wake), on the
+        // rope's axis (x). Thin-instanced; the shader floats each one on the swell and spins it.
+        const g = new GeoBuilder();
+        const seg = 12;
+        const profile: [number, number][] = [
+            [-0.068, 0.028],
+            [-0.042, 0.05],
+            [-0.012, 0.074],
+            [0.012, 0.074],
+            [0.042, 0.05],
+            [0.068, 0.028],
+        ];
+        for (const [x, r] of profile) {
+            for (let j = 0; j <= seg; j++) {
+                const a = (j / seg) * Math.PI * 2;
+                const fin = r > 0.07 ? 1 + 0.12 * Math.cos(a * 6) : 1;
+                g.vertex(x, Math.cos(a) * r * fin, Math.sin(a) * r * fin);
+            }
+        }
+        for (let i = 0; i < profile.length - 1; i++) {
+            for (let j = 0; j < seg; j++) {
+                const a = i * (seg + 1) + j;
+                g.quad(a, a + 1, a + seg + 2, a + seg + 1);
+            }
+        }
+        g.orient((_x, y, z) => [0, y, z]);
+        for (const [end, x] of [
+            [0, profile[0][0]],
+            [profile.length - 1, profile[profile.length - 1][0]],
+        ]) {
+            const c = g.vertex(x, 0, 0);
+            const f = g.indices.length;
+            for (let j = 0; j < seg; j++) g.tri(c, end * (seg + 1) + j, end * (seg + 1) + j + 1);
+            g.orient(() => [Math.sign(x), 0, 0], f);
+        }
+        const mat = toonMaterial(s, "laneFloat", { color: new Color3(1, 1, 1), gloss: 0.5, glossPower: 30 });
+        new RopePlugin(mat);
+        const float = g.build("laneFloats", s, mat);
         const matrices: number[] = [];
         const colors: number[] = [];
         const red = hex(PALETTE.vermilion);
@@ -257,6 +340,8 @@ export class Pool {
         }
         float.thinInstanceSetBuffer("matrix", new Float32Array(matrices), 16, true);
         float.thinInstanceSetBuffer("color", new Float32Array(colors), 4, true);
+        // the floats bob a few centimetres: keep them all in the bounds
+        float.thinInstanceRefreshBoundingInfo(false);
         this._add(float);
         this._ropes = float;
     }
