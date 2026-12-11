@@ -1,6 +1,7 @@
 import { Color3, CreateCylinder, CreatePlane, DynamicTexture, Mesh, StandardMaterial, Texture, TransformNode, Vector3, Vector4, type Scene } from "../engine/babylon";
 import { INK_WEIGHT, PALETTE } from "../engine/look";
 import { ClothWave } from "../engine/wave";
+import { SurfacePlugin } from "../engine/surface";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
@@ -153,21 +154,8 @@ export class Stadium {
         surf.quad(a, b, c, d);
         surf.orient(() => [0, 1, 0]);
         const trackMat = toonMaterial(s, "track", { rim: 0.05 });
-        trackMat.diffuseTexture = canvasTexture(s, "trackTex", 64, 64, (ctx, w, h) => {
-            ctx.fillStyle = "#fff";
-            ctx.fillRect(0, 0, w, h);
-            for (let i = 0; i < 900; i++) {
-                const v = 225 + Math.random() * 30;
-                ctx.fillStyle = `rgb(${v},${v},${v})`;
-                ctx.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
-            }
-        });
-        (trackMat.diffuseTexture as Texture).uScale = 1;
-        // UVs: world xz for the grain
-        for (let i = 0; i < surf.vertexCount; i++) {
-            surf.uvs[i * 2] = surf.positions[i * 3] * 0.5;
-            surf.uvs[i * 2 + 1] = surf.positions[i * 3 + 2] * 0.5;
-        }
+        // rubber crumb, lane wear and sheen, worked out per pixel (see engine/surface.ts)
+        new SurfacePlugin(trackMat, "track", TRACK);
         this._add(surf.build("track", s, trackMat), true);
 
         // inner curb
@@ -217,6 +205,7 @@ export class Stadium {
         lines.orient(() => [0, 1, 0]);
         const lineMat = toonMaterial(s, "lines", { color: new Color3(1, 1, 1), rim: 0 });
         lineMat.zOffset = -2;
+        new SurfacePlugin(lineMat, "paint");
         this._add(lines.build("laneLines", s, lineMat), true);
 
         // lane numbers painted before the start lines
@@ -285,13 +274,16 @@ export class Stadium {
             }
         });
         mat.diffuseTexture = tex;
+        new SurfacePlugin(mat, "grass");
         this._add(g.build("infield", s, mat), true);
 
         // apron + advertising boards in front of the stands
         const apron = new GeoBuilder();
         this._ribbon(apron, [TRACK_WIDTH + 0.7, STAND.front + 0.3], -0.002, () => COLORS.apron);
         apron.orient(() => [0, 1, 0]);
-        this._add(apron.build("apron", s, toonMaterial(s, "apron", {})), true);
+        const apronMat = toonMaterial(s, "apron", {});
+        new SurfacePlugin(apronMat, "rubber");
+        this._add(apron.build("apron", s, apronMat), true);
 
         // pitch-side boards: a run of fictional 1970s sponsors, printed flat
         const boards = new GeoBuilder();
@@ -487,6 +479,7 @@ export class Stadium {
         g.orient(() => [0, 1, 0]);
         const mat = toonMaterial(s, "fieldMarks", { color: new Color3(1, 1, 1), rim: 0 });
         mat.zOffset = -2;
+        new SurfacePlugin(mat, "paint");
         this._add(g.build("fieldMarks", s, mat), true);
 
         // sand pit (raised border + sand surface)
