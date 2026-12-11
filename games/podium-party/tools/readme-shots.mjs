@@ -1,0 +1,289 @@
+// Retakes the screenshots used by the repository README (docs/screenshots) from the running dev
+// server, at 1920x1080 with shadows, ink and the print pass (rendered at 2x and saved at 1x).
+//
+//   node tools/readme-shots.mjs [--only menus,sprint] [--out <dir>] [--dpr 2] [--url http://127.0.0.1:5173]
+//
+// Scenes: menus, sprint, javelin, longJump, hammer, hurdles, archery, swim, dive, pages. Start the
+// dev server first (npm run dev). Chrome is /usr/bin/google-chrome unless CHROME names another.
+//
+// Scenes run in one browser context, so the save (records, medals) fills up as events are played
+// and the Records page at the end has something to show. Each scene boots a fresh page with
+// ?manual=1 (deterministic stepping) and ?bot=1 (the built-in bot plays the player's part).
+import { chromium } from "playwright-core";
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const args = process.argv.slice(2);
+const opt = (name, def) => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : def;
+};
+const out = resolve(opt("out", resolve(dirname(fileURLToPath(import.meta.url)), "../../../docs/screenshots")));
+const base = opt("url", "http://127.0.0.1:5173");
+const dpr = Number(opt("dpr", "2"));
+const only = opt("only", "")
+    .split(",")
+    .filter(Boolean);
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch({
+    executablePath: process.env.CHROME ?? "/usr/bin/google-chrome",
+    headless: true,
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
+});
+const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: dpr });
+
+async function boot() {
+    const page = await context.newPage();
+    page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+    page.on("console", (m) => {
+        const t = m.text();
+        if (m.type() === "error" && !t.includes("404") && !t.includes("ReadPixels")) console.log("[page error]", t.slice(0, 200));
+    });
+    await page.goto(`${base}/?manual=1&bot=1`);
+    await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 600000 });
+    await page.evaluate(() => window.__game.audio.unlock());
+    return page;
+}
+
+/** Steps the simulation (no rendering until the shot). */
+const step = (page, s) => page.evaluate((s) => window.__game.advance(s, 1 / 30, false), s);
+const press = async (page, key) => {
+    await page.keyboard.down(key);
+    await step(page, 0.05);
+    await page.keyboard.up(key);
+};
+async function shot(page, name) {
+    await page.evaluate(() => window.__game.advance(0.04));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 90, scale: "css" });
+    console.log("wrote", `${out}/${name}.jpg`);
+}
+/** Steps until `fn` (run in the page) returns true; `tap` presses through cards while it waits. */
+async function until(page, fn, { max = 60, tap = null, arg = null } = {}) {
+    for (let t = 0, i = 0; t < max; t += 0.1, i++) {
+        if (await page.evaluate(fn, arg)) return true;
+        if (tap && i % 3 === 0 && (await page.evaluate(tap))) await press(page, i % 6 ? "Space" : "Enter");
+        await step(page, 0.1);
+    }
+    console.log("  (timed out waiting)");
+    return false;
+}
+async function startEvent(page, id) {
+    await page.evaluate((id) => {
+        const g = window.__game;
+        g.__outcome = null;
+        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)]).then((o) => (g.__outcome = o ?? "none"));
+    }, id);
+    await until(page, () => !!window.__game._event, { max: 20 });
+}
+/** The player's current attempt phase in a field / pool event ("none" between attempts). */
+const attemptPhase = () => {
+    const e = window.__game._event;
+    if (e?.offering) return "retake";
+    const j = [e?._jump, e?._throw, e?._shot, e?._dive, e?._spin].find((x) => x && typeof x === "object");
+    return j && (j.c?.isPlayer ?? j.p1) ? j.phase : "none";
+};
+const betweenAttempts = `(${attemptPhase})() === "none" || (${attemptPhase})() === "wait" || (${attemptPhase})() === "retake"`;
+const tapBetween = new Function(`return ${betweenAttempts};`);
+
+/** Field events: wait for the player's attempt to reach `phase`, then `off` seconds more. */
+async function atPhase(page, phase, off, max = 120) {
+    const ok = await until(page, new Function("p", `return (${attemptPhase})() === p;`), { max, tap: tapBetween, arg: phase });
+    if (ok && off > 0) await step(page, off);
+    return ok;
+}
+
+const scenes = {
+    async menus() {
+        const page = await boot();
+        // the title: the stands rehearse their card stunts behind the wordmark
+        await until(page, () => window.__game.stadium.crowd.cardsUp, { max: 40 });
+        await step(page, 1.2);
+        await shot(page, "title");
+        await page.evaluate(() => window.__screens.mainMenu(window.__game));
+        await step(page, 2.5);
+        await shot(page, "main-menu");
+        await page.evaluate(() => window.__screens.eventSelect(window.__game));
+        await step(page, 2);
+        await shot(page, "quick-play");
+        await page.close();
+    },
+
+    async sprint() {
+        const page = await boot();
+        await startEvent(page, "sprint");
+        // past the event card: one press, so the lane introductions that follow are not skipped
+        await step(page, 0.6);
+        await press(page, "Enter");
+        // the third lane introduction
+        let seen = 0;
+        let last = "";
+        for (let i = 0; i < 200 && seen < 3; i++) {
+            const nm = await page.evaluate(() => document.querySelector(".lower-third .nm")?.textContent ?? "");
+            if (nm && nm !== last) {
+                last = nm;
+                if (++seen === 3) {
+                    await step(page, 0.55);
+                    await shot(page, "lane-intros");
+                }
+            }
+            await step(page, 0.1);
+        }
+        // on to the gun
+        await until(page, () => window.__game._event?._phase === "race", { max: 90, tap: () => true });
+        // late in the race, clear of the field: the showboat prompt
+        await until(page, () => /play to the crowd/i.test(document.body.textContent ?? ""), { max: 14 });
+        await step(page, 0.35);
+        await shot(page, "sprint-showboat");
+        // the winner's moment: skip the broadcast replay, then celebrate to the cameras
+        await until(page, () => window.__game._event?._phase === "post", { max: 20 });
+        // (the replay ignores a skip in its first half second)
+        await until(page, () => window.__game.replay.playing, { max: 8 });
+        await step(page, 0.6);
+        await press(page, "Space");
+        await until(page, () => !window.__game.replay.playing, { max: 20 });
+        await step(page, 0.3);
+        await press(page, "Space");
+        await step(page, 1.3);
+        console.log("  cards up:", await page.evaluate(() => window.__game.stadium.crowd.cardsUp));
+        await shot(page, "celebration");
+        await until(page, () => !!window.__game.__outcome, { max: 40, tap: () => true });
+        await page.evaluate(() => {
+            const g = window.__game;
+            window.__screens.results(g, g.__outcome, { onContinue: () => {} });
+        });
+        await step(page, 2.5);
+        await shot(page, "results-board");
+        // the medals, at dusk: three flags up and the winner's nation in cards
+        await page.evaluate(() => {
+            const g = window.__game;
+            g.ui.show(null);
+            g.endEvent();
+            g.runCeremony(g.__outcome);
+        });
+        // the low anthem shot, looking up at the flags against the sky, just before the wide cut
+        await until(page, () => (window.__game._ceremony?._flagT ?? -1) > 2.35, { max: 60 });
+        await shot(page, "medal-ceremony");
+        await page.close();
+    },
+
+    async javelin() {
+        const page = await boot();
+        await startEvent(page, "javelin");
+        await atPhase(page, "windup", 0.35);
+        await shot(page, "javelin");
+        await page.close();
+    },
+
+    async longJump() {
+        const page = await boot();
+        await startEvent(page, "longJump");
+        // SHOWTIME: bank a full stripe and call it as the run-up starts
+        await atPhase(page, "run", 0.3);
+        await page.evaluate(() => {
+            const g = window.__game;
+            g.hype.add(5);
+            g.hype.trigger();
+        });
+        await atPhase(page, "land", 0.3);
+        await shot(page, "long-jump");
+        await page.close();
+    },
+
+    async hammer() {
+        const page = await boot();
+        await startEvent(page, "hammer");
+        await atPhase(page, "spin", 1.4);
+        await shot(page, "hammer");
+        await page.close();
+    },
+
+    async hurdles() {
+        const page = await boot();
+        await startEvent(page, "hurdles");
+        await until(page, () => window.__game._event?._phase === "race", { max: 90, tap: () => true });
+        // mid-race, over a barrier
+        await until(
+            page,
+            () => {
+                const me = window.__game._event._runners.find((r) => r.c.isPlayer);
+                return me.dist > 30 && me.a.root.position.y > 0.28;
+            },
+            { max: 14 }
+        );
+        await shot(page, "hurdles");
+        await page.close();
+    },
+
+    async archery() {
+        const page = await boot();
+        await startEvent(page, "archery");
+        await atPhase(page, "hit", 0.5);
+        await shot(page, "archery");
+        await page.close();
+    },
+
+    async swim() {
+        const page = await boot();
+        await startEvent(page, "swim");
+        await until(page, () => window.__game._event?._horn >= 0, { max: 90, tap: () => true });
+        await until(page, () => window.__game._event._swimmers.find((s) => s.c.isPlayer)?.phase === "done", { max: 40 });
+        await step(page, 0.5);
+        await shot(page, "swimming");
+        await page.close();
+    },
+
+    async dive() {
+        const page = await boot();
+        await startEvent(page, "dive");
+        // the hall as the event opens, with the intro card lifted out of the way
+        await step(page, 1.6);
+        await page.evaluate(() => {
+            const st = document.createElement("style");
+            st.id = "shot-hide";
+            st.textContent = ".intro-card { visibility: hidden !important; }";
+            document.head.appendChild(st);
+        });
+        await shot(page, "aquatics-hall");
+        await page.evaluate(() => document.getElementById("shot-hide")?.remove());
+        await atPhase(page, "air", 0.55);
+        await shot(page, "diving");
+        // the judges hold up their cards 0.9 s after the water closes; give the cards time to flip up
+        await atPhase(page, "done", 0);
+        await until(page, () => !!document.querySelector(".judges .jd-card"), { max: 40 });
+        await step(page, 1.3);
+        await shot(page, "diving-judges");
+        await page.close();
+    },
+
+    async pages() {
+        const page = await boot();
+        await page.evaluate(() => window.__screens.championshipStart(window.__game));
+        await step(page, 1);
+        await page.evaluate(() => {
+            const b = [...document.querySelectorAll("button")].find((x) => /begin|start|let's go|go/i.test(x.textContent ?? ""));
+            b?.click();
+        });
+        await step(page, 2.5);
+        await shot(page, "summer-games-hub");
+        await page.evaluate(() => window.__screens.records(window.__game));
+        await step(page, 2);
+        await shot(page, "records");
+        await page.close();
+    },
+};
+
+for (const [name, run] of Object.entries(scenes)) {
+    if (only.length && !only.includes(name)) continue;
+    const t0 = Date.now();
+    console.log(`scene ${name}`);
+    try {
+        await run();
+    } catch (e) {
+        console.log(`scene ${name} failed:`, e.message);
+    }
+    console.log(`  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
+await browser.close();
