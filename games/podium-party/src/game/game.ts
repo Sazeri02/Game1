@@ -16,6 +16,7 @@ import { Stadium } from "../world/stadium";
 import { loadFonts } from "../world/paint";
 import { MoodDirector } from "../world/mood";
 import { Pool } from "../world/pool";
+import { Crowd } from "../world/crowd";
 import { Attract } from "./attract";
 import { Ceremony } from "./ceremony";
 import { HighlightReel } from "./reel";
@@ -86,6 +87,7 @@ export class Game {
     constructor(canvas: HTMLCanvasElement) {
         const s = this.save.data.settings;
         if (this.debug.get("quality") === "low") {
+            Crowd.lowDetail = true;
             s.post = false;
             s.shadows = false;
             s.resolution = 0.5;
@@ -129,7 +131,7 @@ export class Game {
         progress(0.25, "Raising the stands");
         await step();
         this.stadium = new Stadium(this.scene);
-        if (this.debug.get("crowd") === "0") for (const m of this.stadium.crowd.meshes) m.setEnabled(false);
+        if (this.debug.get("crowd") === "0") this.stadium.crowd.visible = false;
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
         this._bakeShade();
         progress(0.55, "Letting the crowd in");
@@ -244,6 +246,8 @@ export class Game {
         this.replay.late();
         this.renderer.print?.tick(realDt);
         this.renderer.focus.copyFrom(this.cam.target);
+        // the stands watch whatever the camera is watching
+        (this.venue === "pool" && this.pool ? this.pool.crowd : this.stadium.crowd).lookAt(this.cam.target);
         this.renderer.updateShadows();
     }
 

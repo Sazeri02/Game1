@@ -22,6 +22,7 @@ export { Mesh } from "core/Meshes/mesh";
 export { InstancedMesh } from "core/Meshes/instancedMesh";
 export { VertexData } from "core/Meshes/mesh.vertexData";
 export { VertexBuffer } from "core/Buffers/buffer";
+export { BoundingInfo } from "core/Culling/boundingInfo";
 export { TrailMesh } from "core/Meshes/trailMesh";
 export { CreateBox } from "core/Meshes/Builders/boxBuilder";
 export { CreateSphere } from "core/Meshes/Builders/sphereBuilder";

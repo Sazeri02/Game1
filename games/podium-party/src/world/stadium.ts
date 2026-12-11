@@ -4,7 +4,7 @@ import { ClothWave } from "../engine/wave";
 import { toonMaterial } from "../engine/toon";
 import { Crowd, type Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
-import { STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
+import { SEAT_TOP, STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
 import { GroundMarks } from "./marks";
 import { Marshals } from "./officials";
@@ -90,7 +90,7 @@ export class Stadium {
             return r < (st.row !== undefined && st.row < 16 ? 0.76 : 0.64) + straight + main;
         });
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
-        this.crowd = new Crowd(_scene, seats);
+        this.crowd = new Crowd(_scene, seats, { seatTop: SEAT_TOP });
         for (const m of this.crowd.meshes) m.parent = this.root;
         this._buildScreens();
         this.finishClock = this._buildFinishClock();

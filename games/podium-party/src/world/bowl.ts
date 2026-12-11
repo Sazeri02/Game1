@@ -50,6 +50,9 @@ const BACK_WALL_TOP = UPPER_TOP + 3.2;
 export const ROOF = { inner: LOWER_BACK - 2.2, outer: BOWL_BACK + 4.6, yInner: 27.4, yOuter: 26.5, thick: 0.55 };
 const roofTop = (o: number) => ROOF.yInner + ((o - ROOF.inner) / (ROOF.outer - ROOF.inner)) * (ROOF.yOuter - ROOF.yInner);
 
+/** Height of a stand seat's pan above the tread. */
+export const SEAT_TOP = 0.25;
+
 /** Which stripe band a seat row belongs to (lower tier rows 0-15, upper tier 16-28). */
 export function bandOfRow(row: number): number {
     if (row < 6) return 0;
@@ -793,9 +796,10 @@ export function buildBowl(scene: Scene): BowlBuild {
     const seats: Seat[] = [];
     {
         const seat = new GeoBuilder();
-        seat.box(0, 0.36, 0.02, 0.46, 0.07, 0.4, [1, 1, 1]);
-        seat.box(0, 0.6, -0.2, 0.46, 0.44, 0.06, [1, 1, 1]);
-        seat.box(0, 0.17, 0.0, 0.08, 0.34, 0.08, [0.6, 0.6, 0.6]);
+        // chibi-scale bucket seats (the pan's top is SEAT_TOP: the fans sit on it)
+        seat.box(0, SEAT_TOP - 0.035, 0.02, 0.46, 0.07, 0.4, [1, 1, 1]);
+        seat.box(0, SEAT_TOP + 0.205, -0.2, 0.46, 0.44, 0.06, [1, 1, 1]);
+        seat.box(0, (SEAT_TOP - 0.07) / 2, 0.0, 0.08, SEAT_TOP - 0.07, 0.08, [0.6, 0.6, 0.6]);
         const seatMesh = seat.build("seats", scene, toonMaterial(scene, "seatMat", { rim: 0.04, halftone: 0.4 }), { flat: true });
         const mats: number[] = [];
         const cols: number[] = [];
