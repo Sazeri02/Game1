@@ -3,48 +3,129 @@ import { BoundingInfo } from "core/Culling/boundingInfo";
 import { kitColors, kitMaterial, type KitMode, type KitPlugin } from "../engine/kit";
 import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
+import { faceMaterial, irisTones, type FaceLook, type FacePlugin } from "../engine/face";
+import { hairMaterial, type HairPlugin } from "../engine/hair";
 import { FONT_DISPLAY } from "../world/paint";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
-import type { Appearance } from "./appearance";
+import { rng, type Appearance } from "./appearance";
 import { partsToBabylon } from "./bridge";
-import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type MouthVariant } from "./rig";
+import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT } from "./rig";
 import { HAND_POSES, patternForNation, sculptBody, sculptFoot, sculptHand, sculptShoe, type HandPose, type RigidPart } from "./sculpt/body";
 import { buildChibi } from "./chibiFactory";
 
 export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince" | "grit" | "gasp" | "squint" | "shock" | "grin";
 
-interface ExpressionDef {
-    eyes: "open" | "happy" | "closed";
-    eyeScale: [number, number];
-    brow: number;
-    browY: number;
-    mouth: MouthVariant;
-    mouthScale: [number, number];
-}
+/**
+ * Everything a face can do, as numbers the face painter draws (engine/face.ts). Each expression
+ * is a set of targets; springs carry the face from one to the next, so a smile widens into a
+ * grin and brows lift through every angle in between instead of swapping drawings.
+ */
+const FACE_KEYS = ["open", "lower", "happy", "eyeW", "eyeH", "pupil", "browY", "browA", "browArch", "mouthW", "smile", "openT", "openB", "shapeT", "shapeB", "teethT", "teethB", "tongue", "grit", "blush"] as const;
+type FaceKey = (typeof FACE_KEYS)[number];
+type FaceDef = Record<FaceKey, number>;
 
-const EXPRESSIONS: Record<Expression, ExpressionDef> = {
-    neutral: { eyes: "open", eyeScale: [1, 1], brow: 0, browY: 0, mouth: "smile", mouthScale: [0.85, 0.85] },
-    happy: { eyes: "open", eyeScale: [1, 1.06], brow: -0.12, browY: 0.008, mouth: "grin", mouthScale: [0.8, 0.75] },
-    joy: { eyes: "happy", eyeScale: [1.1, 1.1], brow: -0.2, browY: 0.016, mouth: "grin", mouthScale: [1.1, 1.15] },
-    effort: { eyes: "open", eyeScale: [1.12, 0.5], brow: 0.5, browY: -0.012, mouth: "open", mouthScale: [1.1, 0.9] },
-    surprised: { eyes: "open", eyeScale: [1.25, 1.32], brow: -0.18, browY: 0.026, mouth: "o", mouthScale: [1.2, 1.3] },
-    sad: { eyes: "open", eyeScale: [1, 0.78], brow: -0.45, browY: 0.004, mouth: "frown", mouthScale: [1, 1] },
-    determined: { eyes: "open", eyeScale: [1.05, 0.72], brow: 0.38, browY: -0.008, mouth: "flat", mouthScale: [0.9, 1] },
-    wince: { eyes: "closed", eyeScale: [1.1, 1], brow: 0.35, browY: -0.006, mouth: "flat", mouthScale: [1.1, 1] },
-    /** Exertion: narrowed eyes under hard brows, teeth clenched. */
-    grit: { eyes: "open", eyeScale: [1.12, 0.42], brow: 0.62, browY: -0.016, mouth: "grit", mouthScale: [1.05, 1] },
-    /** Out of breath / a gulp mid-air. */
-    gasp: { eyes: "open", eyeScale: [1.08, 1.12], brow: -0.28, browY: 0.02, mouth: "gasp", mouthScale: [0.95, 1.1] },
-    /** Sighting: eyes slitted, brows knitted, mouth set. */
-    squint: { eyes: "open", eyeScale: [1.15, 0.28], brow: 0.34, browY: -0.02, mouth: "flat", mouthScale: [0.7, 1] },
-    /** Disaster (a false start, a no-throw): saucer eyes, brows up, jaw dropped. */
-    shock: { eyes: "open", eyeScale: [1.34, 1.48], brow: -0.32, browY: 0.034, mouth: "gasp", mouthScale: [1.15, 1.35] },
-    /** Big toothy grin, eyes creased. */
-    grin: { eyes: "happy", eyeScale: [1.15, 1.05], brow: -0.22, browY: 0.018, mouth: "grin", mouthScale: [1.28, 1.05] },
+const NEUTRAL_FACE: FaceDef = {
+    // lids: 0 shut, 1 at rest, above 1 wide; lower-lid squint; the "^ ^" arch
+    open: 1,
+    lower: 0.08,
+    happy: 0,
+    eyeW: 1,
+    eyeH: 1,
+    pupil: 1,
+    // brow lift (m), angle (+ knits the inner ends down), arch (- worried)
+    browY: 0,
+    browA: 0,
+    browArch: 0.6,
+    // mouth width, smile (corners up), opening above/below the lip line (m) and its shape
+    mouthW: 0.9,
+    smile: 0.55,
+    openT: 0,
+    openB: 0,
+    shapeT: 0.5,
+    shapeB: 0.5,
+    teethT: 0,
+    teethB: 0,
+    tongue: 0,
+    grit: 0,
+    blush: 0,
 };
+const face = (d: Partial<FaceDef>): FaceDef => ({ ...NEUTRAL_FACE, ...d });
+
+const EXPRESSIONS: Record<Expression, FaceDef> = {
+    neutral: face({}),
+    happy: face({ lower: 0.3, eyeH: 1.02, browY: 0.004, browA: -0.12, browArch: 0.85, mouthW: 1.05, smile: 1.0, openT: 0.0015, openB: 0.014, shapeT: 0.9, shapeB: 0.55, teethT: 0.75, tongue: 0.35, blush: 0.25 }),
+    joy: face({ happy: 1, eyeW: 1.08, browY: 0.012, browA: -0.2, browArch: 1.0, mouthW: 1.25, smile: 1.3, openT: 0.003, openB: 0.03, shapeT: 1.0, shapeB: 0.5, teethT: 0.8, tongue: 0.6, blush: 0.75 }),
+    effort: face({ open: 0.8, lower: 0.38, eyeW: 1.05, browY: -0.006, browA: 0.45, browArch: 0.2, mouthW: 1.0, smile: -0.15, openT: 0.009, openB: 0.02, shapeT: 0.4, shapeB: 0.45, teethT: 0.6, teethB: 0.4, blush: 0.35 }),
+    surprised: face({ open: 1.18, lower: 0, eyeW: 1.1, eyeH: 1.1, pupil: 0.78, browY: 0.022, browA: -0.18, browArch: 1.2, mouthW: 0.55, smile: 0, openT: 0.012, openB: 0.016, tongue: 0.25 }),
+    sad: face({ open: 0.74, lower: 0.12, browY: 0.003, browA: -0.45, browArch: -0.5, mouthW: 0.85, smile: -0.9 }),
+    determined: face({ open: 0.84, lower: 0.32, browY: -0.006, browA: 0.38, browArch: 0.25, mouthW: 0.9, smile: 0.05 }),
+    wince: face({ open: 0, lower: 0.35, browY: -0.004, browA: 0.35, browArch: 0, mouthW: 1.05, smile: -0.4, openT: 0.003, openB: 0.005, shapeT: 0.2, shapeB: 0.2, teethT: 1, teethB: 1, grit: 1 }),
+    /** Exertion: narrowed eyes under hard brows, teeth clenched. */
+    grit: face({ open: 0.58, lower: 0.46, eyeW: 1.05, browY: -0.012, browA: 0.6, browArch: 0.1, mouthW: 1.15, smile: -0.1, openT: 0.0055, openB: 0.0075, shapeT: 0.18, shapeB: 0.18, teethT: 1, teethB: 1, grit: 1, blush: 0.5 }),
+    /** Out of breath / a gulp mid-air. */
+    gasp: face({ open: 1.04, lower: 0, eyeH: 1.05, browY: 0.016, browA: -0.28, browArch: 0.8, mouthW: 0.62, smile: 0, openT: 0.012, openB: 0.028, tongue: 0.45, blush: 0.45 }),
+    /** Sighting: eyes slitted, brows knitted, mouth set. */
+    squint: face({ open: 0.42, lower: 0.62, eyeW: 1.08, browY: -0.014, browA: 0.34, browArch: 0.2, mouthW: 0.7, smile: 0.1 }),
+    /** Disaster (a false start, a no-throw): saucer eyes, brows up, jaw dropped. */
+    shock: face({ open: 1.25, lower: 0, eyeW: 1.16, eyeH: 1.18, pupil: 0.62, browY: 0.03, browA: -0.32, browArch: 1.3, mouthW: 0.75, smile: -0.2, openT: 0.016, openB: 0.04, shapeB: 0.6, teethT: 0.35, tongue: 0.4 }),
+    /** Big toothy grin, eyes creased. */
+    grin: face({ happy: 1, eyeW: 1.12, browY: 0.014, browA: -0.22, browArch: 1.0, mouthW: 1.45, smile: 1.4, openT: 0.002, openB: 0.024, shapeT: 1.2, shapeB: 0.45, teethT: 1, teethB: 0.6, tongue: 0.25, blush: 0.6 }),
+};
+
+/** How each face parameter moves: [angular frequency, damping]. Lids and mouth pop; blush creeps. */
+const FACE_SPRING: Record<FaceKey, [number, number]> = {
+    open: [26, 0.62],
+    lower: [22, 0.7],
+    happy: [24, 0.68],
+    eyeW: [22, 0.5],
+    eyeH: [22, 0.5],
+    pupil: [10, 0.9],
+    browY: [20, 0.55],
+    browA: [18, 0.6],
+    browArch: [18, 0.65],
+    mouthW: [20, 0.5],
+    smile: [18, 0.6],
+    openT: [24, 0.55],
+    openB: [22, 0.5],
+    shapeT: [20, 0.85],
+    shapeB: [20, 0.85],
+    teethT: [24, 0.9],
+    teethB: [24, 0.9],
+    tongue: [16, 0.8],
+    grit: [26, 0.9],
+    blush: [3.5, 1],
+};
+const FACE_N = FACE_KEYS.length;
+const FK = Object.fromEntries(FACE_KEYS.map((k, i) => [k, i])) as Record<FaceKey, number>;
+
+/** One athlete's fixed facial proportions: a little variety across the cast, stable per look. */
+function faceLook(app: Appearance): FaceLook {
+    let h = 2166136261;
+    for (const ch of `${app.skin}${app.hair}${app.hairStyle}${app.eyes}${app.height.toFixed(3)}${app.build.toFixed(3)}`) {
+        h ^= ch.charCodeAt(0);
+        h = Math.imul(h, 16777619);
+    }
+    const r = rng(h >>> 0);
+    const ink = Color3.FromHexString("#22141c");
+    const brow = app.hairStyle === "bald" ? Color3.FromHexString(app.skin).scale(0.55) : Color3.Lerp(Color3.FromHexString(app.hair), ink, 0.18);
+    return {
+        ...irisTones(app.eyes),
+        lash: ink,
+        brow,
+        lashes: app.lashes,
+        eyeX: 0.0826 + (r() - 0.5) * 0.005,
+        eyeY: 0.0045 + (r() - 0.5) * 0.004,
+        eyeA: 0.043 + (r() - 0.5) * 0.004,
+        eyeB: 0.058 + (r() - 0.5) * 0.008,
+        tilt: (r() - 0.4) * 0.16,
+        irisSize: 0.7 + (r() - 0.5) * 0.08,
+        browY: 0.074 + (r() - 0.5) * 0.006,
+        mouthY: -0.088 + (r() - 0.5) * 0.004,
+    };
+}
 
 export type { HandPose, KitMode };
 
@@ -146,13 +227,29 @@ export class Athlete {
     private _expressionTimer = 0;
     private _expressionReturn: Expression = "neutral";
     private _blinkTimer = 2 + Math.random() * 3;
-    private _blink = 0;
-    private readonly _eyeX = new Spring(1, 22, 0.55);
-    private readonly _eyeY = new Spring(1, 22, 0.55);
-    private readonly _browA = new Spring(0, 18, 0.7);
-    private readonly _browY = new Spring(0, 18, 0.7);
-    private readonly _mouthX = new Spring(1, 20, 0.5);
-    private readonly _mouthY = new Spring(1, 20, 0.5);
+    /** Time into the current blink (negative: none under way). */
+    private _blinkT = -1;
+    private _blinkTwice = false;
+    private _winkL = 0;
+    private _winkR = 0;
+    /** The face's live parameters (see FACE_KEYS), their velocities and targets. */
+    private readonly _faceX = new Float32Array(FACE_N);
+    private readonly _faceV = new Float32Array(FACE_N);
+    private readonly _faceT = new Float32Array(FACE_N);
+    private _face: FacePlugin | null = null;
+    private _hairBone: Bone | null = null;
+    private readonly _hairVec = new Vector3();
+    private _hairSkeleton: Skeleton | null = null;
+    private readonly _hairBob = new Spring(0, 15, 0.22);
+    private _faceTime = Math.random() * 10;
+    // gaze: little darts (saccades) about a point, and the eyes leading the head onto a look target
+    private _saccTimer = 0.4;
+    private _saccX = 0;
+    private _saccY = 0;
+    private readonly _gazeX = new Spring(0, 38, 0.92);
+    private readonly _gazeY = new Spring(0, 38, 0.92);
+    private _lookYawRaw = 0;
+    private _lookPitchRaw = 0;
     private readonly _squash = new Spring(0, 15, 0.38);
     private readonly _tailX = new Spring(0, 9, 0.22);
     private readonly _tailZ = new Spring(0, 9, 0.22);
@@ -170,7 +267,6 @@ export class Athlete {
     private readonly _prevHead = new Vector3();
     private _hasPrevHead = false;
     private readonly _tailRest: Quaternion;
-    private readonly _browRest: Quaternion[] = [];
     private _visible = true;
     private readonly _blob: Mesh;
     /** Height of the surface under the athlete for the blob shadow (null hides it). */
@@ -215,16 +311,68 @@ export class Athlete {
         this.anim = new Animator(this.dims);
         this.anim.play("idle", { fade: 0 });
         this._tailRest = this._nodes.get("hairTail")?.rotationQuaternion?.clone() ?? Quaternion.Identity();
-        for (const b of ["browL", "browR"]) {
-            const mesh = this._nodes.get(b)?.getChildren()[0] as TransformNode | undefined;
-            this._browRest.push(mesh?.rotationQuaternion?.clone() ?? Quaternion.Identity());
+        // the head wears this athlete's own face material: eyes, brows and mouth painted live
+        const headMesh = this.meshes.find((m) => m.metadata?.face);
+        if (headMesh) {
+            const info = headMesh.metadata.face as { centre: [number, number, number]; radius: number };
+            const mat = faceMaterial(scene, `${name}-face`, faceLook(appearance));
+            const plugin = (mat as any).face as FacePlugin;
+            plugin.geo.set([info.centre[0], info.centre[1], info.centre[2], info.radius]);
+            headMesh.material = mat;
+            this._face = plugin;
         }
+        // hair: lit across the strands, and what hangs below the crown swings on a second bone
+        const hairColor = Color3.FromHexString(appearance.hair);
+        for (const m of [...this.meshes]) {
+            const info = m.metadata?.hair as { centre: [number, number, number]; swingFrom: number; swing: number; strands: number; shine: number; tail?: boolean } | undefined;
+            if (!info || typeof info !== "object") continue;
+            const mat = hairMaterial(scene, `${name}-hair${info.tail ? "Tail" : ""}`, hairColor);
+            const plugin = (mat as any).hair as HairPlugin;
+            plugin.geo.set([info.centre[0], info.centre[1], info.centre[2], 0]);
+            plugin.params[0] = info.shine;
+            plugin.params[1] = info.strands;
+            m.material = mat;
+            if (!info.tail && info.swing > 0) this._skinHair(scene, m, info.swingFrom, info.swing);
+        }
+        const neutral = EXPRESSIONS.neutral;
+        FACE_KEYS.forEach((k, i) => {
+            this._faceX[i] = neutral[k];
+            this._faceT[i] = neutral[k];
+        });
         this.setExpression("neutral");
         this._blob = CreateDisc(`${name}-blob`, { radius: 0.42, tessellation: 16 }, scene);
         this._blob.rotation.x = Math.PI / 2;
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
         this._blob.metadata = { noInk: true };
+    }
+
+    /**
+     * Gives the hair mesh a two-bone skeleton: bone 0 stays with the head, bone 1 is pushed by
+     * the hair springs, and each vertex follows bone 1 by how far below the crown it hangs.
+     * Skinning (not a vertex-shader offset) so outlines, shadows and the ink pass all agree.
+     */
+    private _skinHair(scene: Scene, mesh: Mesh, from: number, swing: number): void {
+        const pos = mesh.getVerticesData(VertexBuffer.PositionKind);
+        if (!pos) return;
+        const n = pos.length / 3;
+        const idx = new Float32Array(n * 4);
+        const wts = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            const hang = Math.max(0, Math.min(1, (from - pos[i * 3 + 1]) / 0.3));
+            const w = Math.min(1, hang * hang * swing);
+            idx[i * 4 + 1] = 1;
+            wts[i * 4] = 1 - w;
+            wts[i * 4 + 1] = w;
+        }
+        mesh.setVerticesData(VertexBuffer.MatricesIndicesKind, idx, false, 4);
+        mesh.setVerticesData(VertexBuffer.MatricesWeightsKind, wts, false, 4);
+        const sk = new Skeleton(`${this.name}-hairSkeleton`, `${this.name}-hairSkeleton`, scene);
+        new Bone(`${this.name}-hairRoot`, sk, null, Matrix.Identity(), Matrix.Identity(), Matrix.Identity(), 0);
+        this._hairBone = new Bone(`${this.name}-hairSway`, sk, null, Matrix.Identity(), Matrix.Identity(), Matrix.Identity(), 1);
+        mesh.skeleton = sk;
+        mesh.numBoneInfluencers = 2;
+        this._hairSkeleton = sk;
     }
 
     /**
@@ -318,6 +466,8 @@ export class Athlete {
             foot.setEnabled(false);
             this._feet.push(foot);
         }
+        // fingernails (and whatever the kit later puts on the hands)
+        this._paintHands();
     }
 
     private _kit: KitPlugin | null = null;
@@ -397,6 +547,7 @@ export class Athlete {
         const leather = Color3.FromHexString("#4a3428");
         const cuff = Color3.FromHexString(this.appearance.topAccent);
         const tab = Color3.FromHexString("#6b4430");
+        const nailCol = Color3.Lerp(skin, Color3.FromHexString("#f7d6cf"), 0.55);
         const o = this._kitOpts;
         const archery = this._kitMode === "archery";
         const c = new Color3();
@@ -406,6 +557,7 @@ export class Athlete {
             const dust = !!o.chalk && !glove;
             const fingerTab = archery && h.side === "R";
             const P = h.part.positions;
+            const nails = h.part.nail;
             const n = P.length / 3;
             const colors = new Float32Array(n * 4);
             for (let i = 0; i < n; i++) {
@@ -423,6 +575,7 @@ export class Athlete {
                     const k = Math.sin(x * 913 + y * 717 + z * 431) * 0.5 + 0.5;
                     Color3.LerpToRef(skin, chalk, 0.55 + 0.45 * k, c);
                 }
+                if (nails && !glove && nails[i] > 0) Color3.LerpToRef(c, nailCol, nails[i], c);
                 colors[i * 4] = c.r;
                 colors[i * 4 + 1] = c.g;
                 colors[i * 4 + 2] = c.b;
@@ -549,38 +702,24 @@ export class Athlete {
     }
 
     public setExpression(e: Expression, holdSeconds = 0, thenReturnTo: Expression = "neutral"): void {
+        const changed = e !== this._expression;
         this._expression = e;
         this._expressionTimer = holdSeconds;
         this._expressionReturn = thenReturnTo;
         const def = EXPRESSIONS[e];
-        for (const eye of ["eyeL", "eyeR"]) {
-            const n = this._nodes.get(eye);
-            if (!n) continue;
-            for (const c of n.getChildren() as TransformNode[]) {
-                const name = c.name.replace(`${this.name}-`, "");
-                if (name === "open" || name === "happy" || name === "closed") {
-                    c.setEnabled(name === def.eyes);
-                }
-            }
+        FACE_KEYS.forEach((k, i) => (this._faceT[i] = def[k]));
+        if (changed) {
+            // a little pop when the face changes, and often a blink to sell it
+            this._faceV[FK.eyeH] += 1.4;
+            this._faceV[FK.mouthW] += 1.6;
+            if (def.open > 0.3 && def.happy < 0.5 && this._blinkT < 0 && Math.random() < 0.45) this._blinkT = 0;
         }
-        const mouth = this._nodes.get("mouth");
-        if (mouth) {
-            for (const c of mouth.getChildren() as TransformNode[]) {
-                const name = c.name.replace(`${this.name}-`, "");
-                if ((MOUTH_VARIANTS as readonly string[]).includes(name)) {
-                    c.setEnabled(name === def.mouth);
-                }
-            }
-        }
-        this._eyeX.target = def.eyeScale[0];
-        this._eyeY.target = def.eyeScale[1];
-        this._browA.target = def.brow;
-        this._browY.target = def.browY;
-        this._mouthX.target = def.mouthScale[0];
-        this._mouthY.target = def.mouthScale[1];
-        // little pop when the face changes
-        this._eyeY.kick(1.5);
-        this._mouthY.kick(2);
+    }
+
+    /** Shuts one eye for a moment (a cheeky wink for the cameras). */
+    public wink(side: "L" | "R" = "L", seconds = 0.45): void {
+        if (side === "L") this._winkL = seconds;
+        else this._winkR = seconds;
     }
 
     public get expression(): Expression {
@@ -761,6 +900,7 @@ export class Athlete {
         this._inertia.snap(0);
         this._tailX.snap(0);
         this._tailZ.snap(0);
+        this._hairBob.snap(0);
     }
 
     /**
@@ -899,6 +1039,8 @@ export class Athlete {
         yaw = Math.max(-1.2, Math.min(1.2, yaw));
         let pitch = -Math.atan2(d.y, Math.hypot(lx, lz));
         pitch = Math.max(-0.6, Math.min(0.5, pitch));
+        this._lookYawRaw = yaw;
+        this._lookPitchRaw = pitch;
         this._lookYaw = damp(this._lookYaw, yaw, 8, dt);
         this._lookPitch = damp(this._lookPitch, pitch, 8, dt);
     }
@@ -910,45 +1052,121 @@ export class Athlete {
                 this.setExpression(this._expressionReturn);
             }
         }
-        // blinking
+        this._faceTime += dt;
+        const x = this._faceX;
+        const v = this._faceV;
+        const tgt = this._faceT;
+        // every parameter on its own spring (sub-stepped: stable on long frames)
+        const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
+        const h = dt / steps;
+        for (let i = 0; i < FACE_N; i++) {
+            const [w, z] = FACE_SPRING[FACE_KEYS[i]];
+            let xi = x[i];
+            let vi = v[i];
+            const ti = tgt[i];
+            for (let k = 0; k < steps; k++) {
+                vi += (-2 * z * w * vi - w * w * (xi - ti)) * h;
+                xi += vi * h;
+            }
+            x[i] = xi;
+            v[i] = vi;
+        }
+
+        // blinking: lids sweep shut in ~55 ms, rest a beat and lift again more slowly
         this._blinkTimer -= dt;
-        if (this._blinkTimer <= 0) {
-            this._blink = 0.13;
-            this._blinkTimer = 1.8 + Math.random() * 3.5;
+        if (this._blinkTimer <= 0 && this._blinkT < 0) {
+            this._blinkT = 0;
+            this._blinkTimer = 1.6 + Math.random() * 3.6;
+            this._blinkTwice = Math.random() < 0.18;
         }
-        let blinkScale = 1;
-        if (this._blink > 0) {
-            this._blink -= dt;
-            const u = 1 - Math.max(0, this._blink) / 0.13;
-            blinkScale = Math.abs(u * 2 - 1) * 0.9 + 0.1;
+        let blink = 0;
+        if (this._blinkT >= 0) {
+            this._blinkT += dt;
+            const t = this._blinkT;
+            if (t < 0.055) {
+                const u = t / 0.055;
+                blink = u * u * (3 - 2 * u);
+            } else if (t < 0.08) blink = 1;
+            else if (t < 0.2) {
+                const u = (t - 0.08) / 0.12;
+                blink = (1 - u) * (1 - u);
+            } else {
+                this._blinkT = -1;
+                if (this._blinkTwice) {
+                    this._blinkTwice = false;
+                    this._blinkTimer = 0.09;
+                }
+            }
         }
-        const ex = this._eyeX.update(dt);
-        const ey = this._eyeY.update(dt) * (EXPRESSIONS[this._expression].eyes === "open" ? blinkScale : 1);
-        for (const e of ["eyeL", "eyeR"]) {
-            this._nodes.get(e)?.scaling.set(ex, ey, 1);
+        this._winkL = Math.max(0, this._winkL - dt);
+        this._winkR = Math.max(0, this._winkR - dt);
+
+        // gaze: the eyes dart about between fixations, lead the head onto a look target, and settle
+        const focused = this._expression === "effort" || this._expression === "grit" || this._expression === "squint" || this._expression === "determined";
+        this._saccTimer -= dt;
+        if (this._saccTimer <= 0) {
+            this._saccTimer = focused ? 0.7 + Math.random() * 1.4 : 0.35 + Math.random() * 2.2;
+            const amp = focused ? 0.1 : 0.32;
+            if (Math.random() < 0.35) {
+                this._saccX = 0;
+                this._saccY = 0;
+            } else {
+                this._saccX = (Math.random() * 2 - 1) * amp;
+                this._saccY = (Math.random() * 2 - 1) * amp * 0.7;
+            }
         }
-        const ba = this._browA.update(dt);
-        const by = this._browY.update(dt);
-        const browL = this._nodes.get("browL")?.getChildren()[0] as TransformNode | undefined;
-        const browR = this._nodes.get("browR")?.getChildren()[0] as TransformNode | undefined;
-        if (browL && browR) {
-            browL.position.y = by;
-            browR.position.y = by;
-            Quaternion.RotationYawPitchRollToRef(0, 0, ba, browL.rotationQuaternion!);
-            Quaternion.RotationYawPitchRollToRef(0, 0, -ba, browR.rotationQuaternion!);
+        const lead = this._lookWeight;
+        this._gazeX.target = Math.max(-0.9, Math.min(0.9, this._saccX + (this._lookYawRaw - this._lookYaw) * 1.5 * lead));
+        this._gazeY.target = Math.max(-0.8, Math.min(0.8, this._saccY - (this._lookPitchRaw - this._lookPitch) * 1.5 * lead));
+        const gx = this._gazeX.update(dt);
+        const gy = this._gazeY.update(dt);
+
+        const f = this._face;
+        if (!f) return;
+        // lids follow the gaze a little (up: they lift; down: they drop) and close for blinks
+        const open = Math.max(0, x[FK.open] + gy * 0.1 * Math.min(1, x[FK.open]));
+        f.eye[0] = open * (1 - blink) * (this._winkL > 0 ? 0 : 1);
+        f.eye[1] = open * (1 - blink) * (this._winkR > 0 ? 0 : 1);
+        f.eye[2] = Math.max(0, Math.min(1, x[FK.lower] + (this._winkL > 0 || this._winkR > 0 ? 0.25 : 0)));
+        f.eye[3] = Math.max(0, Math.min(1, x[FK.happy]));
+        f.eye2[0] = x[FK.eyeW];
+        f.eye2[1] = x[FK.eyeH];
+        f.eye2[2] = gx;
+        f.eye2[3] = gy;
+        f.eye3[0] = Math.max(0.4, x[FK.pupil]);
+        // brows dip a touch as the eyes close
+        f.brow[0] = x[FK.browY] - blink * 0.0015;
+        f.brow[1] = x[FK.browA];
+        f.brow[2] = x[FK.browArch];
+        let openB = Math.max(0, x[FK.openB]);
+        let openT = Math.max(0, x[FK.openT]);
+        const e = this._expression;
+        if (e === "effort" || e === "grit" || e === "gasp") {
+            // straining: the jaw works with the effort, panting when out of breath
+            const pant = e === "gasp" ? 0.16 * Math.sin(this._faceTime * 11) : 0.05 * this.effort * Math.sin(this._faceTime * 30);
+            openB *= 0.7 + this.effort * 0.6 + pant;
+            openT *= 0.8 + this.effort * 0.4;
+        } else if (e === "joy") {
+            // laughing
+            openB *= 1 + 0.14 * Math.sin(this._faceTime * 13);
         }
-        const mx = this._mouthX.update(dt);
-        let my = this._mouthY.update(dt);
-        if (this._expression === "effort" || this._expression === "grit" || this._expression === "gasp") {
-            my *= 0.7 + this.effort * 0.6 + Math.sin(performance.now() * 0.03) * 0.05 * this.effort;
-        }
-        // mouths print a size up from the sculpt so they read at broadcast distance
-        this._nodes.get("mouth")?.scaling.set(mx * 1.45, my * 1.45, 1);
+        f.mouth[0] = Math.max(0.3, x[FK.mouthW]);
+        f.mouth[1] = x[FK.smile];
+        f.mouth[2] = openT;
+        f.mouth[3] = openB;
+        f.mouth2[0] = Math.max(0.08, x[FK.shapeT]);
+        f.mouth2[1] = Math.max(0.08, x[FK.shapeB]);
+        f.mouth2[2] = Math.max(0, Math.min(1, x[FK.teethT]));
+        f.mouth2[3] = Math.max(0, Math.min(1, x[FK.teethB]));
+        f.mouth3[0] = Math.max(0, x[FK.tongue]);
+        f.mouth3[1] = Math.max(0, Math.min(1, x[FK.grit]));
+        f.mouth3[2] = Math.max(0, Math.min(1, x[FK.blush] + this.effort * 0.25));
     }
 
     private _updateHair(dt: number, rot: Float32Array): void {
         const tail = this._nodes.get("hairTail");
-        if (!tail || !tail.getChildren().length) return;
+        const hasTail = !!tail && tail.getChildren().length > 0;
+        if (!hasTail && !this._hairBone) return;
         const head = this._nodes.get("head")!;
         const p = head.getAbsolutePosition();
         if (this._hasPrevHead && dt > 0) {
@@ -961,20 +1179,32 @@ export class Athlete {
             const pitch = rot[J.hips * 3] + rot[J.spine * 3] + rot[J.chest * 3] + rot[J.neck * 3] + rot[J.head * 3];
             this._tailX.target = Math.max(-0.5, Math.min(1.1, lz * 0.09 - v.y * 0.05 - pitch * 0.8));
             this._tailZ.target = Math.max(-0.7, Math.min(0.7, -lx * 0.09));
+            // hair lags the head's rise and fall, then bounces after it (every stride, every landing)
+            this._hairBob.target = Math.max(-0.035, Math.min(0.035, -v.y * 0.011));
         }
         this._prevHead.copyFrom(p);
         this._hasPrevHead = true;
         const x = this._tailX.update(dt);
         const z = this._tailZ.update(dt);
-        const q = Quaternion.RotationYawPitchRoll(0, x, z);
-        this._tailRest.multiplyToRef(q, tail.rotationQuaternion!);
+        const bob = this._hairBob.update(dt);
+        if (hasTail) {
+            const q = Quaternion.RotationYawPitchRoll(0, x, z);
+            this._tailRest.multiplyToRef(q, tail!.rotationQuaternion!);
+        }
+        const bone = this._hairBone;
+        if (bone) {
+            // the same springs push the loose hair: back when running, out to the side in a turn
+            // (through the setter: that is what marks the bone dirty)
+            bone.position = this._hairVec.set(Math.max(-0.04, Math.min(0.04, z * 0.034)), bob, Math.max(-0.045, Math.min(0.03, -x * 0.032)));
+        }
     }
 
     public dispose(): void {
         this._blob.dispose();
-        for (const m of this.meshes) if (m.material && (m.material as any).kit) m.material.dispose();
+        for (const m of this.meshes) if (m.material && ((m.material as any).kit || (m.material as any).face || (m.material as any).hair)) m.material.dispose();
         this.root.dispose(false, true);
         this._skeleton?.dispose();
+        this._hairSkeleton?.dispose();
     }
 }
 

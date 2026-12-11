@@ -516,6 +516,8 @@ export interface RigidPart {
     positions: Float32Array;
     normals: Float32Array;
     indices: Uint32Array;
+    /** Hands: 0..1 per vertex where a fingernail is. */
+    nail?: Float32Array;
 }
 
 const partCache = new Map<string, RigidPart>();
@@ -529,73 +531,196 @@ export const HAND_POSES: HandPose[] = ["relaxed", "fist", "open", "grip"];
  * across the knuckles; an open waving hand with parted fingers; and a grip whose fingers wrap
  * round a bar running forward through the grip point.
  */
+/** Finger curl per pose: [knuckle, middle, end] flexion toward the palm (rad), index to little. */
+const FINGER_CURL: Record<HandPose, [number, number, number][]> = {
+    relaxed: [
+        [0.28, 0.42, 0.28],
+        [0.36, 0.52, 0.32],
+        [0.44, 0.6, 0.36],
+        [0.52, 0.68, 0.4],
+    ],
+    open: [
+        [0.04, 0.06, 0.04],
+        [0.03, 0.05, 0.04],
+        [0.05, 0.07, 0.05],
+        [0.08, 0.1, 0.06],
+    ],
+    fist: [
+        [1.5, 1.72, 0.95],
+        [1.52, 1.74, 0.95],
+        [1.54, 1.74, 0.95],
+        [1.56, 1.72, 0.95],
+    ],
+    grip: [
+        [1.12, 1.34, 0.8],
+        [1.14, 1.36, 0.8],
+        [1.16, 1.36, 0.8],
+        [1.2, 1.36, 0.8],
+    ],
+};
+/** Fan of the fingers (rad, + toward the thumb side), index to little. */
+const FINGER_SPLAY: Record<HandPose, number[]> = {
+    relaxed: [0.06, 0.01, -0.04, -0.09],
+    open: [0.17, 0.05, -0.07, -0.2],
+    fist: [0.02, 0, -0.02, -0.04],
+    grip: [0.02, 0, -0.02, -0.04],
+};
+/** Thumb bones as directions (thumb side +x, palm +z): metacarpal, first and last phalanx. */
+const THUMB_DIRS: Record<HandPose, [number, number, number][]> = {
+    relaxed: [
+        [0.38, -0.78, 0.5],
+        [0.16, -0.84, 0.52],
+        [0.02, -0.8, 0.6],
+    ],
+    open: [
+        [0.62, -0.58, 0.52],
+        [0.6, -0.5, 0.62],
+        [0.5, -0.44, 0.74],
+    ],
+    fist: [
+        [0.26, -0.72, 0.64],
+        [-0.62, -0.5, 0.6],
+        [-0.92, -0.25, 0.3],
+    ],
+    grip: [
+        [0.3, -0.68, 0.66],
+        [-0.34, -0.74, 0.58],
+        [-0.6, -0.68, 0.32],
+    ],
+};
+
+/**
+ * A chibi hand in the hand joint's space (wrist at the origin, fingers down -Y, palm toward +Z,
+ * thumb on the outside): a soft palm with its thumb and heel pads, knuckles, and four jointed
+ * fingers and a thumb posed per grip. Fingernails are marked per vertex (`nail`) for painting.
+ */
 export function sculptHand(side: 1 | -1, limbW: number, pose: HandPose = "relaxed"): RigidPart {
     const lw = Math.round(limbW * 20) / 20;
     const key = `hand|${side}|${lw}|${pose}`;
     const hit = partCache.get(key);
     if (hit) return hit;
-    const s = lw;
-    // wrist: a short taper out of the forearm
-    const wrist = roundCone([0, 0.0, 0], [0, -0.028 * s, 0], 0.03 * s, 0.032 * s, 0.02, 0);
-    let prims: Prim[];
-    switch (pose) {
-        case "fist":
-            prims = [
-                wrist,
-                roundBox([0, -0.05 * s, 0.004], [0.036 * s, 0.036 * s, 0.03 * s], 0.026 * s, 0.01, 0),
-                // the rolled fingers: a knuckle ridge in front of the palm
-                roundBox([0, -0.072 * s, 0.022 * s], [0.035 * s, 0.018 * s, 0.022 * s], 0.017 * s, 0.012, 0),
-                ...[-1, -0.33, 0.33, 1].map((k) => ellipsoid([k * 0.024 * s, -0.06 * s, 0.04 * s], [0.012 * s, 0.014 * s, 0.012 * s], 0.012, 0)),
-                // thumb folded across the front of the fingers
-                roundCone([side * 0.03 * s, -0.036 * s, 0.026 * s], [-side * 0.004 * s, -0.056 * s, 0.05 * s], 0.015 * s, 0.012 * s, 0.012, 0),
-            ];
-            break;
-        case "grip":
-            prims = [
-                wrist,
-                roundBox([0, -0.048 * s, 0.0], [0.036 * s, 0.036 * s, 0.024 * s], 0.022 * s, 0.01, 0),
-                // fingers wrapped round the bar: a hooked band below and in front of the grip point
-                roundBox([0, -0.088 * s, 0.006 * s], [0.035 * s, 0.014 * s, 0.022 * s], 0.013 * s, 0.014, 0),
-                roundBox([0, -0.074 * s, 0.03 * s], [0.035 * s, 0.024 * s, 0.01 * s], 0.01 * s, 0.014, 0),
-                // thumb closing over the top
-                roundCone([side * 0.03 * s, -0.034 * s, 0.018 * s], [side * 0.004 * s, -0.05 * s, 0.04 * s], 0.015 * s, 0.012 * s, 0.012, 0),
-            ];
-            break;
-        case "open":
-            prims = [
-                wrist,
-                roundBox([0, -0.05 * s, 0.0], [0.038 * s, 0.04 * s, 0.017 * s], 0.016 * s, 0.01, 0),
-                // four fingers, parted and fanned
-                ...[-1.5, -0.5, 0.5, 1.5].map((k, i) =>
-                    roundCone(
-                        [k * 0.017 * s, -0.082 * s, 0.002],
-                        [k * 0.026 * s, -(0.118 + (i === 1 || i === 2 ? 0.012 : 0)) * s, 0.004],
-                        0.0115 * s,
-                        0.0095 * s,
-                        0.004,
-                        0
-                    )
-                ),
-                // thumb sticking out to the front
-                roundCone([side * 0.026 * s, -0.036 * s, 0.012 * s], [side * 0.03 * s, -0.064 * s, 0.05 * s], 0.0135 * s, 0.011 * s, 0.01, 0),
-            ];
-            break;
-        case "relaxed":
-        default:
-            prims = [
-                wrist,
-                roundBox([0, -0.048 * s, 0.002], [0.036 * s, 0.04 * s, 0.024 * s], 0.022 * s, 0, 0),
-                // fingers, softly curled forward, with the little finger shorter
-                roundBox([0, -0.08 * s, 0.012 * s], [0.034 * s, 0.024 * s, 0.022 * s], 0.02 * s, 0.016, 0),
-                ...[-1, -0.33, 0.33, 1].map((k) => ellipsoid([k * 0.022 * s, (-0.1 + (Math.abs(k) > 0.5 ? 0.008 : 0)) * s, 0.024 * s], [0.0125 * s, 0.016 * s, 0.014 * s], 0.012, 0)),
-                // thumb
-                roundCone([side * 0.028 * s, -0.03 * s, 0.014 * s], [side * 0.036 * s, -0.064 * s, 0.038 * s], 0.015 * s, 0.012 * s, 0.012, 0),
-            ];
+    // every hand is one sculpt per pose, scaled to the athlete and mirrored for the right hand
+    const base = sculptHandBase(pose);
+    const n = base.positions.length / 3;
+    const positions = new Float32Array(base.positions.length);
+    const normals = new Float32Array(base.normals.length);
+    for (let i = 0; i < n; i++) {
+        positions[i * 3] = base.positions[i * 3] * lw * side;
+        positions[i * 3 + 1] = base.positions[i * 3 + 1] * lw;
+        positions[i * 3 + 2] = base.positions[i * 3 + 2] * lw;
+        normals[i * 3] = base.normals[i * 3] * side;
+        normals[i * 3 + 1] = base.normals[i * 3 + 1];
+        normals[i * 3 + 2] = base.normals[i * 3 + 2];
+    }
+    let indices = base.indices;
+    if (side < 0) {
+        // a mirror turns the triangles inside out: swap their winding back
+        indices = new Uint32Array(base.indices.length);
+        for (let i = 0; i < indices.length; i += 3) {
+            indices[i] = base.indices[i];
+            indices[i + 1] = base.indices[i + 2];
+            indices[i + 2] = base.indices[i + 1];
+        }
+    }
+    const part: RigidPart = { positions, normals, indices, nail: base.nail };
+    partCache.set(key, part);
+    return part;
+}
+
+/** The left hand (thumb toward +X) at unit build, sculpted once per pose. */
+function sculptHandBase(pose: HandPose): RigidPart {
+    const key = `handBase|${pose}`;
+    const hit = partCache.get(key);
+    if (hit) return hit;
+    const side = 1;
+    const s = 1;
+    const prims: Prim[] = [
+        // wrist: a short taper out of the forearm
+        roundCone([0, 0.0, 0], [0, -0.03 * s, 0], 0.029 * s, 0.031 * s, 0.02, 0),
+        // palm, with the pads at the base of the thumb and the little finger
+        roundBox([0, -0.052 * s, 0.0], [0.031 * s, 0.031 * s, 0.0135 * s], 0.012 * s, 0.012, 0),
+        ellipsoid([side * 0.019 * s, -0.046 * s, 0.011 * s], [0.014 * s, 0.021 * s, 0.011 * s], 0.012, 0),
+        ellipsoid([-side * 0.021 * s, -0.058 * s, 0.008 * s], [0.0105 * s, 0.02 * s, 0.0095 * s], 0.01, 0),
+    ];
+    // tips (centre, dorsal normal, radius, bone direction) of every finger for the nails
+    const tips: { c: Vec3; n: Vec3; d: Vec3; r: number; len: number }[] = [];
+    const LEN = [
+        [0.025, 0.016, 0.014],
+        [0.027, 0.018, 0.015],
+        [0.025, 0.017, 0.014],
+        [0.02, 0.013, 0.012],
+    ];
+    const RAD = [0.0085, 0.0088, 0.0083, 0.0074];
+    const curl = FINGER_CURL[pose];
+    const splay = FINGER_SPLAY[pose];
+    for (let f = 0; f < 4; f++) {
+        const k = 1.5 - f;
+        const sp = side * splay[f];
+        const sx = Math.sin(sp);
+        const cy = Math.cos(sp);
+        let p: Vec3 = [side * k * 0.0172 * s, (-0.079 - (f === 1 ? 0.004 : f === 3 ? -0.004 : 0)) * s, 0.0];
+        // a knuckle on the back of the hand
+        prims.push(ellipsoid([p[0], p[1] + 0.003 * s, p[2] - 0.003 * s], [RAD[f] * 1.12 * s, RAD[f] * 1.05 * s, RAD[f] * 1.05 * s], 0.008, 0));
+        let theta = 0;
+        for (let j = 0; j < 3; j++) {
+            theta += curl[f][j];
+            const d: Vec3 = [sx * Math.cos(theta), -cy * Math.cos(theta), Math.sin(theta)];
+            const len = LEN[f][j] * s;
+            const q: Vec3 = [p[0] + d[0] * len, p[1] + d[1] * len, p[2] + d[2] * len];
+            const r0 = RAD[f] * s * (1 - j * 0.08);
+            const r1 = RAD[f] * s * (j === 2 ? 0.8 : 1 - (j + 1) * 0.08);
+            prims.push(roundCone(p, q, r0, r1, j === 0 ? 0.004 : 0.0025, 0));
+            if (j === 2) tips.push({ c: p, n: [-sx * Math.sin(theta), cy * Math.sin(theta), -Math.cos(theta)], d, r: r1, len });
+            p = q;
+        }
+    }
+    // thumb
+    {
+        const dirs = THUMB_DIRS[pose];
+        const lens = [0.024 * s, 0.019 * s, 0.017 * s];
+        const rads = [0.0118 * s, 0.0102 * s, 0.0094 * s, 0.0084 * s];
+        let p: Vec3 = [side * 0.021 * s, -0.026 * s, 0.006 * s];
+        for (let j = 0; j < 3; j++) {
+            const [dx, dy, dz] = dirs[j];
+            const l = Math.hypot(dx, dy, dz);
+            const d: Vec3 = [(side * dx) / l, dy / l, dz / l];
+            const q: Vec3 = [p[0] + d[0] * lens[j], p[1] + d[1] * lens[j], p[2] + d[2] * lens[j]];
+            prims.push(roundCone(p, q, rads[j], rads[j + 1], j === 0 ? 0.012 : 0.003, 0));
+            if (j === 2) {
+                // the nail faces away from the palm, square to the bone
+                const up: Vec3 = [0, 0, -1];
+                const dd = up[0] * d[0] + up[1] * d[1] + up[2] * d[2];
+                const n: Vec3 = [up[0] - d[0] * dd, up[1] - d[1] * dd, up[2] - d[2] * dd];
+                const nl = Math.hypot(...n) || 1;
+                tips.push({ c: p, n: [n[0] / nl, n[1] / nl, n[2] / nl], d, r: rads[3], len: lens[2] });
+            }
+            p = q;
+        }
     }
     const pr = prepare(prims);
-    const f = (x: number, y: number, z: number) => unionDist(pr, x, y, z);
-    const m = polygonize(f, [-0.09, -0.17, -0.07], [0.09, 0.04, 0.1], 0.005);
-    const part = { positions: m.positions, normals: m.normals, indices: m.indices };
+    const fd = (x: number, y: number, z: number) => unionDist(pr, x, y, z);
+    const m = polygonize(fd, [-0.085, -0.17, -0.06], [0.085, 0.03, 0.1], 0.0027);
+    // nails: the back of each last finger bone, toward its tip
+    const n = m.positions.length / 3;
+    const nail = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const x = m.positions[i * 3];
+        const y = m.positions[i * 3 + 1];
+        const z = m.positions[i * 3 + 2];
+        let best = 0;
+        for (const t of tips) {
+            const rx = x - t.c[0];
+            const ry = y - t.c[1];
+            const rz = z - t.c[2];
+            const along = (rx * t.d[0] + ry * t.d[1] + rz * t.d[2]) / t.len;
+            if (along < 0.2 || along > 1.25) continue;
+            const up = (rx * t.n[0] + ry * t.n[1] + rz * t.n[2]) / t.r;
+            const w = Math.min(1, Math.max(0, (up - 0.35) / 0.25)) * Math.min(1, Math.max(0, (along - 0.2) / 0.15));
+            if (w > best) best = w;
+        }
+        nail[i] = best;
+    }
+    const part: RigidPart = { positions: m.positions, normals: m.normals, indices: m.indices, nail };
     partCache.set(key, part);
     return part;
 }

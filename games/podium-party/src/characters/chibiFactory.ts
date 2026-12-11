@@ -10,9 +10,9 @@
  */
 import { Color3, Vector3 } from "../engine/babylon";
 import type { Appearance } from "./appearance";
-import { box, bezier, capsule as capsuleGeo, catmullRom, circle, cone, euler, fromTo, Geo, mergeGeometries, mergeVertices, Part, sphere, tangent, torus, type Curve, type PartMaterial } from "./kit";
+import { box, bezier, capsule as capsuleGeo, catmullRom, euler, fromTo, Geo, mergeGeometries, mergeVertices, Part, sphere, tangent, torus, type Curve, type PartMaterial } from "./kit";
 import { sculptHead } from "./sculpt/head";
-import { BODY, JOINT_NAMES, JOINT_PARENT, MOUTH_VARIANTS, type FaceNodeName, type JointName } from "./rig";
+import { BODY, JOINT_NAMES, JOINT_PARENT, type FaceNodeName, type JointName } from "./rig";
 
 type ColorFn = (p: Vector3) => Color3;
 type Paint = string | Color3 | ColorFn;
@@ -181,37 +181,6 @@ function ellipsoid(rx: number, ry: number, rz: number, w = 18, h = 12): Geo {
 
 function capsule(r: number, len: number, radial = 12, cap = 5): Geo {
     return capsuleGeo(r, len, cap, radial);
-}
-
-/** A box whose edges are rounded with the given radius (the faces keep their flat normals). */
-function roundedBox(w: number, h: number, d: number, r: number, seg = 6): Geo {
-    const g = box(w, h, d, seg);
-    const pos = g.positions;
-    const ix = w / 2 - r;
-    const iy = h / 2 - r;
-    const iz = d / 2 - r;
-    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-    for (let i = 0; i < pos.length; i += 3) {
-        const px = pos[i];
-        const py = pos[i + 1];
-        const pz = pos[i + 2];
-        const cx = clamp(px, -ix, ix);
-        const cy = clamp(py, -iy, iy);
-        const cz = clamp(pz, -iz, iz);
-        let nx = px - cx;
-        let ny = py - cy;
-        let nz = pz - cz;
-        if (nx * nx + ny * ny + nz * nz > 1e-12) {
-            const s = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-            nx = nx * s * r;
-            ny = ny * s * r;
-            nz = nz * s * r;
-        }
-        pos[i] = cx + nx;
-        pos[i + 1] = cy + ny;
-        pos[i + 2] = cz + nz;
-    }
-    return g;
 }
 
 /** Flips triangles so their normals point away from `center` (for star-shaped custom shells). */
@@ -823,11 +792,17 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     {
         const m = bodyPart("headSkinMesh", headSkin, { kind: "skin" });
         m.userData.skin = true;
+        // the face material paints eyes, brows and mouth in head-centre space
+        m.userData.face = { centre: [HC.x, HC.y, HC.z], radius: R };
         joints.head.add(m);
     }
     if (headParts.length) {
         const m = bodyPart("hairMesh", mergeGeometries(headParts.map((g) => g.toNonIndexed())));
-        m.userData.hair = true;
+        // strands are combed down from a centre above the roots: the hair material lights them
+        // across the strand, and the athlete swings what hangs below the crown
+        const curls = app.hairStyle === "afro" || app.hairStyle === "curly";
+        const swing = app.hairStyle === "mohawk" || app.hairStyle === "afro" ? 0.35 : app.hairStyle === "bob" || app.hairStyle === "long" ? 1.2 : 1;
+        m.userData.hair = { centre: [HC.x, HC.y + 0.02, HC.z], swingFrom: HC.y + 0.06, swing, strands: curls ? 0.3 : 1, shine: curls ? 0.55 : 1 };
         joints.head.add(m);
     }
 
@@ -852,24 +827,11 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         m.position.set(x, y, z);
         return m;
     };
-    const mouthDark = "#3a1a24";
 
+    // The eyes, brows and mouth are painted onto the head by its face material
+    // (engine/face.ts); the face nodes stay as anchors for what is worn over them.
     for (const side of [1, -1] as const) {
         const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new Vector3(side * 0.34, 0.02, 0.94), -0.012);
-        const open = new Part("open");
-        // a thin rim of eye-white behind the iris keeps eyes readable on every skin tone
-        open.add(decal(ellipsoid(0.043, 0.063, 0.012, 16, 12), faceMat("#f6eedc"), 0, -0.002, -0.003));
-        open.add(decal(ellipsoid(0.036, 0.056, 0.016, 16, 12), faceMat(app.eyes)));
-        open.add(decal(ellipsoid(0.014, 0.017, 0.006, 8, 6), glintMat, side * 0.009, 0.02, 0.013));
-        open.add(decal(ellipsoid(0.006, 0.006, 0.004, 6, 4), glintMat, -side * 0.008, -0.022, 0.012));
-        if (app.lashes) open.add(decal(cone(0.012, 0.035, 6), faceMat(app.eyes), side * 0.033, 0.036, 0.004).turn(0, 0, -side * 1.0));
-        eye.add(open);
-        const happy = decal(torus(0.03, 0.009, 6, 14, Math.PI), faceMat(app.eyes), 0, -0.01, 0.004, "happy");
-        happy.visible = false;
-        eye.add(happy);
-        const closed = decal(capsule(0.008, 0.045, 6, 3).rotateZ(Math.PI / 2), faceMat(app.eyes), 0, -0.01, 0.006, "closed");
-        closed.visible = false;
-        eye.add(closed);
 
         // race goggles: a tinted lens in a dark rim over each eye, down for the swim only
         {
@@ -890,74 +852,14 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         // glasses frame around each eye
         if (app.accessory === "glasses") eye.add(decal(torus(0.058, 0.011, 6, 20), faceMat(app.accessoryColor), 0, 0, 0.022, "eyewear"));
 
-        const brow = faceNode(side === 1 ? "browL" : "browR", joints.head, new Vector3(side * 0.35, 0.3, 0.9), 0.0);
-        brow.add(decal(capsule(0.012, 0.045, 6, 3).rotateZ(Math.PI / 2), faceMat(app.hairStyle === "bald" ? shade(app.skin, 0.55) : col(app.hair)), 0, 0, 0.006));
+        faceNode(side === 1 ? "browL" : "browR", joints.head, new Vector3(side * 0.35, 0.3, 0.9), 0.0);
     }
     if (app.accessory === "glasses" || app.accessory === "shades") {
         const bridge = new Part("eyewear", capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessory === "shades" ? "#1f1a2e" : app.accessoryColor));
         bridge.position.copyFrom(new Vector3(0, 0, R * 1.07).addInPlace(HC));
         joints.head.add(bridge);
     }
-
-    // the face is fuller than the analytic surface by a few mm: sit the mouth decals on top of it
-    const mouth = faceNode("mouth", joints.head, new Vector3(0, -0.36, 0.93), 0.022);
-    const mouthVariant = (name: string, part: Part) => {
-        part.name = name;
-        part.visible = name === "smile";
-        mouth.add(part);
-    };
-    const group = (...parts: Part[]) => new Part().add(...parts);
-    for (const v of MOUTH_VARIANTS) {
-        switch (v) {
-            case "smile":
-                mouthVariant(v, decal(torus(0.036, 0.009, 6, 14, Math.PI).rotateZ(Math.PI), faceMat(mouthDark), 0, 0.022, 0.004));
-                break;
-            case "grin":
-                mouthVariant(
-                    v,
-                    group(
-                        decal(circle(0.05, 18, Math.PI, Math.PI).scale(1, 0.9, 1), faceMat(mouthDark), 0, 0.012, 0.006),
-                        decal(roundedBox(0.075, 0.016, 0.004, 0.002, 2), faceMat("#ffffff"), 0, 0.004, 0.0085),
-                        decal(ellipsoid(0.026, 0.014, 0.004, 10, 6), faceMat("#ff6f86"), 0, -0.022, 0.008)
-                    )
-                );
-                break;
-            case "open":
-                mouthVariant(
-                    v,
-                    group(
-                        decal(ellipsoid(0.036, 0.044, 0.004, 16, 8), faceMat(mouthDark), 0, 0, 0.006),
-                        decal(ellipsoid(0.022, 0.014, 0.004, 10, 6), faceMat("#ff6f86"), 0, -0.022, 0.009),
-                        decal(roundedBox(0.046, 0.012, 0.004, 0.002, 2), faceMat("#ffffff"), 0, 0.03, 0.009)
-                    )
-                );
-                break;
-            case "frown":
-                mouthVariant(v, decal(torus(0.03, 0.009, 6, 14, Math.PI), faceMat(mouthDark), 0, -0.022, 0.004));
-                break;
-            case "o":
-                mouthVariant(v, decal(torus(0.018, 0.009, 6, 14), faceMat(mouthDark), 0, 0, 0.004));
-                break;
-            case "flat":
-                mouthVariant(v, decal(capsule(0.008, 0.04, 6, 3).rotateZ(Math.PI / 2), faceMat(mouthDark), 0, 0, 0.004));
-                break;
-            case "grit": {
-                // clenched teeth: an ink-rimmed bar of teeth with the gaps drawn in
-                const g = group(
-                    decal(roundedBox(0.086, 0.036, 0.004, 0.012, 3), faceMat(mouthDark), 0, 0, 0.005),
-                    decal(roundedBox(0.074, 0.025, 0.004, 0.008, 3), faceMat("#ffffff"), 0, 0, 0.0075),
-                    decal(roundedBox(0.07, 0.0035, 0.004, 0.0015, 1), faceMat(mouthDark), 0, 0, 0.0095)
-                );
-                for (const x of [-0.024, -0.008, 0.008, 0.024]) g.add(decal(roundedBox(0.003, 0.022, 0.004, 0.0012, 1), faceMat(mouthDark), x, 0, 0.0095));
-                mouthVariant(v, g);
-                break;
-            }
-            case "gasp":
-                // a tall gulp of air
-                mouthVariant(v, group(decal(ellipsoid(0.03, 0.05, 0.004, 16, 8), faceMat(mouthDark), 0, 0, 0.006), decal(ellipsoid(0.018, 0.012, 0.004, 10, 6), faceMat("#ff6f86"), 0, -0.03, 0.009)));
-                break;
-        }
-    }
+    faceNode("mouth", joints.head, new Vector3(0, -0.36, 0.93), 0.022);
 
     // hair tail (spring-driven at runtime)
     {
@@ -965,7 +867,12 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         o.position.copyFrom(tailAnchor);
         joints.head.add(o);
         face.hairTail = o;
-        if (tailGeo) o.add(bodyPart("hairTailMesh", tailGeo));
+        if (tailGeo) {
+            const t = bodyPart("hairTailMesh", tailGeo);
+            // the tail swings on its own spring node: its strands hang from the tie
+            t.userData.hair = { centre: [0, 0.12, 0], swingFrom: 0, swing: 0, strands: 1, shine: 1, tail: true };
+            o.add(t);
+        }
     }
 
     // grip points in the hands (where held equipment is attached)
