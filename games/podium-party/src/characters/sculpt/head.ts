@@ -21,11 +21,11 @@ export interface HeadMesh {
 // The upper cranium is shared, so hats and hair fit every face. Below the temples we vary
 // the cheek planes, projected bridge of the nose and the width and depth of the jaw.
 const PROFILES = {
-    oval:   { cheek: 0.905, jaw: 0.59, chin: 0.91, nose: 0.135, tip: 0.115 },
-    heart:  { cheek: 0.965, jaw: 0.48, chin: 0.89, nose: 0.105, tip: 0.11 },
-    round:  { cheek: 0.995, jaw: 0.60, chin: 0.86, nose: 0.133, tip: 0.105 },
-    square: { cheek: 0.975, jaw: 0.78, chin: 0.94, nose: 0.164, tip: 0.14 },
-    lean:   { cheek: 0.865, jaw: 0.52, chin: 0.95, nose: 0.108, tip: 0.155 },
+    oval:   { cheek: 0.858, jaw: 0.609, chin: 0.975, nose: 0.139, tip: 0.153, malar: 0.46 },
+    heart:  { cheek: 0.915, jaw: 0.526, chin: 0.935, nose: 0.127, tip: 0.134, malar: 0.51 },
+    round:  { cheek: 0.990, jaw: 0.65, chin: 0.88, nose: 0.146, tip: 0.141, malar: 0.53 },
+    square: { cheek: 0.942, jaw: 0.785, chin: 1.00, nose: 0.170, tip: 0.178, malar: 0.485 },
+    lean:   { cheek: 0.805, jaw: 0.52, chin: 1.025, nose: 0.121, tip: 0.198, malar: 0.43 },
 };
 export type HeadShape = keyof typeof PROFILES;
 const cache = new Map<string, HeadMesh>();
@@ -36,28 +36,33 @@ export function sculptHead(R: number, shape: HeadShape = "oval"): HeadMesh {
     const cached = cache.get(key);
     if (cached) return cached;
     const profile = PROFILES[shape];
-    const nose: Vec3 = [0, -0.178 * R, 0.994 * R];
+    const nose: Vec3 = [0, -0.179 * R, 1.002 * R];
     const prims: Prim[] = prepare([
-        ellipsoid([0, 0.13 * R, -0.025 * R], [1.0 * R, 0.88 * R, 0.98 * R], 0, 0),
-        ellipsoid([0, -0.235 * R, 0.105 * R], [profile.cheek * R, 0.56 * R, 0.875 * R], 0.175 * R, 0),
-        ellipsoid([0, -0.585 * R, 0.25 * R], [profile.jaw * R, (profile.chin - 0.585) * R, 0.59 * R], 0.16 * R, 0),
-        ellipsoid([0, -0.09 * R, 0.945 * R], [0.09 * R, 0.21 * R, 0.09 * R], 0.08 * R, 0),
-        ellipsoid(nose, [profile.nose * R, 0.114 * R, profile.tip * R], 0.055 * R, 0),
-        // Ears sit proud of the temples. A warm inner fold is painted in the head colours.
-        ellipsoid([0.995 * R, -0.145 * R, 0.014 * R], [0.165 * R, 0.222 * R, 0.152 * R], 0.07 * R, 0),
-        ellipsoid([-0.995 * R, -0.145 * R, 0.014 * R], [0.165 * R, 0.222 * R, 0.152 * R], 0.07 * R, 0),
+        ellipsoid([0, 0.162 * R, -0.044 * R], [0.979 * R, 0.85 * R, 0.99 * R], 0, 0),
+        ellipsoid([0, -0.205 * R, 0.074 * R], [profile.cheek * R, 0.555 * R, 0.864 * R], 0.154 * R, 0),
+        // A forward chin and separate planes for the jaw and the soft roll around the lips.
+        ellipsoid([0, -0.564 * R, 0.23 * R], [profile.jaw * R, (profile.chin - 0.564) * R, 0.59 * R], 0.22 * R, 0),
+        ellipsoid([0, -0.465 * R, 0.606 * R], [0.44 * R, 0.278 * R, 0.255 * R], 0.18 * R, 0),
+        ellipsoid([0, -0.675 * R, 0.514 * R], [0.32 * R, 0.158 * R, 0.219 * R], 0.1 * R, 0),
+        // Paired cheekbones below the eyes catch the sun in three-quarter view.
+        ...[-1, 1].map((s) => ellipsoid([s * profile.malar * R, -0.275 * R, 0.574 * R], [0.288 * R, 0.247 * R, 0.228 * R], 0.154 * R, 0)),
+        ellipsoid([0, -0.047 * R, 0.92 * R], [0.10 * R, 0.245 * R, 0.101 * R], 0.093 * R, 0),
+        ellipsoid(nose, [profile.nose * R, 0.125 * R, profile.tip * R], 0.068 * R, 0),
+        ...[-1, 1].map((s) => ellipsoid([s * 0.976 * R, -0.17 * R, 0.024 * R], [0.158 * R, 0.224 * R, 0.154 * R], 0.088 * R, 0)),
     ]);
     const f = (x: number, y: number, z: number) => unionDist(prims, x, y, z);
     const surface = (d: Vec3): number => {
         let lo = 0.3 * R;
         let hi = 1.8 * R;
-        for (let i = 0; i < 24; i++) {
+        for (let i = 0; i < 17; i++) {
             const m = (lo + hi) * 0.5;
             if (f(d[0] * m, d[1] * m, d[2] * m) < 0) lo = m;
             else hi = m;
         }
         return (lo + hi) * 0.5;
     };
+    // Concentrate loops over the face, leaving the back of the cranium coarser under hair.
+    // This gives the nose and flexing lips nearly twice the resolution at the same vertex cost.
     const lat = 56;
     const lon = 84;
     const count = (lat + 1) * (lon + 1);
@@ -66,9 +71,11 @@ export function sculptHead(R: number, shape: HeadShape = "oval"): HeadMesh {
     const e = R * 0.01;
     let v = 0;
     for (let i = 0; i <= lat; i++) {
-        const th = (i / lat) * Math.PI;
+        const pole = (i / lat) * Math.PI;
+        const th = pole + 0.17 * Math.sin(2 * pole);
         for (let j = 0; j <= lon; j++, v++) {
-            const ph = (j / lon) * Math.PI * 2;
+            const azimuth = (j / lon) * Math.PI * 2;
+            const ph = azimuth - 0.49 * Math.sin(azimuth);
             const d: Vec3 = [Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph)];
             const r = surface(d);
             const x = d[0] * r;

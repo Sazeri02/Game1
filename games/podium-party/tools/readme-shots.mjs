@@ -1,5 +1,5 @@
 // Retakes the screenshots used by the repository README (docs/screenshots) from the running dev
-// server, at 1920x1080 with shadows, ink and the print pass (rendered at 2x and saved at 1x).
+// server, at 1920x1080 with shadows, ink and the print pass. Use --dpr 2 for supersampling.
 //
 //   node tools/readme-shots.mjs [--only menus,sprint] [--out <dir>] [--dpr 2] [--url http://127.0.0.1:5173]
 //
@@ -21,7 +21,7 @@ const opt = (name, def) => {
 };
 const out = resolve(opt("out", resolve(dirname(fileURLToPath(import.meta.url)), "../../../docs/screenshots")));
 const base = opt("url", gameURL);
-const dpr = Number(opt("dpr", "2"));
+const dpr = Number(opt("dpr", "1"));
 const only = opt("only", "")
     .split(",")
     .filter(Boolean);
@@ -43,7 +43,7 @@ async function boot() {
         const t = m.text();
         if (m.type() === "error" && !t.includes("404") && !t.includes("ReadPixels")) console.log("[page error]", t.slice(0, 200));
     });
-    await page.goto(`${base}/?manual=1&bot=1`, { timeout: 120000 });
+    await page.goto(`${base}/?manual=1&bot=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 600000 });
     await page.evaluate(() => window.__game.audio.unlock());
     return page;
@@ -76,7 +76,11 @@ async function startEvent(page, id) {
     await page.evaluate((id) => {
         const g = window.__game;
         g.__outcome = null;
-        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)]).then((o) => (g.__outcome = o ?? "none"));
+        const lighting = {
+            sprint: "night", hurdles: "dusk", javelin: "dusk", longJump: "day",
+            hammer: "night", archery: "day", swim: "night", dive: "day",
+        };
+        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)], undefined, lighting[id]).then((o) => (g.__outcome = o ?? "none"));
     }, id);
     await until(page, () => !!window.__game._event, { max: 20 });
 }
@@ -109,7 +113,13 @@ const scenes = {
         await page.getByRole("button", { name: "Rival tour" }).click();
         await step(page, 0.65);
         await shot(page, "rival-tour");
+        await page.evaluate(() => window.__screens.mainMenu(window.__game));
+        await step(page, 0.5);
+        await page.getByRole("button", { name: "Sunset Circuit", exact: true }).click();
+        await step(page, 1.2);
+        await shot(page, "sunset-circuit");
         await page.evaluate(() => window.__screens.eventSelect(window.__game));
+        await page.getByRole("button", { name: "Night", exact: true }).click();
         await step(page, 2);
         await shot(page, "quick-play");
         await page.close();
@@ -160,11 +170,12 @@ const scenes = {
         await until(page, () => !!window.__game.__outcome, { max: 40, tap: () => true });
         await page.evaluate(() => {
             const g = window.__game;
+            window.__screens.tallyMedals(g, g.__outcome);
             window.__screens.results(g, g.__outcome, { onContinue: () => {} });
         });
         await step(page, 2.5);
         await shot(page, "results-board");
-        // the medals, at dusk: three flags up and the winner's nation in cards
+        // the medals under the lights: three flags up and the winner's nation in cards
         await page.evaluate(() => {
             const g = window.__game;
             g.ui.show(null);
@@ -239,6 +250,8 @@ const scenes = {
     async archery() {
         const page = await boot();
         await startEvent(page, "archery");
+        await atPhase(page, "aim", 0.35);
+        await shot(page, "archery-aim");
         await atPhase(page, "hit", 0.5);
         await shot(page, "archery");
         await page.close();

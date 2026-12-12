@@ -20,6 +20,8 @@ export interface Competitor {
     rival?: Rival;
     /** The opponent to finish ahead of in this Rival Tour series. */
     tourOpponent?: boolean;
+    /** The chosen score target, carried through the intro and live broadcast. */
+    circuitGoal?: string;
 }
 
 export interface ResultRow {
@@ -139,8 +141,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Four turns, then send it down the sector.",
         controls: [
-            { keys: ["SPACE"], text: "Tap as the ball sweeps through the lit zone to spin faster" },
-            { keys: ["SPACE"], text: "Release when the arrow points down the field" },
+            { keys: ["SPACE"], text: "Tap at the bottom on each of the first four turns" },
+            { keys: ["SPACE"], text: "Then tap at the top to release or at the bottom for an extra turn" },
         ],
         better: "high",
         unit: "distance",
@@ -169,8 +171,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "pool",
         tagline: "Ten metres up. Spin hard, open late, slip in clean.",
         controls: [
-            { keys: ["HOLD SPACE"], text: "Crouch at the edge, let go at the top of the ring to spring" },
-            { keys: ["HOLD SPACE"], text: "In the air: hold to tuck and spin, let go to open out" },
+            { keys: ["HOLD SPACE"], text: "After declaring, hold again. Let go at the top of the spring ring" },
+            { keys: ["HOLD SPACE"], text: "Hold to tuck in the air. Let go on OPEN" },
             { keys: ["←", "→"], text: "Stretched out: tap for a half twist" },
         ],
         better: "high",

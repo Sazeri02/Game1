@@ -2,6 +2,7 @@ import type { Action, Input } from "../core/input";
 import type { AudioSystem } from "../core/audio";
 import type { EventInfo } from "../game/types";
 import { ICONS, icon, pictogram } from "./icons";
+import { poster } from "./posters";
 import { TONE, seatTag } from "./tone";
 
 type Child = Node | string | null | undefined | false;
@@ -307,6 +308,7 @@ interface LbRow {
 }
 
 export class Hud {
+    public circuitGoal = "";
     public readonly el: HTMLElement;
     private readonly _parts = new Map<string, HTMLElement>();
     private _touch: HTMLElement;
@@ -390,7 +392,12 @@ export class Hud {
     }
 
     public badge(info: EventInfo, sub = ""): void {
+        if (this.circuitGoal) sub = this.circuitGoal;
+        // Long subtitles can run into the central lane reserved for hints.
+        if (sub === "Final, two ends of three arrows") sub = "Final · 2 × 3 arrows";
+        if (sub.startsWith("Final, three ")) sub = sub.replace("Final, three ", "Final · 3 ");
         const b = this._part("badge", () => h("div", { class: "hud-badge" }));
+        b.classList.toggle("circuit", !!this.circuitGoal);
         b.innerHTML = "";
         // the event's colour carries through the broadcast graphics (rules, lower thirds)
         this.el.style.setProperty("--event", info.color);
@@ -425,7 +432,7 @@ export class Hud {
                 "div",
                 { class: `hud-hype${seat ? ` p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
                 seat ? h("span", { class: "who" }, seatTag(seat)) : null,
-                ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c } }))),
+                ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c, color: c } }))),
                 h("span", { class: "lbl" }, "Crowd")
             );
             stripe.addEventListener("pointerdown", (e) => {
@@ -841,7 +848,10 @@ export class Hud {
         const card = h(
             "div",
             { class: "intro-card panel", role: "dialog", "aria-label": info.name },
-            h("div", { class: `field ${info.id}`, style: { background: info.color } }, pictogram(info.id)),
+            h("div", { class: `field ${info.id}`, style: { background: info.color } },
+                poster(info.id),
+                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? "Aquatics" : "Stadium")
+            ),
             h(
                 "div",
                 { class: "body" },
@@ -910,13 +920,14 @@ export class Hud {
     }
 
     /** Circular rhythm meter: a pointer travelling round with a target window. */
-    public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false, key = "", xPct = 50): void {
+    public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false, key = "", xPct = 50, bonus?: readonly [number, number]): void {
         const r = this._part(`ring${key}`, () => {
             const el = h("div", { class: `ring-meter${key ? "" : " solo"}` });
             el.style.left = `${xPct}%`;
             el.innerHTML = `<svg width="170" height="170" viewBox="-85 -85 170 170">
                 <circle r="64" fill="${TONE.ink}" stroke="${TONE.ink}" stroke-width="22"/>
-                <circle r="64" fill="none" stroke="#3a3050" stroke-width="14" stroke-dasharray="6 4"/>
+                <circle r="64" fill="none" stroke="#433960" stroke-width="14" stroke-dasharray="6 4"/>
+                <path class="bonus" fill="none" stroke="#ffac3f" stroke-width="16"/>
                 <path class="win" fill="none" stroke="${TONE.good}" stroke-width="16"/>
                 <circle class="dot" r="11" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="4"/>
                 <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" font-family="'Barlow Condensed', sans-serif"></text>
@@ -929,6 +940,7 @@ export class Hud {
             return `M ${p(a0)} A 64 64 0 ${large} 1 ${p(a1)}`;
         };
         r.querySelector(".win")!.setAttribute("d", arc(windowStart, windowEnd));
+        r.querySelector(".bonus")!.setAttribute("d", bonus ? arc(...bonus) : "");
         (r.querySelector(".win") as SVGElement).setAttribute("stroke", good ? TONE.great : TONE.good);
         const dot = r.querySelector(".dot")!;
         dot.setAttribute("cx", String(Math.sin(progress * Math.PI * 2) * 64));

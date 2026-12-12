@@ -1,7 +1,7 @@
 // Measures the game's mix the way a broadcaster would: ITU-R BS.1770-4 integrated loudness (K-weighted,
 // gated, LUFS), short-term maximum, sample peak and 4x-oversampled true peak.
 //
-//   node tools/loudness.mjs [--themes sprint,swim,...] [--secs 24] [--hype 0.4] [--wav tools/out]
+//   node tools/loudness.mjs [--themes sprint,swim,...] [--secs 24] [--hype 0.4] [--night 0..1] [--circuit] [--wav tools/out]
 //
 // Each scene is the real AudioSystem (the same master chain, trim, compressor and limiter as the game)
 // rendered into a 48 kHz OfflineAudioContext at the default volumes: the event's house band at the
@@ -19,6 +19,8 @@ const opt = (n, d) => {
 const themes = opt("themes", "sprint,hurdles,longJump,javelin,swim,hammer,dive,archery,highlights").split(",");
 const secs = Number(opt("secs", "24"));
 const hype = Number(opt("hype", "0.4"));
+const night = Number(opt("night", "0"));
+const circuit = args.includes("--circuit");
 /** Extra trim (dB) on top of MIX_TRIM, to try a normalisation before committing it. */
 const trim = Number(opt("trim", "0"));
 /** Isolate one part of the scene: band | crowd | sfx | booth | all. */
@@ -34,7 +36,7 @@ await page.route("**/audio-test", (route) => route.fulfill({ contentType: "text/
 await page.goto(`${gameURL}/audio-test`);
 if (wav) await page.exposeFunction("saveAudio", (theme, data) => writeFileSync(join(wav, theme + ".wav"), Buffer.from(data, "base64")));
 const rows = await page.evaluate(
-    async ({ themes, secs, hype, trim, part }) => {
+    async ({ themes, secs, hype, trim, part, night, circuit }) => {
         const { AudioSystem } = await import("/src/core/audio.ts");
         const SR = 48000;
         const save = (theme, buffer) => {
@@ -122,6 +124,7 @@ const rows = await page.evaluate(
             const ctx = new OfflineAudioContext(2, Math.ceil(SR * secs), SR);
             const audio = new AudioSystem();
             const studio = ["menu", "results", "ceremony", "finale"].includes(theme);
+            audio.setNight(night);
             audio.setVenue(["swim", "dive"].includes(theme) ? "pool" : "stadium");
             if (studio) audio.playMusic(theme);
             else audio.playBand(theme);
@@ -132,11 +135,31 @@ const rows = await page.evaluate(
             const band = audio.band;
             audio.setBandHype(hype, false);
             band.level = band.target;
-            if (part === "all" || part === "band") band.schedule(secs);
+
             const script = [];
             const cue = (kind, time, fn) => {
                 if (time > 0 && time < secs - 0.01 && (part === "all" || part === kind)) script.push([time, fn]);
             };
+            // Feed the score in short windows as the game does. A full 32-bar
+            // render otherwise queues several thousand simultaneous silent nodes.
+            if (part === "all" || part === "band") {
+                band.schedule(Math.min(secs, 1.25));
+                for (let t = 1; t < secs; t++) cue("band", t, () => band.schedule(Math.min(secs, t + 1.25)));
+            }
+            if (circuit) {
+                ["pick", "win", "miss", "final"].forEach((key, i) => {
+                    const t = 0.7 + i * 1.8;
+                    cue("sfx", t, () => {
+                        // The final fanfare doubles the first bar as the circuit
+                        // returns from results to the menu.
+                        if (theme === "menu" && part === "all" && (key === "win" || key === "final")) {
+                            audio.playMusic(key === "win" ? "results" : "menu");
+                            band.schedule(Math.min(secs, t + 1.25));
+                        }
+                        audio.circuitCue(key);
+                    });
+                });
+            }
             const lines = ["That's a lovely start!", "Here comes the Diesel!", "Oh, that's lovely. I hate it.", "The crowd are on their feet!"];
             if (!studio) {
                 for (let t = 2, i = 0; t < secs - 1; t += 4.2, i++) {
@@ -159,8 +182,9 @@ const rows = await page.evaluate(
                         if (i % 8 === 6) cue("sfx", 3 + i * 0.54, () => audio.breathe(true));
                     }
                 } else if (theme === "dive") {
-                    cue("sfx", 1.1, () => audio.whoosh());
+                    cue("sfx", 1.1, () => audio.whoosh(1.1, 0.4));
                     cue("sfx", 2.2, () => audio.swish(1.3));
+                    cue("sfx", 2.74, () => audio.open());
                     cue("sfx", 3.2, () => audio.splash(0.25));
                     cue("sfx", 9.2, () => { audio.splash(1); audio.thud(); });
                 } else if (theme === "archery") {
@@ -171,14 +195,25 @@ const rows = await page.evaluate(
                     cue("sfx", 4.1, () => audio.twang());
                     cue("sfx", 4.8, () => audio.thunk());
                 } else if (theme === "hammer") {
-                    for (let t = 1; t < 4; t += 0.48) cue("sfx", t, () => audio.swish());
-                    cue("sfx", 4, () => audio.whoosh());
+                    for (let t = 1; t < 4; t += 0.48) {
+                        const v = t / 4;
+                        cue("sfx", t, () => { audio.swish(v); audio.turn(v); });
+                    }
+                    cue("sfx", 4, () => audio.whoosh(1.2, 0.5));
                     cue("sfx", 6, () => audio.thud(0.9));
                 } else {
                     if (theme === "sprint" || theme === "hurdles") cue("sfx", 0.6, () => audio.gun());
-                    for (let t = 1; t < secs - 1; t += 0.29) cue("sfx", t, () => audio.step(0.9));
-                    if (theme === "longJump") cue("sfx", 5, () => audio.sand());
-                    if (theme === "javelin") cue("sfx", 5, () => audio.thunk());
+                    const run = theme === "longJump" || theme === "javelin" ? 3.5 : secs - 1;
+                    for (let t = 1; t < run; t += 0.29) cue("sfx", t, () => audio.step(0.9));
+                    if (theme === "longJump") {
+                        cue("sfx", 3.54, () => audio.thud(0.4));
+                        cue("sfx", 4.2, () => audio.whoosh(0.9, 0.3));
+                        cue("sfx", 5, () => audio.sand());
+                    }
+                    if (theme === "javelin") {
+                        cue("sfx", 3.54, () => audio.whoosh(1.6, 0.5));
+                        cue("sfx", 5, () => audio.thunk());
+                    }
                     if (theme === "hurdles") cue("sfx", 3.4, () => audio.clank());
                 }
                 cue("sfx", secs * 0.6, () => { audio.impact("medium"); audio.fanfare("short"); });
@@ -201,7 +236,7 @@ const rows = await page.evaluate(
         }
         return out;
     },
-    { themes, secs, hype, trim, part }
+    { themes, secs, hype, trim, part, night, circuit }
 );
 let sum = 0;
 for (const r of rows) {

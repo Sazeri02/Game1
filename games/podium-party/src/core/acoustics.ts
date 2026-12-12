@@ -38,7 +38,6 @@ export class BroadcastMix {
     private readonly _voices: GainNode;
     private readonly _room: ConvolverNode;
     private readonly _send: GainNode;
-    private readonly _impulses: Partial<Record<Venue, AudioBuffer>> = {};
     private _venue?: Venue;
     private _slow = -1;
     private _paused = false;
@@ -81,7 +80,7 @@ export class BroadcastMix {
         if (this._venue === venue) return;
         this._venue = venue;
         const pool = venue === "pool";
-        this._room.buffer = this._impulses[venue] ??= sample(this._ctx, `${venue}-${this._ctx.sampleRate}`);
+        this._room.buffer = sample(this._ctx, `${venue}-${this._ctx.sampleRate}`);
         this._send.gain.value = pool ? 0.46 : 0.28;
         this.submerge(false);
     }
@@ -90,8 +89,11 @@ export class BroadcastMix {
     public submerge(under: boolean, seat?: number): boolean {
         const mask = seat === 2 ? 2 : 1;
         const next = under ? this._under | mask : seat === undefined ? 0 : this._under & ~mask;
-        if (next === this._under) return false;
+        const changed = Boolean(next) !== Boolean(this._under);
         this._under = next;
+        // Enter the common underwater perspective once, and play the breakout
+        // when the last player surfaces. A second lane must not retrigger either.
+        if (!changed) return false;
         this._apply();
         return true;
     }

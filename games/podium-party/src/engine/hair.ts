@@ -4,9 +4,9 @@ import { ToonPlugin } from "./toon";
 /**
  * Hair: the athletes' toon lighting plus what makes hair read as hair.
  *
- * - Strands run down the scalp (along the meridians from a centre above the roots), which is
- *   how every style here is combed. Light catches them in an anisotropic band across the strands,
- *   with a broad copper-coloured sheen and short glints following the comb.
+ * - Individual locks carry a tangent and cross-section coordinate. On the fitted underlayer
+ *   we derive a comb direction from the scalp. Both catch two lobes of anisotropic light,
+ *   a warm key on the cuticle and a copper reflection from inside the strand.
  * - Fine strand lines across the locks, fading out before they could alias.
  *
  * (The sway itself is skinning: see Athlete, which gives the hair a two-bone skeleton so every
@@ -30,6 +30,10 @@ export class HairPlugin extends MaterialPluginBase {
 
     public override prepareDefines(defines: any): void {
         defines.HAIR = true;
+    }
+
+    public override getAttributes(attributes: string[]): void {
+        attributes.push("hairFlow");
     }
 
     public override getUniforms() {
@@ -63,8 +67,9 @@ export class HairPlugin extends MaterialPluginBase {
             return {
                 CUSTOM_VERTEX_DEFINITIONS: `
                     #ifdef HAIR
+                    attribute vec4 hairFlow;
                     varying vec3 vHairP;
-                    varying vec3 vHairT;
+                    varying vec4 vHairT;
                     #endif
                 `,
                 CUSTOM_VERTEX_MAIN_END: `
@@ -75,7 +80,10 @@ export class HairPlugin extends MaterialPluginBase {
                         // down the scalp: -Y projected onto the sphere about the strand centre
                         vec3 tl = hd * hd.y - vec3(0.0, 1.0, 0.0);
                         tl = length(tl) > 1e-4 ? normalize(tl) : vec3(0.0, 0.0, -1.0);
-                        vHairT = normalize(mat3(finalWorld) * tl);
+                        bool lock = dot(hairFlow.xyz,hairFlow.xyz) > 0.05;
+                        vec3 tangent = lock ? hairFlow.xyz : tl;
+                        float crossLock = lock ? hairFlow.w : atan(hd.x, hd.z) + 0.22 * hd.y;
+                        vHairT = vec4(normalize(mat3(finalWorld) * tangent), crossLock);
                     }
                     #endif
                 `,
@@ -85,37 +93,43 @@ export class HairPlugin extends MaterialPluginBase {
             CUSTOM_FRAGMENT_DEFINITIONS: `
                 #ifdef HAIR
                 varying vec3 vHairP;
-                varying vec3 vHairT;
+                varying vec4 vHairT;
                 #endif
             `,
             CUSTOM_FRAGMENT_BEFORE_FOG: `
                 #ifdef HAIR
                 {
                     vec3 hd = normalize(vHairP - hairGeo.xyz + vec3(0.0, 1e-4, 0.0));
-                    float phi = atan(hd.x, hd.z);
-                    vec3 T = vHairT - toonN * dot(vHairT, toonN);
-                    T = length(T) > 1e-4 ? normalize(T) : vHairT;
+                    float phi = vHairT.w;
+                    vec3 T = vHairT.xyz - toonN * dot(vHairT.xyz, toonN);
+                    T = length(T) > 1e-4 ? normalize(T) : vHairT.xyz;
                     vec3 H = normalize(toonKeyL + toonV);
-                    float flow = phi + 0.1 * hd.y + 0.025 * sin(11.0 * phi);
+                    float flow = phi + 0.016 * sin(11.0 * phi);
                     float comb = 0.04 * sin(flow * 19.0) + 0.022 * sin(flow * 37.0);
                     float th = dot(T, H) + hairParams.z + comb;
                     float edge = clamp(fwidth(th), 0.012, 0.19);
                     float core = 1.0 - smoothstep(0.018, 0.055 + edge, abs(th));
                     float broken = smoothstep(-0.4, 0.91, sin(flow * 24.0 + 0.35 * cos(flow * 29.)));
-                    float sheen = exp(-th * th * 13.0);
+                    float sheen = exp(-th * th * 18.0);
+                    float secondary = exp(-28. * (th - 0.31) * (th - 0.31));
                     // highlights sit on the top and upper sides of the head, facing the light
                     float upper = smoothstep(-0.25, 0.35, hd.y) * smoothstep(-0.1, 0.4, dot(toonN, toonKeyL));
                     float lit = 0.35 + 0.65 * toonLit;
                     vec3 tint = mix(hairColor, vec3(1.0, 0.76, 0.52), 0.29);
                     float lobe = pow(max(0., dot(toonN, H)), 19.);
-                    float glint = (0.28 + 0.48 * broken) * core * (1.0 - smoothstep(0.055, 0.18, edge));
-                    color.rgb += tint * (sheen * 0.24 + lobe * 0.25) * hairParams.x * upper * lit;
+                    float glint = (0.07 + 0.40 * broken) * core * (1.0 - smoothstep(0.070, 0.19, edge));
+                    float side = 1. - clamp(dot(toonN, toonV), 0., 1.);
+                    float silhouette = smoothstep(0.10, 0.96, side);
+                    color.rgb += (tint * (sheen * 0.36 + lobe * 0.22) + vec3(0.12, 0.055, 0.035) * secondary) * hairParams.x * upper * lit;
+                    color.rgb += silhouette * mix(vec3(0.06, 0.058, 0.103), vec3(0.21, 0.105, 0.047), upper);
                     color.rgb = mix(color.rgb, mix(tint, vec3(1.0, 0.98, 0.9), 0.43), glint * hairParams.x * upper * lit);
                     // fine strand lines across the locks, gone before they would shimmer
-                    float sf = flow * 58.0 + hd.y * 4.0;
-                    float fade = 1.0 - smoothstep(0.35, 0.9, fwidth(sf));
-                    float strand = smoothstep(0.35, 1.0, sin(sf));
-                    color.rgb *= 1.0 - strand * 0.10 * fade * hairParams.y;
+                    float sf = flow * 42.0;
+                    float fade = 1.0 - smoothstep(0.86, 2.2, fwidth(sf));
+                    float strand = sin(sf) + 0.6 * sin(1.62 * sf) + 0.39 * cos(0.64 * sf);
+                    color.rgb *= 1.0 + strand * 0.085 * fade * hairParams.y;
+                    float broad = 0.075 * sin(12. * flow + 1.4) + 0.052 * cos(6.1 * flow);
+                    color.rgb *= 1. + broad * hairParams.y;
                 }
                 #endif
             `,
@@ -130,7 +144,8 @@ export function hairMaterial(scene: Scene, name: string, color: Color3): Standar
     mat.specularColor = new Color3(0, 0, 0);
     const toon = new ToonPlugin(mat);
     toon.character = true;
-    toon.halftone = 0.3;
+    toon.halftone = 0.12;
+    toon.softness = 0.11;
     toon.rimStrength = 0.16;
     toon.threshold = 0.2;
     (mat as any).toon = toon;

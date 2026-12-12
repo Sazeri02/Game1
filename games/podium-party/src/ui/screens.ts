@@ -7,8 +7,11 @@ import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine } from "../game/rivals";
 import { rivalTour, tourPoint } from "../game/tour";
+import { sunsetCircuit } from "../game/circuit";
 import { PLAYTEST, playtestRows, savePlaytestLog } from "../game/playtest";
 import { ICONS, icon, pictogram } from "./icons";
+import { coast, poster } from "./posters";
+import { portrait } from "./portrait";
 import { h, keycaps, lampDigits } from "./ui";
 import mark from "./wordmark.svg";
 import sun from "./sun.svg";
@@ -22,6 +25,7 @@ function wordmark(small = false): HTMLElement {
     return h(
         "div",
         { class: `wordmark${small ? " small" : ""}` },
+        small ? null : coast(),
         h("img", { src: mark, alt: "Podium Party" }),
         h("div", { class: "tag" }, icon(ICONS.star), "Summer Games", icon(ICONS.star))
     );
@@ -75,7 +79,9 @@ function programmeStrip(): HTMLElement {
         "div",
         { class: "programme-strip" },
         h("span", { class: "players" }, icon(ICONS.players), "1–2 Players"),
-        h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) => pictogram(id))),
+        h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) =>
+            h("span", { style: { color: EVENT_INFOS[id].color } }, pictogram(id))
+        )),
         h("span", {}, "8 Events")
     );
 }
@@ -146,9 +152,18 @@ export function mainMenu(game: Game): void {
     const p = game.playerCompetitor();
     const m = game.save.data.medals;
     const saved = game.save.data.games;
+    const mode = (label: string, detail: string, mark: keyof typeof ICONS, run: () => void) => {
+        const b = bar(label, run, { icon: ICONS[mark], primary: mark === "podium" });
+        b.classList.add("mode", mark);
+        b.setAttribute("aria-label", label);
+        b.setAttribute("aria-description", detail);
+        b.lastElementChild!.setAttribute("data-detail", detail);
+        if (mark === "dusk") b.append(coast());
+        return b;
+    };
     const first = saved
-        ? bar(`Resume the Games · ${saved.results.length}/${saved.events?.length ?? 8}`, () => resumeChampionship(game), { icon: ICONS.podium, primary: true })
-        : bar("Summer Games", () => championshipStart(game), { icon: ICONS.podium, primary: true });
+        ? mode(`Resume the Games · ${saved.results.length}/${saved.events?.length ?? 8}`, "Continue your championship", "podium", () => resumeChampionship(game))
+        : mode("Summer Games", "Eight-event championship", "podium", () => championshipStart(game));
     const el = h(
         "div",
         { class: "main-menu" },
@@ -160,22 +175,25 @@ export function mainMenu(game: Game): void {
                 "div",
                 { class: "menu" },
                 first,
-                saved ? bar("New Summer Games", () => championshipStart(game), { icon: ICONS.podium }) : null,
-                bar("Quick play", () => eventSelect(game), { icon: ICONS.stopwatch }),
-                bar("Rival tour", () => rivalTour(game), { icon: ICONS.flag }),
+                saved ? mode("New Summer Games", "Start a new championship", "podium", () => championshipStart(game)) : null,
+                mode("Quick play", "Pick an event · 1–2 players", "stopwatch", () => eventSelect(game)),
+                mode("Sunset Circuit", "Daily score attack · Solo", "dusk", () => sunsetCircuit(game)),
+                mode("Rival tour", "Best of three · Solo", "flag", () => rivalTour(game)),
                 bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
                 bar("Records", () => records(game), { icon: ICONS.records }),
                 bar("How to play", () => howToPlay(game), { icon: ICONS.help }),
                 bar("Settings", () => settings(game), { icon: ICONS.settings }),
                 PLAYTEST ? bar(`Save playtest log · ${playtestRows().length}`, () => (savePlaytestLog(), mainMenu(game)), { icon: ICONS.records, slim: true }) : null
+            ),
+            h(
+                "div",
+                { class: "pass", "aria-label": "Your accreditation" },
+                portrait(p.appearance),
+                h("div", { class: "identity" },
+                    h("div", { class: "name" }, p.name),
+                    h("div", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(p.nation), alt: "" }), p.nation.name)),
+                medalDots(m.gold, m.silver, m.bronze)
             )
-        ),
-        h(
-            "div",
-            { class: "pass", "aria-label": "Your accreditation" },
-            h("img", { class: "flag", src: flagDataUrl(p.nation), alt: "" }),
-            h("div", { class: "identity" }, h("div", { class: "name" }, p.name), h("div", { class: "nation" }, p.nation.name)),
-            medalDots(m.gold, m.silver, m.bronze)
         ),
         quickControls(game)
     );
@@ -345,7 +363,7 @@ function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTM
         "div",
         { class: `ticket${opts.done ? " done" : ""}`, "data-nav": true, role: "button", tabindex: 0, "aria-label": info.name, onclick: onPick },
         h("div", { class: `field ${id}`, style: { background: info.color } },
-            h("span", { class: "no" }, String(opts.no ?? EVENT_ORDER.indexOf(id) + 1).padStart(2, "0")), pictogram(id), stars
+            poster(id), h("span", { class: "no" }, String(opts.no ?? EVENT_ORDER.indexOf(id) + 1).padStart(2, "0")), stars
         ),
         opts.badge ?? null,
         h("div", { class: "name" }, info.name),
@@ -395,18 +413,33 @@ export function difficultyGroup(game: Game): HTMLElement {
 export function eventSelect(game: Game): void {
     game.championship = null;
     game.setAttractMode("events");
-    const hint = h("div", { class: "note" }, "Player 1 uses ", keycaps(["A", "D", "W"]), ", player 2 uses ", keycaps(["←", "→", "↑"]), " (or two gamepads). Races are head to head; field events take turns.");
+    const hint = h("div", { class: "note" }, "P1 ", keycaps(["A", "D", "W"]), "  P2 ", keycaps(["←", "→", "↑"]), "  or two gamepads. Race together or take turns in field events.");
     const syncHint = () => (hint.style.display = game.party ? "block" : "none");
     const tickets = h("div", { class: "tickets" });
+    const time = h("div", { class: "group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
+    for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
+        const button = chip(label, game.sessionTime === id, () => {
+            game.setSessionTime(id);
+            el.dataset.light = game.sessionTime;
+            for (const c of time.querySelectorAll(".chip")) {
+                c.classList.toggle("selected", c === button);
+                c.setAttribute("aria-pressed", String(c === button));
+            }
+        });
+        button.prepend(icon(ICONS[id]));
+        time.append(button);
+    }
     const refresh = () => {
         syncHint();
         tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))));
     };
     refresh();
+    const heading = pageTitle("Quick play");
+    heading.append(time);
     const el = h(
         "div",
-        { class: "programme quick-play" },
-        pageTitle("Quick play", "Choose an event"),
+        { class: "programme quick-play", "data-light": game.sessionTime },
+        heading,
         tickets,
         h("div", { class: "options-bar" }, backBar(() => mainMenu(game)), playersGroup(game, refresh), difficultyGroup(game)),
         hint
@@ -450,7 +483,7 @@ export function tallyMedals(game: Game, o: EventOutcome): void {
 // ======================================================================================
 // Results: the broadcast results board
 // ======================================================================================
-export function results(game: Game, o: EventOutcome, actions: { onContinue: () => void; onRetry?: () => void; tourScore?: string }): void {
+export function results(game: Game, o: EventOutcome, actions: { onContinue: () => void; onRetry?: () => void; tourScore?: string; circuit?: string }): void {
     const info = EVENT_INFOS[o.eventId];
     game.hud.clear();
     game.audio.playMusic("results");
@@ -499,26 +532,36 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     if (earned.notes.length) game.audio.perfect();
     // a word from the rival who matters most in this result
     const quote = rivalQuote(game, o, actions.tourScore);
+    const stars = game.save.stars;
+    const next = UNLOCKS.find((u) => stars < u.stars);
+    const progress = h("div", { class: "star-progress" },
+        icon(ICONS.star),
+        h("span", {}, h("b", {}, `${stars} / ${TOTAL_STARS}`), next ? `${next.name} at ${next.stars} stars` : "All rewards unlocked"),
+        h("div", { class: "progress" }, h("div", { style: { width: `${100 * stars / TOTAL_STARS}%` } }))
+    );
     const cont = bar("Continue", once(() => actions.onContinue()), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
-        { class: "score-screen" },
+        { class: "score-screen", "data-light": game.hud.el.dataset.light },
         h(
             "div",
             { class: "board results" },
             h(
                 "div",
                 { class: "head" },
-                h("div", { class: `badge ${info.id}`, style: { background: info.color } }, pictogram(info.id)),
+                h("div", { class: `badge ${info.id}`, style: { background: info.color } }, poster(info.id)),
                 h("div", { class: "titles" },
                     h("div", { class: "ev" }, `${info.name} final`),
                     h("h1", { class: "headline", style: { color: medalColor } }, medalColor !== "var(--paper)" ? icon(ICONS.medal) : null, headline)
                 ),
-                h("div", { class: "flags" }, o.newRecord ? h("span", { class: "stamp" }, "New record") : o.personalBest ? h("span", { class: "stamp pb" }, "Personal best") : null)
+                h("div", { class: "flags" }, o.newRecord ? h("span", { class: "stamp" }, "New record") : o.personalBest ? h("span", { class: "stamp pb" }, "Personal best") : null),
+                me && isFinite(me.value) && !game.party ? h("div", { class: "final-mark" }, lampDigits(me.display),
+                    h("small", {}, info.unit === "time" ? "Your time" : info.unit === "distance" ? "Your mark" : "Your score")) : null
             ),
+            actions.circuit ? h("div", { class: "circuit-score" }, icon(ICONS.dusk), actions.circuit) : null,
             h("table", { class: "standings", "aria-label": "Event results" }, ...rows),
             h("div", { class: "res-extra" }, notesEl, quote),
-            h("div", { class: "foot" }, actions.onRetry ? bar("Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
+            h("div", { class: "foot" }, progress, actions.onRetry ? bar("Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     if (o.newRecord) game.audio.record();
@@ -551,7 +594,7 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
     return h(
         "div",
         { class: "res-quote" },
-        h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: "" }),
+        h("div", { class: "speaker" }, portrait(speaker.competitor.appearance), h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: speaker.competitor.nation.name })),
         h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, tourScore ?? `You ${rec.w}, ${shortName(rv.name)} ${rec.l} head to head`))
     );
 }
@@ -705,6 +748,15 @@ export function championshipHub(game: Game): void {
 }
 
 function confirmQuit(game: Game): void {
+    const leave = (abandon: boolean) => {
+        game.ui.overlay(null);
+        if (abandon) game.save.checkpoint(null);
+        // The checkpoint stores standings. Release the live pose buffers and
+        // prop clones now, as a resumed Games starts a fresh highlight reel.
+        game.reel.clear();
+        game.championship = null;
+        mainMenu(game);
+    };
     const stay = bar("Stay", () => game.ui.overlay(null), { slim: true });
     const el = h(
         "div",
@@ -718,8 +770,8 @@ function confirmQuit(game: Game): void {
                 "div",
                 { class: "row", style: { justifyContent: "flex-end", gap: "26px" } },
                 stay,
-                bar("Abandon", () => (game.ui.overlay(null), game.save.checkpoint(null), (game.championship = null), mainMenu(game)), { slim: true }),
-                bar("Save and leave", () => (game.ui.overlay(null), (game.championship = null), mainMenu(game)), { primary: true, slim: true })
+                bar("Abandon", () => leave(true), { slim: true }),
+                bar("Save and leave", () => leave(false), { primary: true, slim: true })
             )
         )
     );
@@ -761,14 +813,14 @@ export function championshipFinal(game: Game): void {
     // the Games is over: nothing left to resume
     game.save.checkpoint(null);
     game.audio.playMusic("finale");
-    game.mood.set("dusk", 2.5);
+    game.mood.set("night", 0.6);
     game.audio.cheer(1, 4);
     game.stadium.crowd.cheer(1.2, 0.6);
     game.stadium.crowd.waving = true;
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
     game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
     game.cameraFlashes(120, 3);
-    const finish = bar("Finish", () => ((game.stadium.crowd.waving = false), (game.championship = null), game.mood.set("day", 1.2), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
+    const finish = bar("Finish", () => ((game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme final" },

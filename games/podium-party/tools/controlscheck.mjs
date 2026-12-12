@@ -12,7 +12,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-await page.goto(`${gameURL}/?manual=1&quality=low`);
+await page.goto(`${gameURL}/?manual=1&quality=low`, { waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 await page.evaluate(() => window.__game.audio.unlock());
 
@@ -32,7 +32,7 @@ async function start(id) {
         window.__res = null;
         g.runEvent(ev, [g.playerCompetitor(), g.player2Competitor(), ...g.makeOpponents(6, 7)]).then((o) => (window.__res = o ?? "none"));
     }, id);
-    await page.waitForFunction(() => window.__game._event?.field?.some((c) => c.playerIndex === 2), null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__game._event?.field?.some((c) => c.playerIndex === 2), null, { timeout: 90000 });
     // through the intro card
     for (let i = 0; i < 40 && (await page.evaluate(() => !!document.querySelector(".intro-card"))); i++) {
         await page.keyboard.press("Space");

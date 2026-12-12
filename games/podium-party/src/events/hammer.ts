@@ -9,8 +9,10 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { buildHammer } from "../world/props";
 import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
+import { fieldTracking } from "./fieldCamera";
 import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
+import { turnGrade, turnWindow } from "./timing";
 import { trait } from "../game/rivals";
 
 const HM = EVENTS_LAYOUT.hammer;
@@ -20,8 +22,7 @@ const RADIUS = 1.65;
 const RELEASE_ANGLE = -Math.PI / 2;
 /** Low point of the orbit where the rhythm presses are judged. */
 const LOW_ANGLE = Math.PI / 2;
-const WINDOW = 0.42;
-const PERFECT = 0.16;
+const TAU = Math.PI * 2;
 const TURNS = 4;
 /** The greed turn: press at the bottom of the swing instead of letting go at the top. */
 const GREED_WINDOW = 0.34;
@@ -30,7 +31,7 @@ const GREED_BOOST = 0.28;
 /** Release speed per unit of hand speed: a perfect throw with no greed lands ~87 m (a Legend win without greed), each greedy turn adds ~2.9 m. */
 const RELEASE_K = 0.975;
 /** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
-const BOT_GREED = Number(new URLSearchParams(location.search).get("greed") ?? 0);
+const BOT_GREED = clamp(Math.floor(Number(new URLSearchParams(location.search).get("greed")) || 0), 0, GREED_MAX);
 const TIME_SQUEEZE = 2.0;
 /** The release beam painted on the grass: length (m) and half-width (rad). */
 const CONE_LEN = 30;
@@ -106,7 +107,7 @@ interface Spin {
     angle: number;
     omega: number;
     turns: number;
-    judged: boolean;
+    streak: number;
     pressedThisTurn: boolean;
     t: number;
     pos: Vector3;
@@ -139,7 +140,7 @@ export class Hammer extends FieldEvent {
     private readonly _handle: Mesh;
     protected override replayExtra = { base: "lead" as const };
     protected override replayLines = {
-        ok: ["Three turns, all of it in the hips. Watch the release.", "Here's the spin again, from the cheap seats.", "Let go at exactly the right moment, and the hammer does the rest.", "The wire never lies. Another look."],
+        ok: ["Four turns, all of it in the hips. Watch the release.", "Here's the spin again, from the cheap seats.", "Let go at exactly the right moment, and the hammer does the rest.", "The wire never lies. Another look."],
         foul: ["Into the net, or near enough. Again, slower.", "The hammer went where the hammer wanted.", "Let's see where that left the cage.", "Officials, look away. Replay, look closer."],
     };
     private _trail: TrailMesh | null = null;
@@ -221,10 +222,10 @@ export class Hammer extends FieldEvent {
             c,
             a,
             phase: "wait",
-            angle: LOW_ANGLE + 0.6,
+            angle: LOW_ANGLE + 0.98,
             omega: 0,
             turns: 0,
-            judged: false,
+            streak: 0,
             pressedThisTurn: false,
             t: 0,
             pos: new Vector3(),
@@ -247,7 +248,7 @@ export class Hammer extends FieldEvent {
             this.promptFor(c, ["SPACE"], "Press to start the swings");
             g.hud.touch(["a"], "SPIN");
             await this.until(() => ctl.pressed("action") || ctl.bot);
-            this.promptFor(c, ["SPACE"], "Tap as the dot crosses the lit zone");
+            this.promptFor(c, ["SPACE"], "Tap at the bottom four times · Follow the beat");
         } else {
             await this.wait(1.0);
         }
@@ -272,10 +273,8 @@ export class Hammer extends FieldEvent {
         if (s.phase === "flight" || s.phase === "landed") {
             const p = s.pos;
             if (s.phase === "landed") return { position: new Vector3(p.x - 4, 2, p.z + 5), target: new Vector3(p.x, 0.3, p.z), fov: 0.7 };
-            // high tracking shot so the ball, its trail and the sector lines share the frame
-            // a beat on the release, then a rigid side-on tracking shot of the ball
-            if (s.phase === "flight" && s.t < 0.35) return this._cageShot(s);
-            return { position: new Vector3(p.x - 5, Math.max(2.4, p.y * 0.85 + 1.6), p.z + 10), target: new Vector3(p.x + 3, Math.max(0.4, p.y * 0.95), p.z), fov: 0.62 };
+            if (s.t < 0.29) return this._cageShot(s);
+            return fieldTracking(p, s.vel.y);
         }
         return this._cageShot(s);
     }
@@ -286,8 +285,9 @@ export class Hammer extends FieldEvent {
         const e = s.phase === "flight" ? 0 : s.extra;
         // out on the sector's axis, clear of the cord: the cage mouth frames the thrower, the poles
         // stand at the edges, and both sector lines and the release beam run out under the lens
-        const pos = new Vector3(HM.x + 16 - 2 * e, 5.4 - 0.5 * e, HM.z + 1.2);
-        return { position: pos, target: new Vector3(HM.x + 2.4, 1.0, HM.z + 0.1), fov: 0.44 + k * 0.04 + 0.05 * e };
+        const locked = s.phase === "release" ? 1 : 0;
+        const pos = new Vector3(HM.x + 9.9 + 1.3 * k - 0.45 * e, 2.5 + 1.2 * k + locked, HM.z + 1.6 * (1 - k));
+        return { position: pos, target: new Vector3(HM.x + 0.55 + 0.6 * locked, 0.89, HM.z), fov: 0.4 + k * 0.051 + 0.014 * e };
     }
 
     /** The release beam on the grass: it sweeps with the hammer, lit while it points into the sector. */
@@ -317,17 +317,24 @@ export class Hammer extends FieldEvent {
         const a = s.a;
         // face the hammer: forward (sin h, cos h) == (cos angle, sin angle)
         a.heading = Math.PI / 2 - s.angle;
-        a.anim.params.aux = Math.sin(s.t * 3) * 0.08;
+        a.effort = clamp(s.omega / 17, 0, 1);
         // one footwork cycle per turn of the hammer (heel-toe pivot, lifted sweep, landing)
         a.anim.params.phase = s.angle / (Math.PI * 2);
         a.anim.params.speed = clamp(s.omega / 16, 0, 1);
         const center = a.position;
-        const tilt = Math.sin(s.angle - LOW_ANGLE + Math.PI / 2); // +1 high at release side
+        const tilt = -Math.cos(s.angle - LOW_ANGLE);
         const ballPos = new Vector3(center.x + Math.cos(s.angle) * RADIUS, 1.0 + 0.55 * tilt * (0.4 + 0.6 * clamp(s.omega / 14, 0, 1)), center.z + Math.sin(s.angle) * RADIUS);
         this._ball.position.copyFrom(ballPos);
-        const hands = a.worldPos("gripR").add(a.worldPos("gripL")).scale(0.5);
+    }
+
+    /** The wrists follow the solved skeleton. Read them after this frame's turn
+     * and before replay capture so even the fastest swing stays in both hands. */
+    public override afterPose(): void {
+        const s = this._spin;
+        if (!s || s.phase === "done" || s.phase === "landed" || (s.phase === "flight" && s.t > 0)) return;
+        const hands = s.a.worldPos("gripR").addInPlace(s.a.worldPos("gripL")).scaleInPlace(0.5);
         this._handle.position.copyFrom(hands);
-        this._orientWire(hands, ballPos);
+        this._orientWire(hands, this._ball.position);
     }
 
     private _orientWire(from: Vector3, to: Vector3): void {
@@ -350,8 +357,8 @@ export class Hammer extends FieldEvent {
         s.t += dt;
         switch (s.phase) {
             case "wait": {
-                // gentle pre-swings
-                s.angle = LOW_ANGLE + Math.sin(s.t * 2.5) * 0.8;
+                // Leave most of the first lap for the player to see the rhythm.
+                s.angle = LOW_ANGLE + 0.98 + Math.sin(s.t * 2.5) * 0.34;
                 this._placeHammer(s);
                 break;
             }
@@ -359,111 +366,26 @@ export class Hammer extends FieldEvent {
             case "release": {
                 const prev = s.angle;
                 s.angle += s.omega * dt;
-                // crossed the low point -> a new turn
-                const dLow = wrap(s.angle - LOW_ANGLE);
-                const inWindow = Math.abs(dLow) < WINDOW * (isP ? g.hype.window : 1);
-                const ctl = isP ? g.controls(s.c) : null;
-                const bot = !!ctl?.bot;
-                if (s.phase === "spin") {
-                    if (isP) {
-                        const pressed = ctl!.pressed("action");
-                        if (pressed && !s.pressedThisTurn) {
-                            s.pressedThisTurn = true;
-                            if (Math.abs(dLow) < PERFECT * g.hype.window) {
-                                s.omega += 3.2;
-                                g.hud.popup("PERFECT!", 50, 30, TONE.great);
-                                g.audio.perfect();
-                                g.impact("light", { stop: false });
-                                s.perfects++;
-                                if (this.isP1(s.c)) this.stats.perfectTurns = Math.max(this.stats.perfectTurns ?? 0, s.perfects);
-                                this.credit(s.c, 0.35);
-                            } else if (inWindow) {
-                                s.omega += 2.4;
-                                g.hud.popup("GOOD", 50, 30, TONE.good);
-                                g.audio.blip(1.4);
-                            } else {
-                                s.omega = Math.max(4, s.omega - 0.6);
-                                g.hud.popup("OFF BEAT", 50, 30, TONE.warn);
-                                g.audio.bad();
-                            }
-                        }
-                    }
-                }
-                if (wrap(prev - LOW_ANGLE) < WINDOW && dLow >= WINDOW) {
-                    // window passed: count the turn
-                    if (s.phase === "spin") {
-                        // AI timing is resolved per turn so it doesn't depend on frame rate
-                        if (!isP) s.omega += Math.random() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
-                        else if (bot) s.omega += 3.2;
-                        else if (!s.pressedThisTurn) s.omega += 0.6;
-                        s.turns++;
-                        s.pressedThisTurn = false;
-                        g.audio.swish(clamp(s.omega / 16, 0, 1));
-                        if (s.turns >= TURNS) {
-                            s.phase = "release";
-                            if (isP) {
-                                g.hud.stamp("Release!", { tone: TONE.great, size: "md", ms: 900 });
-                                this.promptFor(s.c, ["SPACE"], "Top: let go  ·  Bottom: one more turn (greedy)");
-                                g.hud.touch(["a"], "RELEASE");
-                            }
-                        }
-                    } else {
-                        s.releaseLoops++;
-                        g.audio.swish(1);
-                        if (isP && s.extra > 0) g.cam.shake(0.03 * s.extra, 0.2);
-                    }
-                }
-                // the build thumps on every pass through the bottom once greed is in play: each pass
-                // is predicted from the spin and scheduled on the audio clock, so it lands on the ball
-                if (isP && s.phase === "release" && s.extra > 0 && s.releaseLoops > s.greedLoop) {
-                    const lap = Math.floor((s.angle - LOW_ANGLE) / (Math.PI * 2)) + 1;
-                    const ahead = (LOW_ANGLE + lap * Math.PI * 2 - s.angle) / Math.max(1, s.omega);
-                    const lv = s.extra;
-                    g.beat(`boom:${s.c.id}:${lap}`, ahead, (at) => g.audio.boom(lv, at));
-                }
-                s.omega = Math.min(s.omega, 17.5 + GREED_BOOST * s.extra);
-                this._placeHammer(s);
-                if (isP) this._updateCone(s);
-                // HUD ring: dot = hammer angle, zone = timing window
-                if (isP) {
-                    const prog = (((s.angle - LOW_ANGLE) / (Math.PI * 2)) % 1 + 1) % 1;
-                    if (s.phase === "spin") g.hud.ring(prog, 1 - WINDOW / (Math.PI * 2), 1 + WINDOW / (Math.PI * 2), `${s.turns}/${TURNS}`);
-                    else {
-                        const relProg = (RELEASE_ANGLE - LOW_ANGLE) / (Math.PI * 2);
-                        const r0 = ((relProg - SECTOR_HALF / (Math.PI * 2)) % 1 + 1) % 1;
-                        g.hud.ring(prog, r0, r0 + (2 * SECTOR_HALF) / (Math.PI * 2), "GO!", true);
-                    }
-                }
-                if (s.phase === "release") {
-                    const dRel = wrap(s.angle - RELEASE_ANGLE);
-                    const aim = isP ? 0 : s.releaseErr;
-                    // did the hammer sweep through the chosen release angle this frame?
-                    const before = wrap(prev - RELEASE_ANGLE - aim);
-                    const after = wrap(s.angle - RELEASE_ANGLE - aim);
-                    const crossed = before < 0 && after >= 0 && after - before < Math.PI;
-                    const greedWin = GREED_WINDOW * Math.pow(0.78, s.extra) * g.hype.window;
-                    // the test bot takes its greedy turn as the hammer sweeps through the bottom (a fast
-                    // spin can step clean over a fixed window between two frames)
-                    const lowSwept = wrap(prev - LOW_ANGLE) < 0 && dLow >= 0 && dLow - wrap(prev - LOW_ANGLE) < Math.PI;
-                    if (isP && bot && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops && (Math.abs(dLow) < 0.1 || lowSwept)) this._greed(s, dLow);
-                    if (isP && !bot && ctl!.pressed("action")) {
-                        if (s.extra < GREED_MAX && s.greedLoop !== s.releaseLoops && Math.abs(dLow) < greedWin) this._greed(s, dLow);
-                        else this._release(s, dRel);
-                    } else if ((!isP || bot) && crossed && !(isP && s.extra < BOT_GREED)) {
-                        s.angle = RELEASE_ANGLE + aim;
-                        this._placeHammer(s);
-                        this._release(s, aim);
-                    } else if (s.releaseLoops >= 3 + s.extra) this._release(s, Math.PI);
+                // One press has one job. In particular a late fourth beat can
+                // never also release the instant the meter switches sides.
+                if (s.phase === "spin") this._turn(s, prev);
+                else this._finalTurn(s, prev);
+                if (s.phase === "spin" || s.phase === "release") {
+                    this._placeHammer(s);
+                    if (isP) this._meter(s);
                 }
                 break;
             }
             case "flight": {
-                const steps = Math.max(2, Math.ceil((dt * TIME_SQUEEZE) / 0.01));
-                const h = (dt * TIME_SQUEEZE) / steps;
-                for (let i = 0; i < steps; i++) {
-                    s.vel.y -= 9.81 * h;
-                    s.pos.addInPlace(s.vel.scale(h));
-                }
+                // Measure the first break in the turf. A whole extra display frame
+                // of travel used to add more than a metre on slower devices.
+                const gravity = 9.81;
+                const left = (s.vel.y + Math.sqrt(s.vel.y * s.vel.y + 2 * gravity * Math.max(0, s.pos.y - 0.12))) / gravity;
+                const h = Math.min(dt * TIME_SQUEEZE, left);
+                s.pos.x += s.vel.x * h;
+                s.pos.y += (s.vel.y - 0.5 * gravity * h) * h;
+                s.pos.z += s.vel.z * h;
+                s.vel.y -= gravity * h;
                 this._ball.position.copyFrom(s.pos);
                 this._handle.position.copyFrom(s.pos.add(s.vel.normalizeToNew().scale(-1.2)));
                 this._orientWire(this._handle.position, s.pos);
@@ -472,13 +394,137 @@ export class Hammer extends FieldEvent {
                     g.slowMo(0.35, 0.55);
                 }
                 if (!s.foul) this.trackLines(Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z), s.pos);
-                if (s.pos.y <= 0.12) this._land(s);
+                if (h >= left) this._land(s);
                 break;
             }
             case "landed": {
                 if (s.t > 2.6) s.phase = "done";
                 break;
             }
+        }
+    }
+
+    private _turn(s: Spin, prev: number): void {
+        const g = this.game;
+        const ctl = s.c.isPlayer ? g.controls(s.c) : null;
+        const scale = ctl ? g.hype.windowFor(s.c) : 1;
+        const goal = LOW_ANGLE + (s.turns + 1) * TAU;
+        const speed = s.omega;
+        if (ctl) {
+            g.beat(`turn:${s.c.id}:${this.round}:${s.turns}`, (goal - s.angle) / speed, (at) => g.audio.turn(Math.min(1, speed / 16), at));
+            if (!s.pressedThisTurn && !ctl.bot && ctl.pressed("action")) {
+                const hit = turnGrade(prev, s.angle, goal, speed, scale);
+                if (hit) {
+                    s.pressedThisTurn = true;
+                    const sign = hit.ms > 0 ? "+" : "";
+                    const delta = `${sign}${hit.ms} ms`;
+                    if (hit.grade === "perfect") {
+                        s.streak++;
+                        s.omega += 3.2;
+                        s.perfects++;
+                        s.a.squash(-0.09);
+                        g.hud.popup(`PERFECT${s.streak > 1 ? ` ×${s.streak}` : ""} · ${delta}`, 50, 26, TONE.great);
+                        g.audio.perfect();
+                        g.impact("light", { stop: false });
+                        if (this.isP1(s.c)) this.stats.perfectTurns = Math.max(this.stats.perfectTurns ?? 0, s.perfects);
+                        this.credit(s.c, 0.35);
+                    } else {
+                        s.streak = 0;
+                        if (hit.grade === "good") {
+                            s.omega += 2.4;
+                            g.hud.popup(`GOOD · ${delta}`, 50, 26, TONE.good);
+                            g.audio.blip(1.4);
+                        } else {
+                            s.omega = Math.max(4, s.omega - 0.6);
+                            s.a.setExpression("wince", 0.25, "determined");
+                            g.hud.popup(hit.ms < 0 ? "EARLY" : "LATE", 50, 26, TONE.warn);
+                            g.audio.bad();
+                        }
+                    }
+                }
+            }
+        }
+        if (s.angle - goal < turnWindow(speed, scale).good) return;
+        if (!ctl) s.omega += Math.random() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
+        else if (ctl.bot) s.omega += 3.2;
+        else if (!s.pressedThisTurn) {
+            s.streak = 0;
+            s.omega += 0.6;
+            g.hud.popup("MISSED", 50, 26, TONE.warn);
+        }
+        s.omega = Math.min(s.omega, 17.5);
+        s.turns++;
+        s.pressedThisTurn = false;
+        g.audio.swish(Math.min(s.omega / 16, 1));
+        if (s.turns < TURNS) return;
+        s.phase = "release";
+        s.a.setExpression("grit");
+        if (ctl) {
+            if (!ctl.bot) g.slowMo(0.39, 1.3);
+            this.promptFor(s.c, ["SPACE"], "Tap at the top to release · Bottom for an extra turn");
+            g.hud.touch(["a"], "RELEASE");
+        }
+    }
+
+    /** Top is the release and bottom is the optional extra turn. Show exactly
+     * the width that will be accepted, including SHOWTIME and greed modifiers. */
+    private _meter(s: Spin): void {
+        const g = this.game;
+        const scale = g.hype.windowFor(s.c);
+        const progress = ((s.angle - LOW_ANGLE) / TAU + 0.5) % 1;
+        if (s.phase === "spin") {
+            const band = turnWindow(s.omega, scale);
+            const perfect = Math.abs(wrap(s.angle - LOW_ANGLE)) < band.perfect;
+            g.hud.ring(progress, 0.5 - band.good / TAU, 0.5 + band.good / TAU, `${s.turns}/${TURNS}`, perfect);
+            return;
+        }
+        this._updateCone(s);
+        const width = this._extraWindow(s) / TAU;
+        const greed = s.extra < GREED_MAX ? [0.5 - width, 0.5 + width] as const : undefined;
+        const ready = Math.abs(wrap(s.angle - RELEASE_ANGLE)) <= SECTOR_HALF;
+        g.hud.ring(progress, 1 - SECTOR_HALF / TAU, 1 + SECTOR_HALF / TAU, ready ? "GO!" : s.extra ? `+${s.extra}` : "TOP", ready, "", 50, greed);
+    }
+
+    private _extraWindow(s: Spin): number {
+        return GREED_WINDOW * Math.pow(0.78, s.extra) * this.game.hype.windowFor(s.c);
+    }
+
+    private _finalTurn(s: Spin, prev: number): void {
+        const g = this.game;
+        const ctl = s.c.isPlayer ? g.controls(s.c) : null;
+        const lap = s.turns + s.releaseLoops + 1;
+        const low = LOW_ANGLE + lap * TAU;
+        const top = low - Math.PI;
+        const greedWindow = this._extraWindow(s);
+        const sample = (prev + s.angle) * 0.5;
+        if (ctl && s.extra > 0) {
+            const level = s.extra;
+            g.beat(`boom:${s.c.id}:${this.round}:${lap}`, (low - s.angle) / s.omega, (at) => g.audio.boom(level, at));
+        }
+        let release: number | null = null;
+        if (ctl && !ctl.bot && ctl.pressed("action")) {
+            if (s.extra < GREED_MAX && s.greedLoop !== s.releaseLoops && Math.abs(sample - low) < greedWindow) {
+                this._greed(s, sample - low);
+                g.slowMo(0.39, 0.88);
+                if (s.extra === GREED_MAX) this.promptFor(s.c, ["SPACE"], "All turns banked · Tap at the top to release");
+            } else release = wrap(sample - top);
+        } else if (!ctl || ctl.bot) {
+            const aim = ctl ? 0 : s.releaseErr;
+            if (ctl && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops) {
+                if (s.angle >= low) this._greed(s, 0);
+            } else if (prev < top + aim && s.angle >= top + aim) release = aim;
+        }
+        if (s.angle >= low + Math.max(0.42, greedWindow)) {
+            s.releaseLoops++;
+            g.audio.swish(1);
+            if (ctl && s.extra > 0 && g.save.data.settings.cameraShake) g.cam.shake(0.03 * s.extra, 0.2);
+            if (s.releaseLoops >= 3 + s.extra && release === null) release = Math.PI;
+        }
+        if (release !== null) {
+            s.angle = top + release;
+            this._placeHammer(s);
+            if (ctl && !ctl.bot) g.setTimeScale(1);
+            this._release(s, release);
         }
     }
 
@@ -496,7 +542,7 @@ export class Hammer extends FieldEvent {
         g.audio.boom(s.extra);
         g.audio.bandHush(4);
         g.cam.kickFov(0.06 + 0.03 * s.extra);
-        g.cam.shake(0.05 + 0.03 * s.extra, 0.3);
+        if (g.save.data.settings.cameraShake) g.cam.shake(0.05 + 0.03 * s.extra, 0.3);
         g.impact("light", { stop: false });
         g.stadium.crowd.cheer(0.5 + 0.2 * s.extra, 0.3);
         this.credit(s.c, tight ? 0.6 : 0.4);
@@ -582,8 +628,8 @@ export class Hammer extends FieldEvent {
         g.fx.burst("chalk", s.pos.add(new Vector3(0, 0.05, 0)), 6, 0.25, 0.6);
         g.audio.thud(0.9);
         g.cam.follow(() => this._shot(s), false, 3, 5);
-        g.impact(s.foul ? "light" : s.mark >= 78 ? "heavy" : "medium", { stop: false });
         if (!s.foul) s.mark = Math.hypot(s.pos.x - HM.x, s.pos.z - HM.z);
+        g.impact(s.foul ? "light" : s.mark >= 78 ? "heavy" : "medium", { stop: false });
         if (s.foul || !isFinite(s.mark)) {
             g.audio.aww();
             s.a.setExpression("sad", 2.5);

@@ -3,6 +3,7 @@ import { INK_WEIGHT, PALETTE } from "../engine/look";
 import { ClothWave } from "../engine/wave";
 import { toonMaterial } from "../engine/toon";
 import { Crowd } from "./crowd";
+import { VenueLights, type NightControl } from "./venueLights";
 import { HALL, buildNatatorium, type NatatoriumBuild } from "./natatorium";
 import { GeoBuilder, hex } from "./geo";
 import { FONT_BODY, FONT_DISPLAY, gamesSun, stripe } from "./paint";
@@ -31,13 +32,14 @@ export function poolLaneZ(lane: number): number {
 }
 
 /**
- * Water shading. The floor prints a moving caustic net (cell edges of an animated Voronoi
- * pattern, domain-warped), bright where the window sun lands and faint in the shade. The surface
- * ripples in the vertex shader, sheens toward the hall's paper colour at grazing angles and
- * catches sun glints in the light patches.
+ * The water and the floating discs share the same swell. In the fragment shader the
+ * normals also include two shorter wave trains. A reflected ray hits the roof, windows
+ * or lamps at their actual heights, so the highlights move with the broadcast camera.
+ * No mirror scene, extra render targets or texture readback.
  */
 class WaterPlugin extends MaterialPluginBase {
     public static time = 0;
+    public night = 0;
     constructor(
         material: Material,
         private readonly _surface: boolean
@@ -53,52 +55,52 @@ class WaterPlugin extends MaterialPluginBase {
     }
     public override getUniforms() {
         return {
-            ubo: [{ name: "waterTime", size: 1, type: "float" }],
-            vertex: `#ifdef WATER\nuniform float waterTime;\n#endif`,
-            fragment: `#ifdef WATER\nuniform float waterTime;\n#endif`,
+            ubo: [{ name: "waterPhase", size: 2, type: "vec2" }],
+            vertex: `#ifdef WATER\nuniform vec2 waterPhase;\n#endif`,
+            fragment: `#ifdef WATER\nuniform vec2 waterPhase;\n#endif`,
         };
     }
     public override bindForSubMesh(ubo: UniformBuffer): void {
-        ubo.updateFloat("waterTime", WaterPlugin.time);
+        ubo.updateFloat2("waterPhase", WaterPlugin.time, this.night);
     }
     public override getCustomCode(shaderType: string): { [k: string]: string } | null {
         if (shaderType === "vertex") {
             return {
                 CUSTOM_VERTEX_UPDATE_POSITION: `
                     #ifdef WATER_SURFACE
-                    positionUpdated.y += sin(position.x * 1.7 + waterTime * 1.6) * 0.025 + sin(position.z * 2.3 - waterTime * 1.3) * 0.02;
+                    positionUpdated.y += sin(position.x * 1.7 + waterPhase.x * 1.6) * 0.025 + sin(position.z * 2.3 - waterPhase.x * 1.3) * 0.02;
                     #endif`,
             };
         }
         return {
             CUSTOM_FRAGMENT_DEFINITIONS: `
                 #ifdef WATER
-                vec2 waterHash(vec2 p) {
-                    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-                    return fract(sin(p) * 43758.5453);
+                // Distance to a hexagonal cell boundary, domain-warped twice.
+                // Two lattice samples replace the original nine-site nearest-distance search.
+                float waterNet(vec2 p, float t) {
+                    p += 0.23 * sin(p.yx * vec2(2.3, 1.9) + t * vec2(1.4, -1.2));
+                    p += 0.09 * sin(4.1 * p.yx + p * 2.7 - t);
+                    vec2 span = vec2(1.0, 1.73205);
+                    vec2 a = mod(p, span) - span * 0.5;
+                    vec2 b = mod(p + span * 0.5, span) - span * 0.5;
+                    vec2 k = abs(dot(a,a) < dot(b,b) ? a : b);
+                    float d = max(k.x, dot(k, vec2(0.5,0.866025)));
+                    return smoothstep(0.452 - min(fwidth(d), 0.06), 0.505, d);
                 }
-                // distance to the nearest cell edge of an animated Voronoi pattern
-                float waterEdge(vec2 p, float t) {
-                    vec2 ip = floor(p);
-                    vec2 fp = fract(p);
-                    float f1 = 8.0;
-                    float f2 = 8.0;
-                    for (int j = -1; j <= 1; j++) {
-                        for (int i = -1; i <= 1; i++) {
-                            vec2 g = vec2(float(i), float(j));
-                            vec2 o = waterHash(ip + g);
-                            o = 0.5 + 0.4 * sin(t + 6.2831 * o);
-                            float d = length(g + o - fp);
-                            if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
-                        }
-                    }
-                    return f2 - f1;
+                vec2 waterSlope(vec2 w, float t, float detail) {
+                    vec2 swell = cos(w * vec2(1.7, 2.3) + vec2(1.6, -1.3) * t);
+                    vec2 p = w + 0.113 * swell.yx;
+                    vec3 wave = sin(vec3(dot(p, vec2(3.4, 10.7)), dot(p, vec2(-5.3, 9.6)), dot(p, vec2(8.7, 18.3))) + vec3(-1.8, 1.2, 0.9) * t);
+                    return vec2(0.0425, 0.046) * swell + detail * vec2(
+                        dot(wave, vec3(0.014, -0.016, 0.011)), dot(wave, vec3(0.045, 0.03, 0.021))
+                    );
                 }
-                float waterNet(vec2 p, float t, float width) {
-                    p += 0.18 * vec2(sin(p.y * 1.9 + t * 1.1), sin(p.x * 1.6 - t * 0.9));
-                    float e = waterEdge(p, t * 0.9);
-                    return 1.0 - smoothstep(0.0, width + fwidth(e), e);
-                }
+                #endif`,
+            CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+                #if defined(WATER) && defined(DIFFUSE) && !defined(WATER_SURFACE)
+                // Bend only the submerged mosaic. Athletes and ropes stay crisp.
+                vec2 offset = waterSlope(vPositionW.xz, waterPhase.x, 0.72) / vec2(50.0, 21.0);
+                baseColor.rgb = texture2D(diffuseSampler, vDiffuseUV + offset).rgb;
                 #endif`,
             CUSTOM_FRAGMENT_BEFORE_FOG: `
                 #ifdef WATER
@@ -107,29 +109,64 @@ class WaterPlugin extends MaterialPluginBase {
                     #ifdef TOON
                     sunAmt = toonShade;
                     #endif
+                    vec2 w = vPositionW.xz;
+                    float t = waterPhase.x;
+                    float night = waterPhase.y;
+                    float detail = 1.0 - smoothstep(0.06, 0.23, length(fwidth(w)));
+                    float edge = max(smoothstep(8.5, 10.55, abs(w.y)), smoothstep(22.6, 25.1, abs(w.x)));
                     #ifdef WATER_SURFACE
                     vec3 V = normalize(vEyePosition.xyz - vPositionW);
-                    // The skylights form broad broken reflections on the swell.
-                    // Finer ripples only catch the sun at the crest.
-                    vec2 w = vPositionW.xz;
-                    float t = waterTime;
-                    float swell = sin(w.x * 1.7 + t * 1.6) + 0.8 * sin(w.y * 2.3 - t * 1.3);
-                    vec2 p = w + vec2(0.14, 0.06) * swell;
-                    float wave = sin(dot(p, vec2(3.4, 12.5)) - 1.8 * t)
-                               + sin(dot(p, vec2(-5.3, 9.6)) + 1.2 * t)
-                               + sin(dot(p, vec2(1.3, 18.3)) + 0.9 * t);
-                    float fres = pow(1.0 - clamp(V.y + wave * 0.055, 0.0, 1.0), 3.0);
-                    float reflection = sin(0.714 * (p.x + 1.9 * V.x + wave * 0.35));
-                    float streak = smoothstep(0.81, 0.94, reflection);
-                    float glint = smoothstep(2.37, 2.64, wave) * (1.0 - smoothstep(0.05, 0.19, length(fwidth(w))));
-                    vec3 lagoon = mix(vec3(0.01, 0.53, 0.77), vec3(0.13, 0.92, 0.92), sunAmt);
-                    color.rgb = mix(color.rgb, lagoon, 0.55) + vec3(0.02, 0.045, 0.035) * swell;
-                    color.rgb = mix(color.rgb, vec3(0.96, 1.0, 0.98), fres * 0.67 + streak * 0.16);
-                    color.rgb += vec3(0.87, 0.89, 0.74) * glint * (0.33 + 0.6 * sunAmt);
-                    color.a += 0.12 * fres + 0.12 * glint;
+                    vec2 slope = waterSlope(w, t, detail);
+                    vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+                    vec3 R = reflect(-V, N);
+                    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.2);
+                    float elevation = max(0.06, R.y);
+                    vec2 direction = R.xz / elevation;
+                    vec2 limits = vec2(${HALL.x}.0, ${HALL.z}.0);
+                    vec2 wallDistance = (limits - w * sign(R.xz)) / max(abs(R.xz), vec2(0.001));
+                    float reach = min(wallDistance.x, wallDistance.y);
+                    float wallY = reach * elevation;
+
+                    // Glazing over the terraces and the band of poolside signage.
+                    vec2 wall = w + reach * R.xz;
+                    float glazing = smoothstep(${HALL.baseTop}, 10.2, wallY) * (1.0 - smoothstep(21.0, ${HALL.ringBottom}, wallY));
+                    float pane = abs(fract(wall.x / ${HALL.period}) - 0.5);
+                    glazing *= 1.0 - 0.64 * smoothstep(0.37, 0.5, pane);
+                    vec3 sky = mix(vec3(0.76, 1.0, 0.99), vec3(0.36, 0.49, 0.96), night);
+                    vec3 reflected = mix(vec3(0.02, 0.21, 0.43), sky, glazing);
+                    // The skylights and the ribs between them share the hall's pitch.
+                    vec2 roof = w + direction * ${HALL.ridgeY};
+                    float bay = abs(fract(roof.x / ${HALL.period}) - 0.5);
+                    float slot = 1.0 - smoothstep(0.055, 0.097, bay);
+                    vec3 soffit = mix(vec3(0.09, 0.48, 0.67), vec3(0.14, 0.12, 0.55), night);
+                    vec3 strip = mix(soffit, sky, slot);
+                    strip += vec3(0.14, 0.65, 0.82) * smoothstep(0.43, 0.482, bay) * (0.42 + night);
+                    reflected = mix(reflected, strip, smoothstep(21.4, 25.0, wallY));
+
+                    // Warm pendant glints, stretched by the short transverse ripples.
+                    vec2 lamps = w + direction * 18.25;
+                    vec2 lampOffset = vec2((fract(lamps.x / ${HALL.period} + 0.5) - 0.5) * ${HALL.period}, mod(lamps.y, 10.0) - 5.0);
+                    float lamp = (1.0 - smoothstep(0.48, 1.48, length(lampOffset))) * (1.0 - smoothstep(15.5, 18.3, abs(lamps.y)));
+                    lamp *= (1.0 - smoothstep(36.0, 39.0, abs(lamps.x))) * detail;
+                    float contact = smoothstep(0.81, 1.0, edge);
+                    float glint = smoothstep(0.106, 0.131, slope.y + slope.x * 0.55) * detail * (0.36 + sunAmt * 0.64);
+                    float caustic = sin(1.6 * w.x + w.y - 1.4 * t) + sin(2.3 * w.y + t);
+                    vec3 lagoon = mix(vec3(0.01, 0.35, 0.68), vec3(0.02, 0.79, 0.9), sunAmt);
+                    lagoon = mix(lagoon, vec3(0.0, 0.27 + 0.31 * sunAmt, 0.75), night);
+                    vec3 body = mix(color.rgb, lagoon, 0.84) + vec3(0.02, 0.046, 0.034) * caustic;
+                    body += vec3(0.0, 0.27, 0.23) * edge * (0.35 + night);
+                    float reflection = 0.32 + 0.52 * fres;
+                    color.rgb = mix(body, reflected, reflection);
+                    color.rgb += vec3(1.0, 0.9, 0.66) * lamp * (0.64 + 0.29 * night);
+                    color.rgb += vec3(0.88, 1.0, 0.99) * (glint * 0.51 + contact * 0.21);
+                    color.a = 0.39 + 0.26 * fres + 0.12 * lamp + 0.06 * glint;
                     #else
-                    float net = waterNet(vPositionW.xz * 0.86, waterTime * 0.7, 0.072);
-                    color.rgb = mix(color.rgb, vec3(0.84, 1.0, 0.96), net * (0.35 + 0.52 * sunAmt));
+                    float net = waterNet(w * 0.77, t * 0.72);
+                    float crossNet = waterNet(w * vec2(1.11, -1.25) - 0.08 * t, t * 0.48);
+                    float caustic = net * 0.68 + crossNet * 0.19 + net * crossNet * 0.4;
+                    vec3 body = color.rgb * mix(vec3(0.59, 0.87, 1.0), vec3(0.36, 0.81, 1.0), night);
+                    body += vec3(0.0, 0.24, 0.25) * edge * (0.45 + night);
+                    color.rgb = mix(body, vec3(0.76, 1.0, 0.93), caustic * (0.18 + 0.48 * sunAmt + 0.14 * edge) * (0.59 + detail * 0.41));
                     #endif
                 }
                 #endif`,
@@ -197,16 +234,20 @@ export class Pool {
     /** Architecture baked into the sun shade. */
     public readonly shadeCasters: Mesh[] = [];
     private readonly _hall: NatatoriumBuild;
+    private readonly _lighting: NightControl;
+    private readonly _waterMaterials: WaterPlugin[] = [];
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("pool", _scene);
-        this._buildTank();
+        const lights = new VenueLights();
+        this._buildTank(lights);
         this._buildWater();
         this._buildRopes();
         this._buildBlocks();
-        this.tower = this._buildTower();
+        this.tower = this._buildTower(lights);
         this.shadeCasters.push(this.tower);
-        this._hall = buildNatatorium(_scene);
+        this._hall = buildNatatorium(_scene, lights);
+        this._lighting = lights.build(_scene, "aquatic", (m) => this._add(m));
         for (const m of this._hall.meshes) this._add(m);
         for (const n of this._hall.nodes) this._add(n);
         this.shadeCasters.push(...this._hall.shadeCasters);
@@ -216,12 +257,17 @@ export class Pool {
         this.drawBoard("50m FREESTYLE", "FINAL");
     }
 
+    public setNight(value: number): void {
+        this._lighting(value);
+        for (const material of this._waterMaterials) material.night = value;
+    }
+
     private _add<T extends TransformNode>(m: T): T {
         m.parent = this.root;
         return m;
     }
 
-    private _buildTank(): void {
+    private _buildTank(lights: VenueLights): void {
         const s = this._scene;
         const W = POOL.lanes * POOL.laneWidth + 1;
         const L = POOL.length;
@@ -249,12 +295,13 @@ export class Pool {
         tex.update(true);
         const fm = toonMaterial(s, "poolFloor", { rim: 0, halftone: 0.2 });
         fm.diffuseTexture = tex;
-        new WaterPlugin(fm, false);
+        this._waterMaterials.push(new WaterPlugin(fm, false));
         floor.material = fm;
         this._add(floor);
 
         const g = new GeoBuilder();
-        const wall = hex("#64b7c9");
+        const wall = hex("#198da7");
+        const pearl = hex("#c9fffe");
         const deck = hex(PALETTE.paper);
         const dw = 8;
         const lip = hex("#109797");
@@ -283,6 +330,17 @@ export class Pool {
             g.box(0, y - 0.11, side * (edge - 0.03), L, 0.065, 0.045, navy);
             g.box(0, y - 0.005, side * (edge + 0.48), L + 0.4, 0.021, 0.22, navy);
             g.box(0, y - 0.005, side * (edge + 1.22), L + 0.4, 0.021, 0.12, lip);
+            const lightZ = side * (edge - 0.07);
+            const rim = y - 0.14;
+            // A continuous illuminated gutter with discrete underwater light ports.
+            lights.panel([-end, rim, lightZ], [end, rim, lightZ], [end, rim + 0.07, lightZ], [-end, rim + 0.07, lightZ], pearl);
+            lights.wash([-end, rim, lightZ], [end, rim, lightZ], [end, -0.51, lightZ], [-end, -0.51, lightZ], pearl, 0.48);
+            for (let i = -5; i <= 5; i++) {
+                const lx = i * 4.5;
+                lights.disc([lx, -0.45, lightZ], [0.19, 0, 0], [0, 0.19, 0], pearl);
+                lights.disc([lx, -0.45, lightZ - side * 0.04], [1.65, 0, 0], [0, 1.05, 0], pearl, 0.43);
+                lights.disc([lx, -POOL.depth + 0.04, side * 9.85], [1.45, 0, 0], [0, 0, 2.3], pearl, 0.21);
+            }
             // Two ladder hoops on each side. The rectangular rail feet have
             // matching recesses along the tile margin.
             for (const cx of [-12, 12]) {
@@ -332,7 +390,7 @@ export class Pool {
         water.position.y = POOL.waterY;
         const mat = toonMaterial(s, "waterMat", { color: hex("#0b9fc5"), alpha: 0.49, backFaceCulling: false, rim: 0, halftone: 0.1 });
         mat.emissiveColor = hex("#0cbabe").scale(0.27);
-        new WaterPlugin(mat, true);
+        this._waterMaterials.push(new WaterPlugin(mat, true));
         water.material = mat;
         water.alphaIndex = 10;
         this._add(water);
@@ -343,12 +401,12 @@ export class Pool {
         // a racing lane-line disc: a hub flaring to a finned rim (the fins kill the wake), on the
         // rope's axis (x). Thin-instanced; the shader floats each one on the swell and spins it.
         const g = new GeoBuilder();
-        const seg = 8;
+        const seg = 6;
         const profile: [number, number][] = [
-            [-0.07, 0.039],
+            [-0.071, 0.043],
             [-0.024, 0.078],
             [0.024, 0.078],
-            [0.07, 0.039],
+            [0.071, 0.043],
         ];
         for (const [x, r] of profile) {
             for (let j = 0; j <= seg; j++) {
@@ -364,15 +422,8 @@ export class Pool {
             }
         }
         g.orient((_x, y, z) => [0, y, z]);
-        for (const [end, x] of [
-            [0, profile[0][0]],
-            [profile.length - 1, profile[profile.length - 1][0]],
-        ]) {
-            const c = g.vertex(x, 0, 0);
-            const f = g.indices.length;
-            for (let j = 0; j < seg; j++) g.tri(c, end * (seg + 1) + j, end * (seg + 1) + j + 1);
-            g.orient(() => [Math.sign(x), 0, 0], f);
-        }
+        // Adjacent floats meet at their hubs. End caps are hidden, saving
+        // two fans on each of the 3,200 thin instances.
         const mat = toonMaterial(s, "laneFloat", { color: new Color3(1, 1, 1), gloss: 0.5, glossPower: 30 });
         new RopePlugin(mat);
         const float = g.build("laneFloats", s, mat);
@@ -475,7 +526,7 @@ export class Pool {
      * platforms stepping out to alternate sides, a stair up the back, teal non-slip mats and
      * the podium stripe on the 10 m fascia.
      */
-    private _buildTower(): Mesh {
+    private _buildTower(lights: VenueLights): Mesh {
         const s = this._scene;
         const g = new GeoBuilder();
         const concrete = hex("#efe4cb");
@@ -505,6 +556,8 @@ export class Pool {
             g.tube([back, y + 0.89, outer], [front, y + 0.89, outer], 0.043, steel);
             for (let i = 0; i <= 3; i++) g.cylinder(back + i * (front - back) / 3, y, outer, 0.033, 0.033, y + 0.89, steel);
             g.box(cx + len / 2, y - 0.16, z, 0.04, 0.3, 1.9, hex(PALETTE.butter));
+            const x = cx + len / 2 - 0.06;
+            lights.panel([x, y - 0.37, z - 0.89], [x, y - 0.37, z + 0.89], [x - 0.12, y - 0.37, z + 0.89], [x - 0.12, y - 0.37, z - 0.89], hex("#ffc578"));
             // the arm back to the column
             g.box(X + 0.6, y - 0.16, Z + side * 1.2, 1.2, 0.32, 0.8, concrete);
         }
@@ -515,6 +568,11 @@ export class Pool {
         g.box(c10, topY - 0.52, Z, len10 - 0.2, 0.04, 2.5, under);
         g.box(c10 + 0.15, topY + 0.02, Z, len10 - 0.5, 0.04, 2.3, mat);
         PALETTE.stripe.forEach((c, i) => g.box(edgeX + 0.015, topY - 0.06 - i * 0.085, Z, 0.03, 0.085, 2.6, hex(c)));
+        for (const dir of [-1, 1]) {
+            const side = (dx: number, dy: number): [number, number, number] => [X + dx, topY - dy, dir * 1.31];
+            lights.panel(side(-0.8, 0.06), side(3.3, 0.06), side(3.3, 0.15), side(-0.8, 0.15), hex("#ffc577"));
+            lights.wash(side(-0.8, 0.15), side(3.3, 0.15), side(3.3, 0.48), side(-0.8, 0.48), hex("#f77c30"), 0.57);
+        }
         // Pair of swept concrete brackets shaped like the top half of a wave.
         for (const side of [-1, 1]) {
             const z = Z + 0.76 * side;

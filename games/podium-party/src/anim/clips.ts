@@ -1,5 +1,5 @@
 import { J } from "../characters/rig";
-import { runCycle } from "./locomotion";
+import { rollY, rollZ, runCycle } from "./locomotion";
 import { IK_STRIDE, Pose, type Limb } from "./pose";
 
 /** Parameters shared by every clip of an animator (driven by gameplay code). */
@@ -89,6 +89,38 @@ function torso(o: Pose, spine: number, chest: number, neck: number, head: number
     o.set(J.chest, chest, yaw * 0.6, roll * 0.5);
     o.set(J.neck, neck, headYaw * 0.4);
     o.set(J.head, head, headYaw * 0.6);
+}
+
+const SIDES = ["L", "R"] as const;
+
+/** Keep the last steps moving under a held upper-body pose. Only the ankle
+ * targets crossfade here, so the pose already in the shoulders stays intact. */
+function runningPlant(clip: ClipFn): ClipFn {
+    const feet = new Pose();
+    return (o, t, p, d) => {
+        clip(o, t, p, d);
+        const remaining = 1 - smooth(seg(t, 0.18, 0.39));
+        if (remaining === 0) return;
+        runCycle(feet.reset(), t, p, d);
+        for (let i = 0; i < IK_STRIDE * 2; i++) o.ik[i] += (feet.ik[i] - o.ik[i]) * remaining;
+    };
+}
+
+function platform(o: Pose, t: number, d: BodyDims, load: number): void {
+    const f = smooth(load);
+    const breath = sin(t * 2.55);
+    const lift = 1 - smooth(seg(f, 0, 0.74));
+    const pitch = 0.38 * lift;
+    const brace = smooth(seg(f, 0.75, 1));
+    const sway = 0.003 * breath * lift + 0.002 * brace * sin(t * 28);
+    hipsRest(o, 0, 0.045 * lift - 0.335 * d.legLength * f + sway, 0.025 * lift - 0.125 * f, 0.52 * f - 0.02);
+    torso(o, -0.02 + 0.32 * f, -0.03 + 0.18 * f - 0.018 * breath * lift, 0.09 - 0.38 * f, 0.11 - 0.46 * f, 0.025 * breath * lift);
+    const arc = sin(f * Math.PI);
+    const swing = 3.07 - 4.41 * smooth(seg(f, 0, 0.92)) + 0.08 * brace;
+    for (const sd of SIDES) {
+        arm(o, sd, swing, 0.32 + 0.41 * arc, 0.055 + 0.14 * f + 0.24 * arc, 0.09 * arc, 0.12 * arc);
+        o.setIK(sd === "L" ? "legL" : "legR", 1, sideSign(sd) * d.hipX * 0.89, rollY(pitch), 0.016 + rollZ(pitch), 1, pitch);
+    }
 }
 
 /** Plants both feet on the ground (ankle height) at a stance width. */
@@ -417,7 +449,7 @@ export const CLIPS = {
     /** Javelin throw sequence (one-shot). p.aux = release angle bias. */
     javelinThrow: {
         duration: 1.5,
-        fn: keyed([
+        fn: runningPlant(keyed([
             {
                 t: 0,
                 k: (o, d) => {
@@ -425,8 +457,8 @@ export const CLIPS = {
                     torso(o, -0.2, -0.1, 0, 0.05, -0.7, 0.9);
                     o.setIK("armR", 1, -d.shoulderX - 0.18, d.shoulderY + 0.04, -0.42);
                     arm(o, "L", 1.4, 0.3, 0.3);
-                    leg(o, "L", 0.5, 0.15, -0.1);
-                    leg(o, "R", -0.3, 0.4, 0.2);
+                    o.setIK("legL", 1, d.hipX * 1.3, 0.164, 0.24, 1, -0.25);
+                    o.setIK("legR", 1, -d.hipX, rollY(0.28), -0.17, 1, 0.28);
                 },
             },
             {
@@ -436,8 +468,8 @@ export const CLIPS = {
                     torso(o, -0.35, -0.15, 0.05, 0.1, -0.85, 1.0);
                     o.setIK("armR", 1, -d.shoulderX - 0.22, d.shoulderY - 0.02, -0.48);
                     arm(o, "L", 1.6, 0.4, 0.2);
-                    leg(o, "L", 0.75, 0.1, -0.15);
-                    leg(o, "R", -0.15, 0.7, 0.3);
+                    o.setIK("legL", 1, d.hipX * 1.4, 0.104, 0.133);
+                    o.setIK("legR", 1, -d.hipX, rollY(0.44), -0.145, 1, 0.44);
                 },
             },
             {
@@ -447,8 +479,9 @@ export const CLIPS = {
                     torso(o, 0.15, 0.1, -0.1, -0.15, 0.3, 0.0);
                     o.setIK("armR", 1, -d.shoulderX * 0.5, d.shoulderY + 0.42, 0.18);
                     arm(o, "L", 0.2, 0.6, 1.2);
-                    leg(o, "L", 0.55, 0.15, -0.1);
-                    leg(o, "R", -0.4, 0.6, 0.3);
+                    // The judge sees the shoe 25 cm ahead of the athlete.
+                    o.setIK("legL", 1, d.hipX * 1.4, 0.101, 0.077);
+                    o.setIK("legR", 1, -d.hipX, rollY(0.8), -0.097, 1, 0.8);
                 },
             },
             {
@@ -458,116 +491,94 @@ export const CLIPS = {
                     torso(o, 0.45, 0.25, -0.2, -0.2, 0.6, -0.3);
                     o.setIK("armR", 1, d.shoulderX * 0.2, d.shoulderY - 0.3, 0.38);
                     arm(o, "L", -0.4, 0.5, 1.0);
-                    leg(o, "L", 0.3, 0.3, 0);
-                    leg(o, "R", 0.2, 1.1, 0.4);
+                    o.setIK("legL", 1, d.hipX * 1.4, 0.101, 0.077);
+                    o.setIK("legR", 1, -d.hipX * 1.74, 0.303, -0.097, 1, 0.94);
                 },
             },
             {
                 t: 0.95,
                 k: (o, d) => {
-                    hipsRest(o, 0, -0.06, 0.22, 0.2, 0.2);
+                    hipsRest(o, 0, -0.088, 0.09, 0.2, 0.2);
                     torso(o, 0.25, 0.1, -0.1, -0.25, 0.2, -0.1);
                     arm(o, "R", 0.5, 0.2, 0.5);
                     arm(o, "L", -0.2, 0.3, 0.6);
-                    o.setIK("legL", 1, d.hipX * 1.4, 0.1, 0.05);
-                    o.setIK("legR", 1, -d.hipX * 1.2, 0.1, 0.35);
+                    o.setIK("legL", 1, d.hipX * 1.4, rollY(0.55), -0.061, 1, 0.55);
+                    o.setIK("legR", 1, -d.hipX * 1.2, 0.101, 0.073);
                 },
             },
             {
                 t: 1.5,
                 k: (o, d) => {
-                    hipsRest(o, 0, -0.03, 0.22, 0.05, 0.1);
+                    hipsRest(o, 0, -0.037, 0, 0.05, 0.1);
                     torso(o, 0.1, 0.0, -0.1, -0.2, 0, 0);
                     arm(o, "R", 0.2, 0.15, 0.4);
                     arm(o, "L", 0.1, 0.15, 0.4);
-                    o.setIK("legL", 1, d.hipX * 1.3, 0.1, 0.05);
-                    o.setIK("legR", 1, -d.hipX * 1.2, 0.1, 0.35);
+                    o.setIK("legL", 1, d.hipX * 1.3, 0.101, -0.121);
+                    o.setIK("legR", 1, -d.hipX * 1.2, 0.101, 0.073);
                 },
             },
-        ]),
+        ])),
     },
 
-    /**
-     * Hammer spin: arms extended holding the handle. p.aux = hammer angle relative to the body
-     * facing (radians), p.speed = spin intensity (more lean back when faster).
-     */
+    /** One planted pivot and one sweeping foot. The second foot is stationary
+     * in field space during support even while the whole skeleton turns. */
     hammerSpin: {
         loop: true,
         fn: (o, _t, p, d) => {
-            const a = p.aux;
             const k = clamp01(p.speed);
-            const reach = d.armLength * 0.92 + 0.05;
-            // handle position on a tilted circle in front of the body
-            const lowPoint = cos(a);
-            const hx = sin(a) * reach * 0.85;
-            const hz = 0.12 + max(0.05, cos(a)) * reach * 0.8;
-            const hy = d.shoulderY - 0.25 - 0.18 * lowPoint * (0.6 + 0.4 * k);
-            o.setIK("armL", 1, hx + 0.03, hy, hz);
-            o.setIK("armR", 1, hx - 0.03, hy, hz);
-            // footwork, once per turn (p.phase = turns): the left foot is the pivot, back on its
-            // heel for the first half and up on the ball for the second; the right foot is down
-            // for the double support, then lifts and sweeps round the left before it lands again
-            const ph = ((p.phase % 1) + 1) % 1;
-            const sw = ph > 0.42 ? (ph - 0.42) / 0.58 : 0;
-            const lift = sin(sw * Math.PI);
-            const ball = smooth(seg(ph, 0.4, 0.55)) * (1 - smooth(seg(ph, 0.9, 1)));
-            const drop = 0.04 * k * (1 - lift);
-            hipsRest(o, 0, -0.08 - 0.06 * k - drop, -0.04 * k, -0.12 * k, sin(a) * 0.15 + 0.12 * lift, 0);
-            torso(o, -0.08 - 0.08 * k, 0.04, -0.05, 0.0, sin(a) * 0.35, sin(a) * 0.25, -sin(a) * 0.1);
-            o.setIK("legL", 1, d.hipX * 1.4, 0.1 + 0.045 * ball, 0.02, 1, -0.28 * (1 - ball) * (1 - lift) + 0.5 * ball);
-            o.setIK("legR", 1, -d.hipX * (1.5 - 0.35 * lift), 0.1 + (0.12 + 0.08 * k) * lift, -0.02 - 0.16 * lift * cos(sw * Math.PI * 0.5), 1, 0.35 * lift);
+            const phase = p.phase - 0.25;
+            const turn = phase - Math.floor(phase);
+            const theta = turn * TAU;
+            const low = cos(theta);
+            const sweep = seg(turn, 0.135, 0.865);
+            const pivot = sin(sweep * Math.PI);
+            const flight = pivot * pivot * smooth(seg(k, 0, 0.33));
+            const shift = 0.5 - 0.5 * cos(theta - 0.26);
+            const tilt = -0.09 - 0.18 * k + 0.085 * low;
+            const leftPitch = 0.42 * flight;
+            const rightPitch = 0.61 * flight;
+            const spread = d.hipX * 2.94;
+            const x = -spread * 0.5 + 0.073 * flight;
+            const y = -0.065 - (0.12 + 0.042 * low) * k - 0.021 * low;
+            const z = -0.04 * k + 0.038 * sin(theta);
+            hipsRest(o, x, y, z, tilt, 0.23 * sin(theta + 0.71), -0.065 * flight);
+            torso(o, -0.034 + low * 0.05, 0.025, 0.055, 0.08 - 0.035 * low, -0.3 * sin(theta), -0.19 * k, -0.11 * k * sin(theta));
+            o.setIK("legL", 1, 0, rollY(leftPitch), rollZ(leftPitch), 1, leftPitch);
+            // Slide the free foot out and behind while lifted. Blend out the
+            // counter-rotation before either ankle could cross the pivot.
+            const peel = smooth(seg(pivot, 0, 0.52));
+            const plant = 1 - peel;
+            const rx = -spread * (cos(theta) * plant + (0.76 + 0.38 * pivot) * peel);
+            const rz = spread * sin(theta) * plant + 0.155 * peel * cos(sweep * Math.PI);
+            o.setIK("legR", 1, rx, rollY(rightPitch) + 0.125 * flight, rz, 1, rightPitch);
+            const mid = x + 0.078 * sin(theta - 0.25);
+            const hy = d.shoulderY + y - 0.147 * low + 0.026 * shift;
+            const hz = z + 0.305 + 0.26 * tilt;
+            o.setIK("armL", 1, mid + 0.033, hy + 0.015, hz);
+            o.setIK("armR", 1, mid - 0.033, hy - 0.015, hz);
         },
     },
 
-    /** Hammer release & follow-through (one-shot). */
+    /** Let the momentum carry through one big crossing step before the athlete
+     * catches their balance and turns to see the mark. */
     hammerRelease: {
-        duration: 1.2,
-        fn: keyed([
-            {
-                t: 0,
-                k: (o, d) => {
-                    hipsRest(o, 0, -0.12, 0, -0.15, 0);
-                    torso(o, -0.15, 0.05, -0.05, 0);
-                    o.setIK("armL", 1, 0.02, d.shoulderY - 0.45, 0.45);
-                    o.setIK("armR", 1, -0.02, d.shoulderY - 0.45, 0.45);
-                    // both feet down, wide: the left heel digs in to brace the block
-                    o.setIK("legL", 1, d.hipX * 1.55, 0.1, 0.04, 1, -0.12);
-                    o.setIK("legR", 1, -d.hipX * 1.55, 0.1, -0.04);
-                },
-            },
-            {
-                t: 0.25,
-                k: (o, d) => {
-                    hipsRest(o, 0, 0.02, 0, -0.25, 0.4);
-                    torso(o, -0.35, -0.2, 0.15, 0.25, 0.5, 0.6);
-                    o.setIK("armL", 1, 0.25, d.shoulderY + 0.4, 0.25);
-                    o.setIK("armR", 1, 0.15, d.shoulderY + 0.4, 0.25);
-                    // the release: a straight left leg braced on its heel, the right foot driving
-                    // round on the ball
-                    o.setIK("legL", 1, d.hipX * 1.55, 0.1, 0.04, 1, -0.16);
-                    o.setIK("legR", 1, -d.hipX * 1.4, 0.15, -0.06, 1, 0.6);
-                },
-            },
-            {
-                t: 0.6,
-                k: (o, d) => {
-                    hipsRest(o, 0, -0.02, 0, -0.05, 0.9);
-                    torso(o, 0.0, 0.0, -0.05, -0.05, 0.4, -0.9);
-                    arm(o, "L", 0.6, 0.6, 0.4);
-                    arm(o, "R", 0.4, 0.5, 0.4);
-                    o.setIK("legL", 1, d.hipX * 1.2, 0.1, 0.12);
-                    o.setIK("legR", 1, -d.hipX * 1.6, 0.1, -0.1);
-                },
-            },
-            {
-                t: 1.2,
-                k: (o, d) => {
-                    stand(o, d, null as any);
-                    o.set(J.hips, 0, 0.6, 0);
-                    torso(o, 0.05, 0, 0, -0.05, 0.2, -0.6);
-                },
-            },
-        ]),
+        duration: 1.45,
+        fn: (o, t, _p, d) => {
+            const snap = smooth(seg(t, 0, 0.2));
+            const land = smooth(seg(t, 0.12, 0.37));
+            const settle = smooth(seg(t, 0.34, 1.16));
+            const load = sin(Math.PI * seg(t, 0.18, 0.67));
+            const turn = snap - 0.57 * settle;
+            const lift = sin(Math.PI * seg(t, 0.28, 0.71));
+            hipsRest(o, -0.06 - 0.116 * land + 0.035 * settle, -0.07 - 0.095 * load, 0.025 + 0.075 * land, -0.24 + 0.27 * land + 0.18 * load, -1.03 * turn, 0.12 * load);
+            torso(o, -0.085 + 0.31 * load, 0.045, 0.12 - 0.22 * load, -0.15, -0.74 * turn, -0.47 + 0.36 * snap - 0.76 * settle, 0.13 * snap);
+            arm(o, "L", 2.23 - 1.18 * land - 0.93 * settle, 0.2 + 1.15 * snap - 0.97 * settle, 0.1 + 0.24 * settle);
+            arm(o, "R", 2.01 - 1.86 * snap - 0.38 * land + 0.35 * settle, 0.25 + 0.91 * snap - 0.92 * settle, 0.24 + 0.16 * settle);
+            const leftPitch = 0.38 * (1 - land) + 0.66 * lift;
+            const rightPitch = 0.58 * (1 - land);
+            o.setIK("legL", 1, 0.04 * settle, rollY(leftPitch) + 0.12 * lift, 0.17 * lift + 0.08 * settle, 1, leftPitch);
+            o.setIK("legR", 1, -0.263 - 0.022 * snap, rollY(rightPitch) + 0.13 * (1 - land), -0.06 + 0.16 * land, 1, rightPitch);
+        },
     },
 
     /** The flip is a tight somersault. The root supplies the rotation about the hips. */
@@ -646,9 +657,10 @@ export const CLIPS = {
         loop: true,
         fn: (o, t, p, d) => {
             const f = smooth(p.amount);
-            const br = sin(t * 2.2) * 0.008;
-            hipsRest(o, 0, -0.02, 0, 0, -0.1);
-            torso(o, 0.0, -0.03 - br, 0.05, 0.08, 0.15, 1.2, 0.04);
+            const br = sin(t * 2.2) * 0.014 * (1 - 0.8 * f);
+            const shift = 1 - f;
+            hipsRest(o, 0.019 * f, -0.052 + 0.023 * f + br, -0.015 * shift, 0.035 * shift, -0.1 + 0.15 * shift);
+            torso(o, 0.022 * shift, -0.03 - br, 0.006 + 0.044 * f, 0.04 + 0.04 * f, 0.15 + 0.13 * shift, 1.17 - 0.58 * shift, 0.04 - 0.08 * shift);
             // bow hand at shoulder height straight out to the left (+X = toward the target)
             const bowX = d.shoulderX + d.armLength * 0.98;
             o.setIK("armL", 1, bowX, d.shoulderY + 0.03 + p.aux, 0.04);
@@ -660,66 +672,33 @@ export const CLIPS = {
         },
     },
 
-    /** Victory jump with fists in the air (loop). */
+    /** A springy alternating fist pump. The flight is a parabola; the heels
+     * come down after the toes, followed by the compressing knees and hips. */
     celebrateJump: {
         loop: true,
-        fn: keyed(
-            [
-                {
-                    t: 0,
-                    k: (o, d) => {
-                        hipsRest(o, 0, -0.16, 0, 0.25);
-                        torso(o, 0.2, 0.1, -0.2, -0.1);
-                        arm(o, "L", 0.3, 0.4, 1.4);
-                        arm(o, "R", 0.3, 0.4, 1.4);
-                        plantFeet(o, d);
-                    },
-                },
-                {
-                    t: 0.22,
-                    k: (o) => {
-                        hipsRest(o, 0, 0.32, 0, -0.1);
-                        torso(o, -0.1, -0.1, 0.1, 0.15);
-                        arm(o, "L", 2.9, 0.35, 0.3);
-                        arm(o, "R", 2.9, 0.35, 0.3);
-                        leg(o, "L", 0.3, 1.2, 0.4, 0.1);
-                        leg(o, "R", 0.1, 0.9, 0.4, 0.1);
-                    },
-                },
-                {
-                    t: 0.42,
-                    k: (o) => {
-                        hipsRest(o, 0, 0.22, 0, -0.05);
-                        torso(o, -0.05, -0.05, 0.1, 0.1);
-                        arm(o, "L", 2.7, 0.45, 0.6);
-                        arm(o, "R", 2.7, 0.45, 0.6);
-                        leg(o, "L", 0.1, 0.4, 0.4);
-                        leg(o, "R", 0.1, 0.4, 0.4);
-                    },
-                },
-                {
-                    t: 0.62,
-                    k: (o, d) => {
-                        hipsRest(o, 0, -0.14, 0, 0.2);
-                        torso(o, 0.15, 0.1, -0.15, -0.05);
-                        arm(o, "L", 0.6, 0.5, 1.3);
-                        arm(o, "R", 0.6, 0.5, 1.3);
-                        plantFeet(o, d);
-                    },
-                },
-                {
-                    t: 0.9,
-                    k: (o, d) => {
-                        hipsRest(o, 0, -0.16, 0, 0.25);
-                        torso(o, 0.2, 0.1, -0.2, -0.1);
-                        arm(o, "L", 0.3, 0.4, 1.4);
-                        arm(o, "R", 0.3, 0.4, 1.4);
-                        plantFeet(o, d);
-                    },
-                },
-            ],
-            true
-        ),
+        fn: (o, t, _p, d) => {
+            const cycle = t / 1.03;
+            const n = Math.floor(cycle);
+            const u = cycle - n;
+            const side = n % 2 ? 1 : -1;
+            const air = seg(u, 0.19, 0.754);
+            const hop = 4 * air * (1 - air);
+            const load = smooth(seg(u, 0.725, 0.862)) * (1 - smooth(seg(u, 0.862, 1))) + sin(Math.PI * seg(u, 0, 0.171)) * 0.36;
+            const thrust = smooth(seg(u, 0.09, 0.24)) * (1 - smooth(seg(u, 0.704, 0.83)));
+            const up = smooth(seg(u, 0.083, 0.312)) * (1 - smooth(seg(u, 0.631, 0.89)));
+            const kick = sin(Math.PI * air);
+            const y = -0.118 - 0.082 * load + 0.138 * thrust + 0.395 * hop;
+            hipsRest(o, 0.034 * side * kick, y, -0.03 * load, 0.09 + 0.17 * load - 0.17 * thrust, 0.29 * side * kick, -0.08 * side * kick);
+            torso(o, 0.11 + 0.16 * load - 0.22 * up, 0.08 - 0.14 * up, -0.08 + 0.09 * up, -0.12 + 0.035 * up, -0.61 * side * kick, 0.28 * side * kick, 0.19 * side * kick);
+            for (const sd of SIDES) {
+                const sign = sideSign(sd);
+                const fist = side === sign;
+                arm(o, sd, 0.37 + (fist ? 1.83 : 0.28) * up - 0.22 * load, 0.23 + (fist ? 0.08 : 0.24) * up, 1.48 - (fist ? 1.29 : 0.26) * up, (fist ? 1.03 : 0.6) * up, -0.22 * up);
+                const pitch = 0.36 * thrust + (fist ? 0.47 : 0.13) * kick;
+                const heel = (fist ? 0.184 : 0.247) * kick;
+                o.setIK(sd === "L" ? "legL" : "legR", 1, sign * (1.42 * d.hipX + 0.043 * kick), rollY(pitch) + 0.395 * hop + heel, rollZ(pitch) + (fist ? -0.2 : 0.13) * kick, 1, pitch);
+            }
+        },
     },
 
     /** Arms out "aeroplane" celebration, banking side to side. */
@@ -929,64 +908,58 @@ export const CLIPS = {
         },
     },
 
-    /** Watching a throw fly, hand shading the eyes. */
+    /** Watch the mark, shielding the eyes, and rock onto the front foot. */
     watch: {
         loop: true,
         fn: (o, t, _p, d) => {
-            hipsRest(o, 0, -0.02, 0, 0.05);
-            torso(o, 0.08, 0.02, -0.05, -0.15 + 0.03 * sin(t * 1.5), 0, 0);
-            o.setIK("armR", 1, -0.08, d.shoulderY + 0.36, 0.25);
-            arm(o, "L", 0.1, 0.2, 0.4);
-            plantFeet(o, d, 1, 0.12, -0.05, 1.4);
+            const lift = smooth(seg(t, 0, 0.55));
+            const look = sin(t * 1.5);
+            const lean = 0.5 - 0.5 * cos(t * 2.2);
+            hipsRest(o, 0.028 * lean, -0.046 + 0.016 * lean, 0.053 * lean, 0.086, 0.12);
+            torso(o, 0.057, 0.036, -0.081, -0.185 + 0.046 * look, 0.09 * look, -0.12 + 0.225 * look, -0.083);
+            arm(o, "R", 0.52, 0.31, 1.18);
+            o.setIK("armR", lift, -0.106, d.shoulderY + 0.257, 0.302 + 0.027 * lean);
+            arm(o, "L", -0.18 - 0.17 * lean, 0.28, 0.61);
+            o.setIK("legL", 1, d.hipX * 1.29, 0.101, 0.132);
+            o.setIK("legR", 1, -d.hipX * 1.29, rollY(0.31 * lean), -0.083 + rollZ(0.31 * lean), 1, 0.31 * lean);
         },
     },
 
-    /** Platform diver at the edge: up on the toes, arms stretched overhead, settling. */
+    /** Balance on the same two points throughout the set and loading phases. */
     platformStand: {
         loop: true,
-        fn: (o, t, _p, d) => {
-            const br = sin(t * 2.1);
-            hipsRest(o, 0, 0.03 + 0.004 * br, 0, -0.02);
-            torso(o, -0.03, -0.04 - 0.012 * br, 0.04, 0.06);
-            arm(o, "L", 2.95, 0.12 + 0.02 * br, 0.05);
-            arm(o, "R", 2.95, 0.12 + 0.02 * br, 0.05);
-            o.setIK("legL", 1, d.hipX * 0.7, 0.155, 0.02, 1, 0.45);
-            o.setIK("legR", 1, -d.hipX * 0.7, 0.155, 0.02, 1, 0.45);
-        },
+        fn: (o, t, _p, d) => platform(o, t, d, 0),
     },
 
-    /** Loading the spring: amount 0 = tall, 1 = deep crouch with the arms swung back. */
     platformSpring: {
+        loop: true,
+        fn: (o, t, p, d) => platform(o, t, d, p.amount),
+    },
+
+    /** The diver rolls about a fixed centre. As the knees come up in front, the
+     * pelvis moves back under the shoulders to keep the mass over that centre. */
+    diveAir: {
         loop: true,
         fn: (o, t, p, d) => {
             const f = smooth(p.amount);
-            const tremble = sin(t * 31) * 0.01 * f;
-            hipsRest(o, 0, 0.03 - d.legLength * 0.4 * f, -0.08 * f, 0.5 * f);
-            torso(o, 0.3 * f, 0.2 * f, -0.3 * f, -0.25 * f + tremble);
-            const sw = 2.95 - 3.7 * f;
-            arm(o, "L", sw, 0.12 + 0.1 * f, 0.05 + 0.25 * f);
-            arm(o, "R", sw, 0.12 + 0.1 * f, 0.05 + 0.25 * f);
-            o.setIK("legL", 1, d.hipX * 0.7, 0.155 - 0.055 * f, 0.02 - 0.05 * f, 1, 0.45 * (1 - f));
-            o.setIK("legR", 1, -d.hipX * 0.7, 0.155 - 0.055 * f, 0.02 - 0.05 * f, 1, 0.45 * (1 - f));
-        },
-    },
-
-    /**
-     * Platform dive in flight. amount = tuck (0 = long and straight, arms overhead, toes
-     * pointed; 1 = a tight ball, hands on the shins). The somersault itself is the root's.
-     */
-    diveAir: {
-        loop: true,
-        fn: (o, t, p, _d) => {
-            const f = smooth(p.amount);
-            const flutter = sin(t * 9) * 0.02 * (1 - f);
-            hipsRest(o, 0, 0, 0, 0);
-            torso(o, 0.42 * f - 0.05 * (1 - f), 0.35 * f, 0.3 * f, 0.25 * f + flutter);
-            // straight: arms overhead, hands together; tucked: arms wrapped round the shins
-            arm(o, "L", Math.PI * (1 - f) + 1.05 * f, -0.04 * (1 - f) + 0.22 * f, 1.45 * f, 0, 0.2 * (1 - f));
-            arm(o, "R", Math.PI * (1 - f) + 1.05 * f, -0.04 * (1 - f) + 0.22 * f, 1.45 * f, 0, 0.2 * (1 - f));
-            leg(o, "L", 2.2 * f, 2.35 * f, 0.9 - 0.3 * f, 0.03 * f);
-            leg(o, "R", 2.2 * f, 2.35 * f, 0.9 - 0.3 * f, 0.03 * f);
+            const reach = 1 - f;
+            const twist = p.aux * reach;
+            const launch = 1 - smooth(seg(t, 0.015, 0.19));
+            const swing = smooth(seg(t, 0, 0.155));
+            const pull = smooth(seg(f, 0.56, 0.99));
+            const tuck = -0.17 * f * d.legLength;
+            hipsRest(o, 0, -0.035 * f, tuck, 0.03 * f, -0.17 * twist);
+            torso(o, 0.31 * f - 0.13 * launch, 0.23 * f - 0.07 * launch, 0.22 * f - 0.08 * launch, 0.15 * f + 0.045 * reach, 0.45 * twist, -0.19 * twist, -0.14 * twist);
+            for (const sd of SIDES) {
+                const side = sideSign(sd);
+                // One arm folds across the torso when turning; the other stays long.
+                const cross = max(0, twist * side);
+                const spread = max(0, -twist * side);
+                const drive = (0.55 + 2.57 * swing) * reach + 0.9 * f;
+                arm(o, sd, drive - 1.99 * cross - 0.42 * spread, 0.31 + 0.35 * launch + 0.68 * spread - 0.34 * cross, 0.045 + 0.32 * f + 1.13 * cross, -0.6 * cross);
+                o.setIK(sd === "L" ? "armL" : "armR", pull, side * d.hipX * 1.73, d.legLength * 1.03, tuck + d.legLength * 0.345, -1);
+                leg(o, sd, 2.18 * f + 0.065 * launch, 2.37 * f + 0.21 * launch, 1.22 - 0.39 * f - 0.15 * launch, 0.055 * f);
+            }
         },
     },
 
@@ -1018,39 +991,22 @@ export const CLIPS = {
         },
     },
 
-    /** Weightlifting-free "flex & roar" for big moments (one shot). */
+    /** A sharp two-fist pull with a held chest lift, then a soft exhale. */
     roar: {
-        duration: 1.6,
-        fn: keyed([
-            {
-                t: 0,
-                k: (o, d) => stand(o, d, null as any),
-            },
-            {
-                t: 0.35,
-                k: (o, d) => {
-                    hipsRest(o, 0, -0.12, 0, 0.1);
-                    torso(o, -0.2, -0.15, 0.15, 0.2);
-                    arm(o, "L", 0.2, 1.1, 1.8, -0.3, 0.2);
-                    arm(o, "R", 0.2, 1.1, 1.8, -0.3, 0.2);
-                    plantFeet(o, d, 1, 0, 0, 1.7);
-                },
-            },
-            {
-                t: 1.2,
-                k: (o, d) => {
-                    hipsRest(o, 0, -0.14, 0, 0.12);
-                    torso(o, -0.25, -0.15, 0.2, 0.25);
-                    arm(o, "L", 0.25, 1.2, 1.9, -0.3, 0.2);
-                    arm(o, "R", 0.25, 1.2, 1.9, -0.3, 0.2);
-                    plantFeet(o, d, 1, 0, 0, 1.7);
-                },
-            },
-            {
-                t: 1.6,
-                k: (o, d) => stand(o, d, null as any),
-            },
-        ]),
+        duration: 1.75,
+        fn: (o, t, _p, d) => {
+            const gather = sin(Math.PI * seg(t, 0, 0.46));
+            const hit = smooth(seg(t, 0.205, 0.47)) * (1 - smooth(seg(t, 1.06, 1.75)));
+            const recoil = sin(Math.PI * seg(t, 0.53, 0.9));
+            const shake = sin(39 * t) * 0.028 * hit;
+            hipsRest(o, 0.023 * recoil, -0.04 - 0.124 * gather - 0.072 * hit, 0, 0.214 * gather - 0.1 * hit, 0.2 * gather - 0.22 * hit);
+            torso(o, 0.25 * gather - 0.183 * hit, -0.13 * hit, -0.089 * gather + 0.11 * hit, -0.12 * hit + 0.15 * recoil, 0.26 * hit, 0.12 * hit, 0.037 * hit);
+            for (const sd of SIDES) {
+                const sign = sideSign(sd);
+                arm(o, sd, 0.12 + 1.11 * gather - 0.41 * hit + shake, 0.24 + 0.41 * gather + 0.83 * hit, 0.38 + 1.53 * gather + 1.07 * hit - 0.13 * recoil, 0.19 * hit, -0.22 * hit);
+                o.setIK(sd === "L" ? "legL" : "legR", 1, sign * d.hipX * 1.71, 0.101, sign * 0.07);
+            }
+        },
     },
 } satisfies Record<string, Clip>;
 

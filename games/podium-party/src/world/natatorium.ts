@@ -1,15 +1,16 @@
 import { Color3, DynamicTexture, Mesh, StandardMaterial, TransformNode, type Scene } from "../engine/babylon";
 import { PALETTE, INK_WEIGHT } from "../engine/look";
 import { ClothWave } from "../engine/wave";
+import type { VenueLights } from "./venueLights";
 import { Palms } from "./palms";
 import { toonMaterial } from "../engine/toon";
 import { NATIONS, drawFlag } from "../game/nations";
 import type { Seat } from "./crowd";
-import { GeoBuilder, hex, mixColor } from "./geo";
-import { FONT_DISPLAY, gamesSun, paperFill, stripe as paintStripe } from "./paint";
+import { GeoBuilder, hex, mixColor, type Point3 } from "./geo";
+import { FONT_DISPLAY, gamesSun, aquaticsMural, stripe as paintStripe } from "./paint";
 
 /**
- * The aquatics hall: a 1970s natatorium. A folded-plate concrete roof spans the pool with glazed
+ * The aquatics hall: a 1970s natatorium. A vaulted timber roof spans the pool with glazed
  * skylight slots along every ridge; the long walls are clerestory glass between deep concrete
  * fins, so the afternoon sun pours in as long printed stripes across the deck, the bleachers and
  * the water (all baked into the sun shade). Strings of nation flags cross the hall, dish lamps
@@ -50,13 +51,15 @@ const C = {
     teal: hex(PALETTE.teal),
 };
 
-export function buildNatatorium(scene: Scene): NatatoriumBuild {
+export function buildNatatorium(scene: Scene, lights: VenueLights): NatatoriumBuild {
     const meshes: Mesh[] = [];
     const nodes: TransformNode[] = [];
     const casters: Mesh[] = [];
     const seats: Seat[] = [];
     const { x: HX, z: HZ, baseTop, ringBottom, valleyY, ridgeY, period, slot } = HALL;
     const stripe = PALETTE.stripe.map(hex);
+    const mint = hex("#76fffe"), gold = hex("#ffb859"), pearl = hex("#fff6ce");
+    const sea = hex("#146382"), navy = hex("#143665"), wood = hex("#c2724c");
 
     // ---------------------------------------------------------------- bleachers
     {
@@ -85,8 +88,12 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
                     if (aisles.some((a) => Math.abs(x - a) < 0.75)) continue;
                     const sz = z + side * 0.46;
                     // bucket seats in the band colour
-                    seatG.box(x, y + 0.2, sz, 0.48, 0.06, 0.42, stripe[band]);
-                    seatG.box(x, y + 0.42, sz + side * 0.22, 0.48, 0.42, 0.06, mixColor(stripe[band], C.ink, 0.12));
+                    const base = seatG.vertexCount;
+                    for (const [h, distance, width] of [[0, 0, 0.14], [0.21, -0.22, 0.24], [0.21, 0.21, 0.24], [0.66, 0.25, 0.21]]) {
+                        const k = seatG.vertex(x - width, y + h, sz + side * distance, stripe[band]);
+                        seatG.vertex(x + width, y + h, sz + side * distance, stripe[band]);
+                        if (k > base) seatG.quad(k - 2, k - 1, k + 1, k);
+                    }
                     if (rnd() > 0.8) continue;
                     seats.push({ x, y: y + 0.02, z: sz, yaw: side > 0 ? Math.PI : 0, band });
                 }
@@ -113,7 +120,7 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         m.metadata = { noAO: true, inkWeight: 0.01, clutter: true };
         meshes.push(m);
         casters.push(m);
-        const sm = seatG.build("hallSeats", scene, toonMaterial(scene, "hallSeat", { rim: 0.02 }), { flat: true });
+        const sm = seatG.build("hallSeats", scene, toonMaterial(scene, "hallSeat", { rim: 0.02, backFaceCulling: false }));
         sm.metadata = { noInk: true };
         meshes.push(sm);
     }
@@ -141,30 +148,50 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             g.box(0, (ringBottom + valleyY) / 2, z, 2 * HX + 1, valleyY - ringBottom, 1.1, C.concrete);
             g.box(0, ringBottom + 0.18, z - side * 0.56, 2 * HX, 0.36, 0.1, C.teal);
             g.box(0, ringBottom + 0.57, z - side * 0.56, 2 * HX, 0.22, 0.1, stripe[2]);
-            // mullions and transoms: their own mesh, inked as a hairline (busy behind a diver)
-            // pale frames close to the sky's value, so a diver in the tuck is never read against a grid
-            for (let x = -HX + 4.4; x < HX; x += period) mull.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.mullion);
-            mull.box(0, 18.9, z, 2 * HX, 0.14, 0.24, C.mullion);
-            // deep concrete fins outside the glass, on the valley lines
-            for (let k = 0; k <= Math.round((2 * HX) / period); k++) {
+            // Horseshoe windows over the terrace. A recessed row of timber blinds
+            // frames the garden without laying a grid across the flight of a diver.
+            const innerZ = side * (HZ - 0.28);
+            const face = side * (HZ - 0.86);
+            const bays = Math.round(2 * HX / period);
+            for (let k = 0; k <= bays; k++) {
                 const x = -HX + k * period;
-                g.box(x, valleyY / 2, z + side * 0.9, 0.7, valleyY, 1.6, C.concrete);
+                g.box(x, valleyY * 0.5, innerZ, 0.89, valleyY, 1.42, C.concrete);
+                g.box(x, 13.4, face - side * 0.22, 0.6, 7.6, 0.18, sea);
+                g.box(x, 16.87, face - side * 0.34, 1.23, 0.42, 0.44, wood);
+                g.box(x, 17.12, face - side * 0.35, 1.46, 0.14, 0.54, C.concrete);
+                const line = (dx: number, y: number): Point3 => [x + dx, y, face - side * 0.34];
+                lights.panel(line(-0.083, 9.61), line(0.083, 9.61), line(0.083, 16.8), line(-0.083, 16.8), mint);
+                if (k === bays) continue;
+                const center = x + period * 0.5;
+                const arc = (i: number, r: number, d: number): Point3 => {
+                    const a = Math.PI * i / 16;
+                    return [center - Math.cos(a) * r, 17.2 + Math.sin(a) * r, face - side * d];
+                };
+                for (let i = 0; i < 16; i++) {
+                    const a = arc(i, 4.4, 0);
+                    const b = arc(i + 1, 4.4, 0);
+                    const lintel = k % 2 ? navy : sea;
+                    const start = g.indices.length;
+                    g.quad(g.vertex(...a, lintel), g.vertex(...b, lintel), g.vertex(b[0], 21.9, b[2], sea), g.vertex(a[0], 21.9, a[2], sea));
+                    g.orient(() => [0, 0, -side], start);
+                    g.tube(arc(i, 4.07, 0), arc(i + 1, 4.07, 0), 0.42, C.concrete, 0.42, 5);
+                    lights.panel(arc(i, 3.8, 0.44), arc(i + 1, 3.8, 0.44), arc(i + 1, 3.94, 0.44), arc(i, 3.94, 0.44), gold);
+                    lights.wash(arc(i, 3.94, 0.45), arc(i + 1, 3.94, 0.45), arc(i + 1, 4.5, 0.45), arc(i, 4.5, 0.45), gold, 0.44);
+                    if (i % 4 === 2) mull.tube([center, 17.2, innerZ], arc(i, 3.78, 0), 0.043, C.mullion, 0.043, 4);
+                }
             }
-            // gable infills between the zigzag roof and the ring beam
-            for (let k = 0; k < Math.round((2 * HX) / period); k++) {
-                const xv0 = -HX + k * period;
-                const xr = xv0 + period / 2;
-                const xv1 = xv0 + period;
-                const a = g.vertex(xv0, valleyY, z);
-                const b = g.vertex(xr - slot, ridgeY - (slot / (period / 2)) * (ridgeY - valleyY), z);
-                const c = g.vertex(xr - slot, valleyY, z);
-                const d = g.vertex(xr + slot, ridgeY - (slot / (period / 2)) * (ridgeY - valleyY), z);
-                const e = g.vertex(xv1, valleyY, z);
-                const f = g.vertex(xr + slot, valleyY, z);
-                g.tri(a, b, c);
-                g.tri(a, c, b);
-                g.tri(f, d, e);
-                g.tri(f, e, d);
+            mull.box(0, 17.2, innerZ, 2 * HX, 0.12, 0.23, C.mullion);
+            g.box(0, 9.58, face, HX * 2, 0.27, 1.72, sea);
+            g.box(0, 9.27, face, HX * 2, 0.36, 1.5, navy);
+            const rail = (x: number, y: number): Point3 => [x, y, face - side * 0.95];
+            lights.panel(rail(-HX, 9.42), rail(HX, 9.42), rail(HX, 9.58), rail(-HX, 9.58), mint);
+            lights.wash(rail(-HX, 9.42), rail(HX, 9.42), rail(HX, 8.61), rail(-HX, 8.61), mint, 0.41);
+            for (const edge of [-1, 1]) {
+                const x = edge * (HX - 5.2);
+                g.box(x, 3.8, side * 31.84, 6.5, 7.6, 1.2, navy);
+                g.box(x, 3.8, side * 31.1, 5.6, 6.9, 0.28, C.ink);
+                g.box(x, 7.75, side * 31.58, 7.5, 0.36, 2.5, C.paper);
+                g.box(x, 3.0, side * 30.9, 0.12, 6, 0.13, sea);
             }
         }
         const m = g.build("hallShell", scene, toonMaterial(scene, "hall", { rim: 0.04 }), { flat: true });
@@ -197,73 +224,92 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         meshes.push(gm);
     }
 
-    // ---------------------------------------------------------------- folded-plate roof
+    // ---------------------------------------------------------------- lamella roof
     {
-        const g = new GeoBuilder();
-        const plates = new GeoBuilder();
+        const roof = new GeoBuilder();
+        const ribs = new GeoBuilder();
         const n = Math.round((2 * HX) / period);
-        const yAt = (dx: number) => valleyY + (dx / (period / 2)) * (ridgeY - valleyY);
-        for (let k = 0; k < n; k++) {
-            const xv0 = -HX + k * period;
-            const xr = xv0 + period / 2;
-            const xv1 = xv0 + period;
-            const ys = yAt(period / 2 - slot);
-            // two plates per fold; the slot between them along the ridge is the skylight
-            for (const [x0, y0, x1, y1, shade] of [
-                [xv0, valleyY, xr - slot, ys, 0],
-                [xr + slot, ys, xv1, valleyY, 1],
-            ]) {
-                // the two faces of a fold take different tones, so the zigzag reads from below
-                const col = shade ? mixColor(C.soffit, C.concreteDark, 0.85) : C.soffit;
-                const s = plates.vertexCount;
-                plates.vertex(x0, y0, -HZ - 1.2, col);
-                plates.vertex(x1, y1, -HZ - 1.2, col);
-                plates.vertex(x1, y1, HZ + 1.2, col);
-                plates.vertex(x0, y0, HZ + 1.2, col);
-                plates.quad(s, s + 1, s + 2, s + 3);
+        const spans = 18;
+        // Paired glulam arches sweep from the sill over the full width of the tank.
+        // Between each pair the ceiling turns up to admit a band of sky.
+        const section = (x: number, i: number, drop = 0): Point3 => {
+            const t = 2 * i / spans - 1;
+            const rise = 5.8 * (1 - t * t);
+            return [x, valleyY + rise - drop, t * HZ];
+        };
+        for (let k = 0; k <= n; k++) {
+            const x = -HX + k * period;
+            const rail = (i: number, dx: number, drop: number) => section(x + dx, i, drop);
+            const depth = (i: number) => 1.25 + 1.8 * (2 * i / spans - 1) ** 4;
+            for (let j = 0; j < spans; j++) {
+                for (const edge of [-1, 1]) {
+                    const post = (i: number, y: number, color: Color3) => ribs.vertex(...rail(i, edge * 0.46, y), color);
+                    ribs.quad(post(j, -0.06, wood), post(j + 1, -0.06, wood), post(j + 1, depth(j + 1), gold), post(j, depth(j), gold));
+                }
+                const underside = (i: number, dx: number) => ribs.vertex(...rail(i, dx, depth(i)), navy);
+                ribs.quad(underside(j, -0.47), underside(j + 1, -0.47), underside(j + 1, 0.47), underside(j, 0.47));
+                const trim = (i: number, dx: number) => rail(i, dx, depth(i) + 0.028);
+                lights.panel(trim(j, -0.18), trim(j + 1, -0.18), trim(j + 1, 0.18), trim(j, 0.18), mint);
+                if (k === n) continue;
+                for (const edge of [-1, 1]) {
+                    const at = (i: number, f: number, h = 0) => {
+                        const dx = period / 2 + (period * (1 - f) / 2 + f * slot) * edge;
+                        return rail(i, dx, -f * (ridgeY - valleyY) + h);
+                    };
+                    const tint = edge > 0 ? hex("#91acb4") : C.soffit;
+                    roof.quad(roof.vertex(...at(j, 0), tint), roof.vertex(...at(j + 1, 0), tint),
+                        roof.vertex(...at(j + 1, 1), C.soffit), roof.vertex(...at(j, 1), C.soffit));
+                    ribs.tube(at(j, 1), at(j + 1, 1), 0.13, sea, 0.13, 4);
+                    if (j % 3 === 0) ribs.tube(at(j, 0), at(j, 1), 0.095, wood, 0.095, 4);
+                }
+                // The arched envelope over the two end murals.
+                if (k === 0) {
+                    for (const side of [-1, 1]) {
+                        const end = (i: number, low: boolean) => {
+                            const p = section(side * HX, i);
+                            return roof.vertex(p[0], low ? valleyY - 0.1 : p[1], p[2], low ? sea : navy);
+                        };
+                        roof.quad(end(j, true), end(j + 1, true), end(j + 1, false), end(j, false));
+                    }
+                }
             }
-            // skylight upstands along the slot
-            for (const sx of [xr - slot, xr + slot]) g.box(sx, ys + 0.35, 0, 0.12, 0.7, 2 * HZ + 2.4, C.concrete);
-            // the valley gutter beam, deeper, carrying the lamp cables
-            g.box(xv0, valleyY - 0.35, 0, 0.5, 0.7, 2 * HZ, C.teal);
-            g.box(xv0, valleyY - 0.72, 0, 0.54, 0.14, 2 * HZ, stripe[4]);
         }
-        plates.orient(() => [0, -1, 0]);
-        const pm = plates.build("hallRoof", scene, toonMaterial(scene, "hallRoof", { rim: 0.02, backFaceCulling: false }), { flat: true });
+        roof.orient(() => [0, -1, 0]);
+        const pm = roof.build("hallRoof", scene, toonMaterial(scene, "hallRoof", { rim: 0.02, backFaceCulling: false }));
         meshes.push(pm);
         casters.push(pm);
-        const m = g.build("hallRoofBeams", scene, toonMaterial(scene, "hall", { rim: 0.04 }), { flat: true });
+        const m = ribs.build("hallArches", scene, toonMaterial(scene, "glulam", { rim: 0.025, backFaceCulling: false }));
+        m.metadata = { noAO: true, inkWeight: INK_WEIGHT.thin };
         meshes.push(m);
         casters.push(m);
     }
 
-    // ---------------------------------------------------------------- dish lamps in the valleys
+    // ---------------------------------------------------------------- opal pendant lamps
     {
         const shell = new GeoBuilder();
-        const glow = new GeoBuilder();
-        const n = Math.round((2 * HX) / period);
+        const n = Math.round(2 * HX / period);
         for (let k = 1; k < n; k++) {
             const x = -HX + k * period;
             for (const z of [-15, -5, 5, 15]) {
                 const y = 18.6;
-                shell.box(x, (y + valleyY - 0.7) / 2, z, 0.04, valleyY - 0.7 - y, 0.04, C.ink);
-                shell.cylinder(x, y - 0.34, z, 1.03, 0.22, y + 0.31, stripe[0], 16);
-                shell.cylinder(x, y - 0.35, z, 1.05, 1.02, y - 0.22, stripe[2], 16);
-                const c0 = glow.vertex(x, y - 0.36, z, hex("#fff1cc"));
-                const ring: number[] = [];
-                for (let i = 0; i < 12; i++) {
-                    const a = (i / 12) * Math.PI * 2;
-                    ring.push(glow.vertex(x + Math.cos(a) * 0.92, y - 0.36, z + Math.sin(a) * 0.92, hex("#fff1cc")));
+                const high = valleyY + 5.8 * (1 - (z / HZ) ** 2) - 0.62;
+                const top = (y + high) / 2;
+                shell.box(x, top, z, 0.06, high - y, 0.06, navy);
+                shell.cylinder(x, y - 0.2, z, 1.04, 0.17, y + 0.54, sea, 12);
+                shell.cylinder(x, y - 0.35, z, 1.12, 1.05, y - 0.2, wood, 12);
+                shell.cylinder(x, y + 0.31, z, 0.42, 0.22, y + 0.71, navy, 8);
+                for (let j = 0; j < 12; j++) {
+                    const p = (i: number, d: number, r: number): Point3 => [x + r * Math.cos(i * Math.PI / 6), y - d, z + r * Math.sin(i * Math.PI / 6)];
+                    lights.panel(p(j, 0.34, 1), p(j + 1, 0.34, 1), p(j + 1, 0.69, 0.64), p(j, 0.69, 0.64), gold, pearl);
                 }
-                for (let i = 0; i < 12; i++) glow.tri(c0, ring[i], ring[(i + 1) % 12]);
+                lights.disc([x, y - 0.69, z], [0.64, 0, 0], [0, 0, 0.64], pearl);
+                lights.disc([x, y - 0.71, z], [3.1, 0, 0], [0, 0, 3.1], gold, 0.65);
+                lights.disc([x, y - 0.72, z], [2.4, 0, 0], [0, 2.4, 0], gold, 0.42);
             }
         }
-        const sm = shell.build("hallLampShells", scene, toonMaterial(scene, "hallLampShell", { rim: 0.12, backFaceCulling: false }), { flat: true });
+        const sm = shell.build("hallLampShells", scene, toonMaterial(scene, "hallLampShell", { rim: 0.12, backFaceCulling: false }));
+        sm.metadata = { inkWeight: INK_WEIGHT.hairline, noAO: true };
         meshes.push(sm);
-        glow.orient(() => [0, -1, 0]);
-        const gm = glow.build("hallLampGlow", scene, toonMaterial(scene, "lamp", { color: new Color3(1, 1, 0.92), unlit: true }));
-        gm.metadata = { noInk: true };
-        meshes.push(gm);
     }
 
     // ---------------------------------------------------------------- strings of flags across the hall
@@ -322,45 +368,18 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         const H = 576;
         const tex = new DynamicTexture("hallMural", { width: W, height: H }, scene, true);
         const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-        paperFill(ctx, 0, 0, W, H, "#fff2d2", 0.4);
-        ctx.fillStyle = PALETTE.butter;
-        ctx.beginPath();
-        ctx.arc(W / 2, 324, 188, 0, Math.PI * 2);
-        ctx.fill();
-        // Fans of glazed orange tile radiating from the disc.
-        ctx.strokeStyle = "#ffac50";
-        ctx.lineWidth = 28;
-        for (let i = 0; i < 26; i++) {
-            const a = Math.PI * i / 25;
-            ctx.beginPath();
-            ctx.moveTo(W / 2 + 212 * Math.cos(a), 324 - 212 * Math.sin(a));
-            ctx.lineTo(W / 2 + 278 * Math.cos(a), 324 - 278 * Math.sin(a));
-            ctx.stroke();
-        }
-        for (const [k, ink] of [...PALETTE.stripe, "#163e72", "#163e72"].entries()) {
-            ctx.fillStyle = ink;
-            const y = 310 + k * 39;
-            ctx.beginPath();
-            ctx.moveTo(0, y - 80);
-            ctx.bezierCurveTo(240, y + 110, 560, y - 36, W / 2, y);
-            ctx.bezierCurveTo(1050, y + 65, 1350, y - 115, W, y - 8);
-            ctx.lineTo(W, H);
-            ctx.lineTo(0, H);
-            ctx.fill();
-        }
-        ctx.fillStyle = "rgba(252, 245, 221, 0.21)";
-        for (let i = 0; i < W; i += 16) ctx.fillRect(i, 0, 1, H);
-        for (let i = 0; i < H; i += 16) ctx.fillRect(0, i, W, 1);
-        ctx.fillStyle = "#174067";
-        ctx.font = `italic 900 72px ${FONT_DISPLAY}`;
-        ctx.textAlign = "center";
-        ctx.fillText("AQUATICS", 280, 111);
-        ctx.fillText("SUMMER GAMES", W - 280, 111, 400);
+        aquaticsMural(ctx, W, H);
         tex.update(true);
         const g = new GeoBuilder();
         for (const side of [-1, 1]) {
             const x = side * (HX - 0.04);
             const span = side * (HZ - 1);
+            const edge = (y: number, z: number): Point3 => [x - side * 0.1, y, z];
+            for (const y of [0.51, 22.2]) {
+                const dy = y > 1 ? -1 : 1;
+                lights.panel(edge(y, -span), edge(y, span), edge(y + dy * 0.12, span), edge(y + dy * 0.12, -span), mint);
+                lights.wash(edge(y, -span), edge(y, span), edge(y + dy * 2.9, span), edge(y + dy * 2.9, -span), mint, 0.4);
+            }
             g.quad(
                 g.vertex(x, 0.5, -span, C.paper, 0, 0), g.vertex(x, 0.5, span, C.paper, 1, 0),
                 g.vertex(x, 22.3, span, C.paper, 1, 1), g.vertex(x, 22.3, -span, C.paper, 0, 1)

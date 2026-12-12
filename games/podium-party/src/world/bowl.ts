@@ -4,6 +4,7 @@ import { toonMaterial } from "../engine/toon";
 import { NATIONS, drawFlag } from "../game/nations";
 import type { Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor, type Point3 } from "./geo";
+import type { VenueLights } from "./venueLights";
 import { Palms } from "./palms";
 import { FONT_DISPLAY, gamesSun } from "./paint";
 import { TRACK, TRACK_WIDTH, ovalAt } from "./layout";
@@ -16,7 +17,7 @@ import { TRACK, TRACK_WIDTH, ovalAt } from "./layout";
  *    giant stripe while looking like a real place.
  *  - Aisles, vomitories (the tunnel mouths fans pour out of) and a marathon gate the sprint chute
  *    runs into, with the upper tier bridging over it.
- *  - Banks of scalloped roofs suspended from paired stays: the stadium's silhouette
+ *  - Sculpted wave canopies suspended from white arches: the stadium's silhouette
  *    against the sky, and a long printed shadow across the seats and the track.
  *  - Floodlight pylons with lamp grids and fan flags on the crown.
  *
@@ -47,9 +48,6 @@ const UPPER_TOP = UPPER_Y0 + STAND.upperRows * STAND.upperRise;
 /** Outer wall of the bowl. */
 export const BOWL_BACK = UPPER_BACK + 1.0;
 const BACK_WALL_TOP = UPPER_TOP + 1.45;
-
-/** Springing of the umbrella shells above the back wall and over the concourse. */
-export const ROOF = { inner: LOWER_BACK + 0.7, outer: BOWL_BACK + 5.6, yInner: 24.8, yOuter: 24.5, thick: 0.46 };
 
 /** Height of a stand seat's pan above the tread. */
 export const SEAT_TOP = 0.25;
@@ -264,16 +262,13 @@ export interface BowlBuild {
     seats: Seat[];
     shadeCasters: Mesh[];
     meshes: Mesh[];
-    /** Lamp meshes whose glow follows the mood (dusk lights up). */
-    lamps: Mesh[];
     update(dt: number): void;
 }
 
 /** Builds the bowl, roof, crown, gate and pylons. Meshes are returned unparented. */
-export function buildBowl(scene: Scene): BowlBuild {
+export function buildBowl(scene: Scene, lights: VenueLights): BowlBuild {
     const meshes: Mesh[] = [];
     const casters: Mesh[] = [];
-    const lamps: Mesh[] = [];
     const add = (m: Mesh, cast = true) => {
         meshes.push(m);
         if (cast) casters.push(m);
@@ -552,110 +547,137 @@ export function buildBowl(scene: Scene): BowlBuild {
         face.metadata = { noAO: true, inkWeight: INK_WEIGHT.thin };
     }
 
-    // ------------------------------------------------------------ the two banks of shell roofs
+    // ------------------------------------------------------------- the two wave canopies
     const flagPosts: { u: number; y: number }[] = [];
+    const amber = hex("#ffc85e");
+    const ice = hex("#71f9ff");
+    const lamp = hex("#fff1ca");
     {
         const roof = new GeoBuilder();
         const structure = new GeoBuilder();
-        const lights = new GeoBuilder();
         const palms = new Palms();
-        const rail = hex("#255269");
-        const fascia = hex("#167c86");
-        const honey = hex("#ffa353");
-        const glass = hex("#397c91");
-        const lamp = hex("#ffedbc");
+        const blue = hex("#10355b");
+        const sea = hex("#018b98");
+        const timber = hex("#b55c3c");
+        const copper = hex("#ff8940");
         const datum = BOWL_BACK + 2;
-        const bays = 20;
-        const span = rowPerimeter(datum) / bays;
-        const uInBay = (i: number, t: number) => uAtRow(LS / 2 + (i + t * 0.5) * span, datum);
-        const face = (g: GeoBuilder, a: Point3, b: Point3, c: Point3, d: Point3, col: Color3, lower = col) => {
-            g.quad(g.vertex(...a, col), g.vertex(...b, col), g.vertex(...c, lower), g.vertex(...d, lower));
-        };
+        const halfLength = rowPerimeter(datum) / 2;
+        const halfRoof = 103;
+        const face = (a: Point3, b: Point3, c: Point3, d: Point3, col: Color3, lower = col) =>
+            roof.quad(roof.vertex(...a, col), roof.vertex(...b, col), roof.vertex(...c, lower), roof.vertex(...d, lower));
 
-        for (let i = 0; i < bays; i++) {
-            const u = uInBay(i, 0);
-            const open = Math.abs((i % (bays / 2)) - bays / 4) < 2;
-            const crest = i % 2 ? 1 : 0;
-            // Pull the soffit up and out over each section. Between sections it falls
-            // back to a common gutter. The open ends frame the two video boards.
-            const section = (t: number, depth: number, drop = 0) => {
-                const arch = 1 - t * t;
-                // Set the centre shells of the main stand further back so the
-                // low opening dolly and the runners in lane five catch the sun.
-                const recess = Math.max(0, 5 * Math.cos(Math.PI * 2 * (i + t * 0.5) / bays) - 4) * 4;
-                const inner = ROOF.inner - arch * 2.4 + recess;
-                const o = inner + (ROOF.outer - inner) * depth;
-                const lip = ROOF.yInner + arch * (4.2 + crest);
-                const tail = ROOF.yOuter + arch * 8.4;
-                const saddle = 4 * depth * (1 - depth) * (1.4 + 0.6 * arch);
-                return at(uInBay(i, t), o, lip + (tail - lip) * depth - saddle - drop);
+        for (let side = 0; side < 2; side++) {
+            // One surface swept round the straight and both shoulders. The inner rim dips
+            // between the two wings. The outer rim climbs clear of it to form three sails.
+            const u = (s: number) => uAtRow(LS / 2 + side * halfLength + s, datum);
+            const pos = (t: number, d: number, drop = 0): Point3 => {
+                const arch = Math.cos(2.55 * Math.PI * t);
+                const wing = 1 - Math.abs(t) ** 10;
+                const flare = side === 0 ? 7 + Math.max(0, 3.5 * arch) : -1;
+                const front = 25 + flare - 2.4 * arch + 9 * (1 - wing);
+                const edge = 24.4 + wing * (2.7 + 2.7 * arch) + Math.abs(t) ** 4 * 4;
+                const back = 24.4 + 15.8 * (0.53 + 0.47 * arch) * wing;
+                const y = edge + (back - edge) * d - d * (1 - d) * 7;
+                return at(u(t * halfRoof), front + (datum + 7 - front) * d, y - drop);
             };
-            const panes = 16;
-            for (let k = 0; k < panes; k++) {
-                const t0 = k * 2 / panes - 1;
-                const t1 = (k + 1) * 2 / panes - 1;
-                const u0 = uInBay(i, t0);
-                const u1 = uInBay(i, t1);
-                // The clerestory behind the last row is interrupted by palm terraces.
-                const sill = BACK_WALL_TOP;
-                const wall = (o: number, h: number, y: number, col: Color3, lower = col) =>
-                    face(structure, at(u0, o, h), at(u1, o, h), at(u1, o, y), at(u0, o, y), col, lower);
-                wall(BOWL_BACK - 0.12, sill, sill - 0.65, rail);
-                wall(BOWL_BACK - 0.14, sill + 0.16, sill, C.paper);
-                if (open) continue;
-                if (k >= 2 && k < panes - 2) {
-                    wall(datum, sill + 2.6, sill, rail, k % 4 ? glass : fascia);
-                    wall(datum - 0.4, sill + 3.1, sill + 2.6, C.fin);
-                    structure.tube(at(u0, datum - 0.2, sill), at(u0, datum - 0.2, sill + 2.6), 0.085, C.fin);
+            const n = 96;
+            for (let k = 0; k < n; k++) {
+                const t0 = k * 2 / n - 1;
+                const t1 = (k + 1) * 2 / n - 1;
+                const lip = (top: number, bottom: number, color: Color3, inset: number) =>
+                    face(pos(t0, inset, top), pos(t1, inset, top), pos(t1, inset, bottom), pos(t0, inset, bottom), color);
+                lip(0, 0.44, C.paper, 0);
+                lip(0.44, 1.32, C.bands[0], 0);
+                lip(1.32, 2.36, blue, 0);
+                face(pos(t0, 0, 2.36), pos(t1, 0, 2.36), pos(t1, 0.09, 1.03), pos(t0, 0.09, 1.03), sea);
+                lights.panel(pos(t0, -0.002, 0.44), pos(t1, -0.002, 0.44), pos(t1, -0.002, 0.88), pos(t0, -0.002, 0.88), amber);
+                lights.wash(pos(t0, -0.006, 0.72), pos(t1, -0.006, 0.72), pos(t1, -0.006, 1.68), pos(t0, -0.006, 1.68), copper, 0.57);
+                for (let j = 0; j < 3; j++) {
+                    const a = t0 + (j + 0.07) * (t1 - t0) / 3;
+                    const b = t0 + (j + 0.93) * (t1 - t0) / 3;
+                    lights.panel(pos(a, -0.003, 1.56), pos(b, -0.003, 1.56), pos(b, -0.003, 2.1), pos(a, -0.003, 2.1), lamp);
                 }
-                const rim = (top: number, bottom: number, color: Color3) =>
-                    face(roof, section(t0, 0, top), section(t1, 0, top), section(t1, 0, bottom), section(t0, 0, bottom), color);
-                rim(0, 0.32, C.paper);
-                rim(0.32, 0.9, honey);
-                rim(0.9, 1.28, rail);
-                for (let r = 0; r < 4; r++) {
-                    const f = r / 4;
-                    const b = (r + 1) / 4;
-                    face(roof, section(t0, f), section(t0, b), section(t1, b), section(t1, f), C.roofTop);
-                    const depth = ROOF.thick;
-                    const soffit = k === 0 || k === panes - 1 ? fascia : k === 1 || k === panes - 2 ? honey : C.roofUnder;
-                    face(roof, section(t0, f, depth), section(t1, f, depth), section(t1, b, depth), section(t0, b, depth), soffit);
-                    if (k % 4 === 0) {
-                        structure.tube(section(t0, f, depth), section(t0, b, depth), 0.16, C.concreteDeep, 0.2);
+                const depth = 4;
+                for (let r = 0; r < depth; r++) {
+                    const f = r / depth;
+                    const b = (r + 1) / depth;
+                    const sheet = k % 8 === 0 ? C.paper : C.roofTop;
+                    face(pos(t0, f), pos(t0, b), pos(t1, b), pos(t1, f), sheet);
+                    const shade = r === 0 ? timber : k % 8 === 0 ? sea : C.roofUnder;
+                    face(pos(t0, f, 0.52), pos(t1, f, 0.52), pos(t1, b, 0.52), pos(t0, b, 0.52), shade, r === 0 ? copper : shade);
+                    if (k % 4 === 0) structure.tube(pos(t0, f, 0.61), pos(t0, b, 0.61), 0.24, blue, 0.24, 4);
+                    if (k % 8 === 0) {
+                        lights.panel(pos(t0, f, 0.93), pos(t0 + 0.003, f, 0.93), pos(t0 + 0.003, b, 0.93), pos(t0, b, 0.93), ice);
                     }
                 }
-                // Warm strips of lamps recessed into the leading edge.
-                if (k > 1 && k < panes - 2) {
-                    face(lights, section(t0 + 0.01, 0.01, 1.29), section(t1 - 0.01, 0.01, 1.29),
-                        section(t1 - 0.01, 0.065, 1.29), section(t0 + 0.01, 0.065, 1.29), lamp);
+                // Reflected amber under each eave, fading into the cool soffit.
+                lights.wash(pos(t0, 0, 2.43), pos(t1, 0, 2.43), pos(t1, 0.36, 1.06), pos(t0, 0.36, 1.06), amber, 0.65);
+                lights.panel(pos(t0, 0.52, 0.8), pos(t1, 0.52, 0.8), pos(t1, 0.55, 0.8), pos(t0, 0.55, 0.8), ice);
+                if (k % 8 === 0) {
+                    structure.tube(at(u(t0 * halfRoof), datum, 0), pos(t0, 0.8), 1.26, C.fin, 0.62);
+                    structure.tube(at(u(t0 * halfRoof), datum, 18), pos(t0, 0.35), 0.62, C.fin, 0.36);
                 }
             }
-            if (!open) {
-                const high = 40.5 + 2 * crest;
-                const mast = at(u, datum, high);
-                structure.tube(at(u, datum, 0), mast, 1.7, C.fin, 0.42, 7);
-                structure.tube(at(u, datum, high - 1.3), mast, 0.51, C.bands[0], 0.48);
-                for (const side of [-1, 1]) {
-                    structure.tube(at(u, datum, 17), section(0.66 * side, 0.95), 0.75, C.fin, 0.45);
-                    structure.tube(mast, section(0.8 * side, 0.04), 0.1, rail);
-                    structure.tube(mast, section(0.32 * side, 0.04), 0.11, rail);
+
+            // White, canted arches spring off the shell above each wing. The vertical
+            // hangers and light strip follow the span, leaving the ends open to the sea.
+            for (const [centre, reach, rise] of [[0, 0.41, 17], [-0.7, 0.29, 11], [0.7, 0.29, 11]]) {
+                const bridge = (f: number, drop: number) => {
+                    const t = centre + reach * f;
+                    const bow = 1 - f * f;
+                    return at(u(t * halfRoof), datum - (side ? 6 : 1.3) * bow, 24 + rise * bow + 3.8 * bow - drop);
+                };
+                for (let k = 0; k < 24; k++) {
+                    const f0 = k / 12 - 1;
+                    const f1 = (k + 1) / 12 - 1;
+                    structure.tube(bridge(f0, 0), bridge(f1, 0), 0.88, C.fin, 0.88, 6);
+                    lights.panel(bridge(f0, 0.78), bridge(f1, 0.78), bridge(f1, 1.26), bridge(f0, 1.26), ice);
+                    if (k % 3 === 0) {
+                        structure.tube(bridge(f0, 0), pos(centre + reach * f0, 0.025), 0.13, blue);
+                        structure.tube(bridge(f0, 0), pos(centre + reach * f0, 0.95), 0.14, C.fin);
+                    }
                 }
-                flagPosts.push({ u, y: high });
-            } else if (i % (bays / 2) !== 5) {
-                flagPosts.push({ u, y: BACK_WALL_TOP });
             }
-            const trees = open ? [-0.97, -0.74, -0.28, -0.04, 0.6, 0.79] : [-0.94, -0.76, -0.48];
-            for (const t of trees) {
-                if (open && i % (bays / 2) === 5 && Math.abs(t) < 0.91) continue;
-                const [x, y, z] = at(uInBay(i, t), datum + 8 + 2 * Math.sin(i), UPPER_TOP - 1);
-                palms.plant(x, y, z, (open ? 13.5 : 10.4) + 3 * Math.sin(i * 13 + t * 12));
+
+            // Panorama club. Light from the hospitality suites reaches the upper tier
+            // through a continuous glazed ribbon, broken up by the palm terraces.
+            const panes = 126;
+            for (let k = 0; k < panes; k++) {
+                const s = (k / panes - 0.5) * halfLength;
+                const u0 = u(s), u1 = u(s + halfLength / panes);
+                const sill = BACK_WALL_TOP;
+                const wall = (o: number, top: number, y: number, col: Color3, lower = col) =>
+                    face(at(u0, o, top), at(u1, o, top), at(u1, o, y), at(u0, o, y), col, lower);
+                wall(BOWL_BACK - 0.15, sill, sill - 0.76, blue);
+                const open = Math.abs(s) > halfRoof;
+                if (!open && k % 12 < 10) {
+                    const o = datum - 1.3;
+                    const low = sill - 0.25;
+                    const high = sill + 2.44;
+                    const glow = k % 5 === 2 || k % 5 === 4;
+                    const glass = glow ? hex("#ffb56e") : hex("#389ec1");
+                    lights.panel(at(u0, o, high), at(u1, o, high), at(u1, o, low), at(u0, o, low), blue, glass);
+                    wall(o - 0.6, high + 0.59, high, C.fin);
+                    structure.tube(at(u0, o - 0.11, sill), at(u0, o - 0.11, high), 0.09, C.paper, 0.09, 4);
+                }
+                const ledge = BOWL_BACK - 0.18;
+                lights.panel(at(u0, ledge, sill), at(u1, ledge, sill), at(u1, ledge, sill - 0.24), at(u0, ledge, sill - 0.24), ice);
+                if (open && Math.abs(s) < halfLength / 2 - 16) {
+                    if (k % 4 === 1) flagPosts.push({ u: u0, y: sill });
+                    if (k % 3) {
+                        const [x, y, z] = at(u0, datum + 6 + 3 * Math.sin(k * 7), UPPER_TOP - 1);
+                        palms.plant(x, y, z, 15 + 4 * Math.sin(k * 21));
+                    }
+                } else if (k % 12 === 10 && !open) {
+                    const [x, y, z] = at(u0, datum + 7, UPPER_TOP - 1);
+                    palms.plant(x, y, z, 11.4 + 2 * Math.sin(k));
+                }
             }
         }
-        add(roof.build("roof", scene, toonMaterial(scene, "roof", { rim: 0.05, halftone: 0.34, backFaceCulling: false })));
+        const shell = add(roof.build("roof", scene, toonMaterial(scene, "roof", { rim: 0.05, halftone: 0.27, backFaceCulling: false })));
+        shell.metadata = { inkWeight: INK_WEIGHT.light, noAO: true };
         const supports = add(structure.build("crown", scene, toonMaterial(scene, "crown", { rim: 0.04 })));
         supports.metadata = { inkWeight: INK_WEIGHT.thin, clutter: true };
-        const bulbs = add(lights.build("eaveLamps", scene, toonMaterial(scene, "eaveLamp", { unlit: true, backFaceCulling: false })), false);
-        bulbs.metadata = { noInk: true };
         add(palms.build(scene), false);
     }
 
@@ -711,67 +733,143 @@ export function buildBowl(scene: Scene): BowlBuild {
         add(poles.build("flagPoles", scene, toonMaterial(scene, "steel", { color: new Color3(1, 1, 1) })), false);
     }
 
-    // ---------------------------------------------------------------- floodlight pylons
+    // ---------------------------------------------------------------- harbour floodlights
     {
         const g = new GeoBuilder();
-        const lampG = new GeoBuilder();
-        const centres: [number, number, number][] = [
-            [LS / 2, 1, 45],
-            [LS / 2, -1, -45],
-            [-LS / 2, -1, 225],
-            [-LS / 2, 1, 132],
-        ];
-        for (const [cx, , deg] of centres) {
-            const a = (deg * Math.PI) / 180;
-            const r = R + BOWL_BACK + 12;
-            const px = cx + Math.cos(a) * r;
+        const casing = hex("#143459");
+        for (const deg of [35, -35, 215, 145]) {
+            const a = deg * Math.PI / 180;
+            const r = R + BOWL_BACK + 10;
+            const px = Math.sign(Math.cos(a)) * LS * 0.5 + Math.cos(a) * r;
             const pz = Math.sin(a) * r;
-            const H = 66;
-            // tapered square column with a recessed groove on each face
-            const from = g.indices.length;
-            const seg = 4;
-            const ring = (y: number, w: number) => {
-                const out: number[] = [];
-                for (let i = 0; i < seg; i++) {
-                    const t = (i / seg) * Math.PI * 2 + Math.PI / 4;
-                    out.push(g.vertex(px + Math.cos(t) * w, y, pz + Math.sin(t) * w, C.fin));
-                }
-                return out;
+            const len = Math.hypot(px, pz);
+            const nx = -px / len, nz = -pz / len;
+            // Rack axes are tangent to the bowl, then tilted down onto the running track.
+            const height = 52;
+            const h = Math.hypot(len, height);
+            const axis = (x: number, y: number, d = 0): Point3 => {
+                const z = (y * height + len * d) / h;
+                return [x * nz + z * nx, (y * len - height * d) / h, -x * nx + nz * z];
             };
-            const b0 = ring(0, 2.2);
-            const b1 = ring(H - 4, 1.05);
-            for (let i = 0; i < seg; i++) {
-                const j = (i + 1) % seg;
-                g.quad(b0[i], b0[j], b1[j], b1[i]);
+            const pos = (x: number, y: number, d = 0): Point3 => {
+                const p = axis(x, y, d);
+                return [px + p[0], height + p[1], pz + p[2]];
+            };
+            const foot: Point3 = [px - 7 * nx, 0, pz - 7 * nz];
+            const joint: Point3 = [px - 4 * nx, height - 18, pz - 4 * nz];
+            g.tube(foot, joint, 2.4, C.fin, 1.4, 7);
+            for (const side of [-1, 1]) {
+                g.tube(joint, pos(side * 6, -3, -0.75), 1.38, C.fin, 0.88, 6);
+                g.tube(pos(side * 6, -3, -0.75), pos(side * 6, 3, -0.75), 0.91, casing);
+                g.tube(pos(side * 6, -3, -0.75), pos(0, -9), 0.22, C.bands[0]);
             }
-            g.orient((x, _y, z) => [x - px, 0, z - pz], from);
-            // the head: a deep ink frame tilted toward the centre spot, with a grid of lamps
-            const head = new GeoBuilder();
-            head.box(0, 0, 0, 13, 8, 0.9, C.ink);
-            head.box(0, -4.6, 1.2, 13, 0.25, 2.4, C.steel);
-            for (let k = -2; k <= 2; k++) head.box(k * 2.8, -2.4, -0.9, 0.25, 4.4, 0.25, C.steel);
-            const hm = head.build("pylonHead", scene, toonMaterial(scene, "pylonHead", { rim: 0.05 }));
-            hm.position.set(px, H, pz);
-            hm.lookAt(new Vector3(0, 0, 0));
-            hm.rotation.x -= 0.05;
-            add(hm);
-            for (let ix = 0; ix < 6; ix++) {
-                for (let iy = 0; iy < 4; iy++) {
-                    lampG.cylinder(-5.4 + ix * 2.16, -0.32, 2.85 - iy * 1.9, 0.82, 0.82, 0.12, C.paper, 12);
+            // The outline echoes the oval track. The bulbs and the edge all share
+            // the same tilted plane and draw call, including all four towers.
+            const rim = (i: number, radius: number, d: number) => {
+                const a = (i - 0.5) * Math.PI / 12;
+                return pos(5.8 * Math.sign(Math.cos(a)) + Math.cos(a) * radius, Math.sin(a) * radius, d);
+            };
+            const hub = g.vertex(...pos(0, 0, 0.5), casing);
+            for (let i = 0; i < 24; i++) {
+                g.tri(hub, g.vertex(...rim(i, 5.3, 0.5), casing), g.vertex(...rim(i + 1, 5.3, 0.5), casing));
+                lights.panel(rim(i, 5.35, 0.56), rim(i + 1, 5.35, 0.56), rim(i + 1, 4.92, 0.56), rim(i, 4.92, 0.56), amber);
+            }
+            for (let iy = -2; iy <= 2; iy++) {
+                const reach = Math.abs(iy) === 2 ? 4 : 5;
+                for (let ix = -reach; ix <= reach; ix++) {
+                    lights.disc(pos(ix * 1.81, iy * 1.78, 0.62), axis(0.77, 0), axis(0, 0.77), iy ? lamp : ice, 0, 8);
                 }
             }
-            const lm = lampG.build(`pylonLamps${deg}`, scene, toonMaterial(scene, "pylonLamp", { color: hex("#fff4d6"), unlit: true }));
-            lampG.positions.length = 0;
-            lampG.colors.length = 0;
-            lampG.uvs.length = 0;
-            lampG.indices.length = 0;
-            lm.parent = hm;
-            lm.rotation.x = Math.PI / 2;
-            lm.position.z = 0.5;
-            lm.metadata = { noInk: true };
-            lamps.push(lm);
+            lights.disc(pos(0, 0, 0.8), axis(21, 0), axis(0, 14), lamp, 0.57);
+            lights.disc(pos(0, 0, 0.9), axis(36, 0), axis(0, 2), ice, 0.29);
         }
-        add(g.build("pylons", scene, toonMaterial(scene, "pylons", { rim: 0.05 }), { flat: true }));
+        const p = add(g.build("pylons", scene, toonMaterial(scene, "pylons", { rim: 0.06, backFaceCulling: false })));
+        p.metadata = { inkWeight: INK_WEIGHT.thin, noAO: true };
+    }
+
+    // ---------------------------------------------------------------- club fascia and aisle lighting
+    {
+        // A continuous band behind the hanging supporter banners. Its paired
+        // swells and gold lozenges carry the roof profile down into the stands.
+        const W = 1024, H = 128;
+        const tex = new DynamicTexture("waveFrieze", { width: W, height: H }, scene, true);
+        const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+        c.fillStyle = "#112755";
+        c.fillRect(0, 0, W, H);
+        for (const side of [-1, 1]) {
+            c.save();
+            if (side < 0) {
+                c.translate(W, 0);
+                c.scale(-1, 1);
+            }
+            for (const [k, swatch] of PALETTE.stripe.entries()) {
+                c.fillStyle = swatch;
+                const y = 20 + k * 16;
+                c.beginPath();
+                c.moveTo(0, y);
+                c.lineTo(98, y);
+                c.bezierCurveTo(240, y, 165, y + 40, 345, y + 40);
+                c.lineTo(356, y + 57);
+                c.bezierCurveTo(172, y + 57, 236, y + 17, 98, y + 17);
+                c.lineTo(0, y + 17);
+                c.fill();
+            }
+            for (let i = 0; i < 3; i++) {
+                c.fillStyle = i === 1 ? PALETTE.butter : PALETTE.paper;
+                const x = 360 + i * 34;
+                c.beginPath();
+                c.moveTo(x, 47);
+                c.lineTo(x + 21, 47);
+                c.lineTo(x + 60, 131);
+                c.lineTo(x + 39, 131);
+                c.fill();
+            }
+            c.restore();
+        }
+        tex.wrapU = 1;
+        tex.update(true);
+        const face = new GeoBuilder();
+        const off = UPPER_FRONT - 0.11;
+        const n = AISLES * 8;
+        const per = rowPerimeter(off);
+        for (let k = 0; k <= n; k++) {
+            const u = uAtRow(per * k / n + LS / 2, off);
+            const v = face.vertex(...at(u, off, LOWER_TOP + 0.15), C.paper, k / 8, 0);
+            face.vertex(...at(u, off, UPPER_Y0 - 0.18), C.paper, k / 8, 1);
+            if (v) face.quad(v - 2, v - 1, v + 1, v);
+            if (!k) continue;
+            const u0 = uAtRow(per * (k - 1) / n + LS / 2, off);
+            const line = (y: number, tint: Color3) => {
+                lights.panel(at(u0, off - 0.015, y), at(u, off - 0.015, y), at(u, off - 0.015, y + 0.15), at(u0, off - 0.015, y + 0.15), tint);
+            };
+            line(UPPER_Y0 - 0.13, lamp);
+            line(LOWER_TOP + 0.14, ice);
+            lights.wash(at(u0, off - 0.03, LOWER_TOP + 0.16), at(u, off - 0.03, LOWER_TOP + 0.16),
+                at(u, off - 0.03, LOWER_TOP + 0.8), at(u0, off - 0.03, LOWER_TOP + 0.8), ice, 0.31);
+        }
+        const mat = toonMaterial(scene, "waveFrieze", { rim: 0, emissive: hex("#5b5970") });
+        mat.diffuseTexture = tex;
+        const panel = add(face.build("balconyFrieze", scene, mat), false);
+        panel.metadata = { noInk: true };
+
+        // Continuous light reveals on the jambs, with pools of amber by the landings.
+        for (const v of voms) {
+            const o = STAND.front + VOM_ROWS[1] * STAND.lowerDepth - 0.15;
+            const top = STAND.lowerY0 + VOM_ROWS[1] * STAND.lowerRise - 0.32;
+            const bottom = STAND.lowerY0 + VOM_ROWS[0] * STAND.lowerRise;
+            const edge = (dx: number, y: number) => at(uAtRow(sAtRow(v.uc, o) + dx, o), o - 0.11, y);
+            for (const side of [-1, 1]) {
+                const x = side * 1.28;
+                lights.panel(edge(x, top), edge(x + side * 0.16, top), edge(x + side * 0.16, bottom), edge(x, bottom), ice);
+            }
+            lights.panel(edge(-1.44, top), edge(1.44, top), edge(1.44, top + 0.21), edge(-1.44, top + 0.21), lamp);
+            lights.wash(edge(-1.28, top), edge(1.28, top), edge(1.28, bottom), edge(-1.28, bottom), amber, 0.4);
+        }
+        for (const edge of [gate0, gate1]) {
+            const o = STAND.front + 0.05;
+            const rail = (d: number, h: number) => at(edge, d, stepHeight(d) + h);
+            lights.panel(rail(o, 1.02), rail(LOWER_BACK, 1.02), rail(LOWER_BACK, 1.18), rail(o, 1.18), amber);
+        }
     }
 
     // ---------------------------------------------------------------- fan banners on the balcony
@@ -821,15 +919,15 @@ export function buildBowl(scene: Scene): BowlBuild {
         });
         tex.update(true);
         const g = new GeoBuilder();
-        const o = UPPER_FRONT - 0.16;
-        const top = UPPER_Y0 + 0.35;
+        const o = UPPER_FRONT - 0.24;
+        const top = UPPER_Y0 + 0.22;
         const spots = Array.from({ length: AISLES }, (_, k) => aisleU(k) + AISLE_STEP * 0.5);
         spots.forEach((u0, i) => {
             const m = i % msgs.length;
             const cu = (m % 2) / 2;
             const cv = Math.floor(m / 2) / 6;
-            const W = 9.6 + (i % 3) * 0.75;
-            const H = 2.18;
+            const W = 8.8 + (i % 3) * 0.62;
+            const H = 1.94;
             const n = 6;
             const start = g.vertexCount;
             for (let k = 0; k <= n; k++) {
@@ -845,7 +943,7 @@ export function buildBowl(scene: Scene): BowlBuild {
                 g.quad(a, a + 1, a + 3, a + 2);
             }
         });
-        const bm = toonMaterial(scene, "fanBannerMat", { backFaceCulling: false, rim: 0, halftone: 0.35 });
+        const bm = toonMaterial(scene, "fanBannerMat", { backFaceCulling: false, rim: 0, halftone: 0.35, emissive: hex("#464353") });
         bm.diffuseTexture = tex;
         const mesh = g.build("fanBanners", scene, bm);
         mesh.metadata = { noInk: true };
@@ -856,12 +954,12 @@ export function buildBowl(scene: Scene): BowlBuild {
     const seats: Seat[] = [];
     {
         const seat = new GeoBuilder();
-        // The moulded seat is a folded strip. Ten triangles per bucket versus
+        // The moulded seat is a folded strip. Six triangles per bucket versus
         // 36 for solid boxes, a significant saving across all 29 rows.
         for (const [y, z, w, k] of [
-            [0, 0.05, 0.09, 0.35], [SEAT_TOP - 0.07, 0.21, 0.22, 0.75],
+            [0, 0.09, 0.11, 0.48],
             [SEAT_TOP, 0.23, 0.23, 1], [SEAT_TOP, -0.15, 0.23, 0.78],
-            [SEAT_TOP + 0.37, -0.23, 0.23, 1], [SEAT_TOP + 0.42, -0.23, 0.18, 1],
+            [SEAT_TOP + 0.42, -0.23, 0.2, 1],
         ]) {
             const i = seat.vertex(-w, y, z, [k, k, k]);
             seat.vertex(w, y, z, [k, k, k]);
@@ -892,6 +990,7 @@ export function buildBowl(scene: Scene): BowlBuild {
             const count = Math.floor(per / spacing);
             const band = bandOfRow(r);
             const col = C.bands[band];
+            const aisleOffsets = Array.from({ length: AISLES }, (_, k) => sAtRow(aisleU(k), o));
             for (let i = 0; i < count; i++) {
                 const s = (i + 0.5) * (per / count);
                 const u = uAtRow(s, o);
@@ -900,7 +999,7 @@ export function buildBowl(scene: Scene): BowlBuild {
                 // aisles (measured along the row, so they stay one stair wide on the bends)
                 let nearAisle = false;
                 for (let k = 0; k < AISLES && !nearAisle; k++) {
-                    const ds = Math.abs(sAtRow(aisleU(k), o) - s);
+                    const ds = Math.abs(aisleOffsets[k] - s);
                     if (Math.min(ds, per - ds) < aisleHalf) nearAisle = true;
                 }
                 if (nearAisle) continue;
@@ -929,7 +1028,6 @@ export function buildBowl(scene: Scene): BowlBuild {
         seats,
         shadeCasters: casters,
         meshes,
-        lamps,
         update(dt: number) {
             t += dt;
             FlagWavePlugin.time = t;

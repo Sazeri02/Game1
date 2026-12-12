@@ -211,12 +211,29 @@ export class LongJump extends FieldEvent {
 
     private _shot(j: Jump): { position: Vector3; target: Vector3; fov: number } {
         const x = j.a.position.x;
-        if (j.phase === "air" || j.phase === "land" || j.phase === "done" || x > LJ.boardX - 6) {
-            const cx = Math.max(LJ.boardX + 3, Math.min(x, LJ.boardX + 7));
-            return { position: new Vector3(cx + 0.5, 1.8, LJ.z + 7.5), target: new Vector3(cx + 0.6, 0.7, LJ.z), fov: 0.75 };
+        if (j.phase === "land" || j.phase === "done") {
+            return {
+                position: new Vector3(x + 1.53, 1.14, LJ.z + 4.13),
+                target: new Vector3(x + 0.45, 0.57, LJ.z),
+                fov: 0.69,
+            };
         }
-        const k = clamp(j.speed / 11, 0, 1);
-        return { position: new Vector3(x + 2.5 + k * 1.5, 1.5 + k * 0.3, LJ.z + 5.2), target: new Vector3(x + 1.5 + k, 0.9, LJ.z), fov: 0.72 + k * 0.15 };
+        if (j.phase === "air") {
+            const arc = clamp(j.t / j.flightT, 0, 1);
+            // Track the chest through the arc, then settle onto the heels in the sand.
+            return {
+                position: new Vector3(x + 3.22 - 1.8 * arc, 1.24 + 0.34 * j.a.position.y, LJ.z + 5.5),
+                target: new Vector3(x + 1.4 - 0.76 * arc, 0.83 + 0.78 * j.a.position.y, LJ.z),
+                fov: 0.73 - 0.084 * arc,
+            };
+        }
+        const drive = clamp(j.speed / 11, 0, 1);
+        const board = clamp((x - LJ.boardX + 8) / 8, 0, 1);
+        return {
+            position: new Vector3(x + 2.9 + drive, 1.41 + 0.48 * drive, LJ.z + 4.36 + drive + 0.35 * board),
+            target: new Vector3(x + 0.385 + 1.82 * drive - 0.81 * board, 0.98 - 0.15 * board, LJ.z),
+            fov: 0.71 + 0.11 * drive - 0.16 * board,
+        };
     }
 
     protected tick(dt: number): void {

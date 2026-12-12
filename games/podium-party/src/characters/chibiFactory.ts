@@ -145,8 +145,8 @@ function sculptedHead(h: HeadMesh, R: number, centre: Vector3, skin: string): Ge
     const nrm = new Float32Array(n * 3);
     const colors = new Float32Array(n * 3);
     const base = col(skin);
-    const blush = mix(skin, "#f85042", 0.36);
-    const nose = mix(skin, "#da5642", 0.3);
+    const blush = mix(skin, "#f85042", 0.20);
+    const nose = mix(skin, "#da5642", 0.23);
     const ear = mix(skin, "#9c352c", 0.58);
     const shadow = mix(skin, "#562133", 0.36);
     const c = new Color3();
@@ -167,8 +167,8 @@ function sculptedHead(h: HeadMesh, R: number, centre: Vector3, skin: string): Ge
         let nz = h.normals[i * 3 + 2];
         // the face: front-facing and below the brow
         const front = Math.max(0, Math.min(1, (z / R - 0.25) / 0.45)) * Math.max(0, Math.min(1, (0.25 - y / R) / 0.4));
-        ny += front * 0.4;
-        nz += front * 0.53;
+        ny += front * 0.25;
+        nz += front * 0.32;
         const nl = Math.hypot(nx, ny, nz);
         nrm[i * 3] = nx / nl;
         nrm[i * 3 + 1] = ny / nl;
@@ -176,7 +176,13 @@ function sculptedHead(h: HeadMesh, R: number, centre: Vector3, skin: string): Ge
         c.copyFrom(base);
         // A warm falloff on the temples and beneath the chin unifies the cel cut and key light.
         const peripheral = smoothstep(Math.abs(x) / R, 0.52, 1) * 0.46 + smoothstep(-y / R, 0.49, 0.9) * 0.72;
-        lerpTo(shadow, Math.min(1, peripheral));
+        const temple = smoothstep(y / R, 0.205, 0.52) * (1 - smoothstep(y / R, 0.47, 0.75));
+        const cheek = Math.exp(-((Math.abs(x / R) - 0.48) ** 2 * 11 + (y / R + 0.24) ** 2 * 67)) * front;
+        lerpTo(shadow, Math.min(1, peripheral + 0.28 * temple));
+        const softLight = 0.056 * cheek;
+        c.r += softLight;
+        c.g += softLight * 0.77;
+        c.b += softLight * 0.71;
         for (const ch of h.cheeks) {
             const d2 = (x - ch[0]) ** 2 / (0.2 * R) ** 2 + (y - ch[1]) ** 2 / (0.13 * R) ** 2 + (z - ch[2]) ** 2 / (0.2 * R) ** 2;
             const t = Math.exp(-d2 * 1.3);
@@ -184,9 +190,11 @@ function sculptedHead(h: HeadMesh, R: number, centre: Vector3, skin: string): Ge
         }
         const dn = Math.hypot(x - h.nose[0], y - h.nose[1], z - h.nose[2]) / (0.18 * R);
         if (dn < 1) lerpTo(nose, (1 - smoothstep(dn, 0.48, 1)) * 0.95);
-        if (Math.abs(x) > 0.94 * R && z > 0) {
-            const d = Math.hypot((Math.abs(x) / R - 1.038) / 0.084, (y / R + 0.131) / 0.149);
-            lerpTo(ear, (1 - smoothstep(d, 0.65, 1.4)) * smoothstep(z / R, 0.05, 0.11));
+        if (Math.abs(x) > 0.91 * R && z > 0) {
+            const d = Math.hypot((Math.abs(x) / R - 1.013) / 0.075, (y / R + 0.15) / 0.135);
+            const conch = (1 - smoothstep(d, 0.68, 1.26)) * smoothstep(z / R, 0.05, 0.11);
+            lerpTo(ear, conch);
+            lerpTo(base, 0.58 * conch * (1 - smoothstep(d, 0.16, 0.62)));
         }
         colors[i * 3] = c.r;
         colors[i * 3 + 1] = c.g;
@@ -385,7 +393,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- head ----------------
     const R = BODY.headRadius;
-    const HC = new Vector3(0, BODY.headCenter + 0.007, 0.015);
+    const HC = new Vector3(0, BODY.headCenter + 0.024, 0.018);
     // the sculpted head is its own (skin) mesh; hair and headwear are merged into another
     const headShape = sculptHead(R, portraitFor(app).shape);
     const headSkin = sculptedHead(headShape, R, HC, skin);
@@ -398,7 +406,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     // each lock swells off the scalp and thins to a point, its underside a shade darker, so
     // the silhouette reads as cut hair (fringes, feathered sides, spikes, ringlets) in print.
     const hair = app.hair;
-    const hairDark = mix(hair, "#160e23", 0.44);
+    const hairDark = mix(hair, "#160e23", 0.57);
     const hairTop = mix(hair, "#ffac69", 0.055);
     const hairPaint: ColorFn = (p) => lerpColor(hairDark, hairTop, smoothstep(p.y - HC.y, -0.12, 0.23));
     const hr = R * 1.06;
@@ -408,6 +416,18 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     const addHair = (g: Geo) => headParts.push(finish(g, hairPaint));
     // the sculpted head is fuller than a sphere low at the back: caps hug its real surface
     const scalp = (t: number, p: number) => headShape.surface([Math.sin(t) * Math.sin(p), Math.cos(t), Math.sin(t) * Math.cos(p)]);
+    // The lower skull narrows sharply behind the ears, particularly on lean heads.
+    // Sink the open edge into the actual skull after placement, including the cap offset.
+    const tuckRim = (g: Geo, segments: number) => {
+        const positions = g.positions;
+        for (let i = (g.count - segments - 1) * 3; i < positions.length; i += 3) {
+            const dir = unit(new Vector3(positions[i] - HC.x, positions[i + 1] - HC.y, positions[i + 2] - HC.z));
+            const r = headShape.surface([dir.x, dir.y, dir.z]) - 0.005;
+            positions[i] = HC.x + r * dir.x;
+            positions[i + 1] = HC.y + r * dir.y;
+            positions[i + 2] = HC.z + r * dir.z;
+        }
+    };
     const cap = (front: number, side: number, back: number, radFn: (t: number, p: number) => number = () => hr) => {
         // Cut the short styles just above the ear so the sculpted lobes come through cleanly.
         const rad = (t: number, p: number) => Math.max(radFn(t, p), Math.min(scalp(t, p), R * 1.02) + 0.01);
@@ -426,11 +446,27 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             22
         );
         g.place(HC.add(new Vector3(0, 0.004, -0.004)));
+        tuckRim(g, 96);
         addHair(g);
     };
     /** Unit direction from the head centre: theta from the crown, phi round from the face (+X = left). */
     const sph = (theta: number, phi: number) => new Vector3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi));
-    const lockColor = mix(hair, "#ffc284", 0.1);
+    const lockColor = mix(hair, "#ffc284", 0.135);
+    // Each strand retains its tangent and cross-section coordinate through the draw-call
+    // merge, so the sheen travels along a curved lock even when it leaves the scalp.
+    const hairFlow = new Map<Geo, Float32Array>();
+    const mergeHair = (parts: Geo[]) => {
+        const geo = mergeGeometries(parts);
+        const flow = new Float32Array(geo.count * 4);
+        let offset = 0;
+        for (const part of parts) {
+            const data = hairFlow.get(part);
+            if (data) flow.set(data, offset);
+            offset += part.count * 4;
+        }
+        hairFlow.set(geo, flow);
+        return geo;
+    };
     /**
      * A tapered lock along `curve`: an elliptical section `width` wide (across the scalp) and
      * `thick` deep, swelling a little after the root and closing to a point at the tip. `out(p)`
@@ -440,6 +476,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const positions: number[] = [];
         const colors: number[] = [];
         const indices: number[] = [];
+        const flow = new Float32Array((radial * segs + 2) * 4);
         const T = new Vector3();
         const W = new Vector3();
         const N = new Vector3();
@@ -450,19 +487,27 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             if (widthAxis) unit(addScaled(W.copyFrom(widthAxis), T, -dot(T, widthAxis)));
             else unit(crossInto(W, T, out(c)));
             unit(crossInto(N, W, T));
-            const taper = Math.pow(1 - Math.pow(t, 2.4), 1.14) * (0.76 + 0.36 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5));
+            const taper = Math.pow(1 - Math.pow(t, 2.08), 1.09) * (0.86 + 0.42 * Math.sin(Math.min(1, t * 1.8) * Math.PI * 0.5));
             const hw = (width / 2) * taper;
             const ht = (thick / 2) * taper;
             for (let k = 0; k < radial; k++) {
                 const a = (k / radial) * Math.PI * 2;
                 const ca = Math.cos(a);
                 const sa = Math.sin(a);
-                // a lens-shaped section: flatter on the outside, fuller underneath
-                const px = c.x + W.x * hw * ca + N.x * ht * sa;
-                const py = c.y + W.y * hw * ca + N.y * ht * sa;
-                const pz = c.z + W.z * hw * ca + N.z * ht * sa;
+                // A shallow groove cuts into the outside of larger locks. A travelling
+                // highlight runs beside it, narrowing toward the tip with the taper.
+                const groove = radial > 10 && sa > 0.4 ? Math.exp(-((ca - 0.22) ** 2) * 20) : 0;
+                const depth = ht * (sa - 0.195 * groove);
+                const px = c.x + W.x * hw * ca + N.x * depth;
+                const py = c.y + W.y * hw * ca + N.y * depth;
+                const pz = c.z + W.z * hw * ca + N.z * depth;
+                const j = 4 * (i * radial + k);
+                flow[j] = T.x;
+                flow[j + 1] = T.y;
+                flow[j + 2] = T.z;
+                flow[j + 3] = ca * Math.min(1.1, width * 8.5) + 0.035 * Math.sin(4 * t);
                 positions.push(px, py, pz);
-                const cc = lerpColor(dark, lockColor, (0.7 + 0.3 * Math.sin(t * 2.8)) * (0.18 + 0.82 * smoothstep(sa, -0.32, 1)));
+                const cc = lerpColor(dark, lockColor, (0.54 + 0.48 * Math.sin(t * 2.92)) * (0.21 + 0.85 * smoothstep(sa, -0.34, 0.9) - groove * 0.5));
                 colors.push(cc.r, cc.g, cc.b);
             }
         }
@@ -482,7 +527,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 else indices.push(a, a + radial, b, b, a + radial, b + radial);
             }
         }
-        return Geo.from(positions, indices, colors).computeVertexNormals();
+        const geo = Geo.from(positions, indices, colors).computeVertexNormals();
+        flow.copyWithin(end * 4, (end - 1) * 4, end * 4);
+        flow.copyWithin((end + 1) * 4, 0, 4);
+        flow[end * 4 + 3] = 0;
+        flow[(end + 1) * 4 + 3] = 0;
+        hairFlow.set(geo, flow);
+        return geo;
     };
     const outFromHead = (p: Vector3) => unit(p.subtract(HC));
     // Art-directed waves in head-radius units. These keep a broad, smooth section through
@@ -490,7 +541,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     type Point = [number, number, number];
     const wave = (points: Point[], width: number, thick: number, axis?: Point) => {
         const path = catmullRom(points.map(([x, y, z]) => new Vector3(R * x, R * y, R * z).addInPlace(HC)));
-        headParts.push(taperedLock(path, width * R, thick * R, outFromHead, axis ? new Vector3(...axis) : undefined, 14, 10));
+        headParts.push(taperedLock(path, width * R, thick * R, outFromHead, axis ? new Vector3(...axis) : undefined, 16, width > 0.36 ? 14 : 9));
     };
     /** A lock lying on the head from direction d0 to d1 (radii r0 -> r1), tip lifting by `lift`. */
     const surfaceLock = (d0: Vector3, d1: Vector3, width: number, thick: number, r0 = hr * 0.97, r1 = hr * 1.03, lift = 0.0) => {
@@ -548,7 +599,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 return unit(d);
             }, undefined, 12, 8);
         });
-        tailGeo = mergeGeometries(geos);
+        tailGeo = mergeHair(geos);
     };
 
     const hasBand = app.accessory === "headband" || app.accessory === "sweatbands";
@@ -573,49 +624,73 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             break;
         }
         case "spiky": {
-            // A windblown quiff. Three distinct peaks at any viewing angle, with a lower
-            // counter-sweep at the far temple and a small stray lock over the hairband.
-            cap(1.04, 1.49, 2.38);
-            wave([[-0.44, 0.56, 0.36], [-0.45, 1.01, 0.27], [-0.24, 1.34, 0.03], [-0.49, 1.49, -0.37]], 0.72, 0.46, [-1, 0, 0]);
-            wave([[0.03, 0.55, 0.41], [0.25, 1.04, 0.33], [0.64, 1.24, 0.01], [0.92, 1.32, -0.49]], 0.76, 0.48, [-1, 0, 0]);
-            wave([[-0.58, 0.49, 0.28], [-0.86, 0.69, 0.24], [-0.96, 0.89, -0.05], [-1.1, 0.87, -0.4]], 0.57, 0.33);
-            wave([[0.61, 0.48, 0.3], [0.89, 0.61, 0.22], [1.08, 0.74, -0.07], [1.12, 0.61, -0.51]], 0.51, 0.34);
-            wave([[-0.59, 0.53, 0.42], [-0.35, 0.87, 0.71], [0.05, 1.14, 0.64], [0.39, 1.36, 0.43], [0.51, 1.52, 0.18]], 0.74, 0.45);
-            wave([[0.02, 0.5, 0.44], [0.26, 0.76, 0.78], [0.74, 0.86, 0.55], [1.04, 1.08, 0.22]], 0.48, 0.33);
-            wave([[-0.36, 0.54, 0.43], [-0.66, 0.67, 0.59], [-0.79, 0.6, 0.65], [-0.67, 0.27, 0.87]], 0.32, 0.21);
+            // Vance combs his peaks back into a high fan. The player's cut is a side part
+            // with a wide breaking wave and split tips at the crown.
+            cap(1.075, 1.48, 2.405);
+            const comet = app.portrait === "vance";
+            if (comet) {
+                for (let i = -2; i <= 2; i++) {
+                    const x = i * 0.34;
+                    const h = 1.58 - Math.abs(i) * 0.26;
+                    wave([[x * 0.71, 0.52, 0.58], [x, 0.83, 0.61], [x * 1.31, h * 0.9, 0.31], [x * 1.51 + 0.13, h, -0.19], [x * 1.43 + 0.19, h + 0.07, -0.55]], 0.51, 0.39, [-1, 0, 0]);
+                }
+                wave([[-0.67, 0.44, 0.45], [-0.44, 0.74, 0.81], [-0.16, 1.11, 0.85], [0.27, 1.28, 0.66], [0.62, 1.25, 0.42]], 0.49, 0.32);
+            } else {
+                wave([[-0.38, 0.67, 0.22], [-0.46, 1.09, 0.13], [-0.26, 1.42, -0.06], [0.23, 1.54, -0.44]], 0.89, 0.45, [-1, 0, 0]);
+                wave([[0.05, 0.57, 0.28], [0.37, 1.04, 0.3], [0.78, 1.23, -0.02], [1.04, 1.09, -0.67]], 0.73, 0.53, [-1, 0, 0]);
+                wave([[-0.69, 0.4, 0.35], [-0.54, 0.85, 0.52], [-0.19, 1.22, 0.51], [0.46, 1.45, 0.25], [0.87, 1.59, -0.28]], 0.83, 0.53);
+                wave([[-0.53, 0.48, 0.44], [-0.41, 0.74, 0.86], [-0.04, 0.91, 0.96], [0.47, 1.12, 0.68], [0.74, 1.34, 0.25], [0.72, 1.44, -0.10]], 0.53, 0.29);
+                wave([[-0.31, 0.57, 0.64], [0.04, 0.72, 0.91], [0.59, 0.85, 0.71], [0.96, 1.07, 0.33], [1.11, 1.22, -0.1]], 0.39, 0.28);
+                wave([[-0.38, 0.65, 0.45], [-0.58, 0.63, 0.78], [-0.68, 0.51, 0.83], [-0.61, 0.32, 0.93], [-0.49, 0.26, 0.96]], 0.245, 0.15);
+                wave([[-0.68, 0.54, 0.11], [-0.85, 0.94, 0.09], [-0.83, 1.18, -0.16], [-0.62, 1.3, -0.63]], 0.47, 0.27);
+                wave([[-0.46, 0.63, 0.11], [-0.59, 1.12, 0.01], [-0.42, 1.45, 0.01], [0.02, 1.61, -0.14]], 0.185, 0.164);
+            }
+            wave([[-0.6, 0.36, 0.42], [-0.87, 0.65, 0.31], [-1.04, 0.72, -0.17], [-0.92, 0.92, -0.65]], 0.46, 0.39);
+            wave([[0.5, 0.48, 0.43], [0.87, 0.62, 0.41], [1.08, 0.67, 0.05], [1.18, 0.81, -0.43]], 0.45, 0.31);
             for (const side of [-1, 1]) {
                 wave([[0.32 * side, 0.62, -0.4], [0.5 * side, 0.87, -0.56], [0.44 * side, 0.85, -0.92], [0.3 * side, 0.61, -1.12]], 0.68, 0.39);
             }
-            templeLocks(1.7, 0.12);
-            layers([[1.08, 0.61, 0.017], [1.55, 0.7, 0.012]], 1.83, Math.PI * 2 - 1.83, 7, 0.114, 0.046);
+            templeLocks(1.81, 0.12);
+            layers([[1.08, 0.61, 0.017], [1.55, 0.7, 0.002]], 1.73, Math.PI * 2 - 1.73, 7, 0.125, 0.061);
+            for (const side of [-1, 1]) {
+                wave([[side * 0.89, 0.24, -0.17], [side * 0.94, -0.09, -0.51], [side * 0.84, -0.29, -0.69], [side * 0.93, -0.51, -0.68]], 0.32, 0.23);
+            }
             break;
         }
         case "ponytail": {
             // A high, tied cascade. The whole fan follows the spring, including the flipped ends.
             cap(1.07, 1.48, 2.36);
-            tailAnchor = new Vector3(0, HC.y + 0.201, HC.z - 0.164);
+            tailAnchor = new Vector3(0.093, HC.y + 0.201, HC.z - 0.133);
             const tie = unit(tailAnchor.subtract(HC));
             for (let i = 0; i < 9; i++) {
                 const phi = -1.48 + (i / 8) * 2.96;
                 surfaceLock(sph(1.03, phi), lerpV(tie, sph(0.9, phi), 0.09), 0.106, 0.047, hr * 0.93, hr * 1.06);
             }
-            wave([[-0.48, 0.58, 0.35], [-0.07, 0.76, 0.72], [0.51, 0.66, 0.74], [0.84, 0.21, 0.6]], 0.4, 0.26);
+            wave([[-0.48, 0.58, 0.35], [-0.07, 0.84, 0.79], [0.51, 0.66, 0.88], [0.87, 0.19, 0.63]], 0.48, 0.29);
+            wave([[-0.6, 0.54, 0.35], [-0.84, 0.45, 0.64], [-0.98, 0.06, 0.49], [-0.96, -0.17, 0.46]], 0.22, 0.13);
+            wave([[-0.15, 0.56, 0.59], [0, 0.52, 0.95], [0.35, 0.42, 0.92], [0.55, 0.4, 0.9]], 0.21, 0.105);
             templeLocks(1.86, 0.18);
             const cascade: Geo[] = [];
+            // A scarf knotted at the tie, with the two ends caught in the wind.
+            for (const sign of [-1, 1]) {
+                const petal = ellipsoid(0.077, 0.035, 0.024, 14, 9).place(tailAnchor.add(new Vector3(sign * 0.063, 0.038, 0.064)), [0.03, 0, sign * 0.57]);
+                headParts.push(finish(petal, app.accessoryColor));
+            }
+            headParts.push(finish(ellipsoid(0.032, 0.028, 0.028, 12, 8).place(tailAnchor.add(new Vector3(0, 0.015, 0.076))), "#ffe9ba"));
             for (let i = -2; i <= 2; i++) {
                 const lateral = i * 0.038;
                 const lift = 0.035 * Math.abs(i);
                 const path = catmullRom([
                     new Vector3(lateral * 0.25, -0.013, 0.015),
-                    new Vector3(lateral * 0.55, 0.048 - lift * 0.36, -0.075),
-                    new Vector3(lateral + 0.025, 0.028 - lift, -0.157),
-                    new Vector3(lateral * 1.16 + 0.046, -0.14, -0.241 + lift),
-                    new Vector3(lateral + 0.027, -0.305 - lift * 0.62, -0.23 + lift),
-                    new Vector3(lateral + 0.067, -0.342 - lift * 0.65, -0.284 + lift * 0.8),
+                    new Vector3(lateral * 0.64 + 0.053, 0.071 - lift * 0.36, -0.075),
+                    new Vector3(lateral + 0.132, 0.05 - lift, -0.157),
+                    new Vector3(lateral * 1.16 + 0.194, -0.115, -0.241 + lift),
+                    new Vector3(lateral + 0.184, -0.328 - lift * 0.62, -0.23 + lift),
+                    new Vector3(lateral + 0.259, -0.398 - lift * 0.65, -0.284 + lift * 0.8),
                 ]);
-                cascade.push(taperedLock(path, 0.125, 0.103, outFromHead, new Vector3(-1, 0, 0), 21, 10));
+                cascade.push(taperedLock(path, 0.146, 0.128, outFromHead, new Vector3(-1, 0, 0), 20, 14));
             }
-            tailGeo = mergeGeometries(cascade);
+            tailGeo = mergeHair(cascade);
             for (const [d, color] of [[0.01, app.accessoryColor], [0.032, "#ffc24a"]] as const) {
                 const ring = torus(0.063, 0.015, 7, 20).place(tailAnchor.add(tie.scale(d)), fromTo(new Vector3(0, 0, 1), tie));
                 headParts.push(finish(ring, color));
@@ -626,6 +701,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             // Jaw-length pageboy with two large curving panels turning back under the chin.
             cap(1.03, 2.14, 2.49, (t) => hr * (1 + 0.132 * smoothstep(t, 0.72, 1.67)));
             fringeLocks(6, 1.6, 0.42, 1.09, 0.095, -0.08, 0.002);
+            wave([[0.4, 0.72, 0.24], [0.19, 0.85, 0.68], [-0.25, 0.69, 0.90], [-0.77, 0.36, 0.72], [-0.94, 0.18, 0.46]], 0.43, 0.29);
+            wave([[0.43, 0.69, 0.38], [0.65, 0.66, 0.65], [0.88, 0.32, 0.65], [0.9, -0.37, 0.47]], 0.37, 0.26);
             for (const side of [-1, 1]) {
                 for (let i = 0; i < 4; i++) {
                     const phi = (1.1 + i * 0.35) * side;
@@ -654,24 +731,39 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                     addHair(ellipsoid(radius, radius, radius, 10, 8).place(p));
                 }
             }
+            // Short curls break up the overhang at the hairline.
+            for (let i = 0; i < 8; i++) {
+                const p = (i - 3.5) * 0.239;
+                const theta = 1.14 + 0.085 * Math.cos(1.75 * i);
+                const radius = 0.048 + 0.007 * Math.cos(i * 4.3);
+                addHair(ellipsoid(radius, radius, radius, 10, 6).place(sph(theta, p).scaleInPlace(R * 1.224).addInPlace(centre)));
+            }
             templeLocks(1.73);
             break;
         }
         case "buns": {
             cap(1.11, 1.5, 2.41);
             templeLocks(1.8);
-            wave([[0.47, 0.62, 0.39], [0.15, 0.7, 0.82], [-0.23, 0.54, 0.94], [-0.56, 0.54, 0.82], [-0.69, 0.63, 0.53]], 0.32, 0.19);
+            wave([[0.47, 0.62, 0.39], [0.15, 0.75, 0.82], [-0.23, 0.56, 0.94], [-0.56, 0.57, 0.82], [-0.69, 0.63, 0.53]], 0.32, 0.19);
+            wave([[-0.6, 0.48, 0.51], [-0.12, 0.87, 0.75], [0.47, 0.62, 0.82], [0.79, 0.37, 0.66]], 0.47, 0.26);
             for (const side of [1, -1]) {
-                const c = new Vector3(side * 0.205, HC.y + 0.22, HC.z - 0.038);
+                const c = new Vector3(side * 0.224, HC.y + 0.239, HC.z - 0.032);
                 const dir = unit(c.subtract(HC));
-                addHair(ellipsoid(0.111, 0.116, 0.112, 20, 14).place(c));
-                // Spiral coils, a sun-gold scrunchie and two clipped wisps at the temples.
-                for (let i = 0; i < 3; i++) {
-                    const coil = torus(0.079 - (i === 1 ? 0 : 0.014), 0.04, 8, 22);
-                    const axis = unit(dir.add(new Vector3(0.24 * side, -0.1, -0.35)));
-                    addHair(coil.place(c.add(axis.scale((i - 1) * 0.05)), fromTo(new Vector3(0, 0, 1), axis)));
+                addHair(ellipsoid(0.134, 0.138, 0.131, 18, 12).place(c));
+                // Two staggered tiers of tightly twisted puffs tied in gold at the base.
+                for (let i = 0; i < 13; i++) {
+                    const p = sph(0.26 + Math.acos(1 - i / 7.0) * 0.88, 2.399 * i);
+                    const r = 0.065 + 0.007 * Math.cos(4.5 * i);
+                    addHair(ellipsoid(r, r, r, 9, 7).place(c.add(p.scale(0.095))));
                 }
-                headParts.push(finish(torus(0.101, 0.014, 7, 24).place(c.subtract(dir.scale(0.056)), fromTo(new Vector3(0, 0, 1), dir)), "#ffc845"));
+                for (const distance of [0.063, 0.086]) {
+                    const cord = torus(0.127, 0.012, 6, 28).place(c.subtract(dir.scale(distance)), fromTo(new Vector3(0, 0, 1), dir));
+                    headParts.push(finish(cord, distance < 0.07 ? "#ffb331" : "#fff2a2"));
+                }
+                const jewel = HC.add(new Vector3(side * 0.219, 0.129, 0.097));
+                for (let i = 0; i < 3; i++) {
+                    headParts.push(finish(ellipsoid(0.015, 0.015, 0.015, 10, 6).place(jewel.add(new Vector3(-side * 0.009 * i, i * 0.013, i * 0.021))), "#ffcc6e"));
+                }
                 for (let i = 0; i < 5; i++) {
                     const phi = side * (0.75 + i * 0.45);
                     surfaceLock(sph(1.34, phi), lerpV(dir, sph(1.3, phi), 0.18), 0.12, 0.045, hr * 0.955, hr * 1.04);
@@ -773,8 +865,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const stripe = sameColor(col(main), col(app.top)) ? app.topAccent : app.top;
         const highlight = sameColor(col(main), col(app.topAccent)) ? "#fff4da" : app.topAccent;
         const bands: [number, number, string][] = [
-            [-0.034, -0.032, main], [-0.032, -0.022, main], [-0.022, -0.014, stripe], [-0.014, -0.008, main],
-            [-0.008, 0.008, highlight], [0.008, 0.014, main], [0.014, 0.022, stripe], [0.022, 0.032, main], [0.032, 0.034, main],
+            [-0.034, -0.03, stripe], [-0.03, -0.022, main], [-0.022, -0.012, stripe], [-0.012, -0.006, main],
+            [-0.006, 0.012, highlight], [0.012, 0.018, main], [0.018, 0.025, stripe], [0.025, 0.03, main], [0.03, 0.034, stripe],
         ];
         const size = 64;
         const positions: number[] = [];
@@ -786,8 +878,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             for (let k = 0; k < size; k++) {
                 const a = k * Math.PI * 2 / size;
                 for (const dy of [y0, y1]) {
-                    const y = 0.082 + 0.048 * Math.cos(a) + 0.003 * Math.sin(a * 2) + dy;
-                    const inset = Math.abs(dy) > 0.033 ? 0.038 : 0;
+                    const y = 0.086 + 0.047 * Math.cos(a) + 0.006 * Math.sin(a * 2) + dy;
+                    const inset = Math.abs(dy) > 0.033 ? 0.035 : 0;
                     const radius = Math.sqrt((R * scale) ** 2 - y * y) + 0.006 - 0.007 * (dy / 0.032) ** 4 - inset;
                     positions.push(HC.x + Math.sin(a) * radius, HC.y + y, HC.z + Math.cos(a) * radius);
                     colors.push(color.r, color.g, color.b);
@@ -798,6 +890,20 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             }
         }
         headwear.push(Geo.from(positions, indices, colors).computeVertexNormals());
+        // A small enamel sunrise clasp sits on the outside of the knit band.
+        const angle = 0.52;
+        const h = 0.086 + 0.047 * Math.cos(angle) + 0.006 * Math.sin(angle * 2);
+        const r = R * scale + 0.008;
+        const normal = sph(Math.acos(h / r), angle);
+        const place = fromTo(new Vector3(0, 0, 1), normal);
+        const centre = normal.scale(r).addInPlace(HC);
+        headwear.push(finish(ellipsoid(0.026, 0.026, 0.006, 18, 8).place(centre, place), "#221630"));
+        headwear.push(finish(torus(0.022, 0.0031, 6, 22).translate(0, 0, 0.004).place(centre, place), "#fff3d1"));
+        headwear.push(finish(ellipsoid(0.012, 0.011, 0.003, 14, 8).translate(0, 0.004, 0.006).place(centre, place), "#ffb024"));
+        for (let i = 0; i < 2; i++) {
+            const line = capsule(0.002, 0.025 - i * 0.005, 6, 2).rotateZ(Math.PI / 2).translate(0, -0.004 - i * 0.006, 0.008);
+            headwear.push(finish(line.place(centre, place), i ? "#ffd127" : "#f24b26"));
+        }
     }
     if (headwear.length) joints.head.add(bodyPart("headwearMesh", mergeGeometries(headwear)));
 
@@ -824,12 +930,16 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 // high on the forehead, over the ears, down to the nape
                 return a < 1 ? 0.86 + (1.55 - 0.86) * sm(a) : 1.55 + (2.3 - 1.55) * sm(Math.min(1, (a - 1) * 1.9));
             },
-            (t, p) => Math.max(capR(t, p), scalp(t, p) + 0.012),
+            (t, p) => {
+                const fit = scalp(t, p) + 0.012;
+                const nape = smoothstep(t, 1.59, 2.28) * smoothstep(backness(p), 0.52, 0.82);
+                return fit + Math.max(0, capR(t, p) - fit) * (1 - nape);
+            },
             96,
-            18,
-            big ? R * 1.0 : undefined
+            18
         );
         g.place(HC.add(new Vector3(0, big ? 0.012 : 0.004, -0.006)));
+        tuckRim(g, 96);
         const capGeo = finishCrisp(g, (p) => {
             // Snap the racing stripes to the meridians of the cap so the edges stay clean.
             const a = Math.atan2(Math.abs(p.x - HC.x), Math.abs(p.z - HC.z + 0.006));
@@ -887,12 +997,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         joints.head.add(m);
     }
     if (headParts.length) {
-        const m = bodyPart("hairMesh", mergeGeometries(headParts));
+        const mainHair = mergeHair(headParts);
+        const m = bodyPart("hairMesh", mainHair);
         // strands are combed down from a centre above the roots: the hair material lights them
         // across the strand, and the athlete swings what hangs below the crown
-        const curls = app.hairStyle === "afro" || app.hairStyle === "curly";
+        const curls = app.hairStyle === "afro" || app.hairStyle === "curly" || app.hairStyle === "buns";
         const swing = app.hairStyle === "mohawk" || app.hairStyle === "afro" ? 0.35 : app.hairStyle === "bob" || app.hairStyle === "long" ? 1.2 : 1;
-        m.userData.hair = { centre: [HC.x, HC.y + 0.02, HC.z], swingFrom: HC.y + 0.06, swing, strands: curls ? 0.3 : 1, shine: curls ? 0.55 : 1 };
+        m.userData.hair = { flow: hairFlow.get(mainHair), centre: [HC.x, HC.y + 0.02, HC.z], swingFrom: HC.y + 0.06, swing, strands: curls ? 0.3 : 1, shine: curls ? 0.55 : 1 };
         joints.head.add(m);
     }
 
@@ -924,9 +1035,13 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             const frame = tinted
                 ? lens(0.072, 0.059, true)
                 : finish(torus(0.069, 0.008, 8, 32).scale(1, 0.948, 1), enamel);
-            const centre = eye.position.add(dir.scale(0.014));
+            const centre = eye.position.add(dir.scale(0.026));
             eyewear.push(frame.place(centre, eye.rotationQuaternion));
             const hinge = centre.add(new Vector3(side * 0.063, 0.011, -0.022));
+            if (!tinted) {
+                const temple = torus(0.069, 0.003, 5, 32).scale(1, 0.948, 1).translate(0, 0, 0.0075);
+                eyewear.push(finish(temple.place(centre, eye.rotationQuaternion), "#ffd579"));
+            }
             const bend = HC.add(new Vector3(side * 0.226, 0.023, 0.141));
             const tip = HC.add(new Vector3(side * 0.256, 0.012, 0.006));
             eyewear.push(wire(hinge, bend, 0.0068, enamel), wire(bend, tip, 0.006, enamel));
@@ -935,7 +1050,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         faceNode(side === 1 ? "browL" : "browR", joints.head, new Vector3(side * 0.35, 0.3, 0.9), 0.0);
     }
     if (eyewear.length) {
-        const centre = HC.add(new Vector3(0, 0.004, R * 1.064));
+        const centre = HC.add(new Vector3(0, 0.014, R * 1.072));
         eyewear.push(wire(centre.add(new Vector3(-0.027, 0, 0)), centre.add(new Vector3(0.027, 0, 0)), 0.0065, enamel));
         const frames = bodyPart("eyewear", mergeGeometries(eyewear));
         frames.userData.outline = false;
@@ -953,7 +1068,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         if (tailGeo) {
             const t = bodyPart("hairTailMesh", tailGeo);
             // the tail swings on its own spring node: its strands hang from the tie
-            t.userData.hair = { centre: [0, 0.12, 0], swingFrom: 0, swing: 0, strands: 1, shine: 1, tail: true };
+            t.userData.hair = { flow: hairFlow.get(tailGeo), centre: [0, 0.12, 0], swingFrom: 0, swing: 0, strands: 1, shine: 1, tail: true };
             o.add(t);
         }
     }

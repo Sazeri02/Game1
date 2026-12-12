@@ -9,6 +9,7 @@ import { buildJavelin } from "../world/props";
 import { clamp, difficultyFactor, noise, runStrideLength } from "./base";
 import { FieldRunup } from "./runup";
 import { FieldEvent } from "./fieldBase";
+import { fieldTracking } from "./fieldCamera";
 import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
@@ -237,21 +238,23 @@ export class Javelin extends FieldEvent {
         if (t.phase === "flight" || t.phase === "stuck") {
             const p = t.pos;
             if (t.phase === "stuck") return { position: new Vector3(p.x - 3.5, 1.6, p.z + 4.5), target: new Vector3(p.x, 0.6, p.z), fov: 0.65 };
-            // hold on the follow-through for a beat, then cut to a rigid side-on tracking shot:
-            // the spear on the left third, the landing area (and target lines) opening up ahead
-            if (t.phase === "flight" && t.t < 0.3) return this._releaseShot(t.a.position.x);
-            return { position: new Vector3(p.x - 4, Math.max(2, p.y * 0.85 + 1.2), p.z + 9), target: new Vector3(p.x + 3, Math.max(0.6, p.y * 0.95), p.z), fov: 0.6 };
+            if (t.t < 0.3) return this._releaseShot(t.a.position.x);
+            return fieldTracking(p, t.vel.y, 1.05);
         }
         const x = t.a.position.x;
         const k = clamp(t.speed / 10, 0, 1);
         if (t.phase === "windup" || t.phase === "release") return this._releaseShot(x);
-        // Look down past the near shoulder, keeping the athlete’s eyes clear
-        // of the shaft throughout the approach and the block.
-        return { position: new Vector3(x + 3 + k, 3.05 + k * 0.3, JV.z + 5.4), target: new Vector3(x + 1.8, 1.1, JV.z), fov: 0.72 + k * 0.12 };
+        // Start close on the athlete, then open a view of the runway and line.
+        const wide = clamp(k + (t.cross ? 0.12 : 0), 0, 1);
+        return {
+            position: new Vector3(x + 2.8 + wide, 2.05 + 0.38 * wide, JV.z + 3.5 + 1.47 * wide),
+            target: new Vector3(x + 0.34 + 1.99 * wide, 0.96 + 0.08 * wide, JV.z),
+            fov: 0.62 + wide * 0.16,
+        };
     }
 
     private _releaseShot(x: number): { position: Vector3; target: Vector3; fov: number } {
-        return { position: new Vector3(x + 1.5, 3.15, JV.z + 6), target: new Vector3(x + 2.5, 1.3, JV.z), fov: 0.72 };
+        return { position: new Vector3(x + 1.6, 2.17, JV.z + 4.7), target: new Vector3(x + 1.07, 1.09, JV.z), fov: 0.68 };
     }
 
     protected tick(dt: number): void {
@@ -325,6 +328,7 @@ export class Javelin extends FieldEvent {
                 g.hud.gauge(t.angle, 40, 5 * g.hype.window);
                 t.speed *= Math.exp(-dt * 0.6);
                 t.x += t.speed * 0.5 * dt;
+                a.anim.params.phase += t.speed * 0.5 * dt / 2.45;
                 a.position.x = t.x;
                 // freeze the clip in the withdrawal pose while aiming
                 if (a.anim.time > 0.22) a.play("javelinThrow", { speed: 0 });
@@ -342,6 +346,7 @@ export class Javelin extends FieldEvent {
             }
             case "release": {
                 t.x += t.speed * 0.4 * dt;
+                a.anim.params.phase += t.speed * 0.4 * dt / 2.45;
                 a.position.x = t.x;
                 const hand = a.worldPos("gripR");
                 this._javelin.position.copyFrom(hand);
@@ -400,6 +405,8 @@ export class Javelin extends FieldEvent {
         t.phase = "windup";
         t.t = 0;
         t.angle = 10;
+        t.a.anim.params.strideDistance = 2.45;
+        t.a.anim.params.speed = Math.min(0.55, t.speed / 20);
         t.a.play("javelinThrow", { fade: 0.15, restart: true });
         // the block: the last foot plants on the beat and the run turns into the throw. A flat plant
         // leaves you throwing with the arm alone.

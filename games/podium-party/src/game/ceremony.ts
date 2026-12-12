@@ -4,6 +4,7 @@ import { Vector3, type Mesh, type TransformNode } from "../engine/babylon";
 import { STAND } from "../world/bowl";
 import { EVENTS_LAYOUT, TRACK } from "../world/layout";
 import { buildFlagPole, buildMedal, buildPodium } from "../world/props";
+import { dressRostrum } from "../world/rostrum";
 import { flagDataUrl } from "./nations";
 import type { Game } from "./game";
 import type { Competitor, EventInfo } from "./types";
@@ -12,6 +13,7 @@ const MEDALS = ["gold", "silver", "bronze"] as const;
 
 /** Victory ceremony: podium, medals, flags rising and an anthem. */
 export class Ceremony {
+    private readonly _fountains: (flagTime: number) => void;
     private readonly _heights: number[];
     private readonly _nodes: (TransformNode | Mesh)[] = [];
     private readonly _flags: { flag: Mesh; root: TransformNode; target: number }[] = [];
@@ -25,6 +27,7 @@ export class Ceremony {
         private readonly _info: EventInfo
     ) {
         const { root, heights } = buildPodium(_game.scene);
+        this._fountains = dressRostrum(_game.scene, root);
         this._heights = heights;
         const P = EVENTS_LAYOUT.podium;
         root.position.set(P.x, 0, P.z);
@@ -45,6 +48,7 @@ export class Ceremony {
         if (this._t > 1 && (g.input.pressed("action") || g.input.pressed("confirm"))) this._skip = true;
         if (this._flagT >= 0) {
             this._flagT += dt;
+            this._fountains(this._flagT);
             const k = Math.min(1, this._flagT / 7);
             for (const f of this._flags) {
                 f.flag.position.y = 0.8 + (f.target - 0.8) * (1 - Math.pow(1 - k, 2));
@@ -85,11 +89,14 @@ export class Ceremony {
         if (g.debug.get("crowd") !== "0") {
             const z = TRACK.radius + STAND.front;
             g.stadium.crowd.cheer(1.1, 0.58);
-            g.cam.follow(() => ({
-                position: new Vector3(-3.25 + this._t * 0.85, 2.25, z - 2.7),
-                target: new Vector3(-2.4, 2.62, z + 0.64),
-                fov: 0.69,
-            }), true);
+            g.cam.follow(() => {
+                const arc = Math.min(1, this._t / 1.65);
+                return {
+                    position: new Vector3(-3.12 + arc * 1.36, 2.09 + arc * 0.19, z - 2.62 + 0.39 * arc),
+                    target: new Vector3(-2.48, 2.53 + 0.11 * arc, z + 0.65),
+                    fov: 0.68 - 0.033 * arc,
+                };
+            }, true);
             await this._wait(1.65);
         }
         g.cam.shot(opening, true);
@@ -120,7 +127,21 @@ export class Ceremony {
             a.setExpression(i === 0 ? "joy" : "happy");
             g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, ${MEDALS[i]} medal`, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
             g.audio.applause(1.5, 0.8);
-            g.cam.shot({ position: new Vector3(to.x - 0.2, to.y + 1.16, to.z + 2.52), target: new Vector3(to.x, to.y + 1.32, to.z), fov: 0.55 }, true);
+            // Ease into a portrait, alternating sides with each athlete. Hold
+            // enough room below the chin for the medal and its falling glints.
+            const portraitStart = this._t;
+            const side = i === 1 ? 1 : -1;
+            // The bronze flagpole is on the same axis as its athlete.
+            const offset = i === 2 ? 0.53 : 0;
+            g.cam.follow(() => {
+                const u = Math.min(1, (this._t - portraitStart) / 1.6);
+                const travel = 1 - (1 - u) * (1 - u);
+                return {
+                    position: new Vector3(to.x + side * (offset + 0.59 - travel * 0.46), to.y + 1.18 + 0.13 * travel, to.z + 2.85 - 0.3 * travel),
+                    target: new Vector3(to.x, to.y + 1.36 - 0.055 * travel, to.z),
+                    fov: 0.55,
+                };
+            }, true);
             await this._wait(0.6);
             // medal
             const medal = buildMedal(g.scene, MEDALS[i]);
@@ -140,9 +161,9 @@ export class Ceremony {
         g.cam.follow(() => {
             const lift = Math.min(1, Math.max(0, this._flagT) / 5.5);
             return {
-                position: new Vector3(P.x + 0.12 - 1.85 * lift, 1.1, P.z + 7.1 + 0.7 * lift),
-                target: new Vector3(P.x, 2.18 + lift * 1.26, P.z - 1),
-                fov: 0.73 + 0.14 * lift,
+                position: new Vector3(P.x + 0.47 - 2.2 * lift, 1.15 + 0.27 * lift, P.z + 7.7 + 0.86 * lift),
+                target: new Vector3(P.x, 2.12 + lift * 1.31, P.z - 1),
+                fov: 0.71 + 0.12 * lift,
             };
         }, true);
         g.audio.fanfare("gold");

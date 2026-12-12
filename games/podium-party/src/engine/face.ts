@@ -2,7 +2,7 @@ import { Color3, MaterialPluginBase, StandardMaterial, type Material, type Scene
 import { ToonPlugin } from "./toon";
 
 /**
- * The athletes' faces, painted per pixel onto the sculpted head.
+ * Athlete faces. The vertex stage shapes the expression and the fragment stage inks it.
  *
  * Eyes, brows, mouth and blush are not separate meshes: this plugin draws them on the head's own
  * surface from a handful of live parameters (lid openness, squint, the "^ ^" arch, gaze, pupil,
@@ -84,6 +84,9 @@ export class FacePlugin extends MaterialPluginBase {
         const v3 = ["faceIris", "faceIrisLight", "faceLash", "faceBrowCol"];
         return {
             ubo: [...v4.map((name) => ({ name, size: 4, type: "vec4" })), ...v3.map((name) => ({ name, size: 3, type: "vec3" }))],
+            vertex: `#ifdef FACE
+                uniform vec4 faceEye, faceMouth, faceBrow, faceGeo, faceLayout, faceLayout2;
+            #endif`,
             fragment: `#ifdef FACE
                 ${v4.map((n) => `uniform vec4 ${n};`).join("\n")}
                 ${v3.map((n) => `uniform vec3 ${n};`).join("\n")}
@@ -125,9 +128,47 @@ export class FacePlugin extends MaterialPluginBase {
                     varying vec3 vFaceP;
                     #endif
                 `,
-                CUSTOM_VERTEX_MAIN_BEGIN: `
+                CUSTOM_VERTEX_UPDATE_POSITION: `
                     #ifdef FACE
-                    vFaceP = position;
+                    {
+                        // Sample the rest surface, so the paint follows the muscles without sliding.
+                        vFaceP = position;
+                        vec3 v = position - faceGeo.xyz;
+                        if (v.z > 0.02) {
+                            vec3 d = normalize(v);
+                            vec2 uv = vec2(atan(abs(d.x), d.z), asin(d.y)) * faceGeo.w;
+                            vec2 q = uv - faceLayout.xy;
+                            float lid = mix(faceEye.y, faceEye.x, step(0., v.x)) * (1. - faceEye.w);
+                            // Soft eye socket with a convex cornea and raised brow ridge. The
+                            // analytic gradient turns the surface normals with the moving lids.
+                            vec2 eye = q / faceLayout.zw;
+                            float d2 = dot(eye, eye);
+                            float cornea = exp(-d2 * 0.94) * (0.013 + 0.007 * lid);
+                            float socket = exp(-d2 * 0.44) * 0.013;
+                            vec2 slope = eye * (1.88 * cornea - 0.88 * socket) / faceLayout.zw;
+                            float ridgeY = uv.y - faceLayout2.z - faceBrow.x - q.x * faceBrow.y;
+                            vec2 ridgeP = vec2(q.x * 13.0, ridgeY * 37.0);
+                            float ridge = exp(-dot(ridgeP,ridgeP)) * 0.009;
+                            slope += 2. * ridge * ridgeP * vec2(13.0, 37.0);
+                            // Lift the cheeks into a smile, retract the lip line and drop the
+                            // chin as the mouth opens. The jaw pivots well below the goggles.
+                            float smile = clamp(faceMouth.y, 0., 1.);
+                            vec2 cheekP = (uv - vec2(0.100, -0.083 + smile * 0.015)) * vec2(16., 24.);
+                            float cheek = exp(-dot(cheekP,cheekP)) * (0.003 + smile * 0.007);
+                            slope += 2. * cheek * cheekP * vec2(15.,24.);
+                            float gape = clamp(20. * (faceMouth.z + faceMouth.w), 0., 1.);
+                            float lipY = uv.y - faceLayout2.w - 0.011 * smile * (uv.x * uv.x * 210.0 - 0.45);
+                            vec2 lipP = vec2(uv.x * 16., (lipY + 0.009) * 47.);
+                            float lip = exp(-dot(lipP,lipP)) * (0.003 + 0.010 * gape);
+                            slope -= lip * lipP * vec2(23., 70.);
+                            positionUpdated += d * (cornea - socket + ridge + cheek - lip);
+                            float jaw = smoothstep(0.10, 0.23, -uv.y) * (1. - smoothstep(0.08, 0.29, uv.x));
+                            positionUpdated.y += cheek * 0.42 - jaw * 0.008 * gape;
+                            #ifdef NORMAL
+                                normalUpdated = normalize(normalUpdated + vec3(sign(v.x) * slope.x, slope.y, 0.));
+                            #endif
+                        }
+                    }
                     #endif
                 `,
             };
@@ -163,8 +204,8 @@ export class FacePlugin extends MaterialPluginBase {
                     float rim = max(1.0 - ax * ax, 0.0);
                     float happy = faceEye.w;
                     // the upper lid is a full arch; the lower lid a shallower curve under the iris
-                    float U0 = pow(rim, 0.56) * (1.0 - 0.38 * happy) + 0.07 * X * (1.0 - happy);
-                    float L0 = -pow(rim, 0.66) * (0.88 + 0.12 * ax);
+                    float U0 = pow(rim, 0.65) * (1.0 - 0.38 * happy) + 0.07 * X * (1.0 - happy);
+                    float L0 = -pow(rim, 0.70) * (0.91 + 0.09 * ax);
                     // squint: the lower lid rises flat under the eye
                     float Ls = mix(L0, -0.08 - 0.3 * pow(rim, 0.7), faceEye.z);
                     // "^ ^": the cheeks push the lower lid up into the arch of the upper
@@ -199,20 +240,26 @@ export class FacePlugin extends MaterialPluginBase {
                     float flush = (1.0 - smoothstep(0.12, 1.4, cheekD)) * front;
                     col = mix(col, skin * vec3(1.03, 0.62, 0.59) + vec3(0.08, 0.01, 0.02), flush * 0.46);
                     vec2 noseP = f - vec2(0., -0.042);
-                    float arc = length(vec2(noseP.x, noseP.y * 1.3));
-                    float curve = faceIn(max(abs(arc - 0.022) - 0.0024, noseP.y + 0.010));
+                    float arc = length(vec2(noseP.x, noseP.y * 1.32));
+                    float curve = faceIn(max(abs(arc - 0.025) - 0.0017, noseP.y + 0.009));
+                    vec2 wing = vec2(abs(noseP.x) - 0.013, noseP.y + 0.014);
+                    float nostril = faceIn(faceEllipse(wing, vec2(0.004, 0.0025)));
+                    vec2 bridge = noseP * vec2(32., 26.);
+                    col *= 1. - front * 0.16 * exp(-dot(bridge, bridge)) * smoothstep(0.003,0.018,-noseP.y);
                     float glow = faceIn(faceEllipse(noseP - vec2(0.004, 0.005), vec2(0.009, 0.005)));
-                    col = mix(col, skin * vec3(0.71, 0.38, 0.39), curve * front * 0.68);
-                    col += vec3(0.2, 0.17, 0.13) * glow * front;
+                    col = mix(col, skin * vec3(0.71, 0.38, 0.39), max(curve * 0.58, nostril) * front);
+                    col += vec3(0.15, 0.124, 0.09) * glow * front;
 
                     // Personal details use the same curved coordinate system as the expression.
                     float feature = faceMouth3.w;
                     if (feature == 1.0) {
                         vec2 c = vec2(cheek.x, cheek.y - s * 0.002);
-                        float d = min(length(c - vec2(-0.015, -0.003)) - 0.004, length(c - vec2(0.016, 0.003)) - 0.0038);
+                        float d = min(length(c - vec2(-0.022, -0.003)) - 0.0035, length(c - vec2(0.019, 0.004)) - 0.0038);
                         d = min(d, length(c - vec2(0.002, -0.009)) - 0.0031);
-                        d = min(d, length(c - vec2(-0.005, 0.007)) - 0.0027);
-                        col = mix(col, skin * vec3(0.51, 0.31, 0.32), faceIn(d) * front * 0.76);
+                        d = min(d, length(c - vec2(-0.009, 0.005)) - 0.0027);
+                        d = min(d, length(c - vec2(0.032, -0.007 * s)) - 0.0024);
+                        d = min(d, length(c - vec2(-0.037, 0.004)) - 0.0026);
+                        col = mix(col, skin * vec3(0.51, 0.31, 0.32), faceIn(d) * front * 0.61);
                     } else if (feature == 2.0) {
                         float mole = faceIn(length(f - vec2(-0.114, -0.091)) - 0.0045);
                         col = mix(col, faceLash, mole * front * 0.9);
@@ -251,15 +298,18 @@ export class FacePlugin extends MaterialPluginBase {
                         float ca = cos(a);
                         float sa = sin(a);
                         vec2 p = vec2(ca * q.x + sa * q.y, -sa * q.x + ca * q.y);
-                        float len = 0.86 * faceLayout.z;
+                        float len = 0.91 * faceLayout.z;
                         float xc = clamp(p.x, -len, len);
                         float t = xc / len;
-                        float cy = faceBrow.z * (0.014 - 0.013 * t * t) - 0.002 - 0.008 * smoothstep(0.35, 1., t);
+                        float cy = faceBrow.z * (0.013 - 0.012 * (t - 0.18) * (t - 0.18)) - 0.002 - 0.013 * smoothstep(0.35, 1., t);
                         float w = mix(0.0105, 0.0021, smoothstep(-0.5, 1.0, t)) * faceEye3.w;
                         float d = length(vec2((p.x - xc) * 1.28, p.y - cy)) - w;
                         float cb = faceIn(d) * front;
                         // a lighter core so the brow reads as hair, not ink
-                        vec3 bc = mix(faceBrowCol, faceBrowCol * 1.25 + 0.04, (1.0 - smoothstep(-0.004, 0.003, d)) * 0.35);
+                        float high = smoothstep(-0.3, 1.05, (p.y - cy) / w);
+                        vec3 bc = faceBrowCol * (0.80 + high * 0.5) + high * 0.029;
+                        float shadow = (1. - smoothstep(-w, w * 1.72, d + 0.004 * sign(p.y - cy))) * front;
+                        col *= 1. - vec3(0.12, 0.19, 0.165) * shadow;
                         col = mix(col, bc, cb);
                         paint = max(paint, cb);
                     }
@@ -281,14 +331,17 @@ export class FacePlugin extends MaterialPluginBase {
 
                         // eyeball: off-white, shaded under the upper lid, pink in the inner corner
                         float below = (U - Y) * B;
-                        float lidShade = 1.0 - smoothstep(0.0, 0.017, below);
-                        vec3 sclera = vec3(0.99, 0.975, 0.95);
-                        sclera = mix(sclera, vec3(0.86, 0.66, 0.68), smoothstep(-0.62, -1.0, X) * 0.55);
+                        float lidShade = 1.0 - smoothstep(0.001, 0.024, below);
+                        float basin = min(1., X * X + Y * Y);
+                        float fold = exp(-abs(dEye) * 102.) * front;
+                        col *= 1. - vec3(0.15, 0.24, 0.19) * fold;
+                        vec3 sclera = mix(vec3(1., 0.991, 0.976), vec3(0.79, 0.735, 0.825), basin * basin * 0.72);
+                        sclera = mix(sclera, vec3(0.86, 0.66, 0.68), (1. - smoothstep(-1.0, -0.62, X)) * 0.55);
                         sclera = mix(sclera, vec3(0.74, 0.7, 0.86), lidShade * 0.8);
 
                         // iris: deep at the top, lit from below, ringed, striated, with a pupil
                         vec2 ic = vec2((faceEye2.z * s * 0.41 - 0.064) * A, faceEye2.w * B * 0.26 + 0.06 * B);
-                        vec2 ir = vec2(A * faceLayout2.y, A * faceLayout2.y * 1.15);
+                        vec2 ir = vec2(A * faceLayout2.y, A * faceLayout2.y * 1.085);
                         vec2 iq = q - ic;
                         float cI = faceIn(faceEllipse(iq, ir));
                         vec2 n = iq / ir;
@@ -296,18 +349,21 @@ export class FacePlugin extends MaterialPluginBase {
                         vec3 iris = mix(faceIrisLight, faceIris, smoothstep(-0.75, 0.55, n.y));
                         float ang = atan(n.y, n.x);
                         iris *= 1.0 + 0.16 * sin(ang * 17.0 + sin(ang * 5.0) * 2.0) * smoothstep(0.32, 0.6, rr) * (1.0 - smoothstep(0.72, 0.9, rr));
-                        float crescent = smoothstep(0.42, 0.74, rr) * (1.0 - smoothstep(0.8, 0.94, rr)) * smoothstep(0.05, -0.75, n.y);
+                        float crescent = smoothstep(0.42, 0.74, rr) * (1.0 - smoothstep(0.8, 0.94, rr)) * (1.0 - smoothstep(-0.75, 0.05, n.y));
                         iris = mix(iris, faceIrisLight * 1.8 + 0.08, crescent * 0.6);
                         iris = mix(iris, faceIris * 0.3, smoothstep(0.8, 1.0, rr));
-                        float cP = faceIn(faceEllipse(iq - vec2(0.0, 0.08 * ir.y), ir * vec2(0.52, 0.6) * faceEye3.x));
+                        float cP = faceIn(faceEllipse(iq - vec2(0.0, 0.08 * ir.y), ir * vec2(0.571, 0.61) * faceEye3.x));
                         iris = mix(iris, vec3(0.035, 0.022, 0.045), cP);
                         iris *= 1.0 - lidShade * 0.5;
+                        // A broad sky reflection on the dome, cut off at the curved horizon.
+                        float sky = smoothstep(0.13, 0.23, n.y - 0.18 * n.x * n.x) * (1. - smoothstep(0.71, 1.0, rr));
+                        iris += sky * vec3(0.095, 0.142, 0.202) * (1. - lidShade);
                         vec3 eyeC = mix(sclera, iris, cI);
 
                         // glints on the cornea: both eyes catch the same light
-                        float g1 = faceIn(faceEllipse(iq - vec2(-0.34 * s * ir.x, 0.36 * ir.y), ir * vec2(0.3, 0.25)));
+                        float g1 = faceIn(faceEllipse(iq - vec2(-0.35 * s * ir.x, 0.415 * ir.y), ir * vec2(0.267, 0.24)));
                         float g2 = faceIn(length(iq - vec2(0.36 * s * ir.x, -0.42 * ir.y)) - ir.x * 0.13);
-                        float g3 = faceIn(length(iq - vec2(0.02 * s * ir.x, 0.66 * ir.y)) - ir.x * 0.07);
+                        float g3 = faceIn(length(iq - vec2(0.089 * s * ir.x, 0.61 * ir.y)) - ir.x * 0.105);
                         float glint = max(g1, max(g2 * 0.92, g3 * 0.85)) * cEye;
 
                         // the lash line along the upper lid: hair-thin at the inner corner, bold at the outer
@@ -341,11 +397,13 @@ export class FacePlugin extends MaterialPluginBase {
                         float cLow = faceIn(dLow) * front * (1.0 - happy) * smoothstep(0.25, 0.6, open) * smoothstep(-0.1, 0.4, X);
                         // the lid crease above the eye
                         float creaseY = pow(max(1.0 - min(X * X, 1.0), 0.0), 0.42) * (1.0 - 0.38 * happy) + 0.24;
-                        float dC = max(abs(Y - creaseY) * B - 0.0006, max(-0.55 - X, X - 0.92) * A);
+                        float dC = max(abs(Y - creaseY) * B - 0.0014, max(-0.55 - X, X - 0.92) * A);
                         float cCrease = faceIn(dC) * front * faceEye3.z * smoothstep(0.3, 0.9, open) * (1.0 - happy);
 
                         col = mix(col, eyeC, cEye);
-                        col = mix(col, skin * vec3(0.82, 0.68, 0.7), cCrease * 0.55);
+                        float waterline = faceIn(max(abs(Y - L + 0.085) * B - 0.00175, (abs(X) - 0.66) * A));
+                        col += vec3(0.18,0.15,0.136) * waterline * front * (1. - happy) * open;
+                        col = mix(col, skin * vec3(0.73, 0.56, 0.57), cCrease * 0.73);
                         col = mix(col, mix(faceLash, skin, 0.42), cLow);
                         col = mix(col, faceLash, cLash);
                         faceEyeCol = eyeC;
@@ -368,7 +426,13 @@ export class FacePlugin extends MaterialPluginBase {
                         vec2 dd = vec2((abs(X) - 1.0) * W, max(p.y - top, bot - p.y));
                         float dM = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0);
                         float gape = faceMouth.z + faceMouth.w;
-                        float lw = 0.0037 + 0.0006 * smoothstep(0.0, 0.02, gape);
+                        float lw = mix(0.0039,0.00295,smoothstep(0.,0.02,gape)) + ax * 0.00058;
+                        // Soft lip colour and a moist reflection on the lower roll.
+                        float lip = front * (1. - smoothstep(0.001,0.012,dM));
+                        col = mix(col, skin * vec3(0.885,0.49,0.50), lip * 0.74);
+                        vec2 shineP = vec2(p.x - 0.003, p.y - bot + 0.006);
+                        float shine = faceIn(faceEllipse(shineP, vec2(W * 0.31,0.0018)));
+                        col += vec3(0.145,0.11,0.089) * shine * front;
                         float cLine = faceIn(abs(dM) - lw) * front;
                         float cIn = faceIn(dM) * front;
                         float C0 = -faceMouth.y * 0.0175 * 0.4;
@@ -382,7 +446,7 @@ export class FacePlugin extends MaterialPluginBase {
                         vec3 tc = mix(vec3(0.86, 0.36, 0.42), vec3(0.98, 0.56, 0.6), smoothstep(-tH * 0.2, tH * 0.8, tq.y) * (1.0 - smoothstep(0.0, W * 0.5, abs(tq.x))) * 0.6);
                         mc = mix(mc, tc, cT * step(0.002, faceMouth3.x));
                         // teeth: a band under the top lip (and over the bottom one)
-                        float hT = faceMouth2.z * min(0.014, gape * 0.55 + 0.002);
+                        float hT = faceMouth2.z * min(0.016, gape * 0.57 + 0.002) * (1.0 - 0.31 * ax);
                         float hB = faceMouth2.w * min(0.012, gape * 0.48 + 0.002);
                         float cTT = faceIn((top - hT) - p.y) * step(0.01, faceMouth2.z);
                         float cTB = faceIn(p.y - (bot + hB)) * step(0.01, faceMouth2.w);
@@ -399,7 +463,7 @@ export class FacePlugin extends MaterialPluginBase {
                         vec3 lineC = vec3(0.16, 0.048, 0.098);
                         col = mix(col, lineC, cLine);
                         // soft shade under the lower lip and a dimple at each corner of a smile
-                        float under = smoothstep(0.009, 0.0, bot0 - p.y) * step(p.y, bot0) * (1.0 - smoothstep(W * 0.4, W * 0.95, abs(p.x))) * smoothstep(0.004, 0.016, gape) * front;
+                        float under = (1. - smoothstep(0.011, 0.022, bot0 - p.y)) * smoothstep(0.009,0.013,bot0 - p.y) * (1.0 - smoothstep(W * 0.4, W * 0.95, abs(p.x))) * smoothstep(0.004, 0.016, gape) * front;
                         col *= 1.0 - under * 0.12;
                         float sm = faceMouth.y;
                         vec2 dq = vec2(abs(p.x) - W, p.y - sm * 0.0175 * 0.6);
@@ -482,7 +546,8 @@ export function faceMaterial(scene: Scene, name: string, look: FaceLook): Standa
     const toon = new ToonPlugin(mat);
     toon.character = true;
     // the painter marks what is skin per pixel (toonSkinMask), so the plugin itself is not "skin"
-    toon.halftone = 0.12;
+    toon.halftone = 0.056;
+    toon.softness = 0.087;
     toon.rimStrength = 0.12;
     toon.threshold = 0.2;
     (mat as any).toon = toon;

@@ -10,12 +10,16 @@ export class Audience {
     private readonly _audience: GainNode;
     private readonly _tone: BiquadFilterNode;
     private readonly _water: GainNode;
-    private readonly _banks = new Map<Reaction, AudioBuffer>();
+    private readonly _shore: GainNode;
+    private readonly _day: GainNode;
+    private readonly _night: GainNode;
     private _lapping = false;
     private _hype = 0;
     private _level = 0;
     private _lull = 0;
     private _lastRoar = -1;
+    private _lastChant = -1;
+    private _call = false;
 
     constructor(private readonly _ctx: BaseAudioContext, private readonly _out: AudioNode, noise: AudioBuffer) {
         this._audience = gain(_ctx, _out, 0);
@@ -23,6 +27,23 @@ export class Audience {
         this._tone.frequency.value = 1500;
         this._tone.connect(this._audience);
         this._water = gain(_ctx, this._audience, 0);
+        this._shore = gain(_ctx, this._audience);
+        this._day = gain(_ctx, this._shore, 0.42);
+        this._night = gain(_ctx, this._shore, 0);
+        // The two shore mics drift past one another. Animal calls and the ferry have
+        // different periods, so they never mark the downbeat of the same wave.
+        const loop = (key: "breakers" | "gulls" | "harbour", out: AudioNode, side: number, rate: number, start: number) => {
+            const src = _ctx.createBufferSource();
+            src.buffer = sample(_ctx, key);
+            src.loop = true;
+            src.playbackRate.value = rate;
+            src.connect(pan(_ctx, out, side));
+            src.start(0, start);
+        };
+        loop("breakers", this._shore, -0.76, 0.84, 0.02);
+        loop("breakers", this._shore, 0.76, 1.04, 1.42);
+        loop("gulls", this._day, -0.42, 1, 0);
+        loop("harbour", this._night, 0.49, 0.97, 0.04);
         for (const side of [-1, 1]) {
             const mic = pan(_ctx, this._tone, side * 0.77);
             // The LFO moves the mic level ahead of the fader so a muted crowd stays silent.
@@ -50,7 +71,14 @@ export class Audience {
         }
     }
 
+    public setNight(value: number): void {
+        const t = this._ctx.currentTime;
+        this._day.gain.setTargetAtTime(0.42 * Math.cos(value * Math.PI / 2), t, 0.19);
+        this._night.gain.setTargetAtTime(0.95 * Math.sin(value * Math.PI / 2), t, 0.21);
+    }
+
     public venue(venue: Venue): void {
+        this._shore.gain.setTargetAtTime(venue === "pool" ? 0.09 : 1, this._ctx.currentTime, 0.17);
         if (venue === "pool" && !this._lapping) {
             const buffer = sample(this._ctx, "poolside");
             for (const side of [-1, 1]) {
@@ -94,16 +122,23 @@ export class Audience {
     public react(kind: Reaction, dur: number, level: number): void {
         const ctx = this._ctx;
         const t = ctx.currentTime;
+        // The five-band clap is a call and response across the stadium.
+        // A second player can bank at the same time, but the crowd only sings once.
+        if (kind === "clap" && dur < 0.4 && this._hype >= 0.9 && t - this._lastChant > 0.52) {
+            this._lastChant = t;
+            this._call = !this._call;
+            const src = ctx.createBufferSource();
+            src.buffer = sample(ctx, "chant");
+            src.playbackRate.value = this._call ? 1.03 : 0.88;
+            src.connect(gain(ctx, pan(ctx, this._out, this._call ? -0.42 : 0.42), 0.17));
+            src.start(t);
+        }
         if (kind !== "clap") {
             // Multiple lanes may cross the line on the same frame.
             if (t - this._lastRoar < 0.15) return;
             this._lastRoar = t;
         }
-        let buffer = this._banks.get(kind);
-        if (!buffer) {
-            buffer = sample(ctx, kind);
-            this._banks.set(kind, buffer);
-        }
+        const buffer = sample(ctx, kind);
         const peak = level * (kind === "clap" ? 0.15 : 0.21);
         for (const side of [-1, 1]) {
             const start = t + (side > 0 ? 0.041 : 0);

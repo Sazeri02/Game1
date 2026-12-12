@@ -119,3 +119,104 @@ export function paperFill(ctx: CanvasRenderingContext2D, x: number, y: number, w
         ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 1.5, 1.5);
     }
 }
+
+/** Enamel tilework for the two ends of the pool. A five-colour breaker crosses
+ * the harbour. Keep the sky clear either side of the sun for the high divers. */
+export function aquaticsMural(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    ctx.save();
+    ctx.scale(w / 1536, h / 576);
+    const disc = (x: number, y: number, r: number, ink: string) => {
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+    };
+    const polygon = (points: number[][], ink: string) => {
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath();
+        ctx.fill();
+    };
+    const blue = "#0d3e70";
+    const orange = "#f37644";
+    const gold = "#ffd25c";
+    const ivory = "#fff4ce";
+    const sky = ctx.createLinearGradient(0, 0, 0, 335);
+    sky.addColorStop(0, "#49bacb");
+    sky.addColorStop(0.52, "#a6e2d7");
+    sky.addColorStop(1, "#ffe1a1");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1536, 576);
+    // A banded sun and its halo of gold ceramic rays.
+    ctx.strokeStyle = ivory;
+    ctx.lineWidth = 18;
+    for (let i = 0; i <= 26; i++) {
+        const a = Math.PI * i / 26;
+        ctx.beginPath();
+        ctx.moveTo(768 + 202 * Math.cos(a), 300 - 202 * Math.sin(a));
+        ctx.lineTo(768 + 244 * Math.cos(a), 300 - 244 * Math.sin(a));
+        ctx.stroke();
+    }
+    disc(768, 300, 182, gold);
+    ctx.save();
+    ctx.clip();
+    for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i > 2 ? PALETTE.vermilion : orange;
+        ctx.fillRect(550, 183 + i * 28, 440, i * 5 + 6);
+    }
+    ctx.restore();
+    for (let i = 0; i < 2; i++) {
+        ctx.save();
+        if (i) {
+            ctx.translate(1536, 0);
+            ctx.scale(-1, 1);
+        }
+        // Cloud banks are two ceramic tones, as are the mountain foothills.
+        for (const [x, y, r] of [[180, 164, 46], [522, 234, 28]]) {
+            disc(x, y, r, ivory);
+            disc(x + r * 0.96, y + 0.25 * r, r * 0.74, ivory);
+            ctx.fillStyle = ivory;
+            ctx.fillRect(x - r * 2.9, y, 5.9 * r, r * 0.36);
+        }
+        polygon([[0, 172], [154, 226], [225, 215], [402, 297], [465, 281], [670, 357], [0, 368]], "#6292a6");
+        polygon([[0, 257], [170, 287], [202, 280], [322, 312], [483, 308], [574, 357], [0, 378]], "#147585");
+        // Sloops tacking towards the centre of the panel.
+        const dx = i ? 50 : 0;
+        ctx.translate(dx, i * 9);
+        polygon([[292, 206], [292, 322], [221, 322]], ivory);
+        polygon([[301, 248], [365, 322], [301, 322]], gold);
+        polygon([[199, 331], [390, 331], [346, 352], [221, 352]], blue);
+        for (const [x, y] of [[444, 166], [486, 143], [531, 180]]) {
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = blue;
+            ctx.beginPath();
+            ctx.moveTo(x - 20, y - 11);
+            ctx.quadraticCurveTo(x - 8, y - 11, x, y);
+            ctx.quadraticCurveTo(x + 8, y - 12, x + 20, y - 11);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    // Long swept swells. The white line of spray also keeps the boats readable.
+    for (const [k, ink] of [ivory, "#f55539", "#ffa03b", gold, "#3bd1b5", "#128cb0", "#18539c", blue].entries()) {
+        ctx.fillStyle = ink;
+        const y = 356 + k * 28;
+        ctx.beginPath();
+        ctx.moveTo(0, y - 26);
+        ctx.bezierCurveTo(255, y + 85, 420, y - 115, 768, y - 28);
+        ctx.bezierCurveTo(1100, y + 58, 1280, y - 53, 1536, y - 10);
+        ctx.lineTo(1536, 576);
+        ctx.lineTo(0, 576);
+        ctx.fill();
+    }
+    ctx.fillStyle = blue;
+    ctx.textAlign = "center";
+    ctx.font = `italic 900 79px ${FONT_DISPLAY}`;
+    ctx.fillText("AQUATICS", 250, 95, 410);
+    ctx.fillText("SUMMER GAMES", 1270, 95, 423);
+    ctx.fillStyle = "rgba(250, 253, 236, 0.23)";
+    for (let i = 0; i < 1536; i += 16) ctx.fillRect(i, 0, 1, 576);
+    for (let i = 0; i < 576; i += 16) ctx.fillRect(0, i, 1536, 1);
+    ctx.restore();
+}

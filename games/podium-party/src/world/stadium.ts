@@ -7,6 +7,8 @@ import { Crowd } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { SEAT_TOP, STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
+import { VenueLights, type NightControl } from "./venueLights";
+import { harbour } from "./harbour";
 import { GroundMarks } from "./marks";
 import { Marshals } from "./officials";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
@@ -14,12 +16,12 @@ import { FONT_BODY, FONT_DISPLAY, dotMatrix, gamesSun, paperFill, stripe } from 
 
 /** World palette - derived from the print palette in engine/look.ts. */
 const COLORS = {
-    track: hex("#dd5038"),
-    trackDark: hex("#ca3e32"),
+    track: hex("#ee5042"),
+    lane: ["#aa2856", "#ca3450", "#e34445", "#f1533b", "#fb6736", "#e94a42", "#d73b52", "#b32b59"].map(hex),
     line: hex(PALETTE.paper),
-    grassA: "#39975c",
-    grassB: "#68b75a",
-    apron: hex("#138583"),
+    grassA: "#22855e",
+    grassB: "#51b962",
+    apron: hex("#118d9e"),
     concrete: hex("#d9cfbd"),
     sand: hex("#ecd197"),
     /** stand bands from the front row up: the podium stripe wrapped round the bowl */
@@ -58,6 +60,9 @@ export class Stadium {
     public readonly receivers: Mesh[] = [];
     public readonly bowl: BowlBuild;
     private _t = 0;
+    private _night = 0;
+    private readonly _promenade: (time: number, night: number) => void;
+    private readonly _lights: NightControl;
     /** A sample of seat positions for camera-flash effects. */
     public readonly flashSeats: Vector3[] = [];
     /** Lens tips of the photographers past the finish line. */
@@ -71,15 +76,16 @@ export class Stadium {
         this.root = new TransformNode("stadium", _scene);
         this.marks = new GroundMarks(_scene);
         this.marshals = new Marshals(_scene);
+        const lights = new VenueLights();
         this._buildGround();
-        this._buildTrack();
+        this._buildTrack(lights);
         this._buildInfield();
         this._buildFieldEvents();
         const infield = buildInfield(_scene);
         for (const m of infield.meshes) this._add(m);
         this.shadeCasters.push(...infield.shadeCasters);
         this.photoLenses.push(...infield.lenses);
-        this.bowl = buildBowl(_scene);
+        this.bowl = buildBowl(_scene, lights);
         for (const m of this.bowl.meshes) this._add(m);
         this.shadeCasters.push(...this.bowl.shadeCasters);
         const seats = this.bowl.seats.filter((st, i) => {
@@ -97,7 +103,14 @@ export class Stadium {
         this._buildScreens();
         this.finishClock = this._buildFinishClock();
         this._buildSurroundings();
+        this._promenade = harbour(_scene, lights, (m) => this._add(m));
+        this._lights = lights.build(_scene, "stadium", (mesh) => this._add(mesh));
         for (const r of this.receivers) r.receiveShadows = true;
+    }
+
+    public setNight(value: number): void {
+        this._night = value;
+        this._lights(value);
     }
 
     private _add(m: Mesh, receive = false): Mesh {
@@ -108,16 +121,28 @@ export class Stadium {
 
     // ------------------------------------------------------------------ ground & track
     private _buildGround(): void {
+        // The high replay camera can see over the rim. Continue the terraces out
+        // to a waterfront promenade, then a ring of turquoise shallows.
         const g = new GeoBuilder();
-        const n = 64;
-        const c = g.vertex(0, -0.05, 0, hex("#7fa65c"));
-        for (let i = 0; i <= n; i++) {
-            const a = (i / n) * Math.PI * 2;
-            g.vertex(Math.cos(a) * 1200, -0.05, Math.sin(a) * 1200, hex("#a7b77c"));
+        const samples = ovalSamples(48, 6);
+        const centre = g.vertex(0, -0.05, 0, hex("#bdac88"));
+        for (const u of samples) {
+            const p = ovalAt(u);
+            g.vertex(p.x + p.nx * 54, -0.05, p.z + p.nz * 54, hex("#dbc698"));
         }
-        for (let i = 0; i < n; i++) g.tri(c, c + 2 + i, c + 1 + i);
+        for (let i = 0; i < samples.length; i++) g.tri(centre, i + 1, ((i + 1) % samples.length) + 1);
+        for (const [a, b, tint] of [
+            [54, 59, "#be8766"], [59, 59.5, "#f6dbad"], [59.5, 66, "#427a78"],
+            [66, 66.5, "#ffe3b9"], [66.5, 73, "#d5a47d"], [73, 74, "#ffecd2"],
+        ] as const) {
+            const color = hex(tint);
+            this._ribbon(g, [a, b], -0.05, () => color, samples);
+        }
+        const sea = ["#dbad87", "#a76855", "#aff0dc", "#25b9bb", "#1477ae", "#184d87"].map(hex);
+        this._ribbon(g, [74, 74.8, 75, 79, 124, 1100], [-0.05, -1.6, -1.6, -1.6, -1.6, -1.6], (_u, i) => sea[i], samples);
         g.orient(() => [0, 1, 0]);
-        this._add(g.build("outerGround", this._scene, toonMaterial(this._scene, "ground", {})), false);
+        const m = this._add(g.build("outerGround", this._scene, toonMaterial(this._scene, "ground", { sunShade: false })));
+        m.metadata = { noInk: true };
     }
 
     private _ribbon(g: GeoBuilder, offsets: number[], y: number | number[], color: (u: number, oi: number) => Color3, samples = ovalSamples()): void {
@@ -139,7 +164,7 @@ export class Stadium {
         }
     }
 
-    private _buildTrack(): void {
+    private _buildTrack(lights: VenueLights): void {
         const s = this._scene;
         const LS = TRACK.straight;
         const R = TRACK.radius;
@@ -147,11 +172,11 @@ export class Stadium {
         const surf = new GeoBuilder();
         const cx0 = TRACK.chuteStartX;
         const samples = ovalSamples(80, 12);
-        // Bands of two rubber mixes. The chute is laid on top of the return bend.
+        // Rubber in a sunset gradient, from violet at the edges to coral at the centre. The chute is laid on top of the return bend.
         for (let lane = 0; lane <= TRACK.lanes; lane++) {
             const o = lane * TRACK.laneWidth;
             const w = lane < TRACK.lanes ? TRACK.laneWidth : 0.7;
-            const tint = lane === TRACK.lanes ? hex("#a6333a") : lane % 2 ? COLORS.trackDark : COLORS.track;
+            const tint = COLORS.lane[lane] ?? hex("#772947");
             this._ribbon(surf, [o, o + w], 0, () => tint, samples);
             const z = R + o;
             const end = -LS / 2;
@@ -249,6 +274,76 @@ export class Stadium {
         m.zOffset = -3;
         const labels = this._add(paint.build("laneNumbers", s, m), true);
         labels.metadata = { noInk: true };
+
+        // Two strips of moulded navy rubber carry the split marks, so nothing
+        // competes with an athlete's feet or with the calibrated finish line.
+        const rail = new GeoBuilder();
+        const navy = hex("#202958"), teal = hex("#087b89"), warm = hex("#ffd873"), ice = hex("#93fffe");
+        for (const [start, end, tint] of [
+            [-1.98, -0.63, navy], [-0.63, -0.51, teal], [-0.51, -0.32, warm],
+            [TRACK_WIDTH + 0.13, TRACK_WIDTH + 0.56, navy], [TRACK_WIDTH + 0.56, TRACK_WIDTH + 0.68, warm],
+        ] as const) {
+            this._ribbon(rail, [start, end], 0.004, () => tint, samples);
+        }
+        rail.orient(() => [0, 1, 0]);
+        const edge = this._add(rail.build("trackApronInlay", s, toonMaterial(s, "rubberTrim", { rim: 0 })), true);
+        edge.metadata = { noInk: true };
+        const strip = new GeoBuilder();
+        const splits = canvasTexture(s, "homeSplits", 1536, 128, (ctx, w, h) => {
+            ctx.fillStyle = PALETTE.paper;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = `italic 900 107px ${FONT_DISPLAY}`;
+            for (let i = 0; i < 8; i++) {
+                ctx.fillText(String((i + 1) * 10), (i + 0.5) * w / 10, h / 2 + 1);
+            }
+            gamesSun(ctx, w * 0.85 - 66, -3, 128);
+            ctx.fillStyle = PALETTE.butter;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.91, 27);
+            ctx.lineTo(w * 0.95, 27);
+            ctx.lineTo(w * 0.99, 65);
+            ctx.lineTo(w * 0.95, 103);
+            ctx.lineTo(w * 0.91, 103);
+            ctx.lineTo(w * 0.95, 65);
+            ctx.fill();
+        }, true);
+        const decal = (x: number, index: number) => {
+            const chip = (a: number, b: number) => strip.vertex(x + (a - 0.5) * 1.63, 0.012, R - 0.7 - b * 1.2, COLORS.line, (index + a) * 0.1, b);
+            strip.quad(chip(0, 0), chip(1, 0), chip(1, 1), chip(0, 1));
+        };
+        for (let i = 1; i <= 8; i++) {
+            const x = TRACK.finishX - i * 10;
+            decal(x, i - 1);
+            decal(x + 5, 8);
+            for (const d of [1.02, 1.83]) decal(x + d, 9);
+        }
+        const markings = toonMaterial(s, "splitPrint", { rim: 0, emissive: hex("#373740") });
+        markings.diffuseTexture = splits;
+        markings.useAlphaFromDiffuseTexture = true;
+        markings.transparencyMode = 1;
+        markings.zOffset = -2;
+        const ticks = this._add(strip.build("splitMarkers", s, markings), true);
+        ticks.metadata = { noInk: true };
+
+        // Opaque light bars beneath a clear curb cover. Spill is limited to the
+        // bordering strip, away from the markings on the racing surface.
+        for (let i = 0; i < samples.length; i++) {
+            const u = samples[i];
+            const u1 = samples[i + 1] ?? PERIMETER;
+            const p = ovalAt(u);
+            const q = ovalAt(u1);
+            const a = (o: number, y: number): [number, number, number] => [p.x + p.nx * o, y, p.z + p.nz * o];
+            const b = (o: number, y: number): [number, number, number] => [q.x + q.nx * o, y, q.z + q.nz * o];
+            if (p.x < -LS * 0.5 && p.z > R - 0.4) continue;
+            const tint = i % 4 ? ice : warm;
+            lights.panel(a(-0.3, 0.064), b(-0.3, 0.064), b(-0.21, 0.064), a(-0.21, 0.064), tint);
+            lights.wash(a(-0.24, 0.067), b(-0.24, 0.067), b(-0.89, 0.035), a(-0.89, 0.035), tint, 0.34);
+            if (inGate(u) || inGate(u1)) continue;
+            const so = STAND.front - 0.27;
+            lights.panel(a(so, 1.125), b(so, 1.125), b(so, 1.045), a(so, 1.045), warm);
+            lights.wash(a(so, 1.12), b(so, 1.12), b(so, 0.44), a(so, 0.44), warm, 0.39);
+        }
     }
 
     private _buildInfield(): void {
@@ -264,8 +359,9 @@ export class Stadium {
         for (let i = 0; i < n; i++) g.tri(center, center + 1 + i, center + 1 + ((i + 1) % n));
         g.orient(() => [0, 1, 0]);
         for (let i = 0; i < g.vertexCount; i++) {
-            g.uvs[i * 2] = g.positions[i * 3] / 14;
-            g.uvs[i * 2 + 1] = g.positions[i * 3 + 2] / 14;
+            const x = g.positions[i * 3], z = g.positions[i * 3 + 2];
+            g.uvs[i * 2] = (x + z) / 26;
+            g.uvs[i * 2 + 1] = (x - z) / 26;
         }
         const mat = toonMaterial(s, "grass", { rim: 0.04 });
         const tex = canvasTexture(s, "grassTex", 256, 256, (ctx, w, h) => {
@@ -274,7 +370,7 @@ export class Stadium {
             ctx.fillRect(0, 0, w, h);
             ctx.fillStyle = COLORS.grassB;
             ctx.fillRect(w / 2, 0, w / 2, h);
-            ctx.fillStyle = "rgba(17,90,63,0.18)";
+            ctx.fillStyle = "rgba(17,90,63,0.31)";
             ctx.fillRect(0, 0, w, h / 2);
             for (let i = 0; i < 2600; i++) {
                 const x = Math.random() * w;
@@ -323,7 +419,7 @@ export class Stadium {
             boards.quad(i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1);
         }
         boards.orient((x, _y, z) => [-x, 0, -z]);
-        const boardMat = toonMaterial(s, "boards", { rim: 0, halftone: 0.3 });
+        const boardMat = toonMaterial(s, "boards", { rim: 0, halftone: 0.3, emissive: hex("#393644") });
         const adTex = canvasTexture(s, "adTex", 2048, 56, (ctx, w, h) => this._paintAds(ctx, w, h));
         adTex.wrapU = Texture.WRAP_ADDRESSMODE;
         adTex.uScale = 1 / 8;
@@ -800,80 +896,14 @@ export class Stadium {
         hillLayer(22, 560, 120, hex("#7f9f61"), hex("#9db57a"), 40, 85);
         this._add(hills.build("hills", s, toonMaterial(s, "hills", { rim: 0, halftone: 0.25 })));
 
-        // ---- skyline: modernist blocks with horizontal window bands
-        const city = new GeoBuilder();
-        const walls = ["#efe4cd", "#e2d3b5", "#d9c3a0", "#c98d6a", "#a9bdb2", "#e8d9bd"].map(hex);
-        const glass = ["#3b4766", "#35606b", "#4b3f63"].map(hex);
-        const building = (x: number, z: number, w: number, d: number, h: number, wall: Color3, win: Color3, style: number) => {
-            const floor = 3.6;
-            const floors = Math.max(2, Math.floor(h / floor));
-            const yaw = rnd() * 0.4;
-            void yaw;
-            for (let f = 0; f < floors; f++) {
-                const y0 = f * floor;
-                if (style === 0) {
-                    // ribbon windows: wall band + glass band
-                    city.box(x, y0 + 0.9, z, w, 1.8, d, wall);
-                    city.box(x, y0 + 2.7, z, w * 0.985, 1.8, d * 0.985, win);
-                } else {
-                    city.box(x, y0 + floor / 2, z, w, floor, d, f % 4 === 3 ? win : wall);
-                }
-            }
-            const top = floors * floor;
-            city.box(x, top + 0.6, z, w * 1.04, 1.2, d * 1.04, mixColor(wall, COLORS.ink, 0.15));
-            if (rnd() < 0.5) city.box(x + w * 0.15, top + 2.4, z, w * 0.35, 2.4, d * 0.35, wall);
-        };
-        for (let i = 0; i < 70; i++) {
-            const a = rnd() * Math.PI * 2;
-            const d = 210 + rnd() * 230;
-            const w = 14 + rnd() * 20;
-            const h = 12 + rnd() * (d > 320 ? 80 : 40);
-            building(Math.cos(a) * d, Math.sin(a) * d, w, w * (0.6 + rnd() * 0.6), h, walls[Math.floor(rnd() * walls.length)], glass[Math.floor(rnd() * glass.length)], rnd() < 0.7 ? 0 : 1);
-        }
-        this._add(city.build("city", s, toonMaterial(s, "city", { rim: 0, halftone: 0.4 })));
-
-        // ---- the broadcast tower: the city's landmark, peeking over the far stand
-        const tower = new GeoBuilder();
-        const tx = 70,
-            tz = -400;
-        tower.cylinder(tx, 0, tz, 7, 4.2, 120, hex("#e9dcc2"), 12);
-        tower.cylinder(tx, 112, tz, 15, 15, 118, COLORS.ink, 16);
-        tower.ellipsoid(tx, 126, tz, 14, 10, 14, (t) => (t > 0.5 ? hex(PALETTE.paper) : hex(PALETTE.vermilion)), 16, 8);
-        tower.cylinder(tx, 134, tz, 3, 2.4, 150, hex("#e9dcc2"), 10);
-        tower.cylinder(tx, 150, tz, 0.9, 0.3, 182, hex(PALETTE.vermilion), 6);
-        this._add(tower.build("tvTower", s, toonMaterial(s, "tower", { rim: 0.05, halftone: 0.4 })));
-
-        // ---- trees: lollipops and poplars, the two classic graphic shapes
-        const trees = new GeoBuilder();
-        const leaves = ["#4f8a4b", "#62994f", "#7fa047", "#3f7a52"].map(hex);
-        const trunk = hex("#7a5236");
-        for (let i = 0; i < 150; i++) {
-            const a = rnd() * Math.PI * 2;
-            const d = 120 + rnd() * 70;
-            const x = Math.cos(a) * d * 1.25,
-                z = Math.sin(a) * d;
-            const c = leaves[Math.floor(rnd() * leaves.length)];
-            const shade = mixColor(c, COLORS.ink, 0.25);
-            if (rnd() < 0.45) {
-                // poplar
-                const h = 10 + rnd() * 6;
-                trees.cylinder(x, 0, z, 0.35, 0.3, h * 0.3, trunk, 6);
-                trees.ellipsoid(x, h * 0.62, z, 1.7 + rnd() * 0.6, h * 0.45, 1.7 + rnd() * 0.6, (t) => mixColor(shade, c, Math.min(1, t * 1.4)), 10, 7);
-            } else {
-                // lollipop
-                const h = 5 + rnd() * 4;
-                const r = 2.6 + rnd() * 1.8;
-                trees.cylinder(x, 0, z, 0.4, 0.32, h, trunk, 6);
-                trees.ellipsoid(x, h + r * 0.6, z, r, r * 0.92, r, (t) => mixColor(shade, c, Math.min(1, t * 1.5)), 12, 8);
-            }
-        }
-        this._add(trees.build("trees", s, toonMaterial(s, "trees", { rim: 0.06 })));
     }
 
     private _seatMat: StandardMaterial | null | undefined;
 
     public update(dt: number): void {
+        if (!this.root.isEnabled()) return;
         this._t += dt;
+        this._promenade(this._t, this._night);
         ClothWave.time += dt;
         this.marshals.update(dt);
         this.crowd.update(dt);
