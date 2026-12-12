@@ -1,6 +1,8 @@
 import { randomAppearance, rng, type Appearance } from "../characters/appearance";
 import { NATIONS, nationByCode } from "./nations";
 import { EVENT_INFOS, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
+import { dailyCard, circuitDay, type CircuitSave } from "./circuitRules";
+import type { MoodName } from "../world/mood";
 import { NOTES, UNLOCKS, type Note, type Unlock } from "./notes";
 
 export interface RecordEntry {
@@ -43,7 +45,7 @@ export interface SaveData {
     profile: { name: string; nation: string; appearance: Appearance };
     /** Second player for party mode. */
     profile2: { name: string; nation: string; appearance: Appearance };
-    settings: { master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
+    settings: { time: MoodName; master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
     /** Player 2's personal bests (their own profile's). */
@@ -58,6 +60,7 @@ export interface SaveData {
     rivalry2: Record<string, { w: number; l: number }>;
     /** Highest difficulty beaten for each card in the Rival Tour. */
     tour: Record<string, Difficulty>;
+    circuit: CircuitSave;
     /** Party duels: how often each player finished ahead of the other, per event. */
     duel: Partial<Record<EventId, { p1: number; p2: number }>>;
     /** The Summer Games in progress, if any. */
@@ -93,7 +96,7 @@ function defaults(): SaveData {
         version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
-        settings: { master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
+        settings: { time: "day", master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
         records: {},
         personalBests: {},
         personalBests2: {},
@@ -103,6 +106,7 @@ function defaults(): SaveData {
         rivalry: {},
         rivalry2: {},
         tour: {},
+        circuit: dailyCard(circuitDay()),
         duel: {},
         games: null,
         hints: [],
@@ -124,7 +128,7 @@ export class Save {
                     ...parsed,
                     profile: { ...d.profile, ...parsed.profile, appearance: { ...d.profile.appearance, ...parsed.profile?.appearance } },
                     profile2: { ...d.profile2, ...parsed.profile2, appearance: { ...d.profile2.appearance, ...parsed.profile2?.appearance } },
-                    settings: { ...d.settings, ...parsed.settings },
+                    settings: { ...d.settings, ...parsed.settings, time: parsed.settings?.time === "night" || parsed.settings?.time === "dusk" ? parsed.settings.time : "day" },
                     medals: { ...d.medals, ...parsed.medals },
                     championships: { ...d.championships, ...parsed.championships },
                     notes: { ...parsed.notes },
@@ -133,6 +137,7 @@ export class Save {
                     personalBests: { ...parsed.personalBests },
                     personalBests2: { ...parsed.personalBests2 },
                     tour: { ...parsed.tour },
+                    circuit: dailyCard(circuitDay(), parsed.circuit),
                     duel: { ...parsed.duel },
                     games: parsed.games && Array.isArray(parsed.games.field) && Array.isArray(parsed.games.results) ? parsed.games : null,
                     hints: Array.isArray(parsed.hints) ? parsed.hints : [],

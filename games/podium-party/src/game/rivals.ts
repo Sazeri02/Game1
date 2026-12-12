@@ -35,7 +35,7 @@ export const RIVALS: Rival[] = [
         persona: "Quickest out of the blocks on the circuit. Fades if you hang on.",
         aptitude: { dive: -0.1, sprint: 0.32, hurdles: 0.12, longJump: 0.15, javelin: -0.1, hammer: -0.25, swim: -0.15, archery: -0.15 },
         traits: { start: 1, finish: -0.7, nerve: 0 },
-        look: { hairStyle: "spiky", hair: "#e0b25c", skin: "#b97a55", accessory: "headband", build: 0.5, height: 1.05 },
+        look: { shoes: "#ef3d39", shoeAccent: "#ffe090", hairStyle: "spiky", hair: "#e0b25c", skin: "#b97a55", accessory: "headband", build: 0.5, height: 1.05 },
         lines: { win: ["Blink and you missed it.", "Too quick. Always too quick."], beaten: ["Again. I want that one again.", "Didn't see you coming. Won't happen twice."] },
     },
     {
@@ -46,7 +46,7 @@ export const RIVALS: Rival[] = [
         persona: "Slow to get going, impossible to stop over the last thirty metres.",
         aptitude: { dive: -0.05, sprint: 0.22, hurdles: 0.2, swim: 0.15, longJump: 0.05, javelin: -0.05, hammer: -0.1, archery: -0.1 },
         traits: { start: -0.7, finish: 1, nerve: 0.3 },
-        look: { hairStyle: "buns", hair: "#2b1d16", skin: "#744530", accessory: "wristbands", build: 0.62, height: 1.0, lashes: true },
+        look: { shoes: "#28d9a0", shoeAccent: "#103b44", hairStyle: "buns", hair: "#2b1d16", skin: "#744530", accessory: "wristbands", build: 0.62, height: 1.0, lashes: true },
         lines: { win: ["Races are won at the end.", "I was always coming."], beaten: ["Ran out of track. Next time I won't.", "Fair play. You held on."] },
     },
     {
@@ -57,7 +57,7 @@ export const RIVALS: Rival[] = [
         persona: "Measures everything twice. Has never been seen rattled.",
         aptitude: { dive: 0.12, archery: 0.36, javelin: 0.15, longJump: 0.05, sprint: -0.15, hurdles: -0.05, swim: -0.05 },
         traits: { start: 0, finish: 0, nerve: 1 },
-        look: { hairStyle: "crop", hair: "#c9a44e", skin: "#ffe0c8", accessory: "glasses", build: 0.35, height: 1.07 },
+        look: { shoes: "#faf2d4", shoeAccent: "#235daf", hairStyle: "crop", hair: "#c9a44e", skin: "#ffe0c8", accessory: "glasses", build: 0.35, height: 1.07 },
         lines: { win: ["Exactly as calculated.", "The numbers were never in doubt."], beaten: ["Interesting. I'll need to revise my notes.", "A variable I didn't account for."] },
     },
     {
@@ -68,7 +68,7 @@ export const RIVALS: Rival[] = [
         persona: "Throws like a crane. Runs like one too.",
         aptitude: { dive: -0.3, hammer: 0.42, javelin: 0.22, archery: 0, sprint: -0.3, hurdles: -0.32, swim: -0.12, longJump: -0.22 },
         traits: { start: -0.3, finish: 0, nerve: -0.2 },
-        look: { hairStyle: "bald", skin: "#f7cfae", build: 1, height: 1.08, accessory: "none" },
+        look: { shoes: "#4b2637", shoeAccent: "#fff5e4", hairStyle: "bald", skin: "#f7cfae", build: 1, height: 1.08, accessory: "none" },
         lines: { win: ["Heavy things go far. Simple.", "The ground shook. That was me."], beaten: ["Hm. You are stronger than you look.", "I will eat more. Then we see."] },
     },
     {
@@ -80,7 +80,7 @@ export const RIVALS: Rival[] = [
         aptitude: { dive: 0.3, sprint: 0.14, hurdles: 0.14, longJump: 0.14, javelin: 0.12, hammer: 0.08, swim: 0.1, archery: 0.06 },
         traits: { start: 0.3, finish: -0.3, nerve: -1 },
         showboat: true,
-        look: { hairStyle: "ponytail", hair: "#c43a2a", skin: "#eab38f", accessory: "glasses", build: 0.4, height: 1.02, lashes: true },
+        look: { shoes: "#d62954", shoeAccent: "#ffd15a", hairStyle: "ponytail", hair: "#c43a2a", skin: "#eab38f", accessory: "glasses", build: 0.4, height: 1.02, lashes: true },
         lines: { win: ["Did everyone get a photo?", "Smile, it's my day."], beaten: ["I was waving to my mum, it doesn't count.", "Enjoy it. The crowd came for me."] },
     },
     {
@@ -92,7 +92,7 @@ export const RIVALS: Rival[] = [
         aptitude: { dive: 0.2, sprint: 0, hurdles: 0.05, longJump: 0.05, javelin: 0, hammer: -0.05, swim: 0.05, archery: 0.05 },
         traits: { start: 0.2, finish: 0.2, nerve: 0.1 },
         growth: 0.045,
-        look: { hairStyle: "mohawk", hair: "#1d1d2a", skin: "#f7cfae", accessory: "none", build: 0.35, height: 0.95 },
+        look: { shoes: "#faf3e4", shoeAccent: "#c42545", hairStyle: "mohawk", hair: "#1d1d2a", skin: "#f7cfae", accessory: "none", build: 0.35, height: 0.95 },
         lines: { win: ["Was that a record? Can I keep the medal?", "I'm just getting started."], beaten: ["I'll be faster next year. And the year after.", "You're good. I'm taking notes."] },
     },
     {
@@ -103,7 +103,7 @@ export const RIVALS: Rival[] = [
         persona: "Fourth Games. Knows every trick and most of the officials.",
         aptitude: { dive: 0.05, hurdles: 0.22, javelin: 0.15, archery: 0.2, longJump: 0.1, sprint: -0.05, hammer: 0.02 },
         traits: { start: 0.4, finish: 0.3, nerve: 0.7 },
-        look: { hairStyle: "bob", hair: "#8a8a96", skin: "#ffe0c8", accessory: "headband", build: 0.45, height: 1.0, lashes: true },
+        look: { shoes: "#f45542", shoeAccent: "#18327f", hairStyle: "bob", hair: "#8a8a96", skin: "#ffe0c8", accessory: "headband", build: 0.45, height: 1.0, lashes: true },
         lines: { win: ["Experience, chérie.", "I have done this before. Many times."], beaten: ["Ah. So this is how it feels to be young.", "Bravo. Truly."] },
     },
     {
@@ -114,7 +114,7 @@ export const RIVALS: Rival[] = [
         persona: "Grew up in a rock pool. On dry land, a fish out of water.",
         aptitude: { dive: 0.22, swim: 0.46, sprint: -0.12, hurdles: -0.15, longJump: -0.1, javelin: -0.08, hammer: -0.1, archery: -0.12 },
         traits: { start: 0.1, finish: 0.5, nerve: 0.2 },
-        look: { hairStyle: "long", hair: "#f3dc8d", skin: "#eab38f", accessory: "none", build: 0.55, height: 1.06 },
+        look: { shoes: "#007561", shoeAccent: "#ffdf63", hairStyle: "long", hair: "#f3dc8d", skin: "#eab38f", accessory: "none", build: 0.55, height: 1.06 },
         lines: { win: ["Water's lovely today.", "Some of us are built for this."], beaten: ["Pool must be slow. Or I'm slow. One of those.", "Fair dinkum, that was quick."] },
     },
     {
@@ -125,7 +125,7 @@ export const RIVALS: Rival[] = [
         persona: "Same rhythm every stride, every stroke, every turn.",
         aptitude: { dive: 0.08, hurdles: 0.26, swim: 0.2, hammer: 0.12, sprint: 0.05, archery: 0.05, longJump: 0, javelin: -0.05 },
         traits: { start: 0, finish: 0.4, nerve: 0.8 },
-        look: { hairStyle: "curly", hair: "#2b1d16", skin: "#97603f", accessory: "headband", build: 0.38, height: 1.03, lashes: true },
+        look: { shoes: "#ffd033", shoeAccent: "#d92738", hairStyle: "curly", hair: "#2b1d16", skin: "#97603f", accessory: "headband", build: 0.38, height: 1.03, lashes: true },
         lines: { win: ["One, two. One, two. That's all it is.", "Keep the rhythm and the rest follows."], beaten: ["You found a better rhythm today.", "Good tempo. I noticed."] },
     },
     {
@@ -136,7 +136,7 @@ export const RIVALS: Rival[] = [
         persona: "Spends more time in the air than on the ground.",
         aptitude: { dive: 0.26, longJump: 0.42, hurdles: 0.15, sprint: 0.1, javelin: 0, hammer: -0.15, swim: -0.15, archery: -0.12 },
         traits: { start: 0.2, finish: 0, nerve: -0.3 },
-        look: { hairStyle: "afro", hair: "#2b1d16", skin: "#97603f", accessory: "none", build: 0.45, height: 1.04 },
+        look: { shoes: "#1843ba", shoeAccent: "#ffb033", hairStyle: "afro", hair: "#2b1d16", skin: "#97603f", accessory: "none", build: 0.45, height: 1.04 },
         lines: { win: ["Gravity is optional.", "Did I land yet?"], beaten: ["The wind was against me. Probably.", "Next time I fly higher."] },
     },
     {
@@ -147,7 +147,7 @@ export const RIVALS: Rival[] = [
         persona: "No smile, no nerves, no wasted throws.",
         aptitude: { dive: 0.1, javelin: 0.36, hammer: 0.22, archery: 0.16, sprint: -0.2, swim: -0.1, hurdles: -0.05, longJump: 0 },
         traits: { start: -0.1, finish: 0.1, nerve: 0.6 },
-        look: { hairStyle: "long", hair: "#f3dc8d", skin: "#ffe0c8", accessory: "none", build: 0.72, height: 1.07, lashes: true },
+        look: { shoes: "#f9efe0", shoeAccent: "#bd244d", hairStyle: "long", hair: "#f3dc8d", skin: "#ffe0c8", accessory: "none", build: 0.72, height: 1.07, lashes: true },
         lines: { win: ["Expected.", "Next."], beaten: ["Noted.", "...Fine."] },
     },
     {
@@ -158,7 +158,7 @@ export const RIVALS: Rival[] = [
         persona: "Loves the crowd, and the crowd loves him right back.",
         aptitude: { dive: 0.02, sprint: 0.26, longJump: 0.2, hurdles: 0.1, javelin: 0.02, hammer: -0.2, swim: -0.08, archery: -0.1 },
         traits: { start: 0.25, finish: 0.15, nerve: 0.2 },
-        look: { hairStyle: "crop", hair: "#1d1d2a", skin: "#5a3424", accessory: "wristbands", build: 0.55, height: 1.05 },
+        look: { shoes: "#18192a", shoeAccent: "#fbda52", hairStyle: "crop", hair: "#1d1d2a", skin: "#5a3424", accessory: "wristbands", build: 0.55, height: 1.05 },
         lines: { win: ["Thank you, thank you, you're too kind!", "What a day to be alive!"], beaten: ["Big respect. That was beautiful.", "You stole my crowd! I love it."] },
     },
 ];

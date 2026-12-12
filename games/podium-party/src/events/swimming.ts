@@ -447,14 +447,36 @@ export class Swimming extends SportEvent {
         const lead = this._swimmers.reduce((a, b) => (b.x > a.x ? b : a));
         const f = live.length ? live.reduce((a, b) => (b.x > a.x ? b : a)) : lead;
         const z = live.length ? live.reduce((a, h) => a + poolLaneZ(h.lane), 0) / live.length : poolLaneZ(f.lane);
-        if (f.phase === "block" || f.phase === "dive") return { position: new Vector3(f.x + 3, 2.2, z + 5), target: new Vector3(f.x + 2, 0, z), fov: 0.75 };
+        const pair = live.length > 1;
+        if (f.phase === "block" || f.phase === "dive") {
+            return { position: new Vector3(f.x + 3, 1.66 + (pair ? 1.15 : 0), z + 5), target: new Vector3(f.x + 1.32, 0.58, z), fov: 0.75 };
+        }
+        // Party races can have one swimmer on each side of the turn. Frame
+        // their water positions, which can be much closer than the race gap.
+        if (pair) {
+            const first = worldX(live[0].x);
+            const second = worldX(live[1].x);
+            const mid = (first + second) * 0.5;
+            const spread = Math.max(0, Math.abs(first - second) - 4);
+            return {
+                position: new Vector3(mid + 1.55, 4.48 + 0.34 * spread, z + 7.55 + 0.675 * spread),
+                target: new Vector3(mid, -0.12, z),
+                fov: 0.792 + 0.08 * clamp(spread / 8, 0, 1),
+            };
+        }
         // the touch: high on the deck above the pennant line, the wall and the lanes side by side
         if (TOUCH_X - f.x < 5.7 && this._finishOrder.length === 0) return { position: new Vector3(POOL.startX + 0.8, 3.8, z + 6.8), target: new Vector3(POOL.startX + 2.4, 0, z), fov: 0.62 };
         // the turn: low beside the bulkhead so the flip and the push-off read side-on
         if (Math.abs(TURN_X - f.x) < 3.2) return { position: new Vector3(TURN_X - 2.6, 2.1, z + 6), target: new Vector3(TURN_X - 1.1, -0.35, z), fov: 0.64 };
         const wx = worldX(f.x);
         const d = f.turned ? -1 : 1;
-        return { position: new Vector3(wx + 2.5 * d, 3.2, z + 7.5), target: new Vector3(wx + 1.5 * d, -0.2, z), fov: 0.72 };
+        const surge = f.surge ? 1 : 0;
+        const high = f.phase === "swim" ? 0 : 1;
+        return {
+            position: new Vector3(wx + (2.45 - surge * 0.9) * d, 2.47 - 0.73 * surge + 0.8 * high, z + 5.81 - 0.47 * surge),
+            target: new Vector3(wx + 1.03 * d, -0.09 - 0.17 * high, z),
+            fov: 0.72 + 0.038 * surge,
+        };
     }
 
     protected tick(dt: number): void {

@@ -10,15 +10,48 @@ import { buildChibi } from "../src/characters/chibiFactory";
 import { J, JOINT_NAMES } from "../src/characters/rig";
 import { sculptShoe } from "../src/characters/sculpt/body";
 import { Vector3 } from "../src/engine/babylon";
+import { DiveFlight } from "../src/events/divingFlight";
 import { StrideRunner } from "../src/events/stride";
-import { crossing, DIP_LEN, strokeGrade, STROKE_PERIOD } from "../src/events/timing";
+import { crossing, DIP_LEN, strokeGrade, STROKE_PERIOD, turnGrade, turnWindow } from "../src/events/timing";
 
 const near = (a: number, b: number, eps: number, label: string) =>
     assert.ok(Math.abs(a - b) <= eps, `${label}: expected ${b} ± ${eps}, got ${a}`);
 
+/** Compare the in-flight cue to the rotation and height on the actual frame
+ * of entry. Test both half and full spring power, including long display frames. */
+function checkPlatform(dt: number): void {
+    for (const height of [0.92, 1, 1.08]) {
+        const pivot = 0.84 * height;
+        const flight = new DiveFlight(pivot, 0.7 * height + 0.06);
+        for (const power of [0.5, 1]) {
+            for (const hold of [0, 0.47, 1.01, 1.53]) {
+                const d = { theta: 0.12, tuck: 0, com: { y: 10.3 + pivot }, vel: { y: 2.6 + power * 2.6 } };
+                const prediction = flight.opening(d, hold);
+                let folded = 0;
+                while (hold - folded > 1e-8) folded += flight.step(d, Math.min(hold - folded, dt), true);
+                near(flight.opening(d), prediction, 0.001, "opening cue follows the tuck");
+                for (let i = 0; i < 4 / dt && flight.clearance(d.com.y, d.theta, d.tuck) > 0; i++) flight.step(d, dt, false);
+                near(flight.clearance(d.com.y, d.theta, d.tuck), 0, 0.0001, "first touch of the surface");
+                near(d.theta, prediction, 0.001, "entry pose matches the cue");
+            }
+        }
+    }
+}
+
 function checkJudging(): void {
     for (const fps of [24, 30, 60, 120, 144]) {
         const dt = 1 / fps;
+        checkPlatform(dt);
+        for (const speed of [4.5, 10.9, 17.3]) {
+            const goal = 4.5 * Math.PI;
+            const tap = (seconds: number) => turnGrade(goal + speed * (seconds - dt / 2), goal + speed * (seconds + dt / 2), goal, speed, 1);
+            assert.equal(tap(0)?.grade, "perfect");
+            assert.equal(tap(-0.044)?.grade, "good");
+            assert.equal(tap(-0.044)?.ms, -44);
+            assert.equal(tap(0.108)?.grade, "miss");
+            assert.equal(tap(-2 * Math.PI / speed), null, "late fourth beat cannot start a new turn");
+            assert.ok(turnWindow(speed, 1.4).good > turnWindow(speed, 1).good);
+        }
         const runner = new StrideRunner();
         runner.begin();
         const press = { left: true, right: false, lean: false };
@@ -121,6 +154,24 @@ function checkBody(height: number, build: number): void {
         sample(CLIPS.hurdle.fn);
         const lead = shoe(side === 1 ? J.footL : J.footR);
         assert.ok(lead.bottom + 0.43 > 0.78, "lead heel clears the barrier on a skim");
+    }
+    sample(CLIPS.javelinThrow.fn, 0.42);
+    near(shoe(J.footL).bottom, 0, 0.006, "field plant touches the runway");
+    near(shoe(J.footL).toe, 0.25, 0.012, "field plant matches the foul line");
+    for (let i = 0; i <= 48; i++) {
+        p.phase = 0.25 + i / 48;
+        p.amount = i / 48;
+        sample(CLIPS.hammerSpin.fn);
+        near(shoe(J.footL).bottom, 0, 0.006, "hammer pivot foot");
+        assert.ok(shoe(J.footR).bottom >= -0.006, "sweeping foot clears the circle");
+        sample(CLIPS.platformSpring.fn);
+        for (const joint of [J.footL, J.footR]) {
+            const foot = shoe(joint);
+            near(foot.bottom, 0, 0.006, "platform foot stays down");
+            // The rounded upper projects ahead of the contact patch on tiptoe.
+            v.set(0, -0.101, 0.16).applyRotationQuaternionToRef(solver.world[joint], v);
+            near(solver.worldPos[joint].z + v.z, 0.176, 0.003, "platform toe pinned through crouch");
+        }
     }
     const animator = new Animator(dims);
     animator.play("blocks", { fade: 0 });

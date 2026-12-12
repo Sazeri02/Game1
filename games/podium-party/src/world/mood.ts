@@ -6,7 +6,7 @@ import { SKY_DAY, type Sky } from "./sky";
 /**
  * Lighting moods. The whole print palette shifts together - sky bands, sun, violet shade, halftone,
  * haze and even the paper stock - so a mood change reads like a different print run of the same
- * poster. Day for competition, dusk for medal ceremonies and the Games finale.
+ * poster. The warm-up, sunset and floodlit finals share the same lighting clock.
  */
 interface Mood {
     sun: Color3;
@@ -22,11 +22,12 @@ interface Mood {
     /** sky gradient curve: how high the horizon colour climbs */
     curve: number;
     twilight: number;
+    night: number;
 }
 
 const hex = Color3.FromHexString;
 
-const MOODS: Record<"day" | "dusk", Mood> = {
+const MOODS: Record<"day" | "dusk" | "night", Mood> = {
     day: {
         sun: ToonLighting.sun.clone(),
         shadeSky: ToonLighting.sky.clone(),
@@ -40,6 +41,7 @@ const MOODS: Record<"day" | "dusk", Mood> = {
         paper: hex("#f6eedc"),
         curve: 0.36,
         twilight: 0,
+        night: 0,
     },
     dusk: {
         sun: new Color3(0.58, 0.32, 0.12),
@@ -54,6 +56,22 @@ const MOODS: Record<"day" | "dusk", Mood> = {
         paper: hex("#f7e6cc"),
         curve: 0.87,
         twilight: 1,
+        night: 0.16,
+    },
+    night: {
+        sun: new Color3(0.48, 0.48, 0.58),
+        shadeSky: new Color3(0.31, 0.36, 0.63),
+        shadeGround: new Color3(0.3, 0.21, 0.44),
+        dot: new Color3(0.46, 0.47, 0.75),
+        skyTop: hex("#070d3e"),
+        skyHorizon: hex("#f69382"),
+        skyBottom: hex("#293e78"),
+        sunDisc: hex("#fff1c2"),
+        fog: hex("#363771"),
+        paper: hex("#fff6ec"),
+        curve: 0.34,
+        twilight: 1,
+        night: 1,
     },
 };
 
@@ -66,6 +84,10 @@ export class MoodDirector {
     private _duration = 1;
     private readonly _cur: Mood = cloneMood(MOODS.day);
     public current: MoodName = "day";
+
+    public get night(): number {
+        return this._cur.night;
+    }
 
     constructor(
         private readonly _scene: Scene,
@@ -95,7 +117,10 @@ export class MoodDirector {
         for (const key of COLOR_KEYS) Color3.LerpToRef(this._from[key], this._to[key], k, c[key]);
         c.curve = this._from.curve + (this._to.curve - this._from.curve) * k;
         c.twilight = this._from.twilight + (this._to.twilight - this._from.twilight) * k;
-        this._sky.setCurve(c.curve, c.twilight);
+        c.night = this._from.night + (this._to.night - this._from.night) * k;
+        this._sky.setCurve(c.curve, c.twilight, c.night);
+        this._scene.fogDensity = 0.0016 + 0.0013 * c.night;
+        ToonLighting.night = c.night;
         ToonLighting.sun.copyFrom(c.sun);
         ToonLighting.sky.copyFrom(c.shadeSky);
         ToonLighting.ground.copyFrom(c.shadeGround);
@@ -111,7 +136,7 @@ export class MoodDirector {
 const COLOR_KEYS = ["sun", "shadeSky", "shadeGround", "dot", "skyTop", "skyHorizon", "skyBottom", "sunDisc", "fog", "paper"] as const;
 
 function cloneMood(m: Mood): Mood {
-    const out = { curve: m.curve, twilight: m.twilight } as Mood;
+    const out = { curve: m.curve, twilight: m.twilight, night: m.night } as Mood;
     for (const key of COLOR_KEYS) out[key] = m[key].clone();
     return out;
 }

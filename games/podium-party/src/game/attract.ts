@@ -1,3 +1,4 @@
+import { Streamers } from "./streamers";
 import { PORTRAIT_KEEP } from "../core/camera";
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
@@ -22,7 +23,11 @@ export class Attract {
     private _cardIdx = 0;
     public editorWhich: 1 | 2 = 1;
 
-    constructor(private readonly _game: Game) {}
+    private readonly _foil: Streamers;
+
+    constructor(private readonly _game: Game) {
+        this._foil = new Streamers(_game.scene);
+    }
 
     public enter(): void {
         if (this._active) return;
@@ -32,6 +37,7 @@ export class Attract {
 
     public exit(): void {
         this._active = false;
+        this._foil.hide();
         this._game.stadium.crowd.cardStunt(null);
     }
 
@@ -45,6 +51,7 @@ export class Attract {
         const g = this._game;
         g.hideAllAthletes();
         this._cast.length = 0;
+        this._foil.hide();
         if (this._mode === "events") return;
         const editor = this._mode === "editor";
         const p = this._rival ?? (editor && this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
@@ -71,11 +78,11 @@ export class Attract {
     /** Run the opening in slow motion, keeping each athlete on their own lane around the bends.
      * The dolly follows the tangent to the oval, so there's no cut when a lap wraps. */
     private _lap(dt: number): number {
-        const u = 29 + this._t * 1.45;
+        const u = 9 + this._t * 1.75;
         for (let i = 0; i < this._cast.length; i++) {
             const a = this._cast[i];
             const offset = (4.5 + [0, 1, -1][i]) * TRACK.laneWidth;
-            const lag = i === 0 ? 0 : 2.65 + 0.23 * Math.sin(this._t * 0.84 + 3 * i);
+            const lag = [0, 3.0, 2.05][i] + (i ? 0.23 * Math.sin(this._t * 0.84 + 3 * i) : 0);
             const p = ovalAt(u - lag);
             const heading = Math.atan2(p.nz, -p.nx);
             const x = p.x + p.nx * offset;
@@ -113,6 +120,7 @@ export class Attract {
         const running = this._mode === "orbit";
         const player = this._cast[0];
         const heading = running ? this._lap(dt) : 0;
+        if (!editor) this._foil.follow(player.position, heading, this._t);
         const aspect = g.renderer.engine.getAspectRatio(g.renderer.camera);
         const portrait = aspect <= 1;
         if (editor) {
@@ -123,13 +131,15 @@ export class Attract {
         // masthead and controls; on very wide screens move the axis without using a fisheye.
         const h = player.dims.height;
         const screenY = portrait ? (editor ? 0.232 : running ? 0.59 : 0.36) : (this._mode === "menu" ? 0.45 : 0.49);
-        const screenX = portrait ? 0.5 : editor ? 0.7 : 0.72;
-        const framing = portrait ? (editor ? 0.298 : 0.34) : editor ? 0.71 : running ? 0.72 : 0.65;
+        const screenX = portrait ? 0.5 : editor ? 0.70 : running ? 0.73 : 0.706;
+        const framing = portrait ? (editor ? 0.298 : 0.34) : editor ? 0.71 : running ? 0.695 : 0.61;
         const span = Math.max(h / framing, (editor ? 1.1 : portrait ? 2.75 : 4.05) / aspect);
-        const dist = (running ? 3.3 : 3.65) * Math.max(1, aspect / 2.15) + 0.12 * Math.sin(this._t * 0.55);
-        const yaw = heading + (running ? -0.035 : 0) + Math.sin(this._t * 0.38) * 0.055;
+        const dist = (running ? 2.94 : 3.65) * Math.max(1, aspect / 2.15) + 0.12 * Math.sin(this._t * 0.55);
+        // Sweep along the bend with enough space for a chaser on either side.
+        const arc = Math.cos(this._t * 0.39);
+        const yaw = heading + (running ? -0.084 - arc * 0.09 : Math.sin(this._t * 0.38) * 0.05);
         const centre = player.position.add(new Vector3(0, h * (running ? 0.58 : 0.55), 0));
-        const pos = player.position.add(new Vector3(Math.sin(yaw) * dist, editor ? 1.03 : running ? 0.57 : 0.81, Math.cos(yaw) * dist));
+        const pos = player.position.add(new Vector3(Math.sin(yaw) * dist, editor ? 1.03 : running ? 0.37 + 0.17 * arc : 0.74, Math.cos(yaw) * dist));
         const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
         const target = centre.add(right.scale((0.5 - screenX) * span * aspect));
         target.y += (screenY - 0.5) * span;

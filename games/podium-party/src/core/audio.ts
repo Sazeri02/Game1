@@ -2,10 +2,11 @@
  * Procedural audio. No sound files: every effect and the music are synthesised with WebAudio,
  * which keeps the game self-contained.
  */
-import { BroadcastMix, pan, type Venue } from "./acoustics";
+import { BroadcastMix, gain, pan, type Venue } from "./acoustics";
 import { Audience } from "./audience";
 import { Band, type SongName, type ThemeName } from "./band";
 import { Foley } from "./foley";
+import { SUNSET_BPM, SUNSET_MELODY } from "./sunset";
 import { prepareSamples, sample } from "./sampleBank";
 import { buildMaster, type MasterBus } from "./master";
 
@@ -22,6 +23,9 @@ export class AudioSystem {
     private _foley!: Foley;
     private readonly _feet = [0, 0, 0];
     private _venue: Venue = "stadium";
+    private _night = 0;
+    private _inReplay = false;
+    private _pickedAt = -1;
     private _ui!: GainNode;
     private _sfx!: GainNode;
     private _music!: GainNode;
@@ -71,6 +75,7 @@ export class AudioSystem {
         this._noise = sample(ctx, "noise");
         this._audience = new Audience(ctx, this._crowdBus, this._noise);
         this._audience.venue(this._venue);
+        this._audience.setNight(this._night);
         this.setCrowd(this._crowdLevel);
         if (this._song || this._bandWant) this._score();
     }
@@ -105,18 +110,92 @@ export class AudioSystem {
         this._audience?.venue(venue);
     }
 
+    /** Follow the sun without restarting a loop or losing the current bar. */
+    public setNight(value: number): void {
+        const night = Math.round(Math.min(1, Math.max(0, value)) * 64) / 64;
+        if (this._night === night) return;
+        this._night = night;
+        this._audience?.setNight(night);
+        this._band?.setNight(night);
+    }
+
+    /** The circuit borrows the title's opening intervals. The cue stays on the
+     * effects fader so a player can turn off the music and still hear the result. */
+    public circuitCue(kind: "pick" | "win" | "miss" | "final"): void {
+        if (!this.ok || !this.volumes.sfx) return;
+        // The circuit hand-off starts the menu at the same instant. Double its
+        // opening phrase exactly so the two trumpets play together.
+        const finale = kind === "final";
+        const menuStart = this._song === "menu" ? this._band?.firstBeat ?? 0 : 0;
+        const t = finale ? Math.max(this.t, menuStart) : this.t;
+        const f = this._foley;
+        if (kind === "pick") {
+            this._pickedAt = t;
+            f.play("switch", 0.13, t, 1.06, 0, this._ui);
+            f.play("guitar", 0.17, t, 2, -0.21, this._ui, 0.12);
+            f.play("glass", 0.105, t + 0.053, 2 ** (7 / 12), 0.22, this._ui, 0.18);
+            return;
+        }
+        this._mix.duck(finale ? 0.59 : 0.29, finale ? 2.04 : 0.31);
+        if (kind === "miss") {
+            f.play("conga", 0.23, t, 0.9, 0, this._ui);
+            f.play("guitar", 0.21, t, 1.5, 0.18, this._ui, 0.104);
+            f.play("guitar", 0.18, t + 0.122, 1, -0.12, this._ui, 0.28);
+            this._tone(292, 0.25, "triangle", 0.075, this._ui, t + 0.106, 148);
+            return;
+        }
+        const line = finale ? [...SUNSET_MELODY[0].map((n) => n[1]), 12] : [0, 7, 12];
+        const offsets = finale ? [...SUNSET_MELODY[0].map((n) => n[0]), 16].map((step) => step * 15 / SUNSET_BPM) : [0, 0.08, 0.2];
+        line.forEach((semitones, i) => {
+            const at = t + offsets[i];
+            const rate = 2 ** (semitones / 12);
+            const hold = i === line.length - 1 ? 0.53 : offsets[i + 1] - offsets[i] - 0.026;
+            f.play("glass", 0.13, at, rate, i % 2 ? 0.27 : -0.27, this._ui, hold + 0.12);
+            if (finale) f.play("horn", 0.129, at, rate, 0, this._ui, hold);
+        });
+        f.play("conga", 0.21, t, 1.1, -0.3, this._ui);
+        f.play("slap", 0.15, t + 0.133, 1, 0.23, this._ui);
+        if (finale) {
+            this.cheer(1.08, 3.2);
+            this.applause(2.6, 0.8);
+            f.play("medal", 0.15, t + offsets[offsets.length - 1]);
+        }
+    }
+
+    /** Metal swivel and a low skin accent. The turn and opening markers have
+     * separate pitches and both arrive on the simulation's predicted beat. */
+    public turn(speed = 1, at = this.t): void {
+        if (!this.ok) return;
+        this._foley.play("conga", 0.13 + speed * 0.08, at, 0.84 + speed * 0.36, 0, this._ui);
+        this._foley.play("chain", 0.061 + 0.028 * speed, at + 0.008, 0.82 + 0.28 * speed, 0.3);
+    }
+
+    public open(at = this.t): void {
+        if (!this.ok) return;
+        this._foley.play("glass", 0.16, at, 1.5, 0, this._ui, 0.26);
+        this._foley.play("glass", 0.085, at + 0.064, 2, 0.13, this._ui, 0.3);
+    }
+
     public setPerspective(timeScale: number, paused: boolean, replay: boolean): void {
         this._mix?.perspective(timeScale, paused, replay);
+        if (this._inReplay === replay) return;
+        this._inReplay = replay;
+        if (this.ok && !paused) {
+            this._foley.play("relay", replay ? 0.18 : 0.11, this.t, replay ? 0.89 : 1.35, replay ? -0.36 : 0.27, this._ui);
+        }
     }
 
     public submerge(under: boolean, seat?: number): void {
         if (!this._mix?.submerge(under, seat) || !this.ok) return;
+        if (under) this._foley.play("bubbles", 0.153, this.t, 1.09, seat === 2 ? 0.4 : -0.24, this._sfx, 0.38);
+        else this._foley.play("rip", 0.137, this.t + 0.026, 1.12, seat === 2 ? 0.3 : -0.17);
         this._burst(under ? 0.8 : 0.37, 0.25, "bandpass", under ? 850 : 270, under ? 160 : 2700, this._sfx, this.t, 0.7, 0.045);
     }
 
     public breathe(good: boolean, seat?: number): void {
         if (!this.ok) return;
         const out = pan(this._ctx!, this._sfx, seat === 2 ? 0.26 : -0.1);
+        if (!good) this._burst(0.18, 0.19, "bandpass", 3150, 930, out, this.t + 0.098, 0.74, 0.045);
         this._burst(0.23, 0.18, "bandpass", 820, good ? 1980 : 1400, out, this.t, 2.3, 0.1);
         this._burst(0.26, 0.08, "bandpass", 3500, 1900, out, this.t + 0.02, 0.8, 0.08);
     }
@@ -124,7 +203,7 @@ export class AudioSystem {
     public impact(strength: "light" | "medium" | "heavy"): void {
         if (!this.ok) return;
         const k = strength === "light" ? 0.35 : strength === "medium" ? 0.64 : 1;
-        this._mix.duck(0.42 * k, 0.12);
+        if (this.volumes.sfx > 0) this._mix.duck(0.42 * k, 0.12);
         this._foley.play("impact", 0.38 * k, this.t, 1.25 - k * 0.37);
     }
 
@@ -246,14 +325,14 @@ export class AudioSystem {
     // ------------------------------------------------------------------ sfx
     public gun(): void {
         if (!this.ok) return;
-        this._mix.duck(0.55, 0.19);
+        if (this.volumes.sfx > 0) this._mix.duck(0.55, 0.19);
         this._foley.play("start", 0.61, this.t);
         this._foley.play("start", 0.11, this.t + 0.174, 0.85, -0.62);
     }
 
     public horn(): void {
         if (!this.ok) return;
-        this._mix.duck(0.5, 0.21);
+        if (this.volumes.sfx > 0) this._mix.duck(0.5, 0.21);
         for (const f of [432, 440, 659]) this._tone(f, 0.38, "triangle", 0.095, this._sfx, this.t, f * 0.984, 0.009);
         this._burst(0.18, 0.16, "bandpass", 1220, 730);
     }
@@ -263,7 +342,13 @@ export class AudioSystem {
         const side = ++this._feet[seat] % 2 ? 1 : -1;
         const position = (seat === 2 ? 0.4 : seat === 1 ? -0.4 : 0) + 0.095 * side;
         const rate = 0.92 + intensity * 0.075 + side * 0.043 + Math.random() * 0.05;
-        this._foley.play(side > 0 ? "heel" : "toe", 0.23 * intensity, at, rate, position);
+        this._foley.play(side > 0 ? "heel" : "toe", 0.24 * intensity, at, rate, position);
+        if (intensity <= 0.45) return;
+        if (this._bandWant === "sprint" || this._bandWant === "hurdles") {
+            this._foley.play("pack", 0.058 * intensity, at + 0.041, rate, -side * 0.68);
+        } else {
+            this._foley.play("cloth", 0.057 * intensity, at + 0.029, rate, side * 0.23);
+        }
     }
 
     /** Keep the wooden metronome on the desk even as the camera goes underwater. */
@@ -275,6 +360,13 @@ export class AudioSystem {
     public whoosh(pitch = 1, vol = 0.35): void {
         if (!this.ok) return;
         const t = this.t;
+        if (this._bandWant === "javelin" && pitch > 1.45) {
+            this._foley.play("flutter", 0.174, t + 0.06, 1.13, 0.33);
+            this._tone(864, 0.61, "sine", 0.036, pan(this._ctx!, this._sfx, 0.6), t + 0.151, 307, 0.051);
+        } else if (this._bandWant === "hammer" && vol >= 0.5) {
+            this._foley.play("chain", 0.169, t, 0.79, -0.3);
+            this._foley.play("cloth", 0.193, t + 0.039, 0.71, 0.47);
+        } else if (this._venue === "pool" && pitch >= 1) this._foley.play("board", 0.22, t, 1.18, -0.15);
         this._burst(0.42, vol, "bandpass", 350 * pitch, 1900 * pitch, pan(this._ctx!, this._sfx, -0.33), t, 1.3, 0.051);
         this._burst(0.34, vol * 0.59, "bandpass", 1850 * pitch, 480, pan(this._ctx!, this._sfx, 0.45), t + 0.048, 1.4, 0.045);
     }
@@ -282,17 +374,27 @@ export class AudioSystem {
     public thud(vol = 0.6, at = this.t): void {
         if (!this.ok) return;
         if (this._bandWant === "archery") this._foley.play("pulse", vol, at, vol > 0.18 ? 0.9 : 1.3, 0, this._ui);
-        else this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
+        else if (this._bandWant === "longJump") this._foley.play("board", vol * 0.89, at);
+        else {
+            this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
+            if (this._bandWant === "hammer") {
+                this._foley.play("chain", vol * 0.19, at + 0.057, 0.96, 0.19);
+                this._foley.play("chute", vol * 0.15, at + 0.074, 0.83, -0.23);
+            }
+        }
     }
 
     public sand(): void {
-        if (this.ok) this._foley.play("sand", 0.49, this.t, 0.95 + Math.random() * 0.11);
+        if (!this.ok) return;
+        this._foley.play("sand", 0.49, this.t, 0.95 + Math.random() * 0.11, -0.11);
+        this._foley.play("chute", 0.226, this.t + 0.044, 1.09, 0.59);
     }
 
     public splash(vol = 0.5): void {
         if (!this.ok) return;
         const light = vol <= 0.3;
         this._foley.play(light ? "rip" : "splash", 0.14 + vol * 0.43, this.t, 1.15 - 0.3 * vol, -0.16);
+        if (this._bandWant === "dive") this._foley.play("bubbles", light ? 0.13 : 0.22, this.t + 0.09, light ? 1.23 : 0.86, 0.25);
         if (vol >= 0.45) this._foley.play("stroke", vol * 0.24, this.t + 0.084, 0.81 + Math.random() * 0.15, 0.56);
     }
 
@@ -305,12 +407,20 @@ export class AudioSystem {
 
     public clank(): void {
         if (!this.ok) return;
-        if (this._bandWant) this._foley.play("hurdle", 0.38, this.t, 0.93 + Math.random() * 0.16);
+        if (this._bandWant === "sprint") {
+            this._foley.play("impact", 0.36, this.t);
+            this._foley.play("cloth", 0.26, this.t + 0.037, 0.81);
+        } else if (this._bandWant === "hammer") {
+            this._foley.play("chain", 0.36, this.t, 0.78);
+            this._foley.play("hurdle", 0.25, this.t + 0.052, 0.66);
+        } else if (this._bandWant) this._foley.play("hurdle", 0.38, this.t, 0.93 + Math.random() * 0.16);
         else this._foley.play("medal", 0.17, this.t);
     }
 
     public twang(): void {
-        if (this.ok) this._foley.play("string", 0.34, this.t, 1, -0.22);
+        if (!this.ok) return;
+        this._foley.play("string", 0.34, this.t, 1, -0.22);
+        this._foley.play("flutter", 0.093, this.t + 0.061, 1.36, 0.58);
     }
 
     public thunk(): void {
@@ -322,6 +432,7 @@ export class AudioSystem {
         if (!this.ok) return;
         const vol = 0.12 + 0.17 * speed;
         const p = this._bandWant === "hammer" ? 0.6 : 0.29;
+        if (this._bandWant === "hammer") this._foley.play("flutter", 0.053 + speed * 0.041, this.t, 0.69 + speed * 0.57, 0.51);
         this._burst(0.21, vol, "bandpass", 500 + speed * 450, 1500 + speed * 1480, pan(this._ctx!, this._sfx, -p), this.t, 1.7, 0.06);
         this._burst(0.17, vol * 0.73, "bandpass", 1550, 390, pan(this._ctx!, this._sfx, p), this.t + 0.057, 1.6, 0.026);
     }
@@ -402,61 +513,89 @@ export class AudioSystem {
         this._tone(1310 * pitch, 0.035, "sine", 0.024, this._ui, at);
     }
 
-    private _phrase: GainNode | null = null;
+    private _phrase?: { mic: GainNode; voice: OscillatorNode; air: AudioBufferSourceNode };
 
     /**
-     * The booth, as a muffled TV mumble: one short formant-filtered buzz per syllable, with the pitch
-     * contour of a sentence (up for a question, up-then-down for an exclamation). Two distinct voices;
-     * there is no speech, just the sound of someone talking in the next room.
+     * One pair of moving formants for a whole caption. The two commentators
+     * articulate different vowel shapes, pauses and stresses. The captions
+     * carry the words, the sound stays a muffled, wordless booth conversation.
      */
     public mumble(voice: "ray" | "babs", text: string): void {
-        if (!this.ok) return;
+        if (!this.ok || this.volumes.sfx <= 0) return;
+        const words = text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 14);
+        if (!words.length) return;
         const ctx = this._ctx!;
-        // Each caption owns one phrase. Fade interrupted lines rather than building up
-        // a room full of announcers during lead changes or fast-forward.
-        if (this._phrase) this._phrase.gain.setTargetAtTime(0, this.t, 0.012);
-        const phrase = this._phrase = ctx.createGain();
-        phrase.connect(pan(ctx, this._mix.booth, voice === "ray" ? -0.1 : 0.1));
-        const base = voice === "ray" ? 118 : 214;
-        const vowels = voice === "ray" ? [[640, 1190], [400, 1700], [300, 870], [520, 1100]] : [[760, 1300], [330, 2200], [450, 1000], [590, 1650]];
-        const words = text.split(/\s+/).filter(Boolean).slice(0, 14);
-        const q = /\?$/.test(text);
-        const ex = /!$/.test(text);
-        let t = this.t + 0.02;
-        let n = 0;
-        const total = words.reduce((a, w) => a + Math.max(1, Math.round(w.length / 3.4)), 0);
-        for (const w of words) {
-            const syl = Math.max(1, Math.round(w.length / 3.4));
-            for (let i = 0; i < syl; i++, n++) {
-                const u = n / Math.max(1, total - 1);
-                const contour = q ? 1 + 0.35 * u : ex ? 1 + 0.25 * Math.sin(u * Math.PI) : 1.1 - 0.22 * u;
-                const f0 = base * contour * (0.92 + Math.random() * 0.16);
-                const v = vowels[(w.charCodeAt(i % w.length) + n) % vowels.length];
-                const dur = 0.07 + Math.random() * 0.03;
-                const o = ctx.createOscillator();
-                o.type = "sawtooth";
-                o.frequency.setValueAtTime(f0, t);
-                o.frequency.linearRampToValueAtTime(f0 * 0.96, t + dur);
-                const g = ctx.createGain();
-                for (const fr of v) {
-                    const f = ctx.createBiquadFilter();
-                    f.type = "bandpass";
-                    f.frequency.value = fr * (voice === "babs" ? 1.05 : 0.95);
-                    f.Q.value = 5;
-                    o.connect(f);
-                    f.connect(g);
-                }
-                g.connect(phrase);
-                g.gain.setValueAtTime(0.0001, t);
-                g.gain.linearRampToValueAtTime((voice === "ray" ? 0.77 : 0.56) * (i === 0 ? 1 : 0.82), t + 0.012);
-                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-                o.start(t);
-                o.stop(t + dur + 0.02);
-                t += dur + 0.025;
-            }
-            t += /[,.!?]$/.test(w) ? 0.117 : 0.044;
+        const start = this.t + 0.014;
+        const ray = voice === "ray";
+        // Cut short an interrupted line, including any syllables queued ahead.
+        if (this._phrase) {
+            this._phrase.mic.gain.setTargetAtTime(0, this.t, 0.009);
+            this._phrase.voice.stop(start + 0.025);
+            this._phrase.air.stop(start + 0.025);
         }
-        if (total && this.volumes.sfx > 0) this._mix.duck(0.21, t - this.t, true);
+        const mic = gain(ctx, pan(ctx, this._mix.booth, ray ? -0.13 : 0.13));
+        const source = ctx.createOscillator();
+        source.type = "sawtooth";
+        const syllable = gain(ctx, mic, 0);
+        const vowels = [4.8, 6.4].map((q) => {
+            const f = ctx.createBiquadFilter();
+            f.type = "bandpass";
+            f.Q.value = q;
+            source.connect(f);
+            f.connect(syllable);
+            return f.frequency;
+        });
+        const air = this._noiseSrc();
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = ray ? 2140 : 2780;
+        air.connect(filter);
+        // Keep the breath and the two vowels on a single mic fader.
+        const breath = gain(ctx, mic, 0);
+        filter.connect(breath);
+        const formants = ray
+            ? [[680, 1240], [470, 1690], [300, 2010], [460, 960], [327, 793]]
+            : [[810, 1440], [580, 1930], [330, 2340], [539, 1170], [370, 970]];
+        const question = /\?$/.test(text);
+        const call = /!$/.test(text);
+        const counts = words.map((word) => Math.min(4, Math.max(1, Math.round(word.length / 3.4))));
+        const total = counts.reduce((a, b) => a + b);
+        let t = start;
+        let n = 0;
+        words.forEach((word, j) => {
+            const sounds = word.match(/[aeiou]/g);
+            if (/^[stfkchp]/.test(word)) {
+                breath.gain.setValueAtTime(0, t);
+                breath.gain.linearRampToValueAtTime(0.095, t + 0.01);
+                breath.gain.linearRampToValueAtTime(0, t + 0.046);
+            }
+            for (let i = 0; i < counts[j]; i++, n++) {
+                const u = n / Math.max(1, total - 1);
+                const contour = question ? 1 + 0.35 * u : call ? 1 + 0.25 * Math.sin(u * Math.PI) : 1.1 - 0.22 * u;
+                const hz = (ray ? 117 : 208) * contour * (0.94 + Math.random() * 0.12);
+                const vowel = sounds ? "aeiou".indexOf(sounds[i % sounds.length]) : n % 5;
+                const dur = (ray ? 0.073 : 0.084) + Math.random() * 0.024;
+                const strength = (ray ? 0.459 : 0.343) * (i === 0 ? 1 : 0.73);
+                source.frequency.setValueAtTime(hz, t);
+                source.frequency.linearRampToValueAtTime(hz * (question && u > 0.8 ? 1.1 : 0.93), t + dur);
+                vowels.forEach((f, k) => f.setTargetAtTime(formants[vowel][k], t, 0.007));
+                syllable.gain.setValueAtTime(0, t);
+                syllable.gain.linearRampToValueAtTime(strength, t + 0.014);
+                syllable.gain.linearRampToValueAtTime(strength * 0.61, t + dur * 0.58);
+                syllable.gain.linearRampToValueAtTime(0, t + dur);
+                t += dur + 0.016;
+            }
+            t += /[,.!?]$/.test(word) ? 0.129 : 0.04;
+        });
+        this._phrase = { mic, voice: source, air };
+        source.onended = () => {
+            if (this._phrase?.voice === source) this._phrase = undefined;
+        };
+        source.start(start);
+        air.start(start, Math.random());
+        source.stop(t);
+        air.stop(t);
+        this._mix.duck(0.2, t - this.t, true);
     }
 
     /** Tactile console buttons, with the broadcast's musical intervals on top. */
@@ -465,26 +604,26 @@ export class AudioSystem {
         notes.forEach((n, i) => {
             const at = t + i * spacing;
             const last = i === notes.length - 1;
-            this._tone(NOTE(n), last ? 0.31 : 0.17, "sine", level, this._ui, at, undefined, 0.003);
-            this._tone(NOTE(n) * 2.01, 0.071, "sine", level * 0.29, this._ui, at);
+            this._foley.play("glass", level * 1.24, at, 2 ** ((n - 74) / 12), i % 2 ? 0.16 : -0.16, this._ui, last ? 0.26 : 0.123);
         });
     }
 
     public select(): void {
-        if (!this.ok) return;
+        // A circuit choice has already played its own button before the UI click bubbles.
+        if (!this.ok || this.t - this._pickedAt < 0.038) return;
         this._foley.play("switch", 0.16, this.t, 1.08, 0, this._ui);
-        this._chime([72, 77], 0.046, 0.073);
+        this._chime([69, 74], 0.046, 0.074);
     }
 
     public back(): void {
         if (!this.ok) return;
         this._foley.play("switch", 0.14, this.t, 0.78, 0, this._ui);
-        this._chime([72, 65], 0.06, 0.067);
+        this._chime([69, 62], 0.06, 0.066);
     }
 
     public perfect(): void {
         if (!this.ok) return;
-        this._chime([79, 81, 84], 0.048, 0.095);
+        this._chime([74, 81, 84, 86], 0.042, 0.086);
     }
 
     public bad(): void {
@@ -522,49 +661,31 @@ export class AudioSystem {
         this._foley.play("medal", 0.1, this.t + 0.47);
     }
 
-    /** Medal fanfare (brass-like). */
+    /** The travelling brass pair salute the winner in the current event's key. */
     public fanfare(kind: "gold" | "silver" | "bronze" | "short" = "gold"): void {
-        if (!this.ok) return;
-        const t0 = this.t;
-        const notes: [number, number, number][] =
-            kind === "short"
-                ? [
-                      [67, 0, 0.15],
-                      [72, 0.15, 0.4],
-                  ]
-                : [
-                      [60, 0, 0.14],
-                      [60, 0.15, 0.1],
-                      [60, 0.27, 0.1],
-                      [65, 0.4, 0.5],
-                      [72, 0.95, 0.24],
-                      [70, 1.2, 0.12],
-                      [72, 1.33, 0.9],
-                  ];
-        const shift = kind === "silver" ? -2 : kind === "bronze" ? -4 : 0;
-        for (const [n, at, d] of notes) {
-            for (const det of [0, 7, 12]) {
-                const ctx = this._ctx!;
-                const o = ctx.createOscillator();
-                o.type = "sawtooth";
-                o.frequency.value = NOTE(n + shift + det);
-                const f = ctx.createBiquadFilter();
-                f.type = "lowpass";
-                f.frequency.setValueAtTime(600, t0 + at);
-                f.frequency.linearRampToValueAtTime(2600, t0 + at + 0.06);
-                f.frequency.exponentialRampToValueAtTime(900, t0 + at + d);
-                const g = ctx.createGain();
-                o.connect(f);
-                f.connect(g);
-                g.connect(this._sfx);
-                this._env(g, t0 + at, 0.02, det === 0 ? 0.09 : 0.04, d + 0.1);
-                o.start(t0 + at);
-                o.stop(t0 + at + d + 0.2);
+        if (!this.ok || !this.volumes.sfx) return;
+        const t = this.t;
+        const short = kind === "short";
+        const root = (this._bandWant ? this._band?.tonic ?? 50 : 48) + 12 + (kind === "silver" ? -2 : kind === "bronze" ? -4 : 0);
+        const line = short
+            ? [[7, 0, 0.14], [12, 0.172, 0.37]]
+            : [[0, 0, 0.12], [7, 0.16, 0.124], [7, 0.33, 0.106], [12, 0.473, 0.354], [7, 0.932, 0.15], [14, 1.155, 0.129], [12, 1.325, 0.696]];
+        this._mix.duck(short ? 0.21 : 0.39, short ? 0.34 : 1.38);
+        for (const [interval, at, length] of line) {
+            const rate = 2 ** ((root + interval - 62) / 12);
+            const lower = 2 ** ((root + (interval === 12 ? 7 : 0) - 62) / 12);
+            this._foley.play("horn", 0.155, t + at, rate, -0.22, this._sfx, length);
+            this._foley.play("horn", 0.099, t + at + 0.012, lower * 0.997, 0.39, this._sfx, length * 0.95);
+            if (length > 0.2) {
+                this._foley.play("glass", 0.088, t + at, rate, 0.16, this._sfx, length + 0.18);
+                this._tone(NOTE(root - 24), 0.54, "sine", 0.22, this._sfx, t + at, NOTE(root - 26));
             }
         }
-        // timpani
-        this._tone(NOTE(36 + shift), 0.5, "sine", 0.4, this._sfx, t0 + 0.4, NOTE(34));
-        this._tone(NOTE(36 + shift), 0.9, "sine", 0.4, this._sfx, t0 + 1.33, NOTE(34));
+        this._foley.play("conga", 0.21, t, 0.75, 0.28);
+        if (!short) {
+            this._foley.play("slap", 0.15, t + 0.32, 0.88, -0.31);
+            this._foley.play("medal", 0.148, t + 1.325);
+        }
     }
 
     // ------------------------------------------------------------------ the broadcast band
@@ -597,6 +718,7 @@ export class AudioSystem {
             return;
         }
         const band = this.band!;
+        band.setNight(this._night);
         band.start(theme, this.t + 0.085);
         if (!this._offline) {
             band.schedule(this.t + 0.16);

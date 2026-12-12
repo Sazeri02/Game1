@@ -9,13 +9,8 @@ import { POOL, TOWER, type Pool } from "../world/pool";
 import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
 import { Hype } from "../game/hype";
+import { DiveFlight, GRAVITY, OMEGA_OPEN, OMEGA_TUCK, TUCK_RATE } from "./divingFlight";
 
-const G = 9.81;
-/** Somersault speed stretched out and in a tight tuck (rad/s): folding up is the spin. */
-const OMEGA_OPEN = 2.3;
-const OMEGA_TUCK = 13;
-/** How fast the body folds and opens (1/s). */
-const TUCK_RATE = 11;
 /** Seconds per half twist. */
 const TWIST_TIME = 0.3;
 /** Seconds for the spring ring to come round once while the diver crouches. */
@@ -126,6 +121,11 @@ interface Dive {
     tuckOn: boolean;
     twist: number;
     twistTarget: number;
+    twistSide: number;
+    /** Declaration and spring use separate presses. */
+    ready: boolean;
+    looking: boolean;
+    flight: DiveFlight;
     halfTwists: number;
     slowed: boolean;
     entry: Entry | null;
@@ -156,7 +156,7 @@ function half(v: number): number {
 
 export class Diving extends FieldEvent {
     protected override reactShots = false;
-    protected override liveDrill = { title: "THE OPENING", coach: "Spring, tuck, and open so you're straight up and down at the water. We stop as your hands go in." };
+    protected override liveDrill = { title: "THE OPENING", coach: "Spring, hold to tuck, then release when the ring says OPEN. The replay stops at the surface." };
     private _dive: Dive | null = null;
 
     protected override unitSuffix = " pts";
@@ -278,6 +278,10 @@ export class Diving extends FieldEvent {
             tuckOn: false,
             twist: 0,
             twistTarget: 0,
+            twistSide: 1,
+            ready: false,
+            looking: false,
+            flight: new DiveFlight(a.dims.legLength * 1.05, a.dims.shoulderY - a.dims.legLength * 1.05 + a.dims.armLength, POOL.waterY),
             halfTwists: 0,
             slowed: false,
             entry: null,
@@ -299,6 +303,7 @@ export class Diving extends FieldEvent {
         a.setVisible(true);
         a.teleport(new Vector3(TOWER.edgeX - 0.32, TOWER.topY, TOWER.z), Math.PI / 2);
         a.groundY = TOWER.topY;
+        a.anim.params.amount = a.anim.params.aux = 0;
         a.play("platformStand", { fade: 0 });
         a.setExpression("determined");
         a.lookAt(null);
@@ -316,6 +321,9 @@ export class Diving extends FieldEvent {
             g.hud.hideLowerThird();
             d.sheet = await this._declare(c);
             g.hud.custom("divesheet", null);
+            if (ctl!.down("action")) this.promptFor(c, ["SPACE"], "Release to set, then hold to crouch");
+            await this.until(() => !ctl!.down("action"));
+            d.ready = true;
         } else await this.wait(1.1);
         this._targetChip(d);
         g.hud.hideLowerThird();
@@ -440,7 +448,7 @@ export class Diving extends FieldEvent {
         const ctl = d.c.isPlayer ? g.controls(d.c) : null;
         d.t += dt;
         if (d.phase === "stand") {
-            const go = d.human ? ctl!.down("action") : d.t > 0.9;
+            const go = d.human ? d.ready && ctl!.down("action") : d.t > 0.9;
             if (go) {
                 d.phase = "spring";
                 d.t = 0;
@@ -451,6 +459,7 @@ export class Diving extends FieldEvent {
         if (d.phase === "spring") {
             d.ring = Math.min(1, d.t / RING_TIME);
             d.a.anim.params.amount = Math.min(1, d.ring * 1.25);
+            d.a.effort = 0.25 + 0.65 * d.ring;
             const w = (g.hype.window - 1) * 0.06;
             const inWin = d.ring >= SWEET_LO - w && d.ring <= SWEET_HI + w;
             if (d.human) g.hud.ring(d.ring, SWEET_LO - w, SWEET_HI + w, "SPRING", inWin);
@@ -498,7 +507,9 @@ export class Diving extends FieldEvent {
         a.pivot = d.com;
         a.tumble = d.theta;
         a.anim.params.amount = 0;
-        a.play("diveAir", { fade: 0.1 });
+        a.play("diveAir", { fade: 0.14 });
+        a.setExpression("grit", 0.22, "determined");
+        a.squash(0.06);
         g.hud.hideRing();
         if (!d.human) {
             // a diver who misjudged the spring settles for a dive it can still finish
@@ -517,61 +528,59 @@ export class Diving extends FieldEvent {
                 g.audio.perfect();
             }
             if (d.human) {
-                this.promptFor(d.c, ["HOLD SPACE"], "Tuck to spin, let go to open. ← → when straight: twist");
+                const keys = g.controls(d.c).keys;
+                this.promptFor(d.c, ["HOLD SPACE"], d.sheet.twists
+                    ? `Twist with ${keys.left} or ${keys.right} while straight · Tuck, release on OPEN`
+                    : "Hold to tuck · Release on OPEN to finish straight");
                 g.hud.touch(["l", "r", "a"], "TUCK");
             }
         }
         // side-on, wide enough for the whole fall, easing down with the diver
         g.cam.follow(
             () => {
-                const low = clamp(d.com.y / 9, 0, 1);
+                const high = clamp(d.com.y / 9, 0, 1);
+                // Lead a fast descent by the follow spring's travel. In slow motion
+                // the camera still ticks in real time so the lead shrinks with it.
+                const lead = d.vel.y * g.timeScale;
+                const entry = 1 - clamp((d.com.y - 1.1) / 2.8, 0, 1);
                 return {
-                    position: new Vector3(d.com.x + 1.0 + 1.4 * (1 - low), 0.9 + d.com.y * 0.8, 6.4 + 2.2 * low),
-                    target: new Vector3(d.com.x + 0.45, Math.max(0.4, d.com.y - 0.3), 0),
-                    fov: 0.6,
+                    position: new Vector3(d.com.x + 0.65 + 1.5 * high, Math.max(0.7, d.com.y + 0.11 * lead - 0.9 * high), 4.9 + 0.95 * high),
+                    target: new Vector3(d.com.x + 0.32, Math.max(0.48, d.com.y + 0.1 * lead - 0.19), TOWER.z),
+                    fov: 0.57 + 0.095 * (1 - high) - 0.1 * entry,
                 };
             },
             false,
-            4,
-            7
+            9,
+            11
         );
     }
 
-    /**
-     * Test bot: the somersault angle at the water if the diver stays tucked for `tucked` more frames
-     * and then opens, played forward with the flight's own steps (see _fly) and entry test.
-     */
-    private _openedAt(d: Dive, dt: number, tucked: number): number {
-        const a = d.a;
-        const h = Math.max(1 / 240, dt);
-        let tuck = d.tuck;
-        let theta = d.theta;
-        let vy = d.vel.y;
-        let y = d.com.y;
-        for (let i = 0; i < 2400; i++) {
-            tuck += ((i < tucked ? 1 : 0) - tuck) * (1 - Math.exp(-TUCK_RATE * h));
-            theta += (OMEGA_OPEN + (OMEGA_TUCK - OMEGA_OPEN) * tuck) * h;
-            vy -= G * h;
-            y += vy * h;
-            if (y - this._reach(a, theta, tuck) <= POOL.waterY) break;
+    /** Read where the diver would finish if the player opened now. The cue never
+     * changes the entry angle. The judges still see the actual contact frame. */
+    private _openingCue(d: Dive): void {
+        const g = this.game;
+        const error = d.flight.opening(d) - d.sheet.dive.halves * Math.PI;
+        const center = 0.7;
+        const meter = (rad: number) => clamp(center + rad * 0.19, 0.02, 0.97);
+        const good = Math.abs(error) < 0.31;
+        const label = good ? (d.tuckOn ? "OPEN!" : "SET") : error < 0 ? "TUCK" : "LATE";
+        g.hud.ring(meter(error), meter(-0.31), meter(0.31), label, good, "", 73);
+        if (!d.looking && d.tuckOn && error > -2.5) {
+            d.looking = true;
+            g.slowMo(0.27, 0.69);
         }
-        return theta;
-    }
-
-    /**
-     * How far below the hips the body reaches toward the water at angle `theta`: the hands locked
-     * overhead (head first) or the feet; tucked, about half that.
-     */
-    private _reach(a: Athlete, theta: number, tuck: number): number {
-        const up = Math.cos(theta);
-        const k = 1 - 0.5 * tuck;
-        return Math.max(-up * (a.dims.shoulderY - a.pivotHeight + a.dims.armLength) * k, up * a.pivotHeight * k, 0.32);
+        // The last few degrees pass quickly. A single anticipated cue sits on
+        // the leading edge of the window instead of trailing one display frame.
+        if (d.tuckOn && error < 0.31) {
+            const ahead = Math.max(0, (-0.31 - error) / (OMEGA_TUCK - OMEGA_OPEN));
+            g.beat(`open:${d.c.id}:${this.round}:${d.takeAt}`, ahead, (at) => g.audio.open(at));
+        }
     }
 
     /** Remaining time until the diver reaches the water, from the current state. */
     private _timeLeft(d: Dive): number {
         const y = d.com.y - 1.0;
-        return (d.vel.y + Math.sqrt(Math.max(0, d.vel.y * d.vel.y + 2 * G * y))) / G;
+        return (d.vel.y + Math.sqrt(Math.max(0, d.vel.y * d.vel.y + 2 * GRAVITY * y))) / GRAVITY;
     }
 
     private _fly(d: Dive, dt: number, ctl: ReturnType<typeof this.game.controls> | null): void {
@@ -582,6 +591,7 @@ export class Diving extends FieldEvent {
             d.tuckOn = d.t > 0.06 && ctl!.down("action");
             if (d.tuck < 0.3 && (ctl!.pressed("left") || ctl!.pressed("right")) && Math.abs(d.twistTarget - d.twist) < 0.05) {
                 d.twistTarget += Math.PI;
+                d.twistSide = ctl!.pressed("left") ? 1 : -1;
                 d.halfTwists++;
                 g.audio.swish(1.3);
                 g.replay.mark(d.halfTwists > 1 ? "TWISTING" : "HALF TWIST", { cam: "tele", slow: 0.5, hold: 0.6, core: 0.5 });
@@ -595,8 +605,8 @@ export class Diving extends FieldEvent {
             if (ctl?.bot) {
                 // the test bot dives like a practised human: it opens on the frame that brings the
                 // body round nearest to vertical at the water (it plays the rest of the fall forward)
-                const now = this._openedAt(d, dt, 0);
-                d.tuckOn = d.t > 0.1 && tl > 0.3 && now < target && this._openedAt(d, dt, 1) - target < target - now;
+                const now = d.flight.opening(d);
+                d.tuckOn = d.t > 0.1 && tl > 0.3 && now < target && d.flight.opening(d, dt) - target < target - now;
             } else if (d.t > 0.1 && d.theta + coast < target && tl > 0.3) d.tuckOn = true;
             else if (d.tuckOn) d.tuckOn = false;
             // the sheet counts half twists: turn exactly the ones declared (an extra is marked down)
@@ -605,17 +615,18 @@ export class Diving extends FieldEvent {
                 d.halfTwists++;
             }
         }
-        // ---- integrate
-        d.tuck += ((d.tuckOn ? 1 : 0) - d.tuck) * (1 - Math.exp(-TUCK_RATE * dt));
-        const omega = OMEGA_OPEN + (OMEGA_TUCK - OMEGA_OPEN) * d.tuck;
-        d.theta += omega * dt;
-        if (d.twist < d.twistTarget) d.twist = Math.min(d.twistTarget, d.twist + (Math.PI / TWIST_TIME) * dt);
-        d.vel.y -= G * dt;
-        d.com.addInPlace(d.vel.scale(dt));
+        const h = d.flight.step(d, dt, d.tuckOn);
+        d.com.x += d.vel.x * h;
+        if (d.twist < d.twistTarget) {
+            const turn = Math.min(d.twistTarget - d.twist, (Math.PI / TWIST_TIME) * h);
+            d.twist += turn;
+            a.twist += turn * d.twistSide;
+        }
         a.tumble = d.theta;
-        a.twist = d.twist;
         a.pivot = d.com;
         a.anim.params.amount = d.tuck;
+        a.anim.params.aux = d.twistSide * Math.abs(Math.sin(d.twist));
+        if (d.human) this._openingCue(d);
         // the target chip counts each half somersault as it comes round past the vertical
         const counted = Math.max(0, Math.floor((d.theta + Math.PI * 0.5) / Math.PI));
         if (counted !== d.counted) {
@@ -624,7 +635,7 @@ export class Diving extends FieldEvent {
             if (d.c.isPlayer && counted === d.sheet.dive.halves) g.audio.blip(1.5);
         }
         a.effort = d.tuck;
-        if (d.c.isPlayer && d.human) g.hud.litKey("HOLD SPACE", d.tuckOn);
+        if (d.human) g.hud.litKey(`HOLD ${ctl!.keys.action}`, d.tuckOn);
 
         if (!d.apex && d.vel.y < 0 && d.c.isPlayer) {
             d.apex = true;
@@ -632,17 +643,18 @@ export class Diving extends FieldEvent {
         }
         // ---- the lowest point of the body, from its pose and angle: the entry is judged as it
         // breaks the surface
-        const lowest = d.com.y - this._reach(a, d.theta, d.tuck);
+        const lowest = d.flight.clearance(d.com.y, d.theta, d.tuck);
         if (!d.slowed && lowest < 2.4 && d.vel.y < 0) {
             d.slowed = true;
             g.slowMo(0.35, 0.7);
         }
-        if (lowest <= POOL.waterY) this._enter(d);
+        if (lowest <= 0) this._enter(d);
     }
 
     private _enter(d: Dive): void {
         const g = this.game;
         const a = d.a;
+        if (d.human) g.hud.hideRing();
         const halves = Math.max(0, Math.round(d.theta / Math.PI));
         const headFirst = halves % 2 === 1;
         let err = Math.abs(d.theta - halves * Math.PI);
@@ -689,7 +701,7 @@ export class Diving extends FieldEvent {
         g.cam.targetStiffness = 4;
         // practice stops as the hands go in: the deciding frame stays up while you choose
         if (this.practicing && d.c.isPlayer) {
-            this.repClean = !flat && !cannonball && err < 0.35;
+            this.repClean = !flat && !cannonball && err < 0.35 && halves === d.sheet.dive.halves && d.entry.halfTwists === d.sheet.twists;
             d.phase = "done";
         }
     }
@@ -815,6 +827,7 @@ export class Diving extends FieldEvent {
         a.twist = 0;
         a.teleport(new Vector3(d.com.x + 0.4, POOL.waterY - a.dims.height * 0.7, TOWER.z), 0.5);
         a.groundY = null;
+        a.effort = 0.3;
         a.play("tread", { fade: 0 });
         a.setExpression(e.rip || q >= 8.5 ? "joy" : q >= 6 ? "happy" : e.flat ? "wince" : "sad");
         g.fx.burst("splash", new Vector3(d.com.x + 0.4, 0.05, TOWER.z), 16, 0.2, 0.5);

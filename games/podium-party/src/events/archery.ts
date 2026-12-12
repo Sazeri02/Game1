@@ -10,6 +10,7 @@ import { EVENTS_LAYOUT } from "../world/layout";
 import { WindFlags, buildArrow, buildBow, buildTarget } from "../world/props";
 import { SportEvent, clamp, difficultyFactor, noise } from "./base";
 import { TONE } from "../ui/tone";
+import { PulseMeter } from "./pulseMeter";
 import { trait } from "../game/rivals";
 import { Hype } from "../game/hype";
 import type { Controls } from "../core/input";
@@ -80,6 +81,8 @@ export class Archery extends SportEvent {
     private _wind = { x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 2.5 };
     private readonly _sight = new Map<string, number>();
     private _shots = 0;
+    private readonly _pulse = new PulseMeter(LULL_FROM, LULL_TO);
+    private _secondsLeft = 0;
     /** the archer who is up: every draw, aim and loose goes through their own controls */
     private _ctl: Controls | null = null;
     private _ptrDown: Controls | null = null;
@@ -281,6 +284,8 @@ export class Archery extends SportEvent {
         a.teleport(new Vector3(AR.x, 0, AR.z), 0);
         a.anim.params.amount = 0;
         a.anim.params.aux = 0;
+        a.effort = 0.1;
+        this._secondsLeft = 0;
         a.play("bowDraw", { fade: 0.3 });
         a.setExpression("squint");
         a.lookAt(null);
@@ -305,7 +310,7 @@ export class Archery extends SportEvent {
         // a party archer is shown the draw key that leaves their up key free to aim (Space / Enter)
         this.promptFor(c, [ctl.keys.left, ctl.keys.right, `HOLD ${this._drawKey(ctl)}`], `Click the sight into the wind, then hold ${this._drawKey(ctl)} to draw`, true);
         g.hud.touch(["l", "r"]);
-        g.cam.shot({ position: new Vector3(AR.x - 2.6, 1.8, AR.z + 2.4), target: new Vector3(AR.x + 4, 1.4, AR.z), fov: 0.7 });
+        this._portrait(a, 0);
         await this.until(() => shot.phase === "done");
         this._sight.set(c.id, shot.windage);
         g.hud.standingsCompact(false);
@@ -323,9 +328,10 @@ export class Archery extends SportEvent {
 
     /** The last ten seconds of the shot clock, by the scorebug. */
     private _clockHud(s: Shot): void {
-        const left = SHOT_CLOCK - s.clock;
-        if (left > 10 || s.phase === "flight" || s.phase === "hit" || s.phase === "done") return this.game.hud.custom("shotclock", null);
-        this.game.hud.custom("shotclock", h("div", { class: `shot-clock${left < 4 ? " late" : ""}` }, h("span", { class: "lbl" }, "Shot clock"), h("b", {}, lampDigits(String(Math.ceil(left))))));
+        const left = Math.ceil(SHOT_CLOCK - s.clock);
+        if (left > 10 || left === this._secondsLeft) return;
+        this._secondsLeft = left;
+        this.game.hud.custom("shotclock", h("div", { class: `shot-clock${left <= 4 ? " late" : ""}` }, h("span", { class: "lbl" }, "Shot clock"), h("b", {}, lampDigits(String(left)))));
     }
 
     /** The clock ran out before the arrow left the bow: it scores a miss. */
@@ -370,27 +376,25 @@ export class Archery extends SportEvent {
         this.game.hud.custom("sight", h("div", { class: "wind-sight" }, h("span", { class: "lbl" }, "Sight"), bar, h("span", { class: "v" }, lampDigits(label))));
     }
 
-    /**
-     * The scope reticle runs on the heart: through the beat the ring is vermilion and jumps; in
-     * diastole it closes to teal and an arc drains away the time left in the lull.
-     */
-    private _aimHud(s: Shot, pulse: number): void {
-        const p = s.beat % 1;
-        const left = s.lull ? (LULL_TO - p) / (LULL_TO - LULL_FROM) : 0;
-        const C = 2 * Math.PI * 40;
-        const ring = s.lull ? TONE.good : TONE.bad;
-        const r = s.lull ? 24 - 4 * s.calm : 28 + 9 * pulse;
-        const w = 4 + 3 * pulse;
-        // paper under-strokes keep the rings readable over the vermilion and gold of the face
-        const arc = s.lull ? `<circle r="40" fill="none" stroke="${TONE.paper}" stroke-width="9" stroke-dasharray="${(left * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/><circle r="40" fill="none" stroke="${TONE.good}" stroke-width="5" stroke-dasharray="${(left * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>` : "";
-        // the whole picture beats with it: an ink pulse closes in round the scope on each beat, gone in the lull
-        const edge = s.lull ? 0 : 0.28 + 0.45 * pulse;
-        const el = h("div", { class: "vignette", style: { position: "absolute", inset: "0", zIndex: "-1", background: `radial-gradient(ellipse at center, transparent 36%, rgba(31, 26, 46, ${edge.toFixed(2)}) 100%)` } });
-        const ret = h("div", { style: { position: "absolute", left: "50%", top: "50%", width: "104px", height: "104px", transform: "translate(-50%,-50%)" } });
-        el.append(ret);
-        const cross = [[-46, 0, -12, 0], [46, 0, 12, 0], [0, -46, 0, -12], [0, 46, 0, 12]].map(([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${TONE.paper}" stroke-width="3.5"/>`).join("");
-        ret.innerHTML = `<svg viewBox="-52 -52 104 104" width="104" height="104">${arc}<circle r="${r.toFixed(1)}" fill="none" stroke="${TONE.paper}" stroke-width="${(w + 4).toFixed(1)}"/><circle r="${r.toFixed(1)}" fill="none" stroke="${ring}" stroke-width="${w.toFixed(1)}"/>${cross}<circle r="3" fill="${TONE.paper}"/></svg>`;
-        this.game.hud.custom("aim", el);
+    /** A portrait on the athlete's open side, then a broadcast cut into the
+     * beat. The zoom finishes continuously without sweeping through the crowd. */
+    private _portrait(a: Athlete, progress: number): void {
+        if (progress < 0.69) {
+            const u = progress / 0.69;
+            this.game.cam.shot({
+                position: new Vector3(AR.x + 1.87 - u * 0.81, 1.21 + 0.16 * u, AR.z + 3.57 - 0.82 * u),
+                target: new Vector3(AR.x + 0.08, 0.94 + 0.22 * u, AR.z),
+                fov: 0.65 - 0.032 * u,
+            }, true);
+            return;
+        }
+        const t = (progress - 0.69) / 0.31;
+        const zoom = t * t * (3 - 2 * t);
+        this.game.cam.shot({
+            position: a.position.add(new Vector3(0.05, 1.5, 0.38)),
+            target: this._targetPos,
+            fov: 0.22 * Math.pow(0.065 / 0.22, zoom),
+        }, true);
     }
 
     /** Seconds per heartbeat: it quickens as the hold drags on; SHOWTIME slows it. */
@@ -444,6 +448,7 @@ export class Archery extends SportEvent {
                     s.draw = Math.min(1, s.draw + dt / 0.9);
                 } else s.draw = Math.max(0, s.draw - dt * 2);
                 a.anim.params.amount = s.draw;
+                a.effort = 0.15 + 0.47 * s.draw;
                 if (s.draw >= 1) {
                     s.phase = "aim";
                     s.t = 0;
@@ -451,13 +456,12 @@ export class Archery extends SportEvent {
                     const k = ctl.keys;
                     this.promptFor(s.c, g.input.lastDevice === "keyboard" ? [k.left, k.right, k.up, k.down] : g.input.lastDevice === "gamepad" ? ["STICK"] : ["DRAG"], "Aim, then let go in the lull between heartbeats", true);
                     g.hud.touch(null);
+                    g.hud.hideLowerThird();
+                    g.hud.custom("aim", this._pulse.el);
+                    this._pulse.update(s.beat, 0.35, 0, false, this._heart(s));
                     g.audio.blip(0.7);
                 }
-                // camera creeps toward the scope view
-                const k = s.draw;
-                const head = a.position.add(new Vector3(0.05, 1.42, 0.1));
-                const from = new Vector3(AR.x - 2.6, 1.8, AR.z + 2.4);
-                g.cam.shot({ position: Vector3.Lerp(from, head.add(new Vector3(-0.6, 0.1, 0.35)), k), target: Vector3.Lerp(new Vector3(AR.x + 4, 1.4, AR.z), this._targetPos, k), fov: 0.7 - 0.55 * k });
+                this._portrait(a, s.draw);
                 break;
             }
             case "aim": {
@@ -499,7 +503,9 @@ export class Archery extends SportEvent {
                 const eye = a.position.add(new Vector3(0.05, 1.5, 0.38));
                 g.cam.shot({ position: eye, target: look, fov: 0.065 }, true);
                 a.anim.params.aux = 0.003 * Math.sin(this.time * 2);
-                this._aimHud(s, Math.exp(-p * 7));
+                const beat = Math.exp(-p * 7) + (p > DUB ? Math.exp(-(p - DUB) * 14) * 0.57 : 0);
+                this._pulse.update(p, beat, s.calm, s.lull, iv);
+                a.effort = 0.61 + 0.2 * beat + 0.19 * clamp(s.hold / 7, 0, 1);
                 const release = ctl.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 : !ctl.down("action");
                 if (release) this._loose(s, a, sw);
                 else if (s.hold > 9 || s.clock >= SHOT_CLOCK) this._loose(s, a, sw);
@@ -517,9 +523,15 @@ export class Archery extends SportEvent {
                 const yaw = Math.atan2(-d.z, d.x);
                 const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
                 Quaternion.RotationYawPitchRollToRef(yaw, 0, pitch, arrow.rotationQuaternion!);
-                // chase cam
-                g.cam.shot({ position: p.add(new Vector3(-2.2, 0.35, 0.5)), target: p.add(new Vector3(3, -0.05, 0)), fov: 0.5 }, true);
-                if (u > 0.78 && s.t < 0.9 * 0.8) g.slowMo(0.3, 0.4);
+                // The broadcast swings out from the shoulder and tightens on the
+                // score. Trigger the slow-motion shot only once, even at 30 fps.
+                const sweep = Math.sin(Math.PI * u);
+                g.cam.shot({
+                    position: p.add(new Vector3(-2.36 - 0.65 * u, 0.29 + 0.42 * sweep, 0.56 + 0.36 * u)),
+                    target: p.add(new Vector3(2.6 * (1 - u), -0.07, 0)),
+                    fov: 0.48 + 0.135 * sweep,
+                }, true);
+                if (u >= 0.78 && s.t - dt < 0.9 * 0.78) g.slowMo(0.3, 0.4);
                 if (u >= 1) this._hit(s);
                 break;
             }
@@ -596,6 +608,9 @@ export class Archery extends SportEvent {
         s.to = this._targetPos.add(new Vector3(-0.12, s.impact.y, -s.impact.x));
         a.anim.params.amount = 0.2;
         a.squash(0.06);
+        a.effort = 0.15;
+        a.setExpression("determined");
+        g.hud.custom("shotclock", null);
         g.audio.twang();
         g.hud.hidePrompt();
         g.hud.custom("aim", null);
@@ -621,7 +636,7 @@ export class Archery extends SportEvent {
             if (x) this.bump("innerTens");
             if (s.score >= 10) this.bump("tens");
         }
-        if (s.c.isPlayer) this.logDecision(s.c, `Arrow ${s.n}: ${x ? "X" : s.score}`, `${Math.round(r * 100)} cm from centre · wind ${s.wind.x.toFixed(1)} m/s · sight ${s.windage.toFixed(1)}`);
+        if (s.c.isPlayer) this.logDecision(s.c, `Arrow ${s.n} · ${x ? "X" : s.score}`, `${Math.round(r * 100)} cm from centre · ${s.lull ? "in the lull" : "on the beat"} · ${Math.round(60 / this._heart(s))} bpm`);
         // the archer who is up: their own stripe (hype.use)
         g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         const cm = g.commentary;

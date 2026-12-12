@@ -9,9 +9,16 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push("console: " + m.text()); });
-await page.goto(`${gameURL}/?manual=1&bot=2&quality=low`);
+await page.goto(`${gameURL}/?manual=1&bot=2&greed=2&quality=low`, { waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
-await page.evaluate(() => window.__game.audio.unlock());
+await page.evaluate(() => {
+    const g = window.__game;
+    g.audio.unlock();
+    // Force two extra hammer turns, then verify that the same shake preference
+    // covers those bonus beats as well as the normal impact on release.
+    g.save.data.settings.cameraShake = false;
+    g.cam.shake = () => { throw new Error("Camera shake occurred while disabled"); };
+});
 for (const id of ids) {
     await page.evaluate((ev) => {
         const g = window.__game;
@@ -29,6 +36,10 @@ for (const id of ids) {
         t += 0.3;
         const r = await page.evaluate(() => window.__res && (window.__res.error ?? (window.__res.rows ? "ok" : "done")));
         if (r) {
+            if (id === "hammer" && r === "ok") {
+                const extra = await page.evaluate(() => window.__res.stats.greedTurns);
+                if (extra !== 2) errors.push("Expected 2 bonus turns, got " + extra);
+            }
             console.log(id, r, "sim", t.toFixed(0), "s", errors.length ? "ERRORS: " + errors.slice(0, 3).join(" | ") : "no errors");
             if (r !== "ok" || errors.length) process.exitCode = 1;
             break;

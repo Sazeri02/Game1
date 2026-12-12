@@ -37,10 +37,11 @@ export function portraitFor(app: Appearance): Portrait {
     const h = Math.max(-1, Math.min(1, (app.height - 1) * 15));
     return {
         shape: b >= 0.74 ? "square" : h < -0.6 ? "round" : b < 0.26 ? "lean" : app.lashes ? "heart" : "oval",
-        eye: [82 + b * 6, 51 + b * 2, 49 - h * 3, app.lashes ? 0.14 : 0.04],
+        eye: [82 + b * 6, 56 + b * 2, 49 - h * 3, app.lashes ? 0.16 : 0.08],
         iris: app.eyes,
         brow: [app.lashes ? 0.95 : 1.13 + b * 0.16, 0.06],
-        smile: [1 + b * 0.08, 0.88, 0.38],
+        smile: [1 + b * 0.08, 0.95, 0.57],
+        feature: b > 0.44 && b < 0.7 ? "freckles" : undefined,
     };
 }
 
@@ -58,16 +59,16 @@ export function faceLook(app: Appearance): FaceLook {
         brow: portrait.browColor ? Color3.FromHexString(portrait.browColor) : Color3.Lerp(hair, ink, 0.38),
         lashes: app.lashes,
         eyeX: spacing * 0.001,
-        eyeY: -0.004,
-        eyeA: width * 0.001,
-        eyeB: height * 0.001,
+        eyeY: 0.002,
+        eyeA: width * 0.00104,
+        eyeB: height * 0.00094,
         tilt,
-        irisSize: Math.min(0.82, 0.71 * height / width + 0.06),
-        browY: height * 0.001 + 0.024,
-        browWeight: weight,
+        irisSize: Math.min(0.76, 0.69 * height / width + 0.04),
+        browY: height * 0.001 + 0.02,
+        browWeight: weight * 1.05,
         browAngle: angle,
-        mouthY: portrait.shape === "round" ? -0.098 : portrait.feature === "moustache" ? -0.117 : -0.105,
-        mouthWidth: scale,
+        mouthY: portrait.shape === "round" ? -0.105 : portrait.feature === "moustache" ? -0.127 : -0.113,
+        mouthWidth: scale * 1.21,
         smile: lift,
         skew,
         feature: portrait.feature,

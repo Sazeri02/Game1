@@ -154,6 +154,9 @@ export const PICTOGRAMS: Record<EventId, string> = {
 
 /** Interface icons, same construction rule. */
 export const ICONS = {
+    day: svg('<circle cx="50" cy="50" r="22" fill="currentColor" stroke="none"/><path d="M50 6V15M50 85V94M6 50H15M85 50H94M19 19L25 25M75 75L81 81M19 81L25 75M75 25L81 19" stroke-width="8"/>'),
+    dusk: svg('<path fill="currentColor" stroke="none" d="M21 57A29 29 0 0 1 79 57Z"/><path d="M50 7V15M17 20L23 26M83 20L77 26M11 68H89M21 81H79M34 94H66" stroke-width="7"/>'),
+    night: svg('<path fill="currentColor" stroke="none" d="M55 6A44 44 0 1 0 94 62A38 38 0 0 1 55 6M78 6Q80 23 95 24Q80 25 78 42Q76 25 61 24Q76 23 78 6"/>'),
     sound: svg('<path d="M10 38H27L48 18V82L27 62H10Z" fill="currentColor" stroke-width="6"/><path d="M64 35Q77 50 64 65 M76 21Q102 50 76 79" stroke-width="8"/>'),
     muted: svg('<path d="M10 38H27L48 18V82L27 62H10Z" fill="currentColor" stroke-width="6"/><path d="M65 39L87 61 M65 61L87 39" stroke-width="8"/>'),
     fullscreen: svg('<path d="M15 39V15H39 M61 15H85V39 M85 61V85H61 M39 85H15V61" stroke-width="9"/>'),
@@ -192,7 +195,8 @@ export const ICONS = {
 export function icon(svgMarkup: string, cls = "ico"): HTMLElement {
     const s = document.createElement("span");
     s.className = cls;
-    s.innerHTML = svgMarkup;
+    // Formatting between paths must not add whitespace to a button's text.
+    s.innerHTML = svgMarkup.replace(/>\s+</g, "><");
     return s;
 }
 

@@ -44,12 +44,17 @@ try {
             locked.setPerspective(0.4, false, true);
             locked.impact("heavy");
             locked.submerge(true, 1);
+            locked.setNight(1);
+            locked.circuitCue("final");
+            locked.turn();
+            locked.open();
             locked.step();
             locked.stroke();
             check(!locked.cue("locked", 0, 1, () => {}), "No output before an audio gesture");
         }
         for (const control of ["master", "music", "sfx"]) {
             const { ctx, a } = await scene(0.55, 44100);
+            a.setNight(1);
             a.volumes[control] = 0;
             a.applyVolumes();
             if (control !== "sfx") {
@@ -64,6 +69,9 @@ try {
                 a.mumble("babs", "First!");
                 a.select();
                 a.splash();
+                a.turn(1);
+                a.open();
+                a.circuitCue("final");
             }
             const buf = await render(ctx);
             check(rms(buf, 0) < 1e-6 && rms(buf, 1) < 1e-6, `Silent ${control} fader including effects returns`);
@@ -97,6 +105,78 @@ try {
             check(ref > 0.01 && rms(buf, 0, 1.02, 1.14) < ref * 0.2, "Underwater until both swimmers surface");
             check(rms(buf, 0, 1.52, 1.68) > ref * 0.67, "Pool opens back up on breakout");
             check(rms(buf, 0, 2.01, 2.13) < ref * 0.15 && rms(buf, 0, 2.46, 2.61) > ref * 0.7, "Pause attenuates the field and resume restores it");
+        }
+        {
+            // The top line should survive the full rhythm section. Measure the
+            // actual four opening pitches over a short window in the mono fold.
+            const { ctx, a } = await scene(2.6);
+            a.playMusic("menu");
+            a.setCrowd(0.15);
+            a.band.schedule(1.4);
+            const band = a.band;
+            let night = false;
+            const buf = await render(ctx, [
+                [0.46, () => a.setNight(1)],
+                [1.31, () => {
+                    night = a._audience._night.gain.value > 0.85 && a._audience._day.gain.value < 0.025;
+                    band.schedule(2.6);
+                }],
+                [1.45, () => a.setNight(0)],
+            ]);
+            const left = buf.getChannelData(0), right = buf.getChannelData(1);
+            const strength = (time, hz) => {
+                const offset = Math.round(time * ctx.sampleRate);
+                let x = 0, y = 0;
+                for (let i = 0; i < 3200; i++) {
+                    const wave = 2 * Math.PI * hz * i / ctx.sampleRate;
+                    const v = (left[offset + i] + right[offset + i]) * 0.5;
+                    x += v * Math.cos(wave);
+                    y += v * Math.sin(wave);
+                }
+                return Math.hypot(x, y) / 1600;
+            };
+            const motif = [[0.17, 293.67], [0.566, 440], [0.836, 523.25], [1.095, 587.33]];
+            check(motif.every(([time, hz]) => strength(time, hz) > 0.018), "D–A–C–D title call survives mono playback");
+            check(night && a._audience._night.gain.value < 0.02 && a._audience._day.gain.value > 0.4, "Coastal ambience crossfades at sunset and dawn");
+            check(a.band === band && band.name === "menu" && band._step > 16, "Lighting changes keep the song in time");
+        }
+        {
+            const { ctx, a } = await scene(4);
+            a.volumes.music = 0;
+            a.applyVolumes();
+            const cues = ["pick", "win", "miss", "final"];
+            const buf = await render(ctx, cues.map((kind, i) => [0.1 + 0.7 * i, () => a.circuitCue(kind)]));
+            for (let i = 0; i < cues.length; i++) {
+                const t = 0.1 + 0.7 * i;
+                check(rms(buf, 0, t, t + 0.26) > 0.012, `Circuit ${cues[i]} cue survives muted music`);
+            }
+            check(rms(buf, 1, 3.2, 3.5) > 0.015, "Circuit finale sustains beyond a single score tick");
+        }
+        {
+            const { ctx, a } = await scene(1.05);
+            a.mumble("ray", "Look at that crowd gathered under the lights!");
+            const buf = await render(ctx, [[0.18, () => a.mumble("babs", "Oh!")]]);
+            check(rms(buf, 0, 0.032, 0.088) > 0.003 && rms(buf, 1, 0.21, 0.27) > 0.003
+                && rms(buf, 0, 0.55) < 1e-6, "A new caption cuts off the previous speaker's queued syllables");
+        }
+        {
+            const { ctx, a } = await scene(1.2);
+            a.playMusic("menu");
+            a.setCrowd(0.45);
+            a.setNight(1);
+            a.band.schedule(1.2);
+            a.circuitCue("final");
+            const volume = (value) => { a.volumes.master = value; a.applyVolumes(); };
+            const buf = await render(ctx, [[0.32, () => volume(0)], [0.72, () => volume(1)]]);
+            check(rms(buf, 0, 0.2, 0.3) > 0.03 && rms(buf, 0, 0.4, 0.71) < 1e-6
+                && rms(buf, 1, 0.9, 1.1) > 0.03, "Master mutes and restores the circuit fanfare and live band");
+        }
+        {
+            const { ctx, a } = await scene(1.15);
+            a.cue("turn", 0.073, 1, (at) => a.turn(0.91, at));
+            const buf = await render(ctx, [[0.64, () => a.cue("open", 0.08, 1, (at) => a.open(at))]]);
+            check(rms(buf, 0, 0.01, 0.065) < 0.0001 && rms(buf, 0, 0.074, 0.115) > 0.04, "Hammer turn lands on its clock cue");
+            check(rms(buf, 0, 0.723, 0.765) > 0.04, "Diver opening sounds on its clock cue");
         }
         for (const fallback of [false, true]) {
             const { ctx, a } = await scene(1.7, 48000, fallback);

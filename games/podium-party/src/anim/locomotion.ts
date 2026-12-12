@@ -21,8 +21,8 @@ function curve(t: number, from: number, to: number, leave: number, arrive: numbe
 // Sole dimensions in ankle space, from the spike's rounded contact patch.
 const TOE = 0.16;
 const SOLE = 0.101;
-const rollZ = (angle: number) => TOE * (1 - cos(angle)) + SOLE * sin(angle);
-const rollY = (angle: number) => TOE * sin(angle) + SOLE * cos(angle);
+export const rollZ = (angle: number) => TOE * (1 - cos(angle)) + SOLE * sin(angle);
+export const rollY = (angle: number) => TOE * sin(angle) + SOLE * cos(angle);
 
 /**
  * A foot is pinned in track space from strike through toe-off. The ankle travels back at

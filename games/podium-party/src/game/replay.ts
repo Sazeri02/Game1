@@ -3,6 +3,7 @@ import type { Athlete } from "../characters/athlete";
 import type { CameraState } from "../core/camera";
 import { ReplayOverlay, type Chalk } from "../ui/replay";
 import type { Game } from "./game";
+import type { MoodName } from "../world/mood";
 import type { EventId } from "./types";
 
 /**
@@ -72,6 +73,7 @@ export interface ReplayRequest {
 
 /** A replay kept for the highlight reel: a trimmed copy of the take and how to direct it. */
 export interface Clip {
+    time: MoodName;
     event: EventId;
     score: number;
     take: Take;
@@ -91,7 +93,7 @@ const smooth = (x: number): number => {
 export interface Take {
     nodes: TransformNode[];
     hasQ: boolean[];
-    athletes: { athlete: Athlete; from: number; count: number }[];
+    athletes: { athlete: Athlete; from: number; count: number; restoreKit: () => void }[];
     propFrom: number;
     frames: Float32Array[];
     times: number[];
@@ -147,11 +149,15 @@ export class Replay {
     /** Starts a fresh take of these athletes (and props). Anything earlier is forgotten. */
     public begin(athletes: Athlete[], props: TransformNode[] = []): void {
         if (this.playing) return;
+        if (!this._game.save.data.settings.replays) {
+            this.cancel();
+            return;
+        }
         const nodes: TransformNode[] = [];
         const slices: Take["athletes"] = [];
         for (const a of athletes) {
             const list = a.replayNodes();
-            slices.push({ athlete: a, from: nodes.length, count: list.length });
+            slices.push({ athlete: a, from: nodes.length, count: list.length, restoreKit: a.captureKit() });
             nodes.push(...list);
         }
         const propFrom = nodes.length;
@@ -293,7 +299,7 @@ export class Replay {
             marks: take.marks.filter((m) => m.t >= from - 0.5 && m.t <= to + 0.3),
             isClip: true,
         };
-        return { event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
+        return { time: this._game.mood.current, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
     }
 
     /** Plays a kept clip as part of the highlight reel. */

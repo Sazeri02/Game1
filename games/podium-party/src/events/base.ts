@@ -30,6 +30,12 @@ export abstract class SportEvent {
     public readonly stats: Record<string, number> = {};
     private readonly _waiters: Waiter[] = [];
     private _aborted = false;
+    private _finished = false;
+
+    /** The event stays on screen behind the results, but input belongs to the menu. */
+    public get canPause(): boolean {
+        return !this._aborted && !this._finished;
+    }
     private _resolve!: (o: EventOutcome) => void;
     private _reject!: (e: Error) => void;
     public readonly done: Promise<EventOutcome>;
@@ -164,6 +170,8 @@ export abstract class SportEvent {
     protected abstract script(): Promise<void>;
     /** Per-frame gameplay update (game time). */
     protected abstract tick(dt: number): void;
+    /** Attach props to the evaluated pose before recording this frame. */
+    public afterPose?(): void;
     /** Remove props etc. */
     public abstract dispose(): void;
 
@@ -225,7 +233,8 @@ export abstract class SportEvent {
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
         const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
         const target = this.field.find((c) => c.tourOpponent);
-        const intro = target ? { ...this.info, tagline: `Rival Tour · Finish ahead of ${target.name}` } : this.info;
+        const goal = this.field.find((c) => c.circuitGoal)?.circuitGoal;
+        const intro = goal ? { ...this.info, tagline: `Sunset Circuit · ${goal}` } : target ? { ...this.info, tagline: `Rival Tour · Finish ahead of ${target.name}` } : this.info;
         this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best");
         await this.wait(0.3, true);
         if (warmable && queryWarm) warm = true;
@@ -458,6 +467,7 @@ export abstract class SportEvent {
         const p1 = playerRow?.competitor ?? this.field.find((c) => this.isP1(c)) ?? null;
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1) };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
+        this._finished = true;
         this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats });
     }
 }

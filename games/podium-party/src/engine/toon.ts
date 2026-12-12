@@ -9,6 +9,7 @@ import { SunShade } from "./sunShade";
  * (never grey or black), split by a crisp terminator, with halftone dots printed into the shade.
  */
 export const ToonLighting = {
+    night: 0,
     /** Direction TOWARD the sun (world space, normalised). */
     sunDir: new Vector3(0.45, 1, 0.62).normalize(),
     /** Extra light added on the lit side of the terminator. */
@@ -153,7 +154,7 @@ export class ToonPlugin extends MaterialPluginBase {
         ubo.updateColor3("toonSpec", ToonLighting.spec);
         ubo.updateColor3("toonSss", ToonLighting.sss);
         const shade = SunShade.current;
-        ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), ToonLighting.skinHalftone, 0, 0);
+        ubo.updateFloat4("toonParams2", Math.max(3, ToonLighting.dotSize * (h / 1080)), ToonLighting.skinHalftone, ToonLighting.night, 0);
         const ss = ToonLighting.skinShade;
         ubo.updateFloat4("toonSkinShade", ss.r, ss.g, ss.b, ToonLighting.skinShadeMix);
         if (shade && this.sunShade) {
@@ -276,7 +277,8 @@ export class ToonPlugin extends MaterialPluginBase {
                     toonLitRaw = max(toonLitRaw, l);
                     #ifdef TOON_CHAR
                     float exposure = mix(0.48, 1., shadow * toonShade);
-                    return toonSun * (0.70 * t + 0.37 * l) * exposure;
+                    vec3 key = mix(toonSun, vec3(.53,.42,.36), toonParams2.z);
+                    return key * (0.70 * t + 0.37 * l) * mix(exposure, 1., toonParams2.z * 0.8);
                     #else
                     return toonSun * t;
                     #endif
@@ -293,6 +295,16 @@ export class ToonPlugin extends MaterialPluginBase {
                 toonN = normalW;
                 toonV = viewDirectionW;
                 toonAmbient = mix(toonGround, toonSky, clamp(normalW.y * 0.5 + 0.5, 0., 1.));
+                // The stadium lamps throw overlapping pools of light across the
+                // playing surface. Keep a darker band above the seats for contrast.
+                #ifdef TOON_CHAR
+                toonAmbient += toonParams2.z * vec3(.24,.14,.035);
+                #else
+                vec2 lamp = cos(vPositionW.xz * vec2(0.15708, 0.15000));
+                float overlap = .5 + .25 * (lamp.x + lamp.y);
+                float field = 1.0 - smoothstep(2.5, 17., vPositionW.y);
+                toonAmbient += toonParams2.z * field * (0.32 + 0.68 * overlap) * vec3(.19,.15,.095);
+                #endif
                 #ifdef TOON_SHADE
                 toonShade = toonShadeAt(vPositionW, normalW);
                 #endif
@@ -353,6 +365,10 @@ export class ToonPlugin extends MaterialPluginBase {
                 // A sliver of sunlight on the crown and shoulders, with a much softer
                 // return from the ground. Keep the ink edge dark against the sky.
                 float edge = smoothstep(0.37, 0.82, 1.0 - toonNdV);
+                // Opposed floodlights produce a warm key edge and a cool return.
+                float side = dot(normalW, normalize(cross(vec3(0.,1.,0.), toonV) + vec3(.001)));
+                vec3 trim = mix(vec3(.15,.52,1.), vec3(1.,.43,.12), smoothstep(-.2,.2,side));
+                color.rgb += toonParams2.z * trim * smoothstep(.5,.92, 1.-toonNdV) * (.24+.35*abs(side));
                 float crown = smoothstep(-0.1, 0.75, dot(normalW, toonSunDir));
                 color.rgb += toonRim * edge * crown * (0.09 + 0.27 * toonShade);
                 color.rgb += vec3(0.085, 0.038, 0.027) * max(-normalW.y, 0.) * (1. - toonLit);

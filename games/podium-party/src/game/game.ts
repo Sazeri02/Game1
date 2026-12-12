@@ -14,7 +14,7 @@ import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
 import { loadFonts } from "../world/paint";
-import { MoodDirector } from "../world/mood";
+import { MoodDirector, type MoodName } from "../world/mood";
 import { Pool } from "../world/pool";
 import { Crowd } from "../world/crowd";
 import { Attract, type AttractMode } from "./attract";
@@ -57,6 +57,36 @@ export class Game {
     public pool: Pool | null = null;
     public venue: Venue = "stadium";
     public championship: Championship | null = null;
+    private _lastNight = -1;
+
+    public get sessionTime(): MoodName {
+        return this.save.data.settings.time;
+    }
+
+    public setSessionTime(time: MoodName): void {
+        this.save.data.settings.time = time;
+        this.save.write();
+        this.mood.set(time, 0.7);
+    }
+
+    /** Events in the championship advance through a single tournament day. */
+    public get eventTime(): MoodName {
+        const ch = this.championship;
+        if (!ch) return this.sessionTime;
+        const fraction = ch.index / Math.max(1, ch.events.length - 1);
+        return fraction < 0.4 ? "day" : fraction < 0.75 ? "dusk" : "night";
+    }
+
+    private _syncLights(): void {
+        const night = this.mood.night;
+        if (night === this._lastNight) return;
+        this._lastNight = night;
+        this.stadium.setNight(night);
+        this.stadium.crowd.setNight(night);
+        this.pool?.setNight(night);
+        this.pool?.crowd.setNight(night);
+        this.audio.setNight(night);
+    }
 
     /** Real (unscaled) duration of the current frame. */
     public realDt = 0;
@@ -207,7 +237,7 @@ export class Game {
         this.fx.update(this._hitStop > 0 ? 0 : realDt);
         this.ui.hud.tick(realDt);
 
-        if (this._event && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
+        if (this._event?.canPause && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
             this.pause();
         } else {
             this.ui.update();
@@ -233,7 +263,10 @@ export class Game {
                 this._attract?.update(dt, realDt);
             }
             for (const a of this._athletes.values()) if (!(replaying && this.replay.owns(a))) a.update(dt);
-            if (!replaying && dt > 0) this.replay.capture(dt);
+            if (!replaying && dt > 0) {
+                this._event?.afterPose?.();
+                this.replay.capture(dt);
+            }
             this.stadium.update(dt);
             if (this._event && !replaying) {
                 this.hype.update(dt);
@@ -244,6 +277,7 @@ export class Game {
         }
         this.commentary.update(realDt);
         this.mood?.update(realDt);
+        this._syncLights();
         this.cam.update(this._paused ? 0 : realDt * steps);
         this.replay.late();
         const print = this.renderer.print;
@@ -251,6 +285,7 @@ export class Game {
             // During live play, the lines to beat, clocks and targets must stay
             // sharp at every distance. Reserve shallow focus for portrait shots.
             print.focusDistance = this._event && !replaying ? 40 : Vector3.Distance(this.cam.position, this.cam.target);
+            print.floodlights = this.mood.night;
             print.tick(realDt);
         }
         this.renderer.focus.copyFrom(this.cam.target);
@@ -324,7 +359,7 @@ export class Game {
     public athleteFor(c: Competitor): Athlete {
         let a = this._athletes.get(c.id);
         if (!a) {
-            a = new Athlete(this.scene, c.appearance, `ath-${c.id}`);
+            a = new Athlete(this.scene, c.appearance, `ath-${c.id}`, c.nation.code);
             for (const m of a.meshes) if (m.metadata?.body) this.renderer.addShadowCaster(m);
             this._athletes.set(c.id, a);
         }
@@ -438,6 +473,8 @@ export class Game {
     public async setVenue(v: Venue): Promise<void> {
         if (v === "pool" && !this.pool) {
             this.pool = new Pool(this.scene);
+            this._lastNight = -1;
+            this._syncLights();
             await this.scene.whenReadyAsync();
         }
         this.venue = v;
@@ -464,19 +501,24 @@ export class Game {
     }
 
     public setAttractMode(mode: AttractMode, which: 1 | 2 = 1): void {
+        const time = mode === "orbit" || mode === "menu" ? "night" : mode === "editor" ? "day" : this.eventTime;
+        this.mood.set(time, mode === "orbit" ? 0 : 0.65);
         if (this._attract) this._attract.editorWhich = which;
         this._attract?.setMode(mode);
     }
 
     public showRival(c: Competitor): void {
+        this.mood.set("dusk", 0.55);
         this._attract?.setMode("editor", c);
     }
 
-    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void): Promise<EventOutcome | null> {
+    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void, time = this.eventTime): Promise<EventOutcome | null> {
         await this.ui.fadeOut();
         this._attract?.exit();
         this._menuActive = false;
         this.ui.show(null);
+        this.mood.set(time, 0);
+        this._syncLights();
         this.audio.playBand(id);
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
@@ -495,6 +537,8 @@ export class Game {
             a.setSeat(this.party && c.playerIndex ? c.playerIndex : 0);
             a.setBib(bibNumber(c));
         }
+        this.hud.circuitGoal = field.find((c) => c.isPlayer)?.circuitGoal ?? "";
+        this.hud.el.dataset.light = time;
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);
@@ -514,7 +558,9 @@ export class Game {
 
     /** Called after results to clean up the event scene. */
     public endEvent(): void {
+        if (this._paused) this.resume();
         this._onQuit = undefined;
+        this.hud.circuitGoal = "";
         this.replay.cancel();
         this.stadium.showMarkers(null);
         this.stadium.marks.clear();
@@ -540,13 +586,12 @@ export class Game {
         this.hideAllAthletes();
         await this.setVenue("stadium");
         this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
-        // medals are presented at dusk
-        this.mood.set("dusk", 0);
+        // A late final goes straight into a floodlit ceremony.
+        this.mood.set(this.mood.current === "night" ? "night" : "dusk", 0);
         this.ui.fadeIn();
         await this._ceremony.run();
         this._ceremony.dispose();
         this._ceremony = null;
-        this.mood.set("day", 0);
     }
 
     public get eventActive(): boolean {
@@ -555,7 +600,7 @@ export class Game {
 
     // ------------------------------------------------------------------ pause
     public pause(): void {
-        if (this._paused || !this._event) return;
+        if (this._paused || !this._event?.canPause) return;
         this._paused = true;
         this.audio.back();
         Screens.pause(this);
@@ -567,7 +612,10 @@ export class Game {
     }
 
     public async quitEvent(): Promise<void> {
-        this._paused = false;
+        // Cancel before the wipe. The render loop keeps ticking during the fade,
+        // so an unpaused event could otherwise finish and spend a circuit double.
+        this._paused = true;
+        this._event?.abort();
         this.ui.overlay(null);
         const onQuit = this._onQuit;
         await this.ui.fadeOut();

@@ -761,28 +761,44 @@ export class TrackRace extends SportEvent {
     }
 
     private _raceShot(): { position: Vector3; target: Vector3; fov: number } {
-        const me = this._me;
         const active = this._runners.filter((r) => !r.dq);
-        const lead = active.reduce((a, b) => (b.dist > a.dist ? b : a), active[0]);
-        const liveHumans = this._humans.filter((h) => !h.dq && !h.finished);
-        const playerLive = liveHumans.length > 0;
-        const focus = playerLive ? liveHumans.reduce((a, b) => (b.dist > a.dist ? b : a)) : lead;
-        void me;
-        const dist = playerLive ? liveHumans.reduce((a, h) => a + h.dist, 0) / liveHumans.length : focus.dist;
+        const live = this._humans.filter((r) => !r.dq && !r.finished);
+        const subjects = live.length ? live : active;
+        const focus = subjects.reduce((a, b) => b.dist > a.dist ? b : a, subjects[0] ?? this._runners[0]);
+        const pair = live.length > 1;
+        const dist = pair ? (live[0].dist + live[1].dist) * 0.5 : focus.dist;
+        const z = pair ? (laneZ(live[0].lane) + laneZ(live[1].lane)) * 0.5 : laneZ(focus.lane);
         const fx = this._startX + dist;
+        const speed = clamp((focus.speed - 2) / 9, 0, 1);
+        const gap = pair ? Math.abs(live[0].dist - live[1].dist) : 0;
         const remain = this._length - focus.dist;
-        const speedK = clamp((focus.speed - 3) / 8, 0, 1);
-        const laneFocus = playerLive ? liveHumans.reduce((a, h) => a + laneZ(h.lane), 0) / liveHumans.length : laneZ(focus.lane);
-        if (remain < 14 && remain > -2 && this._finishOrder.length < 1) {
-            // finish line shot from the outside of the track, looking back down the lanes
-            return { position: new Vector3(TRACK.finishX + 9, 1.7, laneZ(8) + 2.8), target: new Vector3(fx - 1, 0.95, laneFocus), fov: 0.5 };
+        if (remain < 14 && remain > -2 && !this._finishOrder.length && gap < 4) {
+            // From trackside, ease from a long lens into the photo finish.
+            const near = 1 - clamp(remain / 14, 0, 1);
+            return {
+                position: new Vector3(TRACK.finishX + 6.2, 1.45 + (pair ? 0.95 : 0), laneZ(8) + 2.9),
+                target: new Vector3(fx - 0.22, 0.94, z),
+                fov: 0.42 + 0.105 * near + (pair ? 0.1 : 0),
+            };
         }
-        // two players racing: a higher shot from further ahead, so the near lane never hides the far one
-        const pair = liveHumans.length > 1 ? 1 : 0;
+        if (pair) {
+            // Pull back with the competition gap. Both seats should be able to
+            // see what is approaching, even in a wide-open race on a phone.
+            const extra = Math.max(0, gap - 4);
+            return {
+                position: new Vector3(fx + 4.6, 3.28 + 0.35 * extra, z + 6.9 + 0.755 * extra),
+                target: new Vector3(fx + 1.65, 0.95, z),
+                fov: 0.84 + 0.07 * speed,
+            };
+        }
+        // A low three-quarter drive rises to see the next barrier. The trackside
+        // camera moves into profile at full speed. It leaves space ahead of the bib.
+        const drive = 1 - clamp(dist / 15, 0, 1);
+        const bars = this._hurdles ? 1 : 0;
         return {
-            position: new Vector3(fx + 2.2 + 2.8 * pair + speedK * 1.6, 1.55 + 1.3 * pair + speedK * 0.35, laneFocus + 5.6 - speedK * 0.6),
-            target: new Vector3(fx + 0.6 + speedK * 0.8, 0.95, laneFocus - 0.4),
-            fov: 0.74 + speedK * 0.2,
+            position: new Vector3(fx + 3.85 + 1.1 * drive, 1.99 - 0.88 * drive + 0.67 * bars, z + 4.5 + 0.9 * bars),
+            target: new Vector3(fx + 0.52 + speed * (1.65 + 0.52 * bars), 0.91 + 0.15 * bars - 0.19 * drive, z - 0.12),
+            fov: 0.67 + 0.143 * speed + 0.049 * bars,
         };
     }
 

@@ -13,7 +13,7 @@ const check = (ok, what) => {
     if (!ok) failures++;
 };
 const boot = async () => {
-    await page.goto(`${gameURL}/?manual=1&bot=1&quality=low`);
+    await page.goto(`${gameURL}/?manual=1&bot=1&quality=low`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
     await page.evaluate(() => window.__game.audio.unlock());
 };

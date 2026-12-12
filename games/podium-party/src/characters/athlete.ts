@@ -12,11 +12,13 @@ import { PoseSolver } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
 import { faceLook } from "./portrait";
+import { teamFabric } from "./teamKit";
 import { partsToBabylon } from "./bridge";
 import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT } from "./rig";
 import { HAND_POSES, patternForNation, sculptBody, sculptFoot, sculptHand, sculptShoe, type HandPose, type RigidPart } from "./sculpt/body";
 import { buildChibi } from "./chibiFactory";
 import { Geo } from "./kit";
+import { SPIKE_PANELS, type SpikePanel } from "./sculpt/spikes";
 
 export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince" | "grit" | "gasp" | "squint" | "shock" | "grin";
 
@@ -58,12 +60,12 @@ const face = (d: Partial<FaceDef>): FaceDef => ({ ...NEUTRAL_FACE, ...d });
 
 const EXPRESSIONS: Record<Expression, FaceDef> = {
     neutral: face({}),
-    happy: face({ lower: 0.3, eyeH: 1.02, browY: 0.004, browA: -0.12, browArch: 0.85, mouthW: 1.05, smile: 1.0, openT: 0.003, openB: 0.021, shapeT: 0.9, shapeB: 0.55, teethT: 1, tongue: 0.52, blush: 0.25 }),
-    joy: face({ happy: 1, eyeW: 1.08, browY: 0.012, browA: -0.2, browArch: 1.0, mouthW: 1.25, smile: 1.3, openT: 0.003, openB: 0.03, shapeT: 1.0, shapeB: 0.5, teethT: 0.8, tongue: 0.6, blush: 0.75 }),
+    happy: face({ lower: 0.22, eyeH: 1.05, browY: 0.003, browA: 0.06, browArch: 0.86, mouthW: 1.09, smile: 1.16, openT: 0.006, openB: 0.027, shapeT: 0.9, shapeB: 0.55, teethT: 1, tongue: 0.52, blush: 0.25 }),
+    joy: face({ happy: 1, eyeW: 1.08, browY: 0.012, browA: -0.2, browArch: 1.0, mouthW: 1.25, smile: 1.3, openT: 0.004, openB: 0.038, shapeT: 1.0, shapeB: 0.5, teethT: 0.8, tongue: 0.6, blush: 0.75 }),
     effort: face({ open: 0.8, lower: 0.38, eyeW: 1.05, browY: -0.006, browA: 0.45, browArch: 0.2, mouthW: 1.0, smile: -0.15, openT: 0.009, openB: 0.02, shapeT: 0.4, shapeB: 0.45, teethT: 0.6, teethB: 0.4, blush: 0.35 }),
     surprised: face({ open: 1.18, lower: 0, eyeW: 1.1, eyeH: 1.1, pupil: 0.78, browY: 0.022, browA: -0.18, browArch: 1.2, mouthW: 0.55, smile: 0, openT: 0.012, openB: 0.016, tongue: 0.25 }),
     sad: face({ open: 0.74, lower: 0.12, browY: 0.003, browA: -0.45, browArch: -0.5, mouthW: 0.85, smile: -0.9 }),
-    determined: face({ open: 0.84, lower: 0.32, browY: -0.006, browA: 0.38, browArch: 0.25, mouthW: 0.9, smile: 0.05 }),
+    determined: face({ open: 0.84, lower: 0.32, browY: -0.006, browA: 0.38, browArch: 0.25, mouthW: 0.93, smile: 0.21 }),
     wince: face({ open: 0, lower: 0.35, browY: -0.004, browA: 0.35, browArch: 0, mouthW: 1.05, smile: -0.4, openT: 0.003, openB: 0.005, shapeT: 0.2, shapeB: 0.2, teethT: 1, teethB: 1, grit: 1 }),
     /** Exertion: narrowed eyes under hard brows, teeth clenched. */
     grit: face({ open: 0.58, lower: 0.46, eyeW: 1.05, browY: -0.014, browA: 0.6, browArch: 0.1, mouthW: 1.15, smile: -0.1, openT: 0.0085, openB: 0.0125, shapeT: 0.18, shapeB: 0.18, teethT: 1, teethB: 1, grit: 1, blush: 0.5 }),
@@ -257,7 +259,8 @@ export class Athlete {
     constructor(
         scene: Scene,
         appearance: Appearance,
-        public name = "athlete"
+        public name = "athlete",
+        nation?: string
     ) {
         this.appearance = appearance;
         // 1) author the character (a scene-free tree of parts)
@@ -275,7 +278,7 @@ export class Athlete {
             node.rotationQuaternion ??= Quaternion.Identity();
             this.joints.push(node);
         }
-        this._buildBody(scene, appearance);
+        this._buildBody(scene, appearance, nation);
         const rest = JOINT_NAMES.map((n) => {
             const p = built.joints[n].position;
             return new Vector3(p.x, p.y, p.z);
@@ -306,8 +309,9 @@ export class Athlete {
         // hair: lit across the strands, and what hangs below the crown swings on a second bone
         const hairColor = Color3.FromHexString(appearance.hair);
         for (const m of [...this.meshes]) {
-            const info = m.metadata?.hair as { centre: [number, number, number]; swingFrom: number; swing: number; strands: number; shine: number; tail?: boolean } | undefined;
+            const info = m.metadata?.hair as { flow: Float32Array; centre: [number, number, number]; swingFrom: number; swing: number; strands: number; shine: number; tail?: boolean } | undefined;
             if (!info || typeof info !== "object") continue;
+            m.setVerticesData("hairFlow", info.flow, false, 4);
             const mat = hairMaterial(scene, `${name}-hair${info.tail ? "Tail" : ""}`, hairColor);
             const plugin = (mat as any).hair as HairPlugin;
             plugin.geo.set([info.centre[0], info.centre[1], info.centre[2], 0]);
@@ -361,11 +365,12 @@ export class Athlete {
      * The sculpted body: one skinned surface for torso, neck and limbs (bones follow the joint
      * nodes the animation drives), plus rigid sculpted mitts and spike shoes.
      */
-    private _buildBody(scene: Scene, app: Appearance): void {
+    private _buildBody(scene: Scene, app: Appearance, nation?: string): void {
+        const fabric = teamFabric(scene, app, nation);
         const data = sculptBody({
             height: app.height,
             build: app.build,
-            pattern: app.kitPattern ?? patternForNation(`${app.top}${app.topAccent}${app.shorts}`),
+            pattern: fabric ? "plain" : app.kitPattern ?? patternForNation(nation ?? `${app.top}${app.topAccent}${app.shorts}`),
             wristbands: app.accessory === "wristbands" || app.accessory === "sweatbands",
         });
         const mesh = new Mesh(`${this.name}-skin`, scene);
@@ -381,7 +386,7 @@ export class Athlete {
         mesh.setVerticesData("kitA", data.kitA, false, 4);
         mesh.setVerticesData("kitB", data.kitB, false, 4);
         mesh.setVerticesData("kitC", data.kitC, false, 4);
-        mesh.material = kitMaterial(scene, `${this.name}-kit`, kitColors(app.skin, app.top, app.topAccent, app.shorts, app.accessoryColor));
+        mesh.material = kitMaterial(scene, `${this.name}-kit`, kitColors(app.skin, app.top, app.topAccent, app.shorts, app.accessoryColor), fabric);
         mesh.parent = this.body;
         mesh.isPickable = false;
         mesh.metadata = { body: true };
@@ -417,25 +422,18 @@ export class Athlete {
         const shoe = Color3.FromHexString(app.shoes);
         const shoeAccent = Color3.FromHexString(app.shoes === app.shoeAccent ? app.top : app.shoeAccent);
         const paper = Color3.FromHexString(PALETTE.paper);
+        const tread = Color3.FromHexString("#271e32");
         const sole = Color3.FromHexString("#e9dcc0");
-        const tread = Color3.FromHexString("#3c2836");
-        const suede = Color3.Lerp(shoe, tread, 0.23);
-        const body = sculptShoe(limbW);
-        const shoePaint = (x: number, y: number, z: number, i: number): Color3 => {
-            if (i >= body.laces!) return paper;
-            const t = Math.max(0, Math.min(1, (z - 0.117) / 0.053));
-            const sy = y - 0.008 * t * t * (3 - 2 * t);
-            if (sy < -0.094) return sy > -0.099 || Math.cos(238 * z) > -0.25 ? tread : suede;
-            if (sy < -0.076) return sole;
-            const ax = Math.abs(x);
-            // Curving speed stripe, suede heel counter and reinforced toe.
-            const d = z - 0.034 + (y + 0.04) * 1.68 + 12 * (y + 0.04) ** 2;
-            if (ax > 0.032 && y < -0.021 && y > -0.073 && (Math.abs(d) < 0.016 || Math.abs(d + 0.042) < 0.009)) return shoeAccent;
-            if (z < -0.055 && y > -0.044) return shoeAccent;
-            if (y > -0.013 || z < -0.038 || z + ax * 0.36 > 0.143) return suede;
-            if (ax < 0.021 && y > -0.032 && z > 0.03 && z < 0.1) return suede;
-            return shoe;
+        const trim = Color3.FromHexString(app.topAccent);
+        const team = Math.abs(trim.toLuminance() - shoe.toLuminance()) > 0.24 ? trim : Color3.FromHexString(app.top);
+        const panels: Record<SpikePanel, Color3> = {
+            upper: shoe, suede: Color3.Lerp(shoe, tread, 0.21), welt: paper,
+            rubber: tread, stripe: shoeAccent, team, eyelet: Color3.FromHexString("#87674f"),
+            laces: Color3.FromHexString("#fff9ea"), lining: Color3.Lerp(team, tread, 0.42),
         };
+        const palette = SPIKE_PANELS.map((name) => panels[name]);
+        const body = sculptShoe(limbW);
+        const shoePaint = (_x: number, _y: number, _z: number, i: number): Color3 => palette[body.panels[i]];
         this._skinColor = skin;
         for (const side of ["L", "R"] as const) {
             const sgn = side === "L" ? 1 : -1;
@@ -924,6 +922,25 @@ export class Athlete {
         this._hairBob.snap(0);
     }
 
+    /** The highlight reel reuses this athlete after other events and ceremonies.
+     * Keep the original lane bib, party markings and clothing alongside the poses. */
+    public captureKit(): () => void {
+        const mode = this._kitMode;
+        const options = { ...this._kitOpts };
+        const seat = this._seat;
+        const bib = this._bibText;
+        const goggles = this._goggled;
+        return () => {
+            this.setKit(mode, options);
+            this.setSeat(seat);
+            this.setBib(bib || null);
+            if (mode === "aquatic") {
+                this.groundY = null;
+                this.setGoggles(goggles);
+            }
+        };
+    }
+
     /**
      * Every node whose transform makes up the athlete's pose on screen (root, body, the joints and
      * the hair tail): what the broadcast replay records and plays back.
@@ -1169,8 +1186,9 @@ export class Athlete {
         if (!f) return;
         // lids follow the gaze a little (up: they lift; down: they drop) and close for blinks
         const open = Math.max(0, x[FK.open] + gy * 0.1 * Math.min(1, x[FK.open]));
-        f.eye[0] = open * (1 - blink) * (this._winkL > 0 ? 0 : 1);
-        f.eye[1] = open * (1 - blink) * (this._winkR > 0 ? 0 : 1);
+        const focus = f.look.skew * 0.11 * Math.max(0, 1 - 1.7 * Math.abs(x[FK.smile] - 0.74));
+        f.eye[0] = open * (1 + focus) * (1 - blink) * (this._winkL > 0 ? 0 : 1);
+        f.eye[1] = open * (1 - focus) * (1 - blink) * (this._winkR > 0 ? 0 : 1);
         f.eye[2] = Math.max(0, Math.min(1, x[FK.lower] + (this._winkL > 0 || this._winkR > 0 ? 0.25 : 0)));
         f.eye[3] = Math.max(0, Math.min(1, x[FK.happy]));
         f.eye2[0] = x[FK.eyeW];

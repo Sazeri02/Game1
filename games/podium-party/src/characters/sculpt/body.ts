@@ -4,7 +4,8 @@
  * The torso, neck, arms and legs are smooth unions of signed-distance shapes posed in an
  * A-pose, polygonised once (surfaceNets.ts) and skinned to the same 17-joint rig the animation
  * system drives. Knees, elbows, hips and shoulders bend as one surface instead of rigid toy
- * segments. Hands and shoes are separate rigid pieces sculpted the same way.
+ * segments. The hands and bare feet are rigid sculpts. Running shoes are made on a last
+ * (spikes.ts) to keep the stitched panels and sole in register.
  *
  * The kit is not baked into vertex colours: each vertex carries a few signed distances to the
  * kit's edges (singlet hem, neckline, armholes, shorts waist and split hem, tube-sock tops, the
@@ -12,9 +13,11 @@
  * edge prints as a crisp, anti-aliased line no matter how coarse the mesh is.
  */
 import { BODY, JOINT_COUNT, J } from "../rig";
-import { capsule, Geo, mergeGeometries } from "../kit";
+import { Geo } from "../kit";
 import { type Vec3, bounds, boxDist, ellipsoid, roundBox, roundCone, prepare, primDist, smin, unionDist, type Prim } from "./sdf";
 import { polygonize } from "./surfaceNets";
+
+export { sculptShoe } from "./spikes";
 
 export type KitPattern = "plain" | "band" | "hoops" | "sash" | "chevron" | "panels" | "yoke" | "split";
 export const KIT_PATTERNS: KitPattern[] = ["band", "sash", "chevron", "hoops", "panels", "yoke", "plain", "split"];
@@ -163,8 +166,9 @@ interface Shape {
 function sculptShape(h: number, build: number): Shape {
     const w = 0.92 + build * 0.22;
     const lw = 0.92 + build * 0.18;
-    const armW = 0.84 + build * 0.38;
-    const waist = 0.126 + build * 0.045;
+    const armW = 0.775 + build * 0.47;
+    const waist = 0.112 + build * 0.054;
+    const chest = 0.155 + build * 0.042;
 
     // ------------------------------------------------------------------ bind skeleton
     const legLength = -(BODY.hipY * h) + BODY.thigh * h + BODY.shin * h + BODY.ankle;
@@ -203,30 +207,36 @@ function sculptShape(h: number, build: number): Shape {
         join: 0,
         prims: prepare([
             // pelvis and seat
-            ellipsoid(add(H, [0, -0.02 * h, 0.0]), [0.142 * w, 0.098 * h, 0.106 * w], 0, R_TORSO),
+            ellipsoid(add(H, [0, -0.02 * h, 0.0]), [0.132 * w, 0.101 * h, 0.1 * w], 0, R_TORSO),
             ellipsoid(add(H, [0.056 * w, -0.042 * h, -0.04 * w]), [0.068 * w, 0.066 * h, 0.06 * w], 0.04, R_TORSO),
             ellipsoid(add(H, [-0.056 * w, -0.042 * h, -0.04 * w]), [0.068 * w, 0.066 * h, 0.06 * w], 0.04, R_TORSO),
             // waist and belly
-            ellipsoid(add(S, [0, 0.045 * h, 0.002]), [waist * w, 0.146 * h, (0.099 + 0.03 * build) * w], 0.085, R_TORSO),
+            ellipsoid(add(S, [0, 0.045 * h, 0.002]), [waist * w, 0.156 * h, (0.085 + 0.039 * build) * w], 0.07, R_TORSO),
             // ribcage, a touch wider at the top: an athletic V
-            ellipsoid(add(C, [0, 0.055 * h, 0.008]), [(0.161 + 0.022 * build) * w, 0.133 * h, 0.119 * w], 0.076, R_TORSO),
+            ellipsoid(add(C, [0, 0.055 * h, 0.008]), [chest * w, 0.136 * h, (0.109 + 0.018 * build) * w], 0.068, R_TORSO),
+            // A broad chest falls away under the collarbone. The paired planes keep
+            // the neckline proud of the ribcage through a full shoulder drive.
+            ...[-1, 1].map((side) => ellipsoid(add(C, [side * 0.075 * w, 0.079 * h, 0.053 * w]),
+                [(0.071 + 0.023 * build) * w, 0.079 * h, (0.05 + 0.023 * build) * w], 0.043, R_TORSO)),
             // Sloping trapezius from the neck into the head of each deltoid.
-            roundCone(add(C, [-0.162 * w, 0.131 * h, -0.008]), add(C, [0, 0.168 * h, -0.013]), 0.055 * armW, 0.057 * lw, 0.055, R_TORSO),
-            roundCone(add(C, [0.162 * w, 0.131 * h, -0.008]), add(C, [0, 0.168 * h, -0.013]), 0.055 * armW, 0.057 * lw, 0.055, R_TORSO),
+            roundCone(add(C, [-0.162 * w, 0.131 * h, -0.008]), add(C, [0, 0.168 * h, -0.013]), 0.045 * armW, 0.055 * lw, 0.054, R_TORSO),
+            roundCone(add(C, [0.162 * w, 0.131 * h, -0.008]), add(C, [0, 0.168 * h, -0.013]), 0.045 * armW, 0.055 * lw, 0.054, R_TORSO),
             // neck
-            roundCone(add(C, [0, 0.11 * h, -0.004]), add(N, [0, 0.05, -0.004]), 0.064, 0.052, 0.05, R_NECK),
+            roundCone(add(C, [0, 0.11 * h, -0.004]), add(N, [0, 0.05, -0.004]), 0.062 * lw, 0.053 * lw, 0.046, R_NECK),
         ]),
     };
     const arm = (chain: [Vec3, Vec3, Vec3, Vec3], region: number): Group => {
         const [sh, el, wr, dir] = chain;
         return {
-            join: 0.05,
+            join: 0.047,
             prims: prepare([
-                ellipsoid(add(sh, scale(dir, 0.033)), [0.062 * armW, 0.062 * armW, 0.069 * armW], 0, region),
-                roundCone(sh, el, 0.054 * armW, 0.043 * armW, 0.033, region),
-                ellipsoid(add(add(sh, scale(dir, 0.115 * h)), [0, 0, 0.008]), [0.049 * armW, 0.053 * armW, 0.057 * armW], 0.034, region),
-                roundCone(el, wr, 0.045 * armW, 0.035 * lw, 0.023, region),
-                ellipsoid(add(el, scale(dir, 0.052)), [0.046 * armW, 0.049 * armW, 0.047 * armW], 0.029, region),
+                // Soft deltoid, biceps toward the front and a longer triceps behind.
+                ellipsoid(add(sh, scale(dir, 0.039)), [0.059 * armW, 0.061 * armW, 0.066 * armW], 0, region),
+                roundCone(sh, el, 0.049 * armW, 0.038 * armW, 0.026, region),
+                ellipsoid(add(add(sh, scale(dir, 0.116 * h)), [0, 0, 0.023]), [0.038 * armW, 0.044 * armW, 0.037 * armW], 0.028, region),
+                ellipsoid(add(add(sh, scale(dir, 0.105 * h)), [0, 0, -0.017]), [0.044 * armW, 0.048 * armW, 0.039 * armW], 0.021, region),
+                roundCone(el, wr, 0.041 * armW, 0.031 * lw, 0.019, region),
+                ellipsoid(add(el, scale(dir, 0.048)), [0.043 * armW, 0.047 * armW, 0.043 * armW], 0.024, region),
             ]),
         };
     };
@@ -235,10 +245,14 @@ function sculptShape(h: number, build: number): Shape {
         return {
             join: 0.06,
             prims: prepare([
-                roundCone(hip, knee, 0.088 * lw, 0.058 * lw, 0, region),
-                ellipsoid(add(add(hip, scale(dir, 0.132 * h)), [0, 0, 0.013]), [0.084 * lw, 0.105 * h, 0.088 * armW], 0.045, region),
-                roundCone(knee, ankle, 0.059 * lw, 0.042 * lw, 0.025, region),
-                ellipsoid(add(add(knee, scale(dir, 0.108 * h)), [0, 0, -0.023]), [0.061 * lw, 0.099 * h, 0.06 * armW], 0.038, region),
+                roundCone(hip, knee, 0.081 * lw, 0.052 * lw, 0, region),
+                ellipsoid(add(add(hip, scale(dir, 0.128 * h)), [0, 0, 0.016]), [0.076 * lw, 0.124 * h, 0.084 * armW], 0.034, region),
+                // Quadriceps taper onto the patella. Calf volume sits high and behind
+                // the shin, opening a clearer negative space between the ankles.
+                ellipsoid(add(add(hip, scale(dir, 0.207 * h)), [0, 0, 0.03]), [0.06 * lw, 0.092 * h, 0.044 * armW], 0.022, region),
+                ellipsoid(add(knee, [0, 0.008, 0.027]), [0.046 * lw, 0.048 * h, 0.035 * lw], 0.018, region),
+                roundCone(knee, ankle, 0.05 * lw, 0.037 * lw, 0.022, region),
+                ellipsoid(add(add(knee, scale(dir, 0.116 * h)), [0, 0, -0.023]), [0.058 * lw, 0.095 * h, 0.054 * armW], 0.029, region),
             ]),
         };
     };
@@ -448,10 +462,10 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
     const waistY = S[1] - 0.001 * h;
     const topHemY = S[1] - 0.022 * h;
     const neckY = N[1] - 0.009;
-    const hemS = 0.145 * h;
-    const splitS = 0.07 * h;
+    const hemS = 0.159 * h;
+    const splitS = 0.073 * h;
     const legLen = (BODY.thigh + BODY.shin) * h;
-    const sockTop = legLen - 0.166;
+    const sockTop = legLen - 0.142;
     const foreLen = upperArm + BODY.foreArm * h;
     const chestY = C[1] + 0.072 * h;
     for (let v = 0; v < n; v++) {
@@ -465,7 +479,7 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         // ---- singlet: above the hem, outside the neck hole and both armholes, inside the shoulders
         const front = sm(-0.04, 0.05, z);
         const nrx = 0.084 * w;
-        const nry = 0.028 + 0.047 * front;
+        const nry = 0.031 + 0.038 * front;
         const neckField = (Math.hypot(x / nrx, Math.min(0, y - neckY) / nry) - 1) * Math.min(nrx, nry);
         const sh = x >= 0 ? armL[0] : armR[0];
         const ahx = ax - (Math.abs(sh[0]) + 0.004);
@@ -482,7 +496,7 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         const ox = (x - (lc[0][0] + lc[3][0] * sLeg)) * (x >= 0 ? 1 : -1);
         const oz = z - (lc[0][2] + lc[3][2] * sLeg);
         const outer = ox / (Math.hypot(ox, oz) || 1);
-        const hem = hemS - splitS * sm(0.35, 1, outer) - sLeg;
+        const hem = hemS - splitS * sm(0.25, 1, outer) - sLeg + 0.009 * Math.cos(5 * outer);
         // only round the pelvis and thighs (never an arm that hangs past the hips)
         const shorts = Math.min(waistY - y, hem, 0.17 - Math.hypot(ox, oz));
         // ---- tube socks
@@ -498,12 +512,13 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
             const waist = y - topHemY;
             const lateral = sm(0.054, 0.16, ax);
             const folds = Math.sin(waist * 122 + x * 11 + z * 18) * (1 - sm(0.032, 0.16, waist));
-            const vest = (0.005 + (0.005 + folds * 0.0024) * (1 - sm(0.046, 0.168, waist))) * top;
+            const overlap = (1 - sm(0.012, 0.031, holes)) * 0.003;
+            const vest = (0.005 + overlap + (0.007 + folds * 0.003) * (1 - sm(0.035, 0.133, waist))) * top;
             const flare = 1 - sm(0, 0.105, hem);
             const pleat = Math.sin(93 * x + 57 * z + 12 * y);
-            const loose = 0.007 + flare * (0.009 + pleat * 0.002) + 0.002 * lateral;
-            const leg = loose * sm(-0.01, 0.019, shorts) * sm(0.002, 0.06, ax + Math.abs(z));
-            const elastic = 0.006 * (1 - sm(0.01, 0.029, Math.abs(waist + 0.016))) * sm(0.24, 0.19, ax);
+            const loose = 0.007 + flare * (0.012 + pleat * 0.003) + 0.005 * lateral;
+            const leg = loose * sm(-0.009, 0.014, shorts) * sm(0.001, 0.065, ax + 0.54 * Math.abs(z));
+            const elastic = 0.008 * (1 - sm(0.011, 0.031, Math.abs(waist + 0.018))) * sm(0.24, 0.19, ax);
             const cuff = sm(-0.006, 0.009, sock) * (0.0025 + 0.002 * (1 - sm(0.0, 0.028, sock)));
             const lift = Math.max(vest, leg, cuff) + elastic;
             for (let k = 0; k < 3; k++) cloth[3 * v + k] += shape.normals[3 * v + k] * lift;
@@ -590,8 +605,6 @@ export interface RigidPart {
     indices: Uint32Array;
     /** Hands: 0..1 per vertex where a fingernail is. */
     nail?: Float32Array;
-    /** First vertex of raised laces on a shoe. */
-    laces?: number;
 }
 
 const partCache = new Map<string, RigidPart>();
@@ -854,48 +867,6 @@ export function sculptFoot(side: 1 | -1, limbW: number): RigidPart {
     const f = (x: number, y: number, z: number) => Math.max(unionDist(pr, x, y, z), -0.1 - y);
     const m = polygonize(f, [-0.09, -0.125, -0.11], [0.09, 0.03, 0.2], 0.0048);
     const part = { positions: m.positions, normals: m.normals, indices: m.indices };
-    partCache.set(key, part);
-    return part;
-}
-
-/** A low 1970s spike shoe in the foot joint's space (ankle at the origin, sole at y = -0.1). */
-export function sculptShoe(limbW: number): RigidPart {
-    const lw = Math.round(limbW * 20) / 20;
-    const key = `shoe|${lw}`;
-    const hit = partCache.get(key);
-    if (hit) return hit;
-    const s = lw;
-    const upper = prepare([
-        ellipsoid([0, -0.051, -0.035], [0.052 * s, 0.048, 0.05], 0, 0),
-        roundBox([0, -0.055, 0.047], [0.051 * s, 0.03, 0.091], 0.029, 0.028, 0),
-        ellipsoid([0, -0.061, 0.115], [0.055 * s, 0.029, 0.057], 0.024, 0),
-        roundCone([0, -0.05, -0.012], [0, -0.012, -0.012], 0.05 * s, 0.048 * s, 0.027, 0),
-        // A raised tongue from the ankle to the toe panel.
-        roundCone([0, -0.042, 0.046], [0, -0.056, 0.108], 0.035 * s, 0.029 * s, 0.014, 0),
-    ]);
-    const f = (x: number, y: number, z: number) => {
-        // Round heel, narrow waist and a sweeping toe spring. The flat under the ball
-        // stays at the contact height used by the jump-board and foot plant measurements.
-        const taper = sm(0.035, 0.112, z);
-        const rx = s * (0.054 + 0.005 * taper - 0.004 * sm(0.0, 0.04, z) * (1 - taper));
-        const capZ = z - Math.max(-0.023, Math.min(0.115, z));
-        const outer = Math.hypot(x * 0.055 / rx, capZ) - 0.055;
-        const soleY = y - 0.008 * sm(0.117, 0.17, z);
-        const vertical = Math.abs(soleY + 0.087) - 0.014;
-        const sole = -smin(-vertical, -outer, 0.008);
-        return Math.max(-0.101 - y, smin(unionDist(upper, x, y, z), sole, 0.008));
-    };
-    const m = polygonize(f, [-0.09, -0.125, -0.11], [0.09, 0.055, 0.2], 0.0049);
-    const pieces = [new Geo(m.positions, m.indices, m.normals)];
-    // Four raised laces. Sample the tongue rather than assuming a standard instep height.
-    for (let k = 0; k < 4; k++) {
-        const z = 0.048 + 0.016 * k;
-        let y = 0.01;
-        while (y > -0.04 && f(0, y, z) > 0) y -= 0.001;
-        pieces.push(capsule(0.0042, (0.05 - k * 0.002) * s, 2, 8).place([0, y + 0.001, z], [0, k % 2 ? -0.08 : 0.08, Math.PI / 2]));
-    }
-    const shoe = mergeGeometries(pieces);
-    const part = { positions: shoe.positions, normals: shoe.normals!, indices: shoe.index!, laces: m.vertexCount };
     partCache.set(key, part);
     return part;
 }

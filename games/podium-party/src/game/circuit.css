@@ -1,0 +1,199 @@
+/* A stitched meet programme. The three tickets on the left follow the sun. */
+.sunset-circuit {
+    --sc-navy: #171832;
+    --sc-red: #db3522;
+    background: linear-gradient(145deg, #170f3559, #130f31b3);
+    color: var(--sc-navy);
+    touch-action: pan-y;
+}
+
+.sc-ticket {
+    width: min(94vw, 62em);
+    font-size: clamp(14px, min(1.47vw, 2.59vh), 25px);
+    background: var(--paper) var(--grain);
+    border: .16em solid var(--sc-navy);
+    box-shadow: .5em .5em var(--sc-navy), 0 1.1em 4em #0005;
+    font-family: var(--font-display);
+}
+
+.sc-head, .sc-footer, .sc-double, .sc-option, .sc-scores, .sc-tiers, .sc-stage, .sc-info small, .sc-option > span, .sc-tiers span {
+    display: flex;
+    align-items: center;
+}
+
+.sc-ticket :is(h1, h2, small, button, .sc-route, .sc-scores, .sc-finish) {
+    text-transform: uppercase;
+}
+
+.sc-head, .sc-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    padding: 1.1em 1.7em;
+    color: var(--paper);
+    background: var(--sc-navy);
+}
+
+.sc-head {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding-bottom: 1.45em;
+}
+.sc-head::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: .42em;
+    background: var(--stripe-h);
+}
+.sc-head::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: repeating-linear-gradient(116deg, transparent 0 28px, #ffda990d 28px 34px);
+    mask-image: linear-gradient(90deg, transparent, black 48%, transparent);
+}
+.sc-head h1, .sc-picks h2 {
+    font: italic 900 3.6em/.98 var(--font-display);
+    letter-spacing: -.025em;
+    margin: .04em 0;
+}
+.sc-head h1 { text-shadow: .048em .048em #c83729; }
+.sc-ticket small {
+    font: 700 .91em/1.2 var(--font-body, "Barlow Semi Condensed", sans-serif);
+    letter-spacing: .08em;
+}
+.sc-head small, .sc-scores div:first-child b { color: var(--butter); }
+.sc-scores { text-align: center; }
+.sc-scores > div { padding: 0 1.2em; border-left: 1px solid #fff4; }
+.sc-scores small { color: #f5efdb; font-size: .82em; }
+.sc-scores b { display: block; font: italic 900 2.5em/1 var(--font-display); }
+.sc-ticket .ico, .sc-ticket .picto { display: inline-flex; height: 1.22em; width: 1.22em; flex: none; }
+.sc-ticket svg { width: 100%; height: 100%; }
+.sc-stageboard {
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    gap: 1.8em;
+    padding: 1.5em 1.75em 1.65em;
+}
+.sc-route { display: grid; grid-template-rows: repeat(3, 1fr); gap: .7em; margin: 0; padding: 0; }
+.sc-stage {
+    --base: #157c8a;
+    --sun: #ffce45;
+    gap: 1em;
+    border: 2px solid var(--sc-navy);
+    background: #fff8e6;
+    overflow: hidden;
+}
+.sc-stage.dusk { --base: #da3b24; --sun: #ffb541; }
+.sc-stage.night { --base: #343784; --sun: #ee6775; }
+.sc-stage.current { background: var(--sc-navy); color: var(--paper); box-shadow: .2em .2em var(--butter); }
+.sc-stamp {
+    align-self: stretch;
+    width: 34%;
+    display: grid;
+    place-items: center;
+    color: #fffbe7;
+    min-height: 5.6em;
+    position: relative;
+    background: var(--base);
+    clip-path: polygon(0 0, 100% 0, 83% 100%, 0 100%);
+    isolation: isolate;
+}
+.sc-stamp::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(circle at 67% 41%, var(--sun) 30%, transparent 31%);
+    mask-image: linear-gradient(black 48%, transparent 48% 52%, black 52% 57%, transparent 57% 62%, black 62% 66%, transparent 66% 72%, black 72% 74%, transparent 74%);
+}
+.sc-stamp .picto { width: 4em; height: 4em; margin-left: -.6em; filter: drop-shadow(.12em .12em var(--sc-navy)); }
+.sc-info { flex: 1; }
+.sc-info strong { display: block; font: italic 900 1.86em/1 var(--font-display); }
+.sc-info small { color: var(--base); gap: .28em; letter-spacing: .04em; font-size: .86em; }
+.sc-info span { font-weight: 600; }
+.sc-stage > b, .sc-stage > .ico { margin-right: .6em; font: italic 900 1.35em/1 var(--font-display); }
+.sc-stage.current :is(small, .ico) { color: var(--butter); }
+.sc-made { color: #007167; }
+.sc-missed { color: var(--sc-red); }
+
+.sc-picks { border-left: 2px dashed #211c3444; padding-left: 1.8em; display: flex; flex-direction: column; justify-content: center; }
+.sc-picks > small { color: #625668; }
+.sc-picks h2 { font-size: 2.45em; margin: .1em 0 .45em; }
+.sc-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: .55em; }
+.sc-option, .sc-double {
+    border: 2px solid var(--sc-navy);
+    font: italic 800 1em/1 var(--font-display);
+    color: inherit;
+    padding: .75em .3em;
+    gap: .4em;
+    background: #fff9e9;
+}
+.sc-option { flex-direction: column; }
+.sc-option > span { font-size: 1.13em; gap: .2em; }
+.sc-option strong { font-size: 1.8em; font-weight: 900; white-space: nowrap; }
+.sc-option b { color: #006455; font-size: 1.38em; }
+.sc-option[aria-pressed=true], .sc-double[aria-pressed=true] { background: var(--butter); box-shadow: .12em .16em var(--sc-navy); }
+.sc-option.focus, .sc-double.focus { outline: .16em solid var(--sc-red); outline-offset: .1em; }
+.sc-double { margin: 1em 0 .8em; width: 100%; gap: .7em; padding: .42em .7em; }
+.sc-double strong { background: var(--sc-navy); color: var(--butter); font-size: 1.2em; padding: .23em .4em; transform: skewX(-8deg); }
+.sc-double span { font-size: 1.24em; }
+.sc-double b { margin-left: auto; }
+.sc-double:disabled { opacity: .65; }
+.sc-offer { font-size: 1.18em; font-weight: 800; }
+.sc-picks p { font: 500 1em/1.24 var(--font-body, "Barlow Semi Condensed", sans-serif); margin: .18em 0 0; }
+.sc-finish { text-align: center; align-items: center; }
+.sc-finish > .ico { width: 5em; height: 5em; color: #bd4e1f; filter: drop-shadow(.12em .15em var(--sc-navy)); }
+.sc-finish[data-medal="Silver"] > .ico { color: #96afcb; }
+.sc-finish[data-medal="Gold"] > .ico { color: #f3ac12; }
+.sc-finish h2 { margin: .2em 0; }
+.sc-finish > b { font: italic 900 3.5em/.95 var(--font-display); color: var(--sc-red); }
+.sc-finish p { margin: .7em 0; }
+.sc-footer { padding-block: .9em; }
+.sc-tiers { gap: 1.6em; font: italic 800 1.36em/1 var(--font-display); }
+.sc-tiers span { gap: .22em; }
+.sc-tiers span:nth-child(1) .ico { color: #f49e6d; }
+.sc-tiers span:nth-child(2) .ico { color: #b6d6ed; }
+.sc-tiers span:nth-child(3) .ico { color: var(--butter); }
+.sc-ticket .bar { font-size: 1.35em; min-height: 2em; padding: .4em .84em; gap: .45em; }
+.sc-ticket .bar.primary { font-size: 1.52em; }
+
+@media (orientation: landscape) and (max-width: 900px), (orientation: landscape) and (max-height: 550px) {
+    .sc-ticket { width: min(94vw, 69em); font-size: clamp(9.5px, min(1.52vw, 2.78vh), 14px); }
+    .sc-stageboard { gap: 1em; padding: 1em; }
+    .sc-picks { padding-left: 1em; }
+    .sc-option strong { font-size: 1.55em; }
+    .sc-head h1 { font-size: 2.75em; }
+    .sc-head, .sc-footer { padding: .7em 1.2em; }
+    .sc-double { margin: .74em 0; }
+}
+@media (max-aspect-ratio: 1/1) {
+    .sc-ticket { font-size: clamp(11px, min(3.45vw, 1.99vh), 19px); width: min(94vw, 36em); }
+    .sc-head { flex-direction: column; align-items: stretch; text-align: center; padding: .9em .65em 1.1em; gap: .85em; }
+    .sc-head h1 { font-size: 2.85em; }
+    .sc-scores { justify-content: space-around; }
+    .sc-scores > div { padding: 0; flex: 1; }
+    .sc-scores div:first-child { border: 0; }
+    .sc-scores b { font-size: 1.75em; }
+    .sc-stageboard { display: block; padding: .95em; }
+    .sc-route { grid-template-columns: repeat(3, 1fr); grid-template-rows: none; gap: .38em; }
+    .sc-stage { flex-direction: column; gap: .25em; padding-bottom: .4em; text-align: center; }
+    .sc-stamp { width: 100%; min-height: 3.5em; clip-path: none; }
+    .sc-stage .picto { width: 2.8em; height: 2.8em; margin: 0; }
+    .sc-info small { justify-content: center; font-size: .74em; }
+    .sc-info strong { font-size: 1.37em; }
+    .sc-info span { font-size: .8em; }
+    .sc-stage > b { margin: 0; }
+    .sc-stage > .ico { display: none; }
+    .sc-picks { border: 0; margin-top: 1.05em; padding: 0; }
+    .sc-picks h2 { font-size: 2em; }
+    .sc-option strong { font-size: 1.43em; }
+    .sc-double { margin: .8em 0; }
+    .sc-footer { padding: .75em 1em; gap: .6em; flex-wrap: wrap; }
+    .sc-tiers { order: -1; flex-basis: 100%; justify-content: space-evenly; font-size: 1.15em; }
+    .sc-ticket .bar { font-size: 1.18em; }
+    .sc-ticket .bar.primary { font-size: 1.3em; }
+}

@@ -58,7 +58,7 @@ uniform vec3 aoTint;
 uniform sampler2D idSampler;
 // x: athlete line boost  y: paper haze strength  z: haze radius (px)  w: ids available
 uniform vec4 inkParams2;
-// x: finger width in px at 1 m   y: focal distance in metres   z: aperture relative to haze radius
+// x: finger width in px at 1 m   y: focal distance in metres   z: aperture relative to haze radius   w: floodlights
 uniform vec4 inkParams3;
 
 float depthAt(vec2 uv) {
@@ -199,6 +199,7 @@ void main(void) {
     float farField = smoothstep(focus * 2.1, focus * 4.5 + 4.0, dc);
     float blur = farField * (1.0 - smoothstep(5.0, 10.0, focus));
     float haze = 0.0;
+    vec3 halation = vec3(0.);
     if (inkParams2.y > 0.0 && hero < 0.5 && inkParams2.w > 0.5) {
         vec3 back = col;
         float weight = 1.0;
@@ -210,6 +211,12 @@ void main(void) {
             vec2 o = vec2(cos(a), sin(a)) * r * texel;
             float hn = bit(idBits(texture2D(idSampler, vUV + o)), 1.0);
             if (hn > 0.5 && depthAt(vUV + o) < dc * 0.86) hits += k < 6 ? 1.0 : 0.6;
+            if (inkParams3.w > .01 && k < 6) {
+                // Catch the bright cores of illuminated signs and lamps only.
+                // No extra framebuffer and no glow across the athlete's face.
+                vec3 bulb = texture2D(textureSampler, vUV + o * 2.2).rgb;
+                halation += bulb * smoothstep(.78, .97, dot(bulb,vec3(.36,.52,.12)));
+            }
             // Two staggered rings form the aperture of the lens.
             if (blur > 0.01) {
                 vec2 at = vUV + o * inkParams3.z;
@@ -238,6 +245,7 @@ void main(void) {
     float coverage = clamp(1.0 - dot(col, vec3(0.333)), 0.0, 1.0) * 0.6 + 0.4;
     col = mix(col, paperColor, (mottle - 0.45) * pressParams.y * coverage);
     col = mix(col, paperColor, haze);
+    col += (1. - col) * halation * (inkParams3.w * .055);
     // ink on top
     col = mix(col, inkColor, clamp(ink, 0.0, 1.0) * (0.86 + 0.14 * mottle));
     // vignette (multiplies toward ink, like an uneven press)
@@ -309,6 +317,7 @@ export class PrintPass {
     private _time = 0;
     public lineWidth = 1.18;
     public focusDistance = 20;
+    public floodlights = 0;
     public paperStrength = 0.22;
     public saturation = 1.12;
     public grain = 0.01;
@@ -400,7 +409,7 @@ export class PrintPass {
             effect.setFloat4("aoParams", focal * this.aoRadius, this.ao, this.aoRadius, hasInk && this.ao > 0 ? 1 : 0);
             effect.setColor3("aoTint", this.aoTint);
             effect.setFloat4("inkParams2", this.heroLine, this.haze, 3.2 * Math.max(1, h / 720), hasInk && this._ids ? 1 : 0);
-            effect.setFloat4("inkParams3", focal * 0.017, this.focusDistance, 0.46, 0);
+            effect.setFloat4("inkParams3", focal * 0.017, this.focusDistance, 0.46, this.floodlights);
 
         };
         this.postProcess = pp;
