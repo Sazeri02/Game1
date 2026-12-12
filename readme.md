@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/title.jpg" alt="Three runners head down the home straight beneath the Podium Party lettering" width="100%">
+<img src="docs/screenshots/title.jpg" alt="Three runners race down the home straight under the stadium lights" width="100%">
 
 # Podium Party: Summer Games
 
@@ -42,6 +42,10 @@ Take on the full Summer Games, play an event with a friend on one screen, or cha
 opponent in **Rival Tour**. You race in a field of eight, but the series comes down to who finishes
 ahead of the other twice. Your rival chooses two specialities. You choose the event in between.
 
+For a shorter solo challenge, try **Sunset Circuit**. Pick your target before each of three events
+and decide when to double the points. The route changes at midnight UTC. A run starts on the
+field in daylight, moves to the pool at sunset and finishes on the track under the lights.
+
 | System | What it does |
 |---|---|
 | **The Field** | Twelve named rivals (The Comet, The Diesel, The Showboat, The Prodigy…) with event aptitudes and traits that drive the AI. Fast starters lead early and fade, closers surge late, steady throwers rarely foul. You keep a head-to-head record against each one. |
@@ -51,13 +55,12 @@ ahead of the other twice. Your rival chooses two specialities. You choose the ev
 | **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
 
 The booth calls the action as it happens. Finish on the podium in a race and you have a few seconds
-to pick your celebration. The stands answer with a card display. At dusk the camera finds the fans
-before the medallists take the podium.
+to pick your celebration. The stands answer with a card display. Before the medals, the camera
+picks out supporters waving flags and holding scarves above their heads.
 
-The stadium has a scalloped canopy, banks of coloured seats, palms and a trackside press crew.
-Swimming and diving move to a glass-walled aquatics hall. Listen for the short outdoor echoes of a
-start and the longer reflections of a splash. The house band follows the crowd from a quiet groove
-to a full brass section.
+Look past the wave roof for the waterfront wheel and lighthouse. Inside the glass-walled
+aquatics hall, you can hear the longer echo of each splash. As the sky darkens, the lamps
+come up, the house band changes its arrangement and the harbour sounds carry into the stands.
 
 ## Screenshots
 
@@ -68,11 +71,19 @@ to a full brass section.
   </tr>
   <tr>
     <td><b>Main menu.</b> Pick a mode, edit your athlete or check your records.</td>
-    <td><b>Quick Play.</b> Each event has its own pictogram and three coach’s notes.</td>
+    <td><b>Quick Play.</b> Pick a poster and race by day, at sunset or under the lights.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/sunset-circuit.jpg" alt="Three-event programme and the Bronze, Silver and Gold targets in Sunset Circuit"></td>
+    <td><img src="docs/screenshots/archery-aim.jpg" alt="Taking aim at the range with the pulse and wind indicators in view"></td>
+  </tr>
+  <tr>
+    <td><b>Sunset Circuit.</b> Play it safe or double the points on a tougher target.</td>
+    <td><b>At the range.</b> Steady your aim between heartbeats.</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/rival-tour.jpg" alt="Dario Vance in his USA kit beside the flags and three events of his challenge"></td>
-    <td><img src="docs/screenshots/supporters.jpg" alt="The camera turns towards the home crowd before the medals"></td>
+    <td><img src="docs/screenshots/supporters.jpg" alt="Supporters cheering in the stands before the medals"></td>
   </tr>
   <tr>
     <td><b>Rival Tour.</b> Choose a rival, your event and a difficulty.</td>
@@ -96,11 +107,11 @@ to a full brass section.
   </tr>
   <tr>
     <td><img src="docs/screenshots/results-board.jpg" alt="The final sprint standings and a comment from a rival"></td>
-    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Three medallists on the podium as the flags go up at sunset"></td>
+    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Three medallists on the podium under the stadium floodlights"></td>
   </tr>
   <tr>
     <td><b>Results board.</b> Times, records, coach’s notes and a word from a rival.</td>
-    <td><b>Medal ceremony.</b> The band plays the anthem at dusk.</td>
+    <td><b>Medal ceremony.</b> Flags rise behind the winners as the band plays the anthem.</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/javelin.jpg" alt="The thrower plants the front foot and draws the javelin back"></td>
@@ -193,8 +204,11 @@ lanes and take turns in the field, at the range and on the diving tower.
 ## Game modes and events
 
 - **Summer Games** keeps the same field for all eight events. Medals count towards the national
-  table. You can resume a saved Games after closing the tab.
-- **Quick Play** lets you pick one event and retry it, solo or with a friend.
+  table. Each event takes you closer to the night finals. Resume a saved Games after closing the tab.
+- **Quick Play** lets you choose an event and a time of day, solo or with a friend.
+- **Sunset Circuit** gives you three events a day. Bronze targets pay 100 points, Silver 250 and Gold
+  500. A miss scores zero. Double one event per run for a possible 2,000 points overall. Each
+  result saves automatically, separately from Summer Games. Replay the route to beat your best.
 - **Rival Tour** pairs you with one of twelve rivals. Pick the middle event before starting.
   A tie is worth zero points. Win twice in up to three events to stamp the rival’s card.
   The highest difficulty you beat is saved. Leaving ends the series and keeps your Games save.
@@ -214,15 +228,15 @@ the browser's local storage.
 | 110 m Hurdles | Keep the stride rhythm and release just above each barrier for a faster clearance. |
 | Long Jump | Three rounds against lines for the record, the leader and your best. Take off on the board without overstepping, hold for the angle. |
 | Javelin | Run up, hold to set the release angle, release before the foul line. |
-| Hammer | Tap in rhythm through four turns, then release down the sector. |
+| Hammer | Hit four beats, then choose between a release and a faster extra turn. |
 | 50 m Freestyle | Dive on the horn, stroke in rhythm, breathe before your air runs out. |
-| 10 m Platform | Three dives. Spring at the top of the ring, hold to tuck and spin, let go to open out, twist when straight. Rip the entry for the judges. |
+| 10 m Platform | Declare a dive, spring at the top of the ring, twist when straight and release the tuck on OPEN. Rip the entry for the judges. |
 | Archery | Two ends of three arrows at 70 m against sway and wind. |
 
 ## Art direction
 
-**Sunday afternoon broadcast.** The whole game is drawn from two period objects: the printed match
-programme (menus) and the TV broadcast graphics (in-event HUD).
+The menus take their colours from seaside sports posters. On the field, the broadcast follows
+the light from a warm afternoon through sunset to a blue night sky above the floodlights.
 
 - **Palette.** Ink `#1f1a2e`, paper `#f6eedc`, and the five-band *podium stripe*: vermilion
   `#e4472f`, tangerine `#f2913a`, butter `#f5c54a`, teal `#2a9d8f`, cobalt `#2f58b8`. The stripe is
@@ -237,30 +251,22 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   Contact shadows are screen-space ambient occlusion printed in violet ink, not grey. Each venue's
   architecture is baked once into a sun-space depth map, so the roof, the stands and the hall's
   mullions lay crisp printed shadows across everything below them.
-- **Venues.** The stadium bowl is drawn as one stripe: lower and upper tiers in the five bands,
-  vomitories and aisles, a marathon gate, a scalloped roof hung from crown fins, nation flags, floodlight
-  pylons and hand-painted fan banners on the balcony. The aquatics hall is concrete modernism: a
-  folded-plate roof with ridge skylights, deep fins with clerestory glass, bucket-seat bleachers,
-  dish lamps, ticking pace clocks and a sunrise supergraphic behind the diving tower.
+- **Venues.** The stadium wraps two tiers of seats around a coral track and a diamond-cut
+  infield. A ribbon of lamps follows the canopy. Look for the press crew by the finish line
+  and the harbour beyond the roof. At the pool, curved trusses span the galleries and the
+  diving tower. The ceiling lights and glass walls reflect in the moving water.
 - **Ground.** The track is rubber crumb worked out per pixel, sun-bleached in patches, worn darker
   on the inside lanes, with a polished footpath down every lane. The infield's mown stripes swap
   light and dark as the camera moves, over clumps, drier patches and blade speckle; line paint is
   scuffed thin.
-- **Crowd.** More than twenty thousand sculpted fans (torso, round head, sleeves, hands, legs and
-  shoes), each skinned to a ten-bone skeleton in the vertex shader. They clap on the beat, pump
-  their fists, throw both arms up, get to their feet when it boils over, wave real nation flags and
-  hold up cards. Heads follow the camera's subject and look into the lens when it comes close;
-  printed faces blink and shout; there are four hair styles, sun hats and caps, sunglasses and
-  children with their feet dangling. The bowl is split into slices that are culled on their own and
-  drawn in full detail near the camera. Every seat holds a card, and the bowl turns them into
-  animated pixel mosaics: SHOWTIME, records, the winner's flag and code, a rainbow on the title
-  screen.
-- **Water.** The pool floor carries an animated caustic net printed like a second ink plate; the
-  surface takes a grazing sheen and sun glints only where the light reaches it. The lane lines are
-  strings of finned floats that ride the swell and spin on the rope.
+- **Crowd.** The nearest fans have animated faces, scarves, hats and team colours. They follow
+  the athletes, clap, jump and turn towards the camera. At night, lights ripple through the
+  crowd. Whole sections lift cards together for a new record or the winning nation's flag.
+- **Water.** Light plays across the pool floor. The surface catches the roof lamps and changes
+  colour as evening draws in. Finned floats spin on the lane ropes as waves pass.
 - **Athletes.** Each body is sculpted from signed-distance shapes into one continuous skinned
   mesh, so knees, elbows and shoulders bend as one surface. Heads have full cheeks, a button nose
-  and blush. Kit edges (hems, armholes, sock tops, chest patterns) are drawn per pixel, so they
+  and blush. National jerseys carry team artwork, crests and back lettering. Kit edges (hems, armholes, sock tops, chest patterns) are drawn per pixel, so they
   print as crisp lines at any distance. Hands have four jointed fingers, a thumb and nails, and
   close into a fist or a grip.
 - **Faces.** Eyes, brows and mouth are painted live in the head's shader, so they stay sharp at
@@ -272,8 +278,8 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   then rolls onto the toe. The board finder uses the same foot contact as the jump animation.
   Swimmers hear the same beat that judges their stroke. Divers rotate about their centre of mass.
 - **Sound.** Synthesised footsteps, splashes, applause and camera shutters share a stereo mix
-  with the house band. The two venues have different reflections, and local players get
-  separate timing cues.
+  with the house band. A 32-bar trumpet theme opens the meet. The two venues have different
+  reflections, and local players get separate timing cues.
 
 - **Broadcast layer.** What a TV director paints over the picture: target lines on the sand and the
   grass, record-pace bands sweeping down the track and the pool, and a running-order chip. They are
@@ -325,6 +331,7 @@ Babylon.js meshes and a skeleton at runtime.
   isolation.
 - With the dev server running, use `node tools/readme-shots.mjs --dpr 1` from
   `games/podium-party` to capture the gallery at 1920×1080. Add `--only sprint,dive` for a subset.
+  The [game README](games/podium-party/README.md#the-highlight-reel) explains how to capture the two multiplayer pictures.
   Set `CHROME` to the path of your Chromium executable if needed.
 - Run `npm run typecheck` and `npm run build` before opening a pull request. The
   [game README](games/podium-party/README.md#verification) lists the browser and motion checks.
