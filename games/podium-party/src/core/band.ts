@@ -9,7 +9,14 @@
  * OfflineAudioContext (see tools/render-band.mjs) to be inspected without speakers.
  */
 
+import { gain, pan } from "./acoustics";
+import { sample } from "./sampleBank";
+
+export type SongName = "menu" | "results" | "ceremony" | "finale";
 export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "dive" | "archery" | "highlights";
+
+type Score = SongName | ThemeName;
+type Melody = [step: number, interval: number, length: number][][];
 
 type Quality = "m7" | "7" | "maj7" | "m9" | "9" | "sus";
 const QUALITY: Record<Quality, number[]> = { m7: [0, 3, 7, 10], "7": [0, 4, 7, 10], maj7: [0, 4, 7, 11], m9: [0, 3, 7, 10, 14], "9": [0, 4, 7, 10, 14], sus: [0, 5, 7, 10] };
@@ -33,9 +40,89 @@ interface Theme {
     clav: number[];
     brass: number[];
     seed: number;
+    /** Written eight-bar top line for the studio cues, intervals above the tonic. */
+    melody?: Melody;
 }
 
-const THEMES: Record<ThemeName, Theme> = {
+// The network call sign is a rising fifth, sixth and octave. The closing broadcast
+// reprises the opening in a higher key with fuller brass and a four-on-the-floor kick.
+const CALL_SIGN: Melody = [
+    [[0, 7, 2], [3, 9, 2], [6, 12, 4], [11, 9, 1], [13, 7, 2]],
+    [[0, 5, 5], [6, 4, 2], [10, 2, 2], [14, 0, 2]],
+    [[0, 4, 2], [3, 7, 2], [6, 11, 5], [12, 9, 1.7], [14, 7, 1.7]],
+    [[0, 6, 3], [4, 9, 3], [8, 2, 5]],
+    [[0, 5, 2], [3, 7, 2], [6, 9, 4], [11, 12, 1], [13, 14, 2]],
+    [[0, 16, 5], [6, 12, 3], [11, 9, 1.6], [14, 7, 1.6]],
+    [[0, 9, 2], [3, 12, 2], [6, 14, 4], [12, 12, 2]],
+    [[0, 11, 4], [6, 9, 3], [10, 7, 4]],
+];
+
+const STUDIO: Theme = {
+    bpm: 116,
+    swing: 0.14,
+    root: 53,
+    prog: [[0, "maj7"], [5, "maj7"], [4, "m7"], [2, "9"], [2, "m9"], [9, "m7"], [5, "maj7"], [7, "9"]],
+    scale: [0, 2, 4, 7, 9, 12, 14],
+    base: 0.62,
+    lift: 0,
+    kick: [0, 6, 8, 14],
+    snare: [4, 12],
+    bass: [[0, 3, 6, 8, 11, 14], [0, 3, 7, 10, 12, 14], [0, 4, 6, 10, 14]],
+    clav: [2, 5, 10, 13],
+    brass: [0, 6],
+    melody: CALL_SIGN,
+    seed: 101,
+};
+
+const THEMES: Record<Score, Theme> = {
+    menu: STUDIO,
+    results: {
+        ...STUDIO,
+        bpm: 101,
+        root: 50,
+        swing: 0.19,
+        prog: [[0, "maj7"], [9, "m9"], [2, "m7"], [7, "9"]],
+        base: 0.39,
+        kick: [0, 7, 10],
+        snare: [12],
+        bass: [[0, 7, 8, 14], [0, 3, 6, 12]],
+        clav: [2, 10],
+        melody: [
+            [[0, 12, 3], [4, 11, 2], [7, 9, 2], [10, 7, 3]],
+            [[2, 4, 4], [8, 7, 3], [12, 9, 3]],
+            [[0, 5, 5], [7, 4, 2], [10, 2, 3]],
+            [[3, 2, 2], [6, 5, 3], [10, 7, 3]],
+        ],
+        seed: 109,
+    },
+    ceremony: {
+        ...STUDIO,
+        bpm: 86,
+        root: 48,
+        swing: 0,
+        prog: [[0, "maj7"], [5, "maj7"], [7, "sus"], [0, "maj7"]],
+        base: 0.47,
+        kick: [0, 8],
+        snare: [4, 12, 15],
+        bass: [[0, 8]],
+        clav: [],
+        melody: [
+            [[0, 7, 5], [6, 9, 1.5], [8, 12, 7]],
+            [[0, 17, 5], [6, 16, 1.5], [8, 12, 7]],
+            [[0, 14, 6], [8, 12, 3], [12, 11, 3]],
+            [[0, 12, 13]],
+        ],
+        seed: 127,
+    },
+    finale: {
+        ...STUDIO,
+        bpm: 128,
+        root: 55,
+        base: 0.86,
+        kick: [0, 4, 8, 12],
+        brass: [0, 6, 10],
+        seed: 131,
+    },
     // tight, forward, a sprint start: Dm7 - G9 - Dm7 - A7
     sprint: {
         bpm: 118,
@@ -204,48 +291,57 @@ export class Band {
     /** the level the band is playing at now */
     public level = 0.5;
     private _theme: Theme | null = null;
-    private _name: ThemeName | null = null;
+    private _name: Score | null = null;
     private _step = 0;
     private _next = 0;
-    private _bus: GainNode;
-    private _delay: DelayNode;
+    private _bus!: GainNode;
+    private _delay!: DelayNode;
     private _noise: AudioBuffer;
+    private _left!: AudioNode;
+    private _right!: AudioNode;
+    private _hats!: AudioNode;
+    private readonly _keys: PeriodicWave;
+    private readonly _reeds: PeriodicWave;
     private _rand: () => number = rng(1);
     private _phrase: { step: number; deg: number; len: number }[] = [];
     private _hushUntil = 0;
 
     constructor(
         private readonly _ctx: BaseAudioContext,
-        out: AudioNode
+        private readonly _out: AudioNode,
+        noise?: AudioBuffer
     ) {
-        this._bus = _ctx.createGain();
-        this._bus.connect(out);
-        // a dotted-eighth slapback, shared by brass, solo and clav
-        this._delay = _ctx.createDelay(1);
-        const fb = _ctx.createGain();
-        fb.gain.value = 0.3;
-        const lp = _ctx.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.value = 2400;
-        this._delay.connect(lp);
-        lp.connect(fb);
-        fb.connect(this._delay);
-        const wet = _ctx.createGain();
-        wet.gain.value = 0.5;
-        lp.connect(wet);
-        wet.connect(this._bus);
-        const len = _ctx.sampleRate * 2;
-        this._noise = _ctx.createBuffer(1, len, _ctx.sampleRate);
-        const d = this._noise.getChannelData(0);
-        const r = rng(5);
-        for (let i = 0; i < len; i++) d[i] = r() * 2 - 1;
+        const wave = (partials: number[]) => _ctx.createPeriodicWave(new Float32Array(partials.length), Float32Array.from(partials));
+        this._keys = wave([0, 1, 0.33, 0.17, 0.056, 0.015]);
+        this._reeds = wave([0, 1, 0.48, 0.67, 0.28, 0.32, 0.13, 0.09, 0.08, 0.038]);
+        this._noise = noise ?? sample(this._ctx, "noise");
     }
 
-    public get name(): ThemeName | null {
+    /** Give each cue its own fader. Sustained organs and already queued notes from the
+     * outgoing score must remain faded when the new score opens. The tape has two
+     * finite taps so the previous graph can be collected after the last note ends. */
+    private _route(bpm: number): void {
+        const ctx = this._ctx;
+        this._bus = gain(ctx, this._out, 0);
+        this._left = pan(ctx, this._bus, -0.46);
+        this._right = pan(ctx, this._bus, 0.46);
+        this._hats = pan(ctx, this._bus, 0.29);
+        this._delay = ctx.createDelay(1);
+        const repeat = ctx.createDelay(1);
+        this._delay.delayTime.value = repeat.delayTime.value = (60 / bpm) * 0.75;
+        const lp = ctx.createBiquadFilter();
+        lp.frequency.value = 2400;
+        this._delay.connect(lp);
+        lp.connect(gain(ctx, this._right, 0.62));
+        lp.connect(repeat);
+        repeat.connect(gain(ctx, this._left, 0.18));
+    }
+
+    public get name(): Score | null {
         return this._name;
     }
 
-    public start(name: ThemeName, t0: number): void {
+    public start(name: Score, t0: number): void {
         this.stop(0.05);
         const th = THEMES[name];
         this._name = name;
@@ -254,11 +350,11 @@ export class Band {
         this._step = 0;
         this._next = t0;
         this.target = this.level = th.base;
-        this._delay.delayTime.value = (60 / th.bpm) * 0.75;
+        this._route(th.bpm);
         this._phrase = [];
-        this._bus.gain.cancelScheduledValues(t0);
-        this._bus.gain.setValueAtTime(0.0001, t0);
-        this._bus.gain.exponentialRampToValueAtTime(1, t0 + 0.4);
+        this._hushUntil = 0;
+        this._bus.gain.setValueAtTime(0, t0);
+        this._bus.gain.linearRampToValueAtTime(1, t0 + 0.04);
     }
 
     public stop(fade = 0.5): void {
@@ -266,7 +362,7 @@ export class Band {
         const t = this._ctx.currentTime;
         this._bus.gain.cancelScheduledValues(t);
         this._bus.gain.setValueAtTime(Math.max(0.0001, this._bus.gain.value), t);
-        this._bus.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+        this._bus.gain.linearRampToValueAtTime(0, t + fade);
         this._theme = null;
         this._name = null;
     }
@@ -274,7 +370,7 @@ export class Band {
     /** The crowd: hype 0..1 maps onto the theme's range. */
     public setHype(h: number, showtime = false): void {
         const th = this._theme;
-        if (!th) return;
+        if (!th || th.melody) return;
         this.target = clamp01(th.base + th.lift * h + (showtime ? 0.2 : 0));
     }
 
@@ -288,7 +384,8 @@ export class Band {
         const th = this._theme;
         if (!th) return;
         const t = this._ctx.currentTime + 0.01;
-        const chord = th.prog[Math.floor(this._step / 16) % th.prog.length];
+        const step = Math.max(0, this._step - Math.ceil(((this._next - t) * th.bpm) / 15));
+        const chord = th.prog[Math.floor(step / 16) % th.prog.length];
         this._brass(th, chord, t, 0.5, 0.9, false);
         this._crash(t);
         this._kick(t, 1);
@@ -299,7 +396,7 @@ export class Band {
         const th = this._theme;
         if (!th) return;
         const sd = 60 / th.bpm / 4;
-        if (this._next < this._ctx.currentTime - 0.2 && this._ctx instanceof AudioContext) this._next = this._ctx.currentTime + 0.05;
+        if (this._next < this._ctx.currentTime - 0.2) this._next = this._ctx.currentTime + 0.05;
         while (this._next < until) {
             this._play(th, this._step, this._next, sd);
             this._step++;
@@ -342,7 +439,9 @@ export class Band {
         // ---- bass
         const tmpl = th.bass[(bar * 7 + Math.floor(bar / 2)) % th.bass.length];
         if (tmpl.includes(s)) {
-            const rootN = th.root + chord[0] - 24;
+            // Keep the lowest roots on the audible side of a four-string bass.
+            const bass = th.root + chord[0] - 24;
+            const rootN = bass < 28 ? bass + 12 : bass;
             const q = QUALITY[chord[1]];
             const pick = s === 0 ? 0 : tmpl.indexOf(s) % 3 === 2 ? q[2] : tmpl.indexOf(s) % 3 === 1 ? 12 : r() < 0.3 ? q[3] : 0;
             this._bass(rootN + pick, t, sd * (s === 0 ? 2.4 : 1.2), 0.9);
@@ -356,6 +455,25 @@ export class Band {
             for (const n of notes) this._clav(n, t, clavV * (s % 4 === 3 ? 0.7 : 1));
         }
 
+        // ---- stereo electric piano. The upper voices answer the bass with the third
+        // and seventh. Half-time chords and a soft bell remain when the band pulls back.
+        const q = QUALITY[chord[1]];
+        if (s === 0 || (s === 10 && !hushed && I > 0.32)) {
+            const intervals = [q[1], q[3], q[4] ?? 12];
+            const start = th.root + chord[0];
+            intervals.forEach((iv, i) => this._piano(start + iv, t + 0.007 * i, sd * (s === 0 ? 6 : 3), (1 - I * 0.46) * 0.059, i % 2 === 0 ? this._left : this._right));
+        }
+        if (th.melody) {
+            const notes = th.melody[bar % th.melody.length];
+            const answer = Math.floor(bar / th.melody.length) % 2 === 1;
+            for (const [step, iv, len] of notes) {
+                if (s !== step) continue;
+                const n = th.root + 12 + iv;
+                if (this._name === "results" || (answer && this._name === "menu")) this._piano(n, t, len * sd, 0.12, this._bus);
+                else this._lead(n, t, len * sd, this._name === "ceremony" ? 0.93 : 0.83);
+            }
+        }
+
         // ---- brass section
         const brassV = ramp(I, 0.52, 0.7) * (hushed ? 0.3 : 1);
         if (brassV > 0.05 && th.brass.includes(s) && (bar % 2 === 0 || s !== 0)) {
@@ -364,7 +482,7 @@ export class Band {
 
         // ---- the solo line
         const leadV = ramp(I, 0.7, 0.86) * (hushed ? 0 : 1);
-        if (leadV > 0.05) {
+        if (!th.melody && leadV > 0.05) {
             if (s === 0 && bar % 2 === 0) this._newPhrase(th, chord);
             for (const n of this._phrase) {
                 if (n.step === s + (bar % 2) * 16) this._lead(th.root + 12 + th.scale[n.deg % th.scale.length] + Math.floor(n.deg / th.scale.length) * 12, t, sd * n.len, leadV);
@@ -416,7 +534,7 @@ export class Band {
         const s = this._ctx.createBufferSource();
         s.buffer = this._noise;
         s.loop = true;
-        s.start(t, Math.random() * 1.5);
+        s.start(t, this._rand() * 1.5);
         s.stop(t + dur);
         return s;
     }
@@ -429,7 +547,7 @@ export class Band {
         o.frequency.setValueAtTime(140, t);
         o.frequency.exponentialRampToValueAtTime(44, t + 0.11);
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.55 * v, t + 0.003);
+        g.gain.linearRampToValueAtTime(0.47 * v, t + 0.003);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
         o.connect(g);
         g.connect(this._bus);
@@ -493,7 +611,7 @@ export class Band {
         g.gain.exponentialRampToValueAtTime(0.001, t + dur);
         n.connect(f);
         f.connect(g);
-        g.connect(this._bus);
+        g.connect(this._hats);
     }
 
     private _shaker(t: number, v: number): void {
@@ -509,7 +627,7 @@ export class Band {
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
         n.connect(f);
         f.connect(g);
-        g.connect(this._bus);
+        g.connect(this._left);
     }
 
     private _clap(t: number, v: number): void {
@@ -543,7 +661,7 @@ export class Band {
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
         n.connect(f);
         f.connect(g);
-        g.connect(this._bus);
+        g.connect(this._right);
     }
 
     private _crash(t: number): void {
@@ -558,7 +676,7 @@ export class Band {
         g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
         n.connect(f);
         f.connect(g);
-        g.connect(this._bus);
+        g.connect(this._left);
     }
 
     private _bass(note: number, t: number, dur: number, v: number): void {
@@ -572,11 +690,11 @@ export class Band {
         sub.frequency.value = f0;
         const lp = ctx.createBiquadFilter();
         lp.type = "lowpass";
-        lp.Q.value = 5;
+        lp.Q.value = 2;
         lp.frequency.setValueAtTime(1100, t);
         lp.frequency.exponentialRampToValueAtTime(260, t + 0.14);
         const g = ctx.createGain();
-        this._env(g, t, 0.004, 0.26 * v, dur * 0.8, 0.04, 0.7);
+        this._env(g, t, 0.004, 0.22 * v, dur * 0.8, 0.04, 0.7);
         saw.connect(lp);
         lp.connect(g);
         const sg = ctx.createGain();
@@ -605,7 +723,7 @@ export class Band {
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
         o.connect(bp);
         bp.connect(g);
-        g.connect(this._bus);
+        g.connect(this._left);
         const send = ctx.createGain();
         send.gain.value = 0.35;
         g.connect(send);
@@ -635,7 +753,12 @@ export class Band {
         lfo.start(t);
         lfo.stop(t + dur + 0.1);
         trem.connect(out);
-        out.connect(this._bus);
+        if (ctx.createStereoPanner) {
+            const rotary = ctx.createStereoPanner();
+            lfoG.connect(rotary.pan);
+            out.connect(rotary);
+            rotary.connect(this._bus);
+        } else out.connect(this._bus);
         for (const iv of q.slice(0, 4)) {
             const n = th.root + chord[0] + 12 + iv;
             for (const [mult, type, vol] of [[1, "sine", 0.03], [2, "sine", 0.015], [0.5, "triangle", 0.012]] as [number, OscillatorType, number][]) {
@@ -652,46 +775,66 @@ export class Band {
         }
     }
 
+    /** Tine piano. The inharmonic strike dies long before the felt-damped body. */
+    private _piano(n: number, t: number, dur: number, v: number, out: AudioNode): void {
+        const ctx = this._ctx;
+        const key = ctx.createOscillator();
+        key.setPeriodicWave(this._keys);
+        const strike = ctx.createOscillator();
+        key.frequency.value = midi(n);
+        strike.frequency.value = midi(n) * 3.97;
+        const body = gain(ctx, out);
+        const bell = gain(ctx, out);
+        body.gain.setValueAtTime(0, t);
+        body.gain.linearRampToValueAtTime(v, t + 0.006);
+        body.gain.exponentialRampToValueAtTime(v * 0.28, t + dur);
+        body.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.23);
+        bell.gain.setValueAtTime(0, t);
+        bell.gain.linearRampToValueAtTime(v * 0.23, t + 0.003);
+        bell.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+        key.connect(body);
+        strike.connect(bell);
+        key.start(t);
+        strike.start(t);
+        strike.stop(t + 0.16);
+        key.stop(t + dur + 0.24);
+    }
+
+    /** Four players scoop into harmony at different speeds, then fall away together. */
     private _brass(th: Theme, chord: [number, Quality], t: number, dur: number, v: number, fall: boolean): void {
         const ctx = this._ctx;
         const q = QUALITY[chord[1]];
-        const g = ctx.createGain();
-        this._env(g, t, 0.018, 0.11 * v, dur, 0.07, 0.65);
-        const lp = ctx.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.Q.value = 1.4;
-        lp.frequency.setValueAtTime(500, t);
-        lp.frequency.exponentialRampToValueAtTime(2600, t + 0.05);
-        lp.frequency.exponentialRampToValueAtTime(1300, t + 0.2);
-        lp.connect(g);
-        g.connect(this._bus);
-        const send = ctx.createGain();
-        send.gain.value = 0.25;
-        g.connect(send);
-        send.connect(this._delay);
-        const tones = [q[1], q[2], q[3], 12 + q[0]];
-        for (const iv of tones) {
-            const n = th.root + chord[0] + 12 + iv;
-            for (const det of [-7, 0, 7]) {
-                const o = ctx.createOscillator();
-                o.type = "sawtooth";
-                o.frequency.setValueAtTime(midi(n), t);
-                if (fall) o.frequency.exponentialRampToValueAtTime(midi(n - 3), t + dur + 0.06);
-                o.detune.value = det;
-                o.connect(lp);
-                o.start(t);
-                o.stop(t + dur + 0.12);
+        const tones = [q[1], q[2], q[3], 12];
+        const send = gain(ctx, this._delay, 0.25);
+        tones.forEach((iv, i) => {
+            const n = th.root + chord[0] + iv + (i < 2 ? 0 : 12);
+            const start = t + [0.009, 0.006, 0, 0.013][i];
+            const g = gain(ctx, i % 2 ? this._right : this._left);
+            this._env(g, start, 0.024, v * 0.133, dur, 0.085, 0.65);
+            g.connect(send);
+            const horn = ctx.createOscillator();
+            horn.setPeriodicWave(this._reeds);
+            horn.detune.value = [-7, 3, -3, 6][i];
+            horn.frequency.setValueAtTime(midi(n - 0.63), start);
+            horn.frequency.exponentialRampToValueAtTime(midi(n), start + 0.035);
+            if (fall) {
+                horn.frequency.setValueAtTime(midi(n), start + dur * 0.55);
+                horn.frequency.exponentialRampToValueAtTime(midi(n - 4), start + dur + 0.072);
             }
-        }
+            horn.connect(g);
+            horn.start(start);
+            horn.stop(start + dur + 0.1);
+        });
     }
 
     private _lead(note: number, t: number, dur: number, v: number): void {
         const ctx = this._ctx;
         const a = ctx.createOscillator();
         const b = ctx.createOscillator();
-        a.type = "sawtooth";
-        b.type = "square";
-        a.frequency.value = midi(note);
+        a.setPeriodicWave(this._reeds);
+        b.type = "triangle";
+        a.frequency.setValueAtTime(midi(note - 0.34), t);
+        a.frequency.exponentialRampToValueAtTime(midi(note), t + 0.03);
         b.frequency.value = midi(note);
         b.detune.value = 6;
         const vib = ctx.createOscillator();
@@ -704,10 +847,12 @@ export class Band {
         vg.connect(b.detune);
         const lp = ctx.createBiquadFilter();
         lp.type = "lowpass";
-        lp.frequency.value = 2300;
-        lp.Q.value = 2;
+        lp.frequency.setValueAtTime(1150, t);
+        lp.frequency.linearRampToValueAtTime(2800, t + 0.045);
+        lp.frequency.exponentialRampToValueAtTime(1640, t + dur);
+        lp.Q.value = 0.5;
         const g = ctx.createGain();
-        this._env(g, t, 0.02, 0.075 * v, dur, 0.08, 0.8);
+        this._env(g, t, 0.02, 0.104 * v, dur, 0.096, 0.75);
         a.connect(lp);
         b.connect(lp);
         lp.connect(g);

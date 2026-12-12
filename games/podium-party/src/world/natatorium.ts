@@ -1,12 +1,12 @@
 import { Color3, DynamicTexture, Mesh, StandardMaterial, TransformNode, type Scene } from "../engine/babylon";
-import { PALETTE } from "../engine/look";
+import { PALETTE, INK_WEIGHT } from "../engine/look";
 import { ClothWave } from "../engine/wave";
-import { INK_WEIGHT } from "../engine/look";
+import { Palms } from "./palms";
 import { toonMaterial } from "../engine/toon";
 import { NATIONS, drawFlag } from "../game/nations";
 import type { Seat } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
-import { FONT_DISPLAY, paperFill } from "./paint";
+import { FONT_DISPLAY, gamesSun, paperFill, stripe as paintStripe } from "./paint";
 
 /**
  * The aquatics hall: a 1970s natatorium. A folded-plate concrete roof spans the pool with glazed
@@ -71,9 +71,9 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         };
         for (const side of [1, -1]) {
             const z0 = side * 18;
-            // front parapet with the five-band stripe
+            // front parapet and a glazed cap
             g.box(0, 0.65, side * 17.45, 66.4, 1.3, 0.3, C.concrete);
-            PALETTE.stripe.forEach((c, i) => g.box(0, 1.12 - i * 0.12, side * (17.45 - 0.16), 66.4, 0.12, 0.02, hex(c)));
+            g.box(0, 1.32, side * 17.45, 66.6, 0.07, 0.5, C.teal);
             for (let r = 0; r < rows; r++) {
                 const z = z0 + side * r * 0.85;
                 const y = 0.3 + r * 0.55;
@@ -110,6 +110,7 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             for (const ex of [-33.2, 33.2]) g.box(ex, topY / 2, z0 + side * (rows * 0.85) / 2, 0.4, topY, rows * 0.85 + 1, C.concrete);
         }
         const m = g.build("bleachers", scene, toonMaterial(scene, "hall", { rim: 0.04 }), { flat: true });
+        m.metadata = { noAO: true, inkWeight: 0.01, clutter: true };
         meshes.push(m);
         casters.push(m);
         const sm = seatG.build("hallSeats", scene, toonMaterial(scene, "hallSeat", { rim: 0.02 }), { flat: true });
@@ -134,13 +135,16 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             // solid base wall behind the bleachers, a stripe ledge on top
             g.box(0, baseTop / 2, z, 2 * HX, baseTop, 0.8, C.concrete);
             g.box(0, baseTop + 0.15, z - side * 0.3, 2 * HX, 0.3, 1.4, C.concreteDark);
+            g.box(0, baseTop - 0.18, z - side * 0.55, 2 * HX, 0.35, 0.38, C.teal);
+            g.box(0, baseTop - 0.46, z - side * 0.55, 2 * HX, 0.21, 0.38, stripe[4]);
             // ring beam carrying the roof
             g.box(0, (ringBottom + valleyY) / 2, z, 2 * HX + 1, valleyY - ringBottom, 1.1, C.concrete);
-            g.box(0, ringBottom + 0.12, z - side * 0.56, 2 * HX, 0.24, 0.04, C.concreteDark);
+            g.box(0, ringBottom + 0.18, z - side * 0.56, 2 * HX, 0.36, 0.1, C.teal);
+            g.box(0, ringBottom + 0.57, z - side * 0.56, 2 * HX, 0.22, 0.1, stripe[2]);
             // mullions and transoms: their own mesh, inked as a hairline (busy behind a diver)
             // pale frames close to the sky's value, so a diver in the tuck is never read against a grid
-            for (let x = -HX + 1.1; x < HX; x += 2.2) mull.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.mullion);
-            for (const y of [13.6, 17.6]) mull.box(0, y, z, 2 * HX, 0.16, 0.24, C.mullion);
+            for (let x = -HX + 4.4; x < HX; x += period) mull.box(x, (baseTop + ringBottom) / 2, z, 0.16, ringBottom - baseTop, 0.24, C.mullion);
+            mull.box(0, 18.9, z, 2 * HX, 0.14, 0.24, C.mullion);
             // deep concrete fins outside the glass, on the valley lines
             for (let k = 0; k <= Math.round((2 * HX) / period); k++) {
                 const x = -HX + k * period;
@@ -172,15 +176,22 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         casters.push(mm);
         // the glass itself: a faint tint, not a caster (the sun comes through it)
         const glass = new GeoBuilder();
+        const grove = new Palms();
         for (const side of [1, -1]) {
+            for (let i = 0; i < 18; i++) {
+                const x = -HX + i * 5.4 + Math.sin(i * 8) * 2;
+                const h = 13 + 3.7 * Math.cos(i * 2.34);
+                grove.plant(x, 0, side * (HZ + 5 + (i % 3) * 4), h);
+            }
             const z = side * (HZ + 0.36);
             const a = glass.vertex(-HX, baseTop, z);
             const b = glass.vertex(HX, baseTop, z);
-            const c = glass.vertex(HX, ringBottom, z);
-            const d = glass.vertex(-HX, ringBottom, z);
+            const c = glass.vertex(HX, ringBottom, z, hex("#63dce8"));
+            const d = glass.vertex(-HX, ringBottom, z, hex("#63dce8"));
             glass.quad(a, b, c, d);
         }
-        const gm = glass.build("hallGlass", scene, toonMaterial(scene, "hallGlass", { color: hex("#e8eff0"), alpha: 0.42, backFaceCulling: false, unlit: true }));
+        meshes.push(grove.build(scene));
+        const gm = glass.build("hallGlass", scene, toonMaterial(scene, "hallGlass", { color: hex("#e0fff7"), alpha: 0.28, backFaceCulling: false, unlit: true }));
         gm.metadata = { noInk: true };
         gm.alphaIndex = 5;
         meshes.push(gm);
@@ -214,7 +225,8 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             // skylight upstands along the slot
             for (const sx of [xr - slot, xr + slot]) g.box(sx, ys + 0.35, 0, 0.12, 0.7, 2 * HZ + 2.4, C.concrete);
             // the valley gutter beam, deeper, carrying the lamp cables
-            g.box(xv0, valleyY - 0.35, 0, 0.5, 0.7, 2 * HZ, C.concreteDark);
+            g.box(xv0, valleyY - 0.35, 0, 0.5, 0.7, 2 * HZ, C.teal);
+            g.box(xv0, valleyY - 0.72, 0, 0.54, 0.14, 2 * HZ, stripe[4]);
         }
         plates.orient(() => [0, -1, 0]);
         const pm = plates.build("hallRoof", scene, toonMaterial(scene, "hallRoof", { rim: 0.02, backFaceCulling: false }), { flat: true });
@@ -235,7 +247,8 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             for (const z of [-15, -5, 5, 15]) {
                 const y = 18.6;
                 shell.box(x, (y + valleyY - 0.7) / 2, z, 0.04, valleyY - 0.7 - y, 0.04, C.ink);
-                shell.cylinder(x, y - 0.35, z, 1.0, 0.28, y + 0.1, C.ink, 12);
+                shell.cylinder(x, y - 0.34, z, 1.03, 0.22, y + 0.31, stripe[0], 16);
+                shell.cylinder(x, y - 0.35, z, 1.05, 1.02, y - 0.22, stripe[2], 16);
                 const c0 = glow.vertex(x, y - 0.36, z, hex("#fff1cc"));
                 const ring: number[] = [];
                 for (let i = 0; i < 12; i++) {
@@ -303,56 +316,87 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
         meshes.push(cable.build("hallFlagCables", scene, toonMaterial(scene, "steel", { color: new Color3(1, 1, 1) })));
     }
 
-    // ---------------------------------------------------------------- sunrise supergraphic behind the tower
+    // ---------------------------------------------------------------- ceramic sunrise murals
     {
-        const tex = new DynamicTexture("hallMural", { width: 1536, height: 576 }, scene, true);
-        const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
         const W = 1536;
         const H = 576;
-        paperFill(ctx, 0, 0, W, H, PALETTE.paper, 0.015);
-        // the sun, rising from behind sweeping bands of the podium stripe
+        const tex = new DynamicTexture("hallMural", { width: W, height: H }, scene, true);
+        const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+        paperFill(ctx, 0, 0, W, H, "#fff2d2", 0.4);
         ctx.fillStyle = PALETTE.butter;
         ctx.beginPath();
-        ctx.arc(W * 0.5, H * 0.62, H * 0.42, 0, Math.PI * 2);
+        ctx.arc(W / 2, 324, 188, 0, Math.PI * 2);
         ctx.fill();
-        ctx.lineWidth = 34;
-        PALETTE.stripe.forEach((c, i) => {
-            ctx.strokeStyle = c;
+        // Fans of glazed orange tile radiating from the disc.
+        ctx.strokeStyle = "#ffac50";
+        ctx.lineWidth = 28;
+        for (let i = 0; i < 26; i++) {
+            const a = Math.PI * i / 25;
             ctx.beginPath();
-            const y0 = H * 0.66 + i * 38;
-            ctx.moveTo(-20, y0 + 60);
-            ctx.bezierCurveTo(W * 0.3, y0 - 120, W * 0.62, y0 + 120, W + 20, y0 - 40);
-            ctx.stroke();
-        });
-        // water lines along the bottom
-        ctx.strokeStyle = PALETTE.ink;
-        ctx.lineWidth = 6;
-        for (let k = 0; k < 3; k++) {
-            ctx.beginPath();
-            for (let x = 0; x <= W; x += 12) {
-                const y = H - 50 + k * 16 + Math.sin(x * 0.03 + k) * 6;
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
+            ctx.moveTo(W / 2 + 212 * Math.cos(a), 324 - 212 * Math.sin(a));
+            ctx.lineTo(W / 2 + 278 * Math.cos(a), 324 - 278 * Math.sin(a));
             ctx.stroke();
         }
-        ctx.fillStyle = PALETTE.ink;
-        ctx.font = `italic 900 92px ${FONT_DISPLAY}`;
+        for (const [k, ink] of [...PALETTE.stripe, "#163e72", "#163e72"].entries()) {
+            ctx.fillStyle = ink;
+            const y = 310 + k * 39;
+            ctx.beginPath();
+            ctx.moveTo(0, y - 80);
+            ctx.bezierCurveTo(240, y + 110, 560, y - 36, W / 2, y);
+            ctx.bezierCurveTo(1050, y + 65, 1350, y - 115, W, y - 8);
+            ctx.lineTo(W, H);
+            ctx.lineTo(0, H);
+            ctx.fill();
+        }
+        ctx.fillStyle = "rgba(252, 245, 221, 0.21)";
+        for (let i = 0; i < W; i += 16) ctx.fillRect(i, 0, 1, H);
+        for (let i = 0; i < H; i += 16) ctx.fillRect(0, i, W, 1);
+        ctx.fillStyle = "#174067";
+        ctx.font = `italic 900 72px ${FONT_DISPLAY}`;
         ctx.textAlign = "center";
-        ctx.fillText("AQUATICS", W * 0.5, H * 0.2);
+        ctx.fillText("AQUATICS", 280, 111);
+        ctx.fillText("SUMMER GAMES", W - 280, 111, 400);
         tex.update(true);
         const g = new GeoBuilder();
-        const x = -HX + 0.02;
-        const a = g.vertex(x, 1.2, HZ - 2, [1, 1, 1], 0, 0);
-        const b = g.vertex(x, 1.2, -HZ + 2, [1, 1, 1], 1, 0);
-        const c = g.vertex(x, 21.4, -HZ + 2, [1, 1, 1], 1, 1);
-        const d = g.vertex(x, 21.4, HZ - 2, [1, 1, 1], 0, 1);
-        g.quad(a, b, c, d);
-        const mm = toonMaterial(scene, "hallMuralMat", { rim: 0, halftone: 0.35 });
+        for (const side of [-1, 1]) {
+            const x = side * (HX - 0.04);
+            const span = side * (HZ - 1);
+            g.quad(
+                g.vertex(x, 0.5, -span, C.paper, 0, 0), g.vertex(x, 0.5, span, C.paper, 1, 0),
+                g.vertex(x, 22.3, span, C.paper, 1, 1), g.vertex(x, 22.3, -span, C.paper, 0, 1)
+            );
+        }
+        const mm = toonMaterial(scene, "hallMuralMat", { rim: 0, halftone: 0.19, emissive: hex("#3a3b3c") });
         mm.diffuseTexture = tex;
         const mural = g.build("hallMural", scene, mm);
         mural.metadata = { noInk: true };
         meshes.push(mural);
+
+        // The same blue-and-cream tile band on the side of the racing deck.
+        const apron = new GeoBuilder();
+        const panel = new DynamicTexture("aquatics", { width: 1024, height: 96 }, scene, true);
+        const c = panel.getContext() as unknown as CanvasRenderingContext2D;
+        c.fillStyle = "#174067";
+        c.fillRect(0, 0, 1024, 96);
+        gamesSun(c, 18, 2, 90);
+        c.fillStyle = PALETTE.paper;
+        c.font = `italic 900 69px ${FONT_DISPLAY}`;
+        c.textBaseline = "middle";
+        c.fillText("AQUATICS", 125, 45);
+        paintStripe(c, 430, 31, 520, 35, 32);
+        panel.wrapU = 1;
+        panel.update(true);
+        for (const side of [-1, 1]) {
+            const z = side * 17.26;
+            const w = side * 33.2;
+            apron.quad(
+                apron.vertex(w, 0.32, z, C.paper, 0, 0), apron.vertex(-w, 0.32, z, C.paper, 6, 0),
+                apron.vertex(-w, 1.25, z, C.paper, 6, 1), apron.vertex(w, 1.25, z, C.paper, 0, 1)
+            );
+        }
+        const panelMat = toonMaterial(scene, "apronTiles", { rim: 0, halftone: 0.22, emissive: hex("#525152") });
+        panelMat.diffuseTexture = panel;
+        meshes.push(apron.build("apronTiles", scene, panelMat));
     }
 
     // ---------------------------------------------------------------- pace clocks on the end walls
@@ -410,7 +454,7 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             for (let i = 0; i < seg; i++) g.tri(s, s + 1 + i, s + 2 + i);
             g.orient(() => [dir, 0, 0]);
             const fmsh = g.build("paceClock", scene, fm);
-            fmsh.position.set(x, 14.6, z);
+            fmsh.position.set(x + dir * 0.13, 14.6, z);
             fmsh.metadata = { noInk: true };
             meshes.push(fmsh);
             const rim = new GeoBuilder();
@@ -421,14 +465,14 @@ export function buildNatatorium(scene: Scene): NatatoriumBuild {
             meshes.push(rm);
             // the sweep hand (red, the swimmer's friend) and a black minute hand
             const hand = new TransformNode("paceHand", scene);
-            hand.position.set(x + dir * 0.05, 14.6, z);
+            hand.position.set(x + dir * 0.19, 14.6, z);
             const hg = new GeoBuilder();
             hg.box(0, 0.62, 0, 0.03, 1.5, 0.09, hex(PALETTE.vermilion));
             hg.box(0, -0.2, 0, 0.03, 0.4, 0.07, hex(PALETTE.vermilion));
             const hm = hg.build("paceSweep", scene, toonMaterial(scene, "paceHand", { rim: 0 }));
             hm.parent = hand;
             hm.metadata = { noInk: true };
-            meshes.push(hm);
+
             hand.metadata = { dir };
             hands.push(hand);
             nodes.push(hand);

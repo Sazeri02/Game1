@@ -10,13 +10,16 @@ const PX_PER_SEC = 300;
 const WIDTH = 440;
 const HIT_X = 0.3;
 
-const GRADE_TEXT: Record<PlantGrade, string> = { perfect: "Perfect", good: "Good", early: "Early", late: "Late", miss: "Missed", double: "Twice" };
+const GRADE_TEXT: Record<PlantGrade, string> = { perfect: "Perfect", good: "Good", early: "Early", late: "Late", miss: "Missed", double: "Alternate" };
 
 export class StrideRibbon {
     public readonly el: HTMLElement;
     private readonly _track: HTMLElement;
     private readonly _tag: HTMLElement;
+    private readonly _streak = h("b", { class: "st-streak" });
+    private _window = 1;
     private readonly _speed: HTMLElement;
+    private readonly _keys: Record<"left" | "right", string>;
     private readonly _leanRow: HTMLElement;
     private readonly _leanCur: HTMLElement;
     private readonly _markers = new Map<number, HTMLElement>();
@@ -27,6 +30,7 @@ export class StrideRibbon {
     private _pips: HTMLElement | null = null;
 
     constructor(opts: { leanGauge: boolean; seat?: 1 | 2 | null }) {
+        this._keys = opts.seat === 1 ? { left: "A", right: "D" } : { left: "←", right: "→" };
         const sweet = h("i", { class: "band sweet" });
         const danger = h("i", { class: "band danger" });
         const span = STAND.max + 0.6;
@@ -41,13 +45,13 @@ export class StrideRibbon {
         this._track = h("div", { class: "st-track" }, h("i", { class: "zone good" }), h("i", { class: "zone perfect" }), h("i", { class: "line" }));
         const good = this._track.querySelector(".good") as HTMLElement;
         const perfect = this._track.querySelector(".perfect") as HTMLElement;
-        const hit = WIDTH * HIT_X;
-        good.style.left = `${hit - WINDOW.good * PX_PER_SEC}px`;
-        good.style.width = `${WINDOW.good * 2 * PX_PER_SEC}px`;
-        perfect.style.left = `${hit - WINDOW.perfect * PX_PER_SEC}px`;
-        perfect.style.width = `${WINDOW.perfect * 2 * PX_PER_SEC}px`;
-        (this._track.querySelector(".line") as HTMLElement).style.left = `${hit}px`;
-        this.el = h("div", { class: `stride${opts.seat ? ` seat${opts.seat}` : ""}` }, this._tag, this._speed, this._track, opts.leanGauge ? this._leanRow : null);
+        // Time is measured in fractions of the track so the plant line, timing zones and
+        // incoming beats agree at every screen width, even on a split-screen ribbon.
+        this._track.style.setProperty("--plant", `${100 * HIT_X}%`);
+        good.style.width = `${(WINDOW.good * 200 * PX_PER_SEC) / WIDTH}%`;
+        perfect.style.width = `${(WINDOW.perfect * 200 * PX_PER_SEC) / WIDTH}%`;
+        const feedback = h("div", { class: "st-feedback" }, this._tag, this._streak, this._speed);
+        this.el = h("div", { class: `stride${opts.seat ? ` seat${opts.seat}` : ""}` }, feedback, this._track, opts.leanGauge ? this._leanRow : null);
         this._leanShown = opts.leanGauge;
         if (!opts.leanGauge) this._leanRow.remove();
     }
@@ -123,24 +127,24 @@ export class StrideRibbon {
     public result(beat: number, grade: PlantGrade, err: number): void {
         if (beat > 0) {
             this._results.set(beat, grade);
-            const m = this._markers.get(beat);
-            if (m) m.className = `mk ${grade}`;
         }
-        if (grade === "perfect") this._say("Perfect", grade);
-        else if (grade === "good") this._say("Good", grade);
-        else if (grade === "early" || grade === "late") this._say(GRADE_TEXT[grade], grade);
-        else this._say(GRADE_TEXT[grade], grade);
-        void err;
-    }
-
-    private _say(text: string, cls: string): void {
-        this._tag.textContent = text;
-        this._tag.className = `st-tag on ${cls}`;
+        this._tag.textContent = GRADE_TEXT[grade];
+        if (grade !== "miss" && grade !== "double") {
+            const ms = Math.round(err * 1000);
+            this._tag.append(h("small", {}, `${ms > 0 ? "+" : ""}${ms} ms`));
+        }
+        this._tag.className = `st-tag on ${grade}`;
         this._tagTimer = 0.5;
     }
 
     public update(dt: number, r: StrideRunner, kmh: string): void {
-        this._speed.textContent = kmh;
+        if (this._speed.textContent !== kmh) this._speed.textContent = kmh;
+        const streak = r.streak >= 3 ? `×${r.streak}` : "";
+        if (this._streak.textContent !== streak) this._streak.textContent = streak;
+        if (r.window !== this._window) {
+            this._window = r.window;
+            this._track.style.setProperty("--window", String(r.window));
+        }
         this.el.classList.toggle("groove", r.inGroove);
         this.el.classList.toggle("danger", r.balance > 0.5);
         if (this._tagTimer > 0) {
@@ -148,6 +152,7 @@ export class StrideRibbon {
             if (this._tagTimer <= 0) this._tag.className = "st-tag";
         }
         const cad = r.cadence;
+        const nextBeat = r.nextBeat();
         const first = Math.floor(r.steps) - 1;
         const horizon = (WIDTH * (1 - HIT_X) + 30) / PX_PER_SEC;
         for (let b = Math.max(1, first); b <= Math.ceil(r.steps + horizon * cad) + 1; b++) {
@@ -160,17 +165,19 @@ export class StrideRibbon {
                 this._track.append(m);
             }
             const res = this._results.get(b);
-            const key = r.suggested(b);
             if (!res) {
-                const label = key === "left" ? "←" : "→";
-                if (m.firstChild!.textContent !== label) m.firstChild!.textContent = label;
-                if (m.className !== "mk") m.className = "mk";
-                if (b === r.nextBeat()) m.classList.add("next");
+                const key = r.suggested(b);
+                if (m.dataset.side !== key) {
+                    m.dataset.side = key;
+                    m.firstChild!.textContent = this._keys[key];
+                }
+                m.classList.toggle("next", b === nextBeat);
             } else if (m.className !== `mk ${res}`) {
                 m.className = `mk ${res}`;
-                m.firstChild!.textContent = res === "miss" ? "×" : "";
+                delete m.dataset.side;
+                m.firstChild!.textContent = res === "miss" || res === "double" ? "×" : "";
             }
-            m.style.transform = `translateX(${WIDTH * HIT_X + t * PX_PER_SEC - 15}px)`;
+            m.style.transform = `translateX(calc(-50% + ${(100 * t * PX_PER_SEC) / WIDTH}cqw))`;
             m.style.opacity = String(t < -0.3 ? Math.max(0, 1 - (-0.3 - t) / 0.25) : t > horizon - 0.2 ? Math.max(0, (horizon - t) / 0.2) : 1);
         }
         for (const [b, m] of this._markers) {

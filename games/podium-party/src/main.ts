@@ -10,7 +10,6 @@ import "@fontsource/barlow-semi-condensed/600.css";
 import "@fontsource/barlow-semi-condensed/700.css";
 import "@fontsource/doto/700.css";
 import "@fontsource/doto/900.css";
-import "./ui/styles.css";
 import { Game } from "./game/game";
 import * as Screens from "./ui/screens";
 

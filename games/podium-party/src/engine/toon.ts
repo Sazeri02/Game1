@@ -1,4 +1,4 @@
-import { Color3, MaterialPluginBase, StandardMaterial, Vector3, type Scene, type Material, type UniformBuffer } from "./babylon";
+import { AbstractMesh, Color3, MaterialPluginBase, StandardMaterial, Vector3, type Scene, type Material, type TransformNode, type UniformBuffer } from "./babylon";
 import { SunShade } from "./sunShade";
 
 /**
@@ -264,11 +264,22 @@ export class ToonPlugin extends MaterialPluginBase {
                     float soft = toonParams.y;
                     #endif
                     toonKeyL = L;
+                    // Shade moderates the key rather than pushing the terminator through the face.
+                    // Even under the canopy the runner has a skylight and warm track bounce.
+                    #ifdef TOON_CHAR
+                    float l = max(ndl, 0.) * mix(0.78, 1., shadow * toonShade);
+                    #else
                     float l = max(ndl, 0.) * shadow * toonShade;
+                    #endif
                     float t = smoothstep(toonParams.x - soft, toonParams.x + soft, l);
                     toonLit = max(toonLit, t);
                     toonLitRaw = max(toonLitRaw, l);
+                    #ifdef TOON_CHAR
+                    float exposure = mix(0.48, 1., shadow * toonShade);
+                    return toonSun * (0.70 * t + 0.37 * l) * exposure;
+                    #else
                     return toonSun * t;
+                    #endif
                 }
                 #ifdef SPECULARTERM
                 vec3 computeCustomSpecularLighting(lightingInfo info, vec3 specularBase, float shadow) {
@@ -323,18 +334,29 @@ export class ToonPlugin extends MaterialPluginBase {
                 }
                 // skin: the shade side warms toward a red-shifted plum instead of cool violet
                 if (toonSkinMask > 0.) {
-                    vec3 skinShadow = mix(baseColor.rgb, toonSkinShade.rgb, toonSkinShade.w) * 0.94;
+                    // Keep the albedo of each complexion through the shadows.
+                    vec3 plum = mix(toonSkinShade.rgb, vec3(0.97,0.86,0.96), 0.60);
+                    vec3 skinShadow = baseColor.rgb * mix(vec3(0.78), plum, toonSkinShade.w)
+                        + vec3(0.026, 0.019, 0.045);
                     float skinShadeAmt = 1.0 - toonLit;
                     color.rgb = mix(color.rgb, skinShadow, toonSkinMask * skinShadeAmt * 0.88);
                     // subsurface: a warm, saturated band just inside the terminator
                     float band = toonLit * (1.0 - toonLit) * 4.0;
                     float inner = smoothstep(0.0, 0.35, toonLitRaw) * (1.0 - smoothstep(0.35, 0.75, toonLitRaw));
-                    color.rgb += toonSss * baseColor.rgb * (band * 0.5 + inner * 0.22) * toonSkinMask;
+                    color.rgb += toonSss * baseColor.rgb * (band * 0.105 + inner * 0.08) * toonSkinMask;
                     // a soft sheen on skin (cheekbones, shoulders, the bridge of the nose)
                     vec3 Hs = normalize(toonKeyL + viewDirectionW);
                     float ss = pow(max(dot(normalW, Hs), 0.), 22.0);
                     color.rgb += toonSpec * ss * 0.07 * toonSkinMask * toonLit;
                 }
+                #ifdef TOON_CHAR
+                // A sliver of sunlight on the crown and shoulders, with a much softer
+                // return from the ground. Keep the ink edge dark against the sky.
+                float edge = smoothstep(0.37, 0.82, 1.0 - toonNdV);
+                float crown = smoothstep(-0.1, 0.75, dot(normalW, toonSunDir));
+                color.rgb += toonRim * edge * crown * (0.09 + 0.27 * toonShade);
+                color.rgb += vec3(0.085, 0.038, 0.027) * max(-normalW.y, 0.) * (1. - toonLit);
+                #endif
                 // halftone dots printed into the shade, on a 45 degree screen (barely on skin)
                 float toonHt = mix(toonParams.w, min(toonParams.w, toonParams2.y), toonSkinMask);
                 if (toonHt > 0.) {
@@ -387,6 +409,25 @@ export interface ToonOptions {
     sheen?: number;
 }
 
+/**
+ * Remove a cast or a set of props from one scene. Babylon can recursively dispose
+ * every attached material, but another runner can still be wearing those shoes.
+ * Release only materials which lost their last mesh, including the unique textures
+ * on race bibs, flags and podium numbers. Disabled meshes also count as owners.
+ */
+export function disposeModels(roots: readonly TransformNode[]): void {
+    if (!roots.length) return;
+    const scene = roots[0].getScene();
+    const materials = new Set<Material>();
+    for (const root of roots) {
+        if (root instanceof AbstractMesh && root.material) materials.add(root.material);
+        for (const mesh of root.getChildMeshes()) if (mesh.material) materials.add(mesh.material);
+        root.dispose();
+    }
+    for (const mesh of scene.meshes) if (mesh.material) materials.delete(mesh.material);
+    for (const material of materials) material.dispose(false, true);
+}
+
 /** Creates (or reuses) a toon material. Materials with equal options are shared. */
 export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {}): StandardMaterial {
     const key = `${name}|${opts.color?.toHexString() ?? "w"}|${opts.emissive?.toHexString() ?? ""}|${opts.rim ?? ""}|${opts.threshold ?? ""}|${opts.halftone ?? ""}|${opts.character ? 1 : 0}|${opts.alpha ?? 1}|${opts.unlit ? 1 : 0}|${opts.backFaceCulling ?? true}|${opts.sunShade ?? true}|${opts.skin ? 1 : 0}|${opts.gloss ?? 0}|${opts.glossPower ?? 40}|${opts.sheen ?? 0}`;
@@ -424,6 +465,10 @@ export function toonMaterial(scene: Scene, name: string, opts: ToonOptions = {})
         plugin.sheen = opts.sheen ?? 0;
         (mat as any).toon = plugin;
     }
+    // Props such as the medal set are rebuilt after each final.
+    mat.onDisposeObservable.addOnce(() => {
+        if (materialCache.get(key) === mat) materialCache.delete(key);
+    });
     materialCache.set(key, mat);
     return mat;
 }

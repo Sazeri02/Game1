@@ -10,8 +10,9 @@
  */
 import { Color3, Vector3 } from "../engine/babylon";
 import type { Appearance } from "./appearance";
-import { box, bezier, capsule as capsuleGeo, catmullRom, euler, fromTo, Geo, mergeGeometries, mergeVertices, Part, sphere, tangent, torus, type Curve, type PartMaterial } from "./kit";
-import { sculptHead } from "./sculpt/head";
+import { bezier, capsule as capsuleGeo, catmullRom, euler, fromTo, Geo, mergeGeometries, mergeVertices, Part, sphere, tangent, torus, type Curve, type PartMaterial } from "./kit";
+import { sculptHead, type HeadMesh } from "./sculpt/head";
+import { faceLook, portraitFor } from "./portrait";
 import { BODY, JOINT_NAMES, JOINT_PARENT, type FaceNodeName, type JointName } from "./rig";
 
 type ColorFn = (p: Vector3) => Color3;
@@ -24,10 +25,6 @@ function col(hex: string): Color3 {
         return new Color3(k(1), k(2), k(3));
     }
     return Color3.FromHexString(hex);
-}
-
-function shade(hex: string, f: number): Color3 {
-    return col(hex).scale(f);
 }
 
 function lerpColor(a: Color3, b: Color3, t: number): Color3 {
@@ -92,7 +89,8 @@ function smoothstep(x: number, min: number, max: number): number {
 
 /** Welds a geometry to smooth, indexed position + normal and paints vertex colours. */
 function finish(geo: Geo, paint: Paint): Geo {
-    const g = mergeVertices((geo.index ? geo.toNonIndexed() : geo).positionsOnly(), 1e-4).computeVertexNormals();
+    // The round primitives already have exact normals. Only weld custom shells.
+    const g = geo.normals ? geo : mergeVertices(geo.positionsOnly(), 1e-4).computeVertexNormals();
     const fixed = typeof paint === "function" ? null : typeof paint === "string" ? col(paint) : paint;
     return g.paint(fixed ? () => fixed : (paint as ColorFn));
 }
@@ -103,22 +101,36 @@ function finish(geo: Geo, paint: Paint): Geo {
  * vertices.
  */
 function finishCrisp(geo: Geo, paint: ColorFn): Geo {
-    const g = mergeVertices((geo.index ? geo.toNonIndexed() : geo).positionsOnly(), 1e-4).computeVertexNormals().toNonIndexed();
+    const g = mergeVertices(geo.positionsOnly(), 1e-4).computeVertexNormals();
     const p = g.positions;
-    const colors = new Float32Array(p.length);
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const byColour = new Map<number, number>();
     const c = new Vector3();
-    for (let i = 0; i < p.length; i += 9) {
-        const third = 1 / 3;
-        c.set((p[i] + p[i + 3] + p[i + 6]) * third, (p[i + 1] + p[i + 4] + p[i + 7]) * third, (p[i + 2] + p[i + 5] + p[i + 8]) * third);
-        const k = paint(c);
+    const src = g.index!;
+    for (let i = 0; i < src.length; i += 3) {
+        const a = 3 * src[i], b = 3 * src[i + 1], d = 3 * src[i + 2];
+        c.set((p[a] + p[b] + p[d]) / 3, (p[a + 1] + p[b + 1] + p[d + 1]) / 3, (p[a + 2] + p[b + 2] + p[d + 2]) / 3);
+        const colour = paint(c);
+        const rgb = Math.round(colour.r * 255) * 65536 + Math.round(colour.g * 255) * 256 + Math.round(colour.b * 255);
         for (let v = 0; v < 3; v++) {
-            colors[i + v * 3] = k.r;
-            colors[i + v * 3 + 1] = k.g;
-            colors[i + v * 3 + 2] = k.b;
+            // Duplicate vertices at paint boundaries only.
+            const key = src[i + v] * 0x1000000 + rgb;
+            let id = byColour.get(key);
+            if (id === undefined) {
+                id = positions.length / 3;
+                byColour.set(key, id);
+                const j = src[i + v] * 3;
+                positions.push(p[j], p[j + 1], p[j + 2]);
+                normals.push(g.normals![j], g.normals![j + 1], g.normals![j + 2]);
+                colors.push(colour.r, colour.g, colour.b);
+            }
+            indices.push(id);
         }
     }
-    g.colors = colors;
-    return g;
+    return new Geo(new Float32Array(positions), new Uint32Array(indices), new Float32Array(normals), new Float32Array(colors));
 }
 
 /**
@@ -127,15 +139,16 @@ function finishCrisp(geo: Geo, paint: ColorFn): Geo {
  * cel-shaded games use so a face stays clean and lit instead of growing a shadow "beard"
  * under the chin.
  */
-function sculptedHead(R: number, centre: Vector3, skin: string): Geo {
-    const h = sculptHead(R);
+function sculptedHead(h: HeadMesh, R: number, centre: Vector3, skin: string): Geo {
     const n = h.positions.length / 3;
     const pos = new Float32Array(n * 3);
     const nrm = new Float32Array(n * 3);
     const colors = new Float32Array(n * 3);
     const base = col(skin);
-    const blush = mix(skin, "#ee5f5a", 0.42);
-    const nose = mix(skin, "#e07f6a", 0.22);
+    const blush = mix(skin, "#f85042", 0.36);
+    const nose = mix(skin, "#da5642", 0.3);
+    const ear = mix(skin, "#9c352c", 0.58);
+    const shadow = mix(skin, "#562133", 0.36);
     const c = new Color3();
     const lerpTo = (to: Color3, t: number) => {
         c.r += (to.r - c.r) * t;
@@ -154,20 +167,27 @@ function sculptedHead(R: number, centre: Vector3, skin: string): Geo {
         let nz = h.normals[i * 3 + 2];
         // the face: front-facing and below the brow
         const front = Math.max(0, Math.min(1, (z / R - 0.25) / 0.45)) * Math.max(0, Math.min(1, (0.25 - y / R) / 0.4));
-        ny += front * 0.55;
-        nz += front * 0.75;
+        ny += front * 0.4;
+        nz += front * 0.53;
         const nl = Math.hypot(nx, ny, nz);
         nrm[i * 3] = nx / nl;
         nrm[i * 3 + 1] = ny / nl;
         nrm[i * 3 + 2] = nz / nl;
         c.copyFrom(base);
+        // A warm falloff on the temples and beneath the chin unifies the cel cut and key light.
+        const peripheral = smoothstep(Math.abs(x) / R, 0.52, 1) * 0.46 + smoothstep(-y / R, 0.49, 0.9) * 0.72;
+        lerpTo(shadow, Math.min(1, peripheral));
         for (const ch of h.cheeks) {
             const d2 = (x - ch[0]) ** 2 / (0.2 * R) ** 2 + (y - ch[1]) ** 2 / (0.13 * R) ** 2 + (z - ch[2]) ** 2 / (0.2 * R) ** 2;
             const t = Math.exp(-d2 * 1.3);
             if (t > 0.01) lerpTo(blush, t);
         }
-        const dn = Math.hypot(x - h.nose[0], y - h.nose[1], z - h.nose[2]) / (0.13 * R);
-        if (dn < 1) lerpTo(nose, (1 - dn) * (1 - dn));
+        const dn = Math.hypot(x - h.nose[0], y - h.nose[1], z - h.nose[2]) / (0.18 * R);
+        if (dn < 1) lerpTo(nose, (1 - smoothstep(dn, 0.48, 1)) * 0.95);
+        if (Math.abs(x) > 0.94 * R && z > 0) {
+            const d = Math.hypot((Math.abs(x) / R - 1.038) / 0.084, (y / R + 0.131) / 0.149);
+            lerpTo(ear, (1 - smoothstep(d, 0.65, 1.4)) * smoothstep(z / R, 0.05, 0.11));
+        }
         colors[i * 3] = c.r;
         colors[i * 3 + 1] = c.g;
         colors[i * 3 + 2] = c.b;
@@ -181,6 +201,58 @@ function ellipsoid(rx: number, ry: number, rz: number, w = 18, h = 12): Geo {
 
 function capsule(r: number, len: number, radial = 12, cap = 5): Geo {
     return capsuleGeo(r, len, cap, radial);
+}
+
+/** A rounded wire from one measured point to another. Used for bridges and spectacle arms. */
+function wire(a: Vector3, b: Vector3, radius: number, colour: string): Geo {
+    const d = b.subtract(a);
+    const enamel = col(colour);
+    return capsule(radius, d.length(), 8, 2).place(lerpV(a, b, 0.5), fromTo(new Vector3(0, 1, 0), unit(d))).paint(() => enamel);
+}
+
+/** Gasket and enamel trim with a curved, mirrored lens. The reflected sky has two hard glints. */
+const lenses = new Map<string, Geo>();
+function lens(rx: number, ry: number, dark = false): Geo {
+    const key = `${rx},${ry},${dark}`;
+    const cached = lenses.get(key);
+    if (cached) return cached.clone();
+    const gasket = torus(rx, dark ? 0.006 : 0.0105, 7, 28).scale(1, ry / rx, 1);
+    const trim = torus(rx - 0.006, 0.0038, 5, 28).scale(1, ry / rx, 1).translate(0, 0, 0.009);
+    const sky = col(dark ? "#6a6288" : "#73e2ec");
+    const ground = col(dark ? "#21152b" : "#185491");
+    const mirror = ellipsoid(rx - 0.003, ry - 0.003, 0.012, 22, 12).translate(0, 0, 0.008);
+    mirror.paint((p) => lerpColor(ground, sky, smoothstep((p.y - p.x * 0.18) / ry, -0.15, 0.68)));
+    const glint = ellipsoid(rx * 0.31, ry * 0.11, 0.0025, 10, 5).place([-rx * 0.22, ry * 0.4, 0.019], [0, 0, 0.53]);
+    const fleck = ellipsoid(0.004, 0.004, 0.0015, 8, 5).translate(rx * 0.45, -ry * 0.39, 0.0185);
+    const shape = mergeGeometries([
+        finish(gasket, "#20172f"), finish(trim, dark ? "#ebaf55" : "#3f4890"), mirror,
+        finish(glint, "#fff9ec"), finish(fleck, "#e5ffff"),
+    ]);
+    lenses.set(key, shape);
+    return shape.clone();
+}
+
+/** The elastic terminates at the rim, leaving the glass clear both on the forehead and in use. */
+function goggleStrap(centre: Vector3, radius: number, up: boolean): Geo {
+    const pos: number[] = [];
+    const idx: number[] = [];
+    const steps = 48;
+    const a0 = up ? 0.55 : 0.59;
+    for (let i = 0; i <= steps; i++) {
+        const a = a0 + (Math.PI * 2 - a0 * 2) * i / steps;
+        const c = Math.cos(a);
+        const h = up ? 0.098 + 0.055 * c : 0.028 - 0.030 * c;
+        // A thick cap bulges at the sides, but a lowered lens always sits on the face.
+        const r = up ? radius : 0.267 + (radius - 0.267) * smoothstep(1 - c, 0.17, 0.78);
+        for (const y of [h - 0.011, h + 0.011]) {
+            const radial = Math.sqrt(r * r - y * y);
+            const ears = (up ? 0 : Math.max(0, 0.268 - r)) * Math.exp(-c * c * 14);
+            pos.push(centre.x + Math.sin(a) * (radial + ears), centre.y + y, centre.z + c * radial - 0.004);
+        }
+        const v = 2 * i;
+        if (i < steps) idx.push(v, v + 2, v + 1, v + 2, v + 3, v + 1);
+    }
+    return finish(Geo.from(pos, idx), "#211e37");
 }
 
 /** Flips triangles so their normals point away from `center` (for star-shaped custom shells). */
@@ -313,9 +385,10 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
     // ---------------- head ----------------
     const R = BODY.headRadius;
-    const HC = new Vector3(0, BODY.headCenter, 0.015);
+    const HC = new Vector3(0, BODY.headCenter + 0.007, 0.015);
     // the sculpted head is its own (skin) mesh; hair and headwear are merged into another
-    const headSkin = sculptedHead(R, HC, skin);
+    const headShape = sculptHead(R, portraitFor(app).shape);
+    const headSkin = sculptedHead(headShape, R, HC, skin);
     const headParts: Geo[] = [];
     // headbands and laurels: off in the pool, under a swim cap
     const headwear: Geo[] = [];
@@ -325,18 +398,19 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     // each lock swells off the scalp and thins to a point, its underside a shade darker, so
     // the silhouette reads as cut hair (fringes, feathered sides, spikes, ringlets) in print.
     const hair = app.hair;
-    const hairDark = shade(hair, 0.8);
-    const hairPaint: ColorFn = (p) => (p.y < HC.y - 0.02 ? hairDark : col(hair));
+    const hairDark = mix(hair, "#160e23", 0.44);
+    const hairTop = mix(hair, "#ffac69", 0.055);
+    const hairPaint: ColorFn = (p) => lerpColor(hairDark, hairTop, smoothstep(p.y - HC.y, -0.12, 0.23));
     const hr = R * 1.06;
     let tailGeo: Geo | null = null;
     let tailAnchor = new Vector3(0, HC.y + 0.12, HC.z - R * 0.95);
 
     const addHair = (g: Geo) => headParts.push(finish(g, hairPaint));
     // the sculpted head is fuller than a sphere low at the back: caps hug its real surface
-    const headShape = sculptHead(R);
     const scalp = (t: number, p: number) => headShape.surface([Math.sin(t) * Math.sin(p), Math.cos(t), Math.sin(t) * Math.cos(p)]);
     const cap = (front: number, side: number, back: number, radFn: (t: number, p: number) => number = () => hr) => {
-        const rad = (t: number, p: number) => Math.max(radFn(t, p), scalp(t, p) + 0.014);
+        // Cut the short styles just above the ear so the sculpted lobes come through cleanly.
+        const rad = (t: number, p: number) => Math.max(radFn(t, p), Math.min(scalp(t, p), R * 1.02) + 0.01);
         const g = hairShell(
             (phi) => {
                 // angle away from the face, 0..2 (front -> side -> back)
@@ -344,7 +418,8 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 a = Math.min(2, a);
                 const sm = (t: number) => t * t * (3 - 2 * t);
                 // the nape hairline runs level across the back, dropping just behind the ears
-                return (a < 1 ? front + (side - front) * sm(a) : side + (back - side) * sm(Math.min(1, (a - 1) * 1.9))) + fringe(phi);
+                const cut = side < 1.7 ? 1.36 : side;
+                return a < 1 ? front + (cut - front) * sm(a) : cut + (back - cut) * sm(Math.min(1, (a - 1) * 1.9));
             },
             rad,
             96,
@@ -353,21 +428,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         g.place(HC.add(new Vector3(0, 0.004, -0.004)));
         addHair(g);
     };
-    // Fringe: lowers the hairline over the forehead with soft scallops (no separate blobs)
-    let fringeDepth = 0;
-    let fringeCount = 7;
-    let fringeSkew = 0;
-    const fringe = (phi: number) => {
-        if (fringeDepth <= 0) return 0;
-        const c = Math.cos(phi);
-        if (c <= 0) return 0;
-        const w = Math.pow(c, 1.5);
-        const scallop = 0.55 + 0.45 * Math.cos((phi + fringeSkew * Math.sin(phi)) * fringeCount);
-        return fringeDepth * w * scallop;
-    };
     /** Unit direction from the head centre: theta from the crown, phi round from the face (+X = left). */
     const sph = (theta: number, phi: number) => new Vector3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi));
-    const lockColor = col(hair);
+    const lockColor = mix(hair, "#ffc284", 0.1);
     /**
      * A tapered lock along `curve`: an elliptical section `width` wide (across the scalp) and
      * `thick` deep, swelling a little after the root and closing to a point at the tip. `out(p)`
@@ -380,14 +443,14 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         const T = new Vector3();
         const W = new Vector3();
         const N = new Vector3();
-        for (let i = 0; i <= segs; i++) {
+        for (let i = 0; i < segs; i++) {
             const t = i / segs;
             const c = curve.point(t);
             tangent(curve, t, T);
             if (widthAxis) unit(addScaled(W.copyFrom(widthAxis), T, -dot(T, widthAxis)));
             else unit(crossInto(W, T, out(c)));
             unit(crossInto(N, W, T));
-            const taper = (1 - Math.pow(t, 1.7)) * (0.78 + 0.32 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5));
+            const taper = Math.pow(1 - Math.pow(t, 2.4), 1.14) * (0.76 + 0.36 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5));
             const hw = (width / 2) * taper;
             const ht = (thick / 2) * taper;
             for (let k = 0; k < radial; k++) {
@@ -399,23 +462,36 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 const py = c.y + W.y * hw * ca + N.y * ht * sa;
                 const pz = c.z + W.z * hw * ca + N.z * ht * sa;
                 positions.push(px, py, pz);
-                const cc = sa < -0.2 ? dark : lockColor;
+                const cc = lerpColor(dark, lockColor, (0.7 + 0.3 * Math.sin(t * 2.8)) * (0.18 + 0.82 * smoothstep(sa, -0.32, 1)));
                 colors.push(cc.r, cc.g, cc.b);
             }
         }
+        // A single vertex at the tip and one at the root. Closing the section prevents
+        // visible holes when a long or tightly curled lock lifts above its neighbours.
+        const tip = curve.point(1);
+        const root = curve.point(0);
+        const end = segs * radial;
+        positions.push(tip.x, tip.y, tip.z, root.x, root.y, root.z);
+        colors.push(lockColor.r, lockColor.g, lockColor.b, dark.r, dark.g, dark.b);
         for (let i = 0; i < segs; i++) {
             for (let k = 0; k < radial; k++) {
                 const a = i * radial + k;
                 const b = i * radial + ((k + 1) % radial);
-                const c2 = a + radial;
-                const d = b + radial;
-                indices.push(a, c2, b, b, c2, d);
+                if (i === 0) indices.push(end + 1, a, b);
+                if (i === segs - 1) indices.push(a, end, b);
+                else indices.push(a, a + radial, b, b, a + radial, b + radial);
             }
         }
-        // the tip ring collapses to a point: weld it so the normals there stay smooth
-        return mergeVertices(Geo.from(positions, indices, colors).computeVertexNormals(), 1e-5).computeVertexNormals();
+        return Geo.from(positions, indices, colors).computeVertexNormals();
     };
     const outFromHead = (p: Vector3) => unit(p.subtract(HC));
+    // Art-directed waves in head-radius units. These keep a broad, smooth section through
+    // the crest, even where a tuft reverses direction and its tangent points off the scalp.
+    type Point = [number, number, number];
+    const wave = (points: Point[], width: number, thick: number, axis?: Point) => {
+        const path = catmullRom(points.map(([x, y, z]) => new Vector3(R * x, R * y, R * z).addInPlace(HC)));
+        headParts.push(taperedLock(path, width * R, thick * R, outFromHead, axis ? new Vector3(...axis) : undefined, 14, 10));
+    };
     /** A lock lying on the head from direction d0 to d1 (radii r0 -> r1), tip lifting by `lift`. */
     const surfaceLock = (d0: Vector3, d1: Vector3, width: number, thick: number, r0 = hr * 0.97, r1 = hr * 1.03, lift = 0.0) => {
         d0 = unit(d0.clone());
@@ -472,165 +548,163 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 return unit(d);
             }, undefined, 12, 8);
         });
-        tailGeo = mergeGeometries(geos.map((g) => g.toNonIndexed()));
+        tailGeo = mergeGeometries(geos);
+    };
+
+    const hasBand = app.accessory === "headband" || app.accessory === "sweatbands";
+    const templeLocks = (length: number, sweep = 0) => {
+        for (const side of [-1, 1]) {
+            const phi = side * 1.17;
+            surfaceLock(sph(0.95, phi - sweep), sph(length, phi), 0.069, 0.04, hr * 0.95, hr * 0.992);
+            surfaceLock(sph(0.86, phi + side * 0.18), sph(length - 0.15, phi + side * 0.115), 0.062, 0.042, hr * 0.97, hr);
+        }
     };
 
     switch (app.hairStyle) {
         case "crop": {
-            // short back and sides, a soft side-swept fringe
-            cap(0.95, 1.55, 2.5);
-            fringeLocks(7, 1.5, 0.42, 0.8, 0.075, 0.22);
-            layers(
-                [
-                    [0.95, 0.42, 0.006],
-                    [1.32, 0.42, 0.004],
-                ],
-                1.0,
-                Math.PI * 2 - 1.0,
-                10,
-                0.07,
-                0.022
-            );
+            // Part on the right. The fringe sweeps across the forehead in one big comma.
+            cap(1.02, 1.46, 2.31);
+            wave([[-0.68, 0.52, 0.38], [-0.41, 0.78, 0.68], [0.23, 0.79, 0.78], [0.69, 0.54, 0.74], [0.79, 0.28, 0.6]], 0.5, 0.28);
+            wave([[-0.59, 0.5, 0.48], [-0.36, 0.64, 0.85], [0.1, 0.55, 0.96], [0.49, 0.41, 0.94]], 0.3, 0.2);
+            wave([[-0.52, 0.52, 0.44], [-0.81, 0.58, 0.45], [-0.96, 0.37, 0.38], [-0.96, 0.15, 0.36]], 0.33, 0.16);
+            wave([[-0.4, 0.7, 0.33], [-0.05, 1.02, 0.43], [0.5, 1.04, 0.26], [0.77, 0.83, -0.09]], 0.52, 0.24);
+            templeLocks(1.68);
+            layers([[1.06, 0.55, 0.005], [1.53, 0.58, 0.002]], 1.93, Math.PI * 2 - 1.93, 7, 0.102, 0.04);
             break;
         }
         case "spiky": {
-            cap(0.94, 1.5, 2.42);
-            // broad, flat locks all raked back over the crown, so the profile reads as combed hair
-            // with a sharp back edge (not a ring of thorns); the fringe kicks up off the brow
-            const spikes: [number, number, number, number, number][] = [
-                // theta, phi, length, width, lift (how much the tip rises off the head)
-                [0.62, -0.42, 0.16, 0.12, 0.5],
-                [0.6, 0.0, 0.19, 0.13, 0.55],
-                [0.62, 0.42, 0.16, 0.12, 0.5],
-                [0.3, -0.9, 0.2, 0.13, 0.35],
-                [0.22, 0.0, 0.22, 0.14, 0.4],
-                [0.3, 0.9, 0.2, 0.13, 0.35],
-                [0.55, -1.7, 0.18, 0.12, 0.2],
-                [0.55, 1.7, 0.18, 0.12, 0.2],
-                [0.5, -2.5, 0.17, 0.12, 0.25],
-                [0.5, 2.5, 0.17, 0.12, 0.25],
-                [0.55, Math.PI, 0.17, 0.12, 0.3],
-                [1.0, -1.5, 0.13, 0.1, 0.05],
-                [1.0, 1.5, 0.13, 0.1, 0.05],
-                [1.05, -2.4, 0.13, 0.1, 0.1],
-                [1.05, 2.4, 0.13, 0.1, 0.1],
-            ];
-            for (const [theta, phi, len, width, lift] of spikes) {
-                const d0 = sph(theta, phi);
-                // mostly backwards, a little up (more at the crown), following the side of the head
-                const sweep = d0.scale(0.45).addInPlace(new Vector3(0, lift, -0.85));
-                freeLock(d0, sweep, len, width, width * 0.42, 0.2, hr * 0.9);
+            // A windblown quiff. Three distinct peaks at any viewing angle, with a lower
+            // counter-sweep at the far temple and a small stray lock over the hairband.
+            cap(1.04, 1.49, 2.38);
+            wave([[-0.44, 0.56, 0.36], [-0.45, 1.01, 0.27], [-0.24, 1.34, 0.03], [-0.49, 1.49, -0.37]], 0.72, 0.46, [-1, 0, 0]);
+            wave([[0.03, 0.55, 0.41], [0.25, 1.04, 0.33], [0.64, 1.24, 0.01], [0.92, 1.32, -0.49]], 0.76, 0.48, [-1, 0, 0]);
+            wave([[-0.58, 0.49, 0.28], [-0.86, 0.69, 0.24], [-0.96, 0.89, -0.05], [-1.1, 0.87, -0.4]], 0.57, 0.33);
+            wave([[0.61, 0.48, 0.3], [0.89, 0.61, 0.22], [1.08, 0.74, -0.07], [1.12, 0.61, -0.51]], 0.51, 0.34);
+            wave([[-0.59, 0.53, 0.42], [-0.35, 0.87, 0.71], [0.05, 1.14, 0.64], [0.39, 1.36, 0.43], [0.51, 1.52, 0.18]], 0.74, 0.45);
+            wave([[0.02, 0.5, 0.44], [0.26, 0.76, 0.78], [0.74, 0.86, 0.55], [1.04, 1.08, 0.22]], 0.48, 0.33);
+            wave([[-0.36, 0.54, 0.43], [-0.66, 0.67, 0.59], [-0.79, 0.6, 0.65], [-0.67, 0.27, 0.87]], 0.32, 0.21);
+            for (const side of [-1, 1]) {
+                wave([[0.32 * side, 0.62, -0.4], [0.5 * side, 0.87, -0.56], [0.44 * side, 0.85, -0.92], [0.3 * side, 0.61, -1.12]], 0.68, 0.39);
             }
+            templeLocks(1.7, 0.12);
+            layers([[1.08, 0.61, 0.017], [1.55, 0.7, 0.012]], 1.83, Math.PI * 2 - 1.83, 7, 0.114, 0.046);
             break;
         }
         case "ponytail": {
-            // pulled back off the face: combed locks run from the hairline to the tie
-            cap(0.98, 1.55, 2.45);
-            tailAnchor = new Vector3(0, HC.y + 0.1, HC.z - R * 1.0);
+            // A high, tied cascade. The whole fan follows the spring, including the flipped ends.
+            cap(1.07, 1.48, 2.36);
+            tailAnchor = new Vector3(0, HC.y + 0.201, HC.z - 0.164);
             const tie = unit(tailAnchor.subtract(HC));
             for (let i = 0; i < 9; i++) {
-                const phi = -1.25 + (i / 8) * 2.5;
-                surfaceLock(sph(0.92, phi), lerpV(tie, sph(0.9, phi), 0.12), 0.09, 0.022, hr * 0.99, hr * 1.0, 0);
+                const phi = -1.48 + (i / 8) * 2.96;
+                surfaceLock(sph(1.03, phi), lerpV(tie, sph(0.9, phi), 0.09), 0.106, 0.047, hr * 0.93, hr * 1.06);
             }
-            tailBundle(
-                [
-                    { x: 0, z: -0.02, len: 0.34, width: 0.085, thick: 0.06, swing: 0 },
-                    { x: 0.03, z: 0.0, len: 0.3, width: 0.07, thick: 0.05, swing: 0.03 },
-                    { x: -0.03, z: 0.0, len: 0.31, width: 0.07, thick: 0.05, swing: -0.03 },
-                    { x: 0.015, z: -0.04, len: 0.27, width: 0.065, thick: 0.045, swing: 0.015 },
-                    { x: -0.015, z: -0.04, len: 0.28, width: 0.065, thick: 0.045, swing: -0.02 },
-                ],
-                new Vector3(0, -0.12, -0.05)
-            );
-            // hair tie
-            headParts.push(finish(torus(0.045, 0.016, 6, 12).place(tailAnchor.add(new Vector3(0, 0, -0.015)), [0.5, 0, 0]), app.accessoryColor));
+            wave([[-0.48, 0.58, 0.35], [-0.07, 0.76, 0.72], [0.51, 0.66, 0.74], [0.84, 0.21, 0.6]], 0.4, 0.26);
+            templeLocks(1.86, 0.18);
+            const cascade: Geo[] = [];
+            for (let i = -2; i <= 2; i++) {
+                const lateral = i * 0.038;
+                const lift = 0.035 * Math.abs(i);
+                const path = catmullRom([
+                    new Vector3(lateral * 0.25, -0.013, 0.015),
+                    new Vector3(lateral * 0.55, 0.048 - lift * 0.36, -0.075),
+                    new Vector3(lateral + 0.025, 0.028 - lift, -0.157),
+                    new Vector3(lateral * 1.16 + 0.046, -0.14, -0.241 + lift),
+                    new Vector3(lateral + 0.027, -0.305 - lift * 0.62, -0.23 + lift),
+                    new Vector3(lateral + 0.067, -0.342 - lift * 0.65, -0.284 + lift * 0.8),
+                ]);
+                cascade.push(taperedLock(path, 0.125, 0.103, outFromHead, new Vector3(-1, 0, 0), 21, 10));
+            }
+            tailGeo = mergeGeometries(cascade);
+            for (const [d, color] of [[0.01, app.accessoryColor], [0.032, "#ffc24a"]] as const) {
+                const ring = torus(0.063, 0.015, 7, 20).place(tailAnchor.add(tie.scale(d)), fromTo(new Vector3(0, 0, 1), tie));
+                headParts.push(finish(ring, color));
+            }
             break;
         }
         case "bob": {
-            // jaw-length, straight fringe, the ends turning under all round
-            cap(1.02, 2.0, 2.5, (t) => hr * (1 + 0.08 * smoothstep(t, 1.2, 2.0)));
-            fringeLocks(8, 1.7, 0.4, 0.88, 0.07, 0.0, 0.006);
-            for (let i = 0; i < 16; i++) {
-                const phi = 1.05 + (i / 15) * (Math.PI * 2 - 2.1);
-                const d0 = sph(1.45, phi);
-                const d1 = sph(2.18, phi);
-                surfaceLock(d0, d1, 0.1, 0.04, hr * 1.05, hr * 1.0, -0.02);
+            // Jaw-length pageboy with two large curving panels turning back under the chin.
+            cap(1.03, 2.14, 2.49, (t) => hr * (1 + 0.132 * smoothstep(t, 0.72, 1.67)));
+            fringeLocks(6, 1.6, 0.42, 1.09, 0.095, -0.08, 0.002);
+            for (const side of [-1, 1]) {
+                for (let i = 0; i < 4; i++) {
+                    const phi = (1.1 + i * 0.35) * side;
+                    const x = Math.sin(phi);
+                    const z = Math.cos(phi);
+                    wave([[x * 0.35, 0.64, z * 0.35], [x * 0.72, 0.73, z * 0.72], [x * 1.14, -0.07, z * 1.14], [x * 1.1, -0.49, z * 1.1], [x * 0.77, -0.64, z * 0.99]], 0.63, 0.23);
+                }
             }
+            layers([[1.37, 0.97, -0.008]], 2.24, 4.04, 6, 0.143, 0.076);
             break;
         }
         case "afro": {
-            const bump = (t: number, p: number) => R * 1.36 * (1 + 0.045 * Math.sin(p * 9) * Math.sin(t * 7));
-            const g = hairShell((phi) => 1.12 + 1.32 * backness(phi) ** 1.5, bump, 48, 22, R * 0.98);
-            g.place(HC.add(new Vector3(0, 0.05, -0.04)));
-            addHair(g);
-            // a cloud silhouette: soft puffs round the outline
-            const C2 = HC.add(new Vector3(0, 0.05, -0.04));
-            for (let i = 0; i < 22; i++) {
-                const phi = (i / 22) * Math.PI * 2;
-                const theta = 0.5 + 0.55 * ((i * 5) % 3) * 0.5 + 0.4 * backness(phi);
-                if (Math.cos(phi) > 0.55 && theta > 0.7) continue;
-                const d = sph(theta, phi);
-                const r = 0.045 + 0.01 * ((i * 7) % 3);
-                addHair(ellipsoid(r, r * 0.9, r, 10, 8).place(d.scaleInPlace(R * 1.27).addInPlace(C2)));
+            // A continuous rounded silhouette under staggered, overlapping clouds of curls.
+            cap(1.11, 1.39, 2.37);
+            const bump = (t: number, p: number) => R * 1.31 * (1 + 0.035 * Math.sin(p * 9) * Math.sin(t * 7));
+            const shell = hairShell((phi) => 1.32 + 1.15 * backness(phi) ** 1.5, bump, 60, 24, R * 0.93);
+            const centre = HC.add(new Vector3(0, 0.036, -0.026));
+            addHair(shell.place(centre));
+            for (const [row, count] of [[0.24, 5], [0.66, 10], [1.03, 13], [1.36, 14]]) {
+                for (let i = 0; i < count; i++) {
+                    const phi = (i + row * 1.67) * Math.PI * 2 / count;
+                    const theta = row + backness(phi) * row * 0.54 + 0.075 * Math.sin(5 * i);
+                    if (Math.cos(phi) > 0.47 && theta > 1.17) continue;
+                    const radius = (0.057 + 0.009 * Math.sin(i * 29 + row * 40)) * (row > 1.32 ? 0.88 : 1);
+                    const p = sph(theta, phi).scaleInPlace(R * 1.19).addInPlace(centre);
+                    addHair(ellipsoid(radius, radius, radius, 10, 8).place(p));
+                }
             }
+            templeLocks(1.73);
             break;
         }
         case "buns": {
-            cap(0.98, 1.55, 2.48);
-            fringeLocks(5, 1.0, 0.45, 0.78, 0.06, -0.15);
+            cap(1.11, 1.5, 2.41);
+            templeLocks(1.8);
+            wave([[0.47, 0.62, 0.39], [0.15, 0.7, 0.82], [-0.23, 0.54, 0.94], [-0.56, 0.54, 0.82], [-0.69, 0.63, 0.53]], 0.32, 0.19);
             for (const side of [1, -1]) {
-                const c = new Vector3(side * 0.15, HC.y + 0.2, HC.z - 0.05);
-                addHair(ellipsoid(0.072, 0.072, 0.072, 14, 10).place(c));
-                // the wrapped coil round the bun
+                const c = new Vector3(side * 0.205, HC.y + 0.22, HC.z - 0.038);
                 const dir = unit(c.subtract(HC));
-                const coil = torus(0.062, 0.03, 8, 20).rotate(fromTo(new Vector3(0, 0, 1), dir));
-                coil.translate(c.x - dir.x * 0.012, c.y - dir.y * 0.012, c.z - dir.z * 0.012);
-                addHair(coil);
-                // combed up into the bun
-                for (let i = 0; i < 4; i++) {
-                    const phi = side * (0.9 + i * 0.45);
-                    surfaceLock(sph(1.3, phi), lerpV(dir, sph(1.3, phi), 0.25), 0.08, 0.02, hr * 0.99, hr * 1.0, 0);
+                addHair(ellipsoid(0.111, 0.116, 0.112, 20, 14).place(c));
+                // Spiral coils, a sun-gold scrunchie and two clipped wisps at the temples.
+                for (let i = 0; i < 3; i++) {
+                    const coil = torus(0.079 - (i === 1 ? 0 : 0.014), 0.04, 8, 22);
+                    const axis = unit(dir.add(new Vector3(0.24 * side, -0.1, -0.35)));
+                    addHair(coil.place(c.add(axis.scale((i - 1) * 0.05)), fromTo(new Vector3(0, 0, 1), axis)));
+                }
+                headParts.push(finish(torus(0.101, 0.014, 7, 24).place(c.subtract(dir.scale(0.056)), fromTo(new Vector3(0, 0, 1), dir)), "#ffc845"));
+                for (let i = 0; i < 5; i++) {
+                    const phi = side * (0.75 + i * 0.45);
+                    surfaceLock(sph(1.34, phi), lerpV(dir, sph(1.3, phi), 0.18), 0.12, 0.045, hr * 0.955, hr * 1.04);
                 }
             }
             break;
         }
         case "mohawk": {
-            // clipped sides, a crest of tall locks raked back
-            const stubble = mix(hair, app.skin, 0.45);
+            // A blunt, close fade beneath a fan of tall swept points.
             const sides = hairShell(
-                (phi) => {
-                    let a = Math.abs(((phi + Math.PI) % (Math.PI * 2)) - Math.PI) / (Math.PI / 2);
-                    a = Math.min(2, a);
-                    return a < 1 ? 0.85 + 0.75 * a * a : 1.6 + 0.8 * (a - 1);
-                },
-                () => R * 1.012,
-                72,
-                14
+                (phi) => 1.02 + 0.29 * smoothstep(backness(phi), 0, 0.5) + 0.91 * smoothstep(backness(phi), 0.5, 0.88),
+                (t, p) => Math.min(scalp(t, p), R * 1.01) + 0.008, 68, 18
             );
-            sides.place(HC.clone());
-            headParts.push(finish(sides, stubble));
-            for (let i = 0; i < 7; i++) {
-                const theta = -0.55 + i * 0.36;
+            const stubble = mix(hair, app.skin, 0.55);
+            headParts.push(finish(sides.place(HC), (p) => lerpColor(stubble, col(hair), smoothstep(p.y - HC.y, 0.06, 0.195))));
+            for (let i = 0; i < 9; i++) {
+                const theta = -1.46 + i * 0.285;
                 const d0 = unit(new Vector3(0, Math.cos(theta), Math.sin(theta)));
-                const len = 0.12 + Math.sin((i / 6) * Math.PI) * 0.07;
-                const sweep = d0.scale(0.75).addInPlace(new Vector3(0, 0.25, -0.55));
-                freeLock(d0, sweep, len, 0.11, 0.045, 0.15, R * 0.96, new Vector3(0, 0, 1));
+                const len = 0.077 + Math.sin((i / 8) * Math.PI) * 0.095;
+                const sweep = d0.scale(0.82).addInPlace(new Vector3(Math.sin(i * 2.8) * 0.16, 0.34, -0.6));
+                freeLock(d0, sweep, len, 0.143, 0.102, 0.19, R * 0.9, new Vector3(-1, 0, 0));
             }
+            wave([[-0.14, 0.56, 0.45], [-0.15, 0.96, 0.71], [0.04, 1.22, 0.72], [0.07, 1.41, 0.53]], 0.41, 0.32, [-1, 0, 0]);
             break;
         }
         case "long": {
-            // centre parting, locks framing the face, the length down the back on the spring tail
-            cap(1.0, 1.8, 2.4);
-            for (const side of [1, -1]) {
-                for (let i = 0; i < 4; i++) {
-                    const phi = side * (0.08 + i * 0.22);
-                    surfaceLock(sph(0.25, side * 0.1), sph(1.05 + i * 0.12, phi + side * 0.35), 0.08, 0.026, hr * 0.98, hr * 1.04, 0.01);
-                }
-                // locks falling past the ears
-                for (let i = 0; i < 3; i++) {
-                    const d0 = sph(1.25 + i * 0.12, side * (1.25 + i * 0.25));
-                    freeLock(d0, new Vector3(side * 0.12, -1, -0.08 - i * 0.08), 0.2 - i * 0.02, 0.09, 0.04, 0.1, hr * 0.98);
-                }
+            // Centre part, windswept curtains and flipped ends framing the cheeks.
+            cap(0.98, 1.82, 2.45);
+            for (const side of [-1, 1]) {
+                wave([[0.03 * side, 0.64, 0.39], [0.42 * side, 0.82, 0.64], [0.84 * side, 0.51, 0.64], [1.01 * side, -0.22, 0.48], [1.18 * side, -0.66, 0.34], [0.96 * side, -0.93, 0.1]], 0.59, 0.41);
+                wave([[0.13 * side, 0.6, 0.48], [0.56 * side, 0.88, 0.29], [1.07 * side, 0.31, 0.08], [1.09 * side, -0.51, -0.03], [1.24 * side, -0.85, -0.35], [0.94 * side, -1.2, -0.44]], 0.64, 0.42);
+                wave([[0.08 * side, 0.68, 0.34], [0.64 * side, 0.63, -0.48], [1.0 * side, -0.12, -0.53], [0.82 * side, -0.69, -0.74], [1.04 * side, -1.18, -0.92]], 0.72, 0.43);
+                surfaceLock(sph(0.47, side * 0.08), sph(1.3, side * 0.97), 0.089, 0.051, hr * 0.97, hr * 1.1, 0.016);
             }
             tailAnchor = new Vector3(0, HC.y + 0.02, HC.z - R * 0.72);
             tailBundle(
@@ -640,14 +714,15 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             break;
         }
         case "curly": {
-            cap(0.95, 1.55, 2.5);
+            cap(1.08, 1.43, 2.4, (t, p) => hr * (1.05 + 0.047 * Math.cos(p * 11) * Math.sin(t * 8)));
+            templeLocks(1.72);
             // ringlets: little helical locks all over, tighter at the front
-            for (let i = 0; i < 26; i++) {
-                const phi = (i / 26) * Math.PI * 2 * 3.1;
-                const theta = 0.22 + (i / 26) * 1.45;
+            for (let i = 0; i < 43; i++) {
+                const phi = i * 2.39996;
+                const theta = 0.11 + Math.sqrt(i / 43) * 1.66;
                 const d = sph(theta, phi);
-                if (d.z > 0.55 && d.y < 0.72) continue;
-                const base = d.scale(hr * 0.98).addInPlace(HC);
+                if (d.z > 0.38 && d.y < 0.5) continue;
+                const base = d.scale(hr * 1.035).addInPlace(HC);
                 const down = unit(downAt(theta, phi));
                 const side = unit(crossInto(new Vector3(), down, d));
                 const pts: Vector3[] = [];
@@ -655,10 +730,11 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                     const u = k / 8;
                     const a = u * Math.PI * 1.7 + i;
                     const p = addScaled(base.clone(), down, u * 0.06);
-                    addScaled(p, d, 0.024 + Math.sin(a) * 0.02);
+                    addScaled(p, d, 0.025 + Math.sin(a) * 0.025);
                     pts.push(addScaled(p, side, Math.cos(a) * 0.02));
                 }
-                headParts.push(taperedLock(catmullRom(pts), 0.058, 0.046, outFromHead, undefined, 14, 8));
+                addHair(ellipsoid(0.037, 0.037, 0.037, 8, 6).place(addScaled(base.clone(), down, 0.027)));
+                headParts.push(taperedLock(catmullRom(pts), 0.077, 0.064, outFromHead, down, 12, 8));
             }
             break;
         }
@@ -689,15 +765,41 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             }
         }
     }
-    if (app.accessory === "headband" || app.accessory === "sweatbands") {
-        // across the forehead above the brows (never over the eyes), riding up at the back
-        const shell = app.hairStyle === "afro" ? R * 1.3 : hr * 1.0;
-        const dy = 0.1;
-        const r = Math.sqrt(shell * shell - dy * dy) + 0.01;
-        const g = torus(r, 0.024, 8, 40).place([0, HC.y + dy, HC.z - 0.012], [Math.PI / 2 + 0.1, 0, 0]);
-        headwear.push(finish(g, app.accessoryColor));
+    if (hasBand) {
+        // Ribbed terry band. Each adjacent ribbon shares a contour but has its own colour
+        // vertices, keeping the stripes crisp right around the head. Edges turn into the hair.
+        const scale = app.hairStyle === "afro" ? 1.39 : app.hairStyle === "curly" ? 1.22 : app.hairStyle === "bald" ? 1.02 : 1.12;
+        const main = app.accessoryColor;
+        const stripe = sameColor(col(main), col(app.top)) ? app.topAccent : app.top;
+        const highlight = sameColor(col(main), col(app.topAccent)) ? "#fff4da" : app.topAccent;
+        const bands: [number, number, string][] = [
+            [-0.034, -0.032, main], [-0.032, -0.022, main], [-0.022, -0.014, stripe], [-0.014, -0.008, main],
+            [-0.008, 0.008, highlight], [0.008, 0.014, main], [0.014, 0.022, stripe], [0.022, 0.032, main], [0.032, 0.034, main],
+        ];
+        const size = 64;
+        const positions: number[] = [];
+        const colors: number[] = [];
+        const indices: number[] = [];
+        for (const [y0, y1, hex] of bands) {
+            const color = col(hex);
+            const base = positions.length / 3;
+            for (let k = 0; k < size; k++) {
+                const a = k * Math.PI * 2 / size;
+                for (const dy of [y0, y1]) {
+                    const y = 0.082 + 0.048 * Math.cos(a) + 0.003 * Math.sin(a * 2) + dy;
+                    const inset = Math.abs(dy) > 0.033 ? 0.038 : 0;
+                    const radius = Math.sqrt((R * scale) ** 2 - y * y) + 0.006 - 0.007 * (dy / 0.032) ** 4 - inset;
+                    positions.push(HC.x + Math.sin(a) * radius, HC.y + y, HC.z + Math.cos(a) * radius);
+                    colors.push(color.r, color.g, color.b);
+                }
+                const v = base + k * 2;
+                const next = base + ((k + 1) % size) * 2;
+                indices.push(v, next, v + 1, next, next + 1, v + 1);
+            }
+        }
+        headwear.push(Geo.from(positions, indices, colors).computeVertexNormals());
     }
-    if (headwear.length) joints.head.add(bodyPart("headwearMesh", mergeGeometries(headwear.map((g) => g.toNonIndexed()))));
+    if (headwear.length) joints.head.add(bodyPart("headwearMesh", mergeGeometries(headwear)));
 
     // ---------------- swim kit: a fitted cap (hair tucked in) and goggles pushed up on it ----------------
     {
@@ -723,15 +825,16 @@ export function buildChibi(app: Appearance): BuiltCharacter {
                 return a < 1 ? 0.86 + (1.55 - 0.86) * sm(a) : 1.55 + (2.3 - 1.55) * sm(Math.min(1, (a - 1) * 1.9));
             },
             (t, p) => Math.max(capR(t, p), scalp(t, p) + 0.012),
-            72,
-            16,
+            96,
+            18,
             big ? R * 1.0 : undefined
         );
         g.place(HC.add(new Vector3(0, big ? 0.012 : 0.004, -0.006)));
         const capGeo = finishCrisp(g, (p) => {
-            const x = p.x - HC.x;
-            // a racing stripe front to back over the crown
-            if (Math.abs(x) < 0.03 && p.y > HC.y + 0.02) return capStripe;
+            // Snap the racing stripes to the meridians of the cap so the edges stay clean.
+            const a = Math.atan2(Math.abs(p.x - HC.x), Math.abs(p.z - HC.z + 0.006));
+            if (a < 0.131) return capStripe;
+            if (a < 0.1964) return col("#fff4da");
             return capColor;
         });
         const swimCap = bodyPart("swimCap", capGeo);
@@ -740,36 +843,23 @@ export function buildChibi(app: Appearance): BuiltCharacter {
 
         // goggles resting on the forehead of the cap, strap round the cap
         const gParts: Geo[] = [];
-        const lensTint = "#3a8fc4";
-        const frame = "#2a2440";
-        const capOut = capR(0.62, 0) + 0.006;
+        const capOut = capR(0.62, 0) + 0.016;
         for (const side of [1, -1]) {
-            const dir = unit(new Vector3(side * 0.3, Math.sin(0.62), Math.cos(0.62)));
+            const dir = unit(new Vector3(side * 0.3, Math.sin(0.68), Math.cos(0.68)));
             const p = dir.scale(capOut).addInPlace(HC);
-            const toDir = fromTo(new Vector3(0, 0, 1), dir);
-            const rim = torus(0.046, 0.012, 6, 18).rotate(toDir);
-            rim.translate(p.x, p.y, p.z);
-            gParts.push(finish(rim, frame));
-            const lens = ellipsoid(0.042, 0.034, 0.012, 14, 8).rotate(toDir);
-            lens.translate(p.x, p.y, p.z);
-            gParts.push(finish(lens, (q) => (q.y > p.y + 0.012 && (q.x - p.x) * side > 0.004 ? col("#e9f4fa") : col(lensTint))));
+            gParts.push(lens(0.055, 0.042).place(p, fromTo(new Vector3(0, 0, 1), dir)));
         }
-        // high across the forehead, low round the back of the head
-        const strap = torus(capOut * 0.95, 0.009, 5, 44).place([0, HC.y + 0.07, HC.z - 0.012], [Math.PI / 2 - 0.3, 0, 0]);
-        gParts.push(finish(strap, frame));
-        const goggles = bodyPart("goggles", mergeGeometries(gParts.map((q) => q.toNonIndexed())));
+        gParts.push(goggleStrap(HC, capOut, true));
+        const bridge = HC.add(new Vector3(0, capOut * 0.63, capOut * 0.77));
+        gParts.push(wire(bridge.add(new Vector3(-0.036, 0, 0)), bridge.add(new Vector3(0.036, 0, 0)), 0.008, "#211e37"));
+        const goggles = bodyPart("goggles", mergeGeometries(gParts));
         goggles.visible = false;
         joints.head.add(goggles);
-        // the race fit: the strap at eye height over the cap (its front is the nose bridge); the
-        // lenses themselves sit on the eye nodes below
         const capSide = R * (big ? 1.16 : 1.045);
-        // an ellipse hugging the cap at the sides and back, its front across the bridge of the nose
-        const sx = Math.max(capSide, headShape.surface([1, 0, 0]) + 0.012) + 0.004;
-        const front = headShape.surface([0, 0, 1]) + 0.012;
-        const back = Math.max(capSide, headShape.surface([0, 0, -1]) + 0.012) + 0.004;
-        const sz = (front + back) / 2;
-        const strapGeo = torus(sx, 0.01, 5, 44).place([0, HC.y + 0.012, HC.z + (front - back) / 2], [Math.PI / 2, 0, 0], [1, sz / sx, 1]);
-        const raceStrap = bodyPart("raceStrap", finish(strapGeo, frame));
+        const raceStrap = bodyPart("raceStrap", mergeGeometries([
+            goggleStrap(HC, capSide + 0.01, false),
+            wire(HC.add(new Vector3(-0.035, 0.001, 0.26)), HC.add(new Vector3(0.035, 0.001, 0.26)), 0.009, "#211e37"),
+        ]));
         raceStrap.visible = false;
         joints.head.add(raceStrap);
         // anchors for a party player's seat mark, printed on both sides of the cap above the ears
@@ -797,7 +887,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         joints.head.add(m);
     }
     if (headParts.length) {
-        const m = bodyPart("hairMesh", mergeGeometries(headParts.map((g) => g.toNonIndexed())));
+        const m = bodyPart("hairMesh", mergeGeometries(headParts));
         // strands are combed down from a centre above the roots: the hair material lights them
         // across the strand, and the athlete swings what hangs below the crown
         const curls = app.hairStyle === "afro" || app.hairStyle === "curly";
@@ -819,47 +909,40 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         face[name] = o;
         return o;
     };
-    /** Painted-on face details: flat ink, no outline of their own. */
-    const faceMat = (hex: string | Color3): PartMaterial => ({ kind: "flat", color: typeof hex === "string" ? col(hex) : hex });
-    const glintMat: PartMaterial = { kind: "unlit", color: col("#fbf5e6") };
-    const decal = (geo: Geo, material: PartMaterial, x = 0, y = 0, z = 0, name = "") => {
-        const m = new Part(name, geo, material);
-        m.position.set(x, y, z);
-        return m;
-    };
-
-    // The eyes, brows and mouth are painted onto the head by its face material
-    // (engine/face.ts); the face nodes stay as anchors for what is worn over them.
+    // Painted and worn details share anchors. Both temples follow the skull to the ears.
+    const look = faceLook(app);
+    const eyewear: Geo[] = [];
+    const tinted = app.accessory === "shades";
+    const enamel = tinted ? "#282038" : app.accessoryColor;
     for (const side of [1, -1] as const) {
-        const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, new Vector3(side * 0.34, 0.02, 0.94), -0.012);
-
-        // race goggles: a tinted lens in a dark rim over each eye, down for the swim only
-        {
-            const rg = new Part(side === 1 ? "raceGogglesL" : "raceGogglesR");
-            rg.add(decal(torus(0.058, 0.012, 6, 20), faceMat("#2a2440"), 0, 0, 0.02));
-            rg.add(decal(ellipsoid(0.056, 0.056, 0.01, 16, 8), faceMat("#3a8fc4"), 0, 0, 0.022));
-            rg.add(decal(ellipsoid(0.016, 0.01, 0.003, 8, 4), glintMat, side * 0.02, 0.026, 0.032).turn(0, 0, -0.5));
-            rg.visible = false;
-            eye.add(rg);
+        const dir = new Vector3(side * Math.sin(look.eyeX / R), Math.tan(look.eyeY / R), Math.cos(look.eyeX / R));
+        const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, dir, -0.012);
+        const goggles = bodyPart(side === 1 ? "raceGogglesL" : "raceGogglesR", lens(0.066, 0.056).translate(0, 0, 0.021));
+        goggles.visible = false;
+        eye.add(goggles);
+        if (app.accessory === "glasses" || tinted) {
+            const frame = tinted
+                ? lens(0.072, 0.059, true)
+                : finish(torus(0.069, 0.008, 8, 32).scale(1, 0.948, 1), enamel);
+            const centre = eye.position.add(dir.scale(0.014));
+            eyewear.push(frame.place(centre, eye.rotationQuaternion));
+            const hinge = centre.add(new Vector3(side * 0.063, 0.011, -0.022));
+            const bend = HC.add(new Vector3(side * 0.226, 0.023, 0.141));
+            const tip = HC.add(new Vector3(side * 0.256, 0.012, 0.006));
+            eyewear.push(wire(hinge, bend, 0.0068, enamel), wire(bend, tip, 0.006, enamel));
+            eyewear.push(finish(ellipsoid(0.011, 0.008, 0.011, 8, 6).place(hinge), "#ffda7d"));
         }
-        // shades: dark lenses over each eye (the face behind them stays expressive via brows/mouth)
-        if (app.accessory === "shades") {
-            const shades = new Part("eyewear");
-            shades.add(decal(ellipsoid(0.07, 0.056, 0.008, 18, 8), faceMat("#1f1a2e"), side * 0.004, 0.002, 0.024));
-            shades.add(decal(ellipsoid(0.018, 0.008, 0.003, 8, 4), glintMat, side * 0.022, 0.026, 0.032).turn(0, 0, -0.5));
-            eye.add(shades);
-        }
-        // glasses frame around each eye
-        if (app.accessory === "glasses") eye.add(decal(torus(0.058, 0.011, 6, 20), faceMat(app.accessoryColor), 0, 0, 0.022, "eyewear"));
-
         faceNode(side === 1 ? "browL" : "browR", joints.head, new Vector3(side * 0.35, 0.3, 0.9), 0.0);
     }
-    if (app.accessory === "glasses" || app.accessory === "shades") {
-        const bridge = new Part("eyewear", capsule(0.008, 0.05, 5, 2).rotateZ(Math.PI / 2), faceMat(app.accessory === "shades" ? "#1f1a2e" : app.accessoryColor));
-        bridge.position.copyFrom(new Vector3(0, 0, R * 1.07).addInPlace(HC));
-        joints.head.add(bridge);
+    if (eyewear.length) {
+        const centre = HC.add(new Vector3(0, 0.004, R * 1.064));
+        eyewear.push(wire(centre.add(new Vector3(-0.027, 0, 0)), centre.add(new Vector3(0.027, 0, 0)), 0.0065, enamel));
+        const frames = bodyPart("eyewear", mergeGeometries(eyewear));
+        frames.userData.outline = false;
+        frames.userData.fine = true;
+        joints.head.add(frames);
     }
-    faceNode("mouth", joints.head, new Vector3(0, -0.36, 0.93), 0.022);
+    faceNode("mouth", joints.head, new Vector3(0, Math.sin(look.mouthY / R), Math.cos(look.mouthY / R)), 0.022);
 
     // hair tail (spring-driven at runtime)
     {
@@ -900,7 +983,7 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         face.medal = o;
     }
 
-    const height = legLength + BODY.spineOffset * h + BODY.chestOffset * h + BODY.neckOffset * h + BODY.headOffset + HC.y + R;
+    const height = legLength + BODY.spineOffset * h + BODY.chestOffset * h + BODY.neckOffset * h + BODY.headOffset + BODY.headCenter + R;
     return {
         root,
         joints,

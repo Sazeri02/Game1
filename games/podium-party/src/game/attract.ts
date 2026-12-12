@@ -1,50 +1,33 @@
-import type { CardDesign } from "../world/crowd";
-import { rivalById, rivalCompetitor } from "./rivals";
+import { PORTRAIT_KEEP } from "../core/camera";
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
-import type { ClipName } from "../anim/clips";
 import { runStrideLength } from "../events/base";
-import { PERIMETER, TRACK, laneZ, ovalAt } from "../world/layout";
-import type { Game } from "./game";
+import { TRACK, laneZ, ovalAt } from "../world/layout";
+import type { CardDesign } from "../world/crowd";
 import type { Competitor } from "./types";
+import type { Game } from "./game";
+import { rivalById, rivalCompetitor } from "./rivals";
 
-/**
- * Menu background: the stadium with a few athletes warming up near the finish line, a couple
- * of joggers lapping the track and a slowly orbiting camera. In "editor" mode the camera
- * frames the player's athlete on a turntable.
- */
-/** How far (as a fraction of the camera distance) the title shot aims left of the group. */
-const THIRDS_SHIFT = 0.21;
+export type AttractMode = "orbit" | "menu" | "editor" | "events";
 
+/** A tracking shot on the oval, a team photograph and the accreditation turntable. */
 export class Attract {
-    private _mode: "orbit" | "editor" | "events" = "orbit";
+    private _mode: AttractMode = "orbit";
     private _t = 0;
     private _active = false;
-    private readonly _demo: Competitor[] = [];
-    private _joggers: { a: Athlete; u: number; lane: number; speed: number }[] = [];
+    private readonly _cast: Athlete[] = [];
     private _spin = 0;
+    private _rival?: Competitor;
     private _cardT = 2.5;
     private _cardIdx = 0;
-    /** Which player the editor turntable shows. */
     public editorWhich: 1 | 2 = 1;
 
-    constructor(private readonly _game: Game) {
-        // the warm-up crowd on the title screen is the rival cast
-        const cast = ["vance", "ferran", "wrona", "okafor", "clarke", "desta"];
-        cast.forEach((id, i) => {
-            const rv = rivalById(id)!;
-            this._demo.push({ ...rivalCompetitor(rv, "normal"), id: `demo-${i}` });
-        });
-    }
+    constructor(private readonly _game: Game) {}
 
     public enter(): void {
-        const first = !this._active;
+        if (this._active) return;
         this._active = true;
         this._layout();
-        if (first) {
-            this.update(0, 0);
-            this._game.cam.snap();
-        }
     }
 
     public exit(): void {
@@ -52,102 +35,106 @@ export class Attract {
         this._game.stadium.crowd.cardStunt(null);
     }
 
-    public setMode(m: "orbit" | "editor" | "events"): void {
-        this._mode = m;
+    public setMode(mode: AttractMode, rival?: Competitor): void {
+        this._rival = rival;
+        this._mode = mode;
         this._layout();
     }
 
     private _layout(): void {
         const g = this._game;
         g.hideAllAthletes();
-        const fx = TRACK.finishX - 6;
-        const player = g.athleteFor(this._mode === "editor" && this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
-        player.setVisible(true);
-        if (this._mode === "editor") {
-            player.teleport(new Vector3(fx, 0, laneZ(4)), 0.5);
-            player.play("idle", { fade: 0.3 });
-            player.setExpression("happy");
-            this._spin = 0.5;
-            this._joggers = [];
-            return;
+        this._cast.length = 0;
+        if (this._mode === "events") return;
+        const editor = this._mode === "editor";
+        const p = this._rival ?? (editor && this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
+        this._cast.push(g.athleteFor(p));
+        if (!editor) {
+            for (const id of ["okafor", "ferran"]) {
+                this._cast.push(g.athleteFor({ ...rivalCompetitor(rivalById(id)!, "normal"), id: "demo-" + this._cast.length }));
+            }
         }
-        player.teleport(new Vector3(fx, 0, laneZ(4)), 0.35);
-        player.play("wave", { fade: 0.3 });
-        player.setExpression("joy");
-        const anims: ClipName[] = ["ready", "celebrateFlex", "idle", "celebrateDance", "ready"];
-        // a tight group, so the whole warm-up sits in the right third of the frame
-        const spots: [number, number][] = [
-            [-2.3, 4.7],
-            [2.1, 4.9],
-            [-0.85, 6.4],
-            [1.2, 6.6],
-        ];
-        spots.forEach(([dx, lane], i) => {
-            const a = g.athleteFor(this._demo[i]);
+        const sprint = this._mode === "orbit";
+        this._cast.forEach((a, i) => {
             a.setVisible(true);
-            a.teleport(new Vector3(fx + dx, 0, laneZ(lane)), 0.2 + i * 0.5);
-            a.play(anims[i], { fade: 0, time: Math.random() * 2 });
-            a.setExpression(i % 2 ? "happy" : "neutral");
+            a.setSeat(0);
+            a.setBib(null);
+            const side = [0, -1, 1][i];
+            a.teleport(new Vector3(TRACK.finishX - 8 + side * (side < 0 ? 1.06 : 0.85), 0, laneZ(3) - Math.abs(side) * 1.13), -side * 0.45);
+            a.play(sprint ? "run" : editor ? "idle" : (["wave", "celebrateFlex", "celebrateDance"] as const)[i], { fade: 0 });
+            a.setExpression(sprint ? (["happy", "determined", "happy"] as const)[i] : i === 1 ? "joy" : "happy");
         });
-        this._joggers = [4, 5].map((i, k) => {
-            const a = g.athleteFor(this._demo[i]);
-            a.setVisible(true);
-            a.play("run", { fade: 0 });
-            a.anim.params.speed = 0.25;
-            return { a, u: k * PERIMETER * 0.5 + 40, lane: 7 + k, speed: 4.2 + k * 0.6 };
-        });
-        g.cam.stiffness = 2;
-        g.cam.targetStiffness = 2;
+        this._spin = 0;
+        this.update(0, 0);
+    }
+
+    /** Run the opening in slow motion, keeping each athlete on their own lane around the bends.
+     * The dolly follows the tangent to the oval, so there's no cut when a lap wraps. */
+    private _lap(dt: number): number {
+        const u = 29 + this._t * 1.45;
+        for (let i = 0; i < this._cast.length; i++) {
+            const a = this._cast[i];
+            const offset = (4.5 + [0, 1, -1][i]) * TRACK.laneWidth;
+            const lag = i === 0 ? 0 : 2.65 + 0.23 * Math.sin(this._t * 0.84 + 3 * i);
+            const p = ovalAt(u - lag);
+            const heading = Math.atan2(p.nz, -p.nx);
+            const x = p.x + p.nx * offset;
+            const z = p.z + p.nz * offset;
+            if (!dt) {
+                a.teleport(new Vector3(x, 0, z), heading);
+                a.anim.params.phase = [0.16, 0.63, 0.35][i];
+            } else {
+                a.anim.params.phase += Math.hypot(x - a.position.x, z - a.position.z) / runStrideLength(10.5);
+                a.position.set(x, 0, z);
+                a.heading = heading;
+            }
+            a.anim.params.speed = 1;
+        }
+        return this._cast[0].heading;
     }
 
     public update(dt: number, realDt: number): void {
         if (!this._active) return;
         this._t += realDt;
         const g = this._game;
-        // the crowd rehearses its card stunts while the menus are up
         this._cardT -= dt;
         if (this._cardT <= 0 && this._mode !== "editor") {
-            // the rainbow first: it answers the wordmark the moment the title comes up
             const designs: CardDesign[] = [{ kind: "rainbow" }, { kind: "word", text: "PARTY", sub: "PODIUM" }, { kind: "sunburst" }];
             g.stadium.crowd.cardStunt(designs[this._cardIdx++ % designs.length], 9);
             this._cardT = 15;
         }
-        const fx = TRACK.finishX - 6;
-        const center = new Vector3(fx, 1.0, this._mode === "editor" ? laneZ(3.5) : laneZ(4.9));
-        if (this._mode === "editor") {
-            const player = g.athleteFor(this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
-            this._spin += dt * 0.35;
-            player.heading = 0.2 + Math.sin(this._spin) * 0.45;
-            const p = player.position;
-            g.cam.shot({ position: new Vector3(p.x - 0.35, 1.3, p.z + 3.4), target: new Vector3(p.x - 0.95, 0.95, p.z), fov: 0.62 });
-        } else if (this._mode === "events") {
+        if (this._mode === "events") {
             const a = this._t * 0.05;
-            g.cam.shot({ position: new Vector3(Math.cos(a) * 70, 38, Math.sin(a) * 55), target: new Vector3(0, 0, 0), fov: 0.85 });
-        } else {
-            // Rule of thirds: the camera sways on an arc in front of the group (never round behind
-            // it, where the wordmark and menus would land on the athletes) and aims left of the
-            // group, so the athletes hold the right third and the left two thirds stay for the logo
-            // and the menu. The target sits low so the group rides high, feet clear of the player card.
-            const a = 1.35 + Math.sin(this._t * 0.07) * 0.42;
-            const dist = 9.6;
-            const pos = new Vector3(center.x + Math.cos(a) * dist, 2.3 + Math.sin(this._t * 0.2) * 0.35, center.z + Math.sin(a) * dist);
-            const fwd = center.subtract(pos);
-            fwd.y = 0;
-            fwd.normalize();
-            // screen-right in this right-handed scene
-            const right = new Vector3(-fwd.z, 0, fwd.x);
-            const target = center.add(right.scale(-dist * THIRDS_SHIFT)).add(new Vector3(0, -0.45, 0));
-            g.cam.shot({ position: pos, target, fov: 0.72 });
+            g.cam.shot({ position: new Vector3(Math.cos(a) * 70, 38, Math.sin(a) * 55), target: new Vector3(0, 0, 0), fov: 0.85 }, true);
+            return;
         }
-        for (const j of this._joggers) {
-            j.u = (j.u + j.speed * dt) % PERIMETER;
-            const off = (j.lane - 0.5) * TRACK.laneWidth;
-            const p = ovalAt(j.u);
-            const p2 = ovalAt(j.u + 0.5);
-            j.a.position.set(p.x + p.nx * off, 0, p.z + p.nz * off);
-            j.a.heading = Math.atan2(p2.x + p2.nx * off - (p.x + p.nx * off), p2.z + p2.nz * off - (p.z + p.nz * off));
-            j.a.anim.params.phase += (j.speed * dt) / runStrideLength(j.speed);
-            j.a.anim.params.speed = 0.25;
+
+        const editor = this._mode === "editor";
+        const running = this._mode === "orbit";
+        const player = this._cast[0];
+        const heading = running ? this._lap(dt) : 0;
+        const aspect = g.renderer.engine.getAspectRatio(g.renderer.camera);
+        const portrait = aspect <= 1;
+        if (editor) {
+            this._spin += dt * 0.65;
+            player.heading = Math.sin(this._spin) * 0.65;
         }
+        // Match the lens to the clear part of the menu. Portrait puts the track between the
+        // masthead and controls; on very wide screens move the axis without using a fisheye.
+        const h = player.dims.height;
+        const screenY = portrait ? (editor ? 0.232 : running ? 0.59 : 0.36) : (this._mode === "menu" ? 0.45 : 0.49);
+        const screenX = portrait ? 0.5 : editor ? 0.7 : 0.72;
+        const framing = portrait ? (editor ? 0.298 : 0.34) : editor ? 0.71 : running ? 0.72 : 0.65;
+        const span = Math.max(h / framing, (editor ? 1.1 : portrait ? 2.75 : 4.05) / aspect);
+        const dist = (running ? 3.3 : 3.65) * Math.max(1, aspect / 2.15) + 0.12 * Math.sin(this._t * 0.55);
+        const yaw = heading + (running ? -0.035 : 0) + Math.sin(this._t * 0.38) * 0.055;
+        const centre = player.position.add(new Vector3(0, h * (running ? 0.58 : 0.55), 0));
+        const pos = player.position.add(new Vector3(Math.sin(yaw) * dist, editor ? 1.03 : running ? 0.57 : 0.81, Math.cos(yaw) * dist));
+        const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const target = centre.add(right.scale((0.5 - screenX) * span * aspect));
+        target.y += (screenY - 0.5) * span;
+        // CameraDirector widens all shots below its safe landscape width.
+        const fov = 2 * Math.atan((span * Math.min(1, aspect / PORTRAIT_KEEP)) / (2 * dist));
+        g.cam.shot({ position: pos, target, fov }, true);
     }
 }

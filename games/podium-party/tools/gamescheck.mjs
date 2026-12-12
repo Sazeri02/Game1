@@ -2,7 +2,7 @@
 // events, played by the bot in both seats, on through results and ceremonies to the
 // end-of-Games highlight reel and the final medal table.
 //   node tools/gamescheck.mjs [--events longJump,sprint] [--out dir]
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -15,14 +15,14 @@ const events = opt("events", "longJump,sprint").split(",");
 const out = resolve(opt("out", "tools/out/games"));
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => {
     if (m.type() === "error" && !/404/.test(m.text())) errors.push("console: " + m.text().slice(0, 200));
 });
-await page.goto("http://127.0.0.1:5173/?manual=1&bot=2&quality=low");
+await page.goto(`${gameURL}/?manual=1&bot=2&quality=low`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 await page.evaluate(() => window.__game.audio.unlock());
 const adv = (s, render = false) => page.evaluate(([s, r]) => window.__game.advance(s, 1 / 30, r), [s, render]);
@@ -62,7 +62,7 @@ let final = false;
 for (let i = 0; i < 6000 && ok; i++) {
     const st = await page.evaluate(() => {
         const g = window.__game;
-        return { ev: !!g._event, reel: !!g.replay.playing && !!g.championship?.reelShown, shown: !!g.championship?.reelShown, clips: g.reel.size, final: document.body.innerText.includes("Final medal table") };
+        return { ev: !!g._event, reel: !!g.replay.playing && !!g.championship?.reelShown, shown: !!g.championship?.reelShown, clips: g.reel.size, final: document.querySelector(".final .page-title .sub")?.textContent.startsWith("Final medal table") };
     });
     clips = Math.max(clips, st.clips);
     if (st.reel && !reelSeen) {
@@ -93,7 +93,7 @@ for (let i = 0; i < 6000 && ok; i++) {
     await adv(0.25);
 }
 if (!final) console.log("stuck at:", await page.evaluate(() => { const g = window.__game, e = g._event; return JSON.stringify({ event: e?.info?.id, state: e?._state ?? e?._phase, t: e?.time?.toFixed(1), buttons: [...document.querySelectorAll("button")].map((b) => b.textContent.trim()).slice(-6), humans: e?._humans?.map((h) => [h.phase ?? h.finished, h.x ?? h.dist]) }); }));
-const title = final ? await page.evaluate(() => document.querySelector(".page-title, h1")?.textContent ?? "") : "";
+const title = final ? await page.evaluate(() => document.querySelector(".final .page-title h1")?.textContent ?? "") : "";
 console.log(final ? `final table reached: "${title.trim()}"` : "FAIL: the Games did not finish", `| reel ${reelSeen ? "ran" : "DID NOT RUN"} (${clips} clips)`);
 console.log(errors.length ? `PAGE ERRORS (${errors.length}):\n  ${errors.slice(0, 6).join("\n  ")}` : "no page errors");
 await browser.close();

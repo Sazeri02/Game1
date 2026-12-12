@@ -58,12 +58,14 @@ uniform vec3 aoTint;
 uniform sampler2D idSampler;
 // x: athlete line boost  y: paper haze strength  z: haze radius (px)  w: ids available
 uniform vec4 inkParams2;
-// x: a finger's width in px at 1 m (fine detail drops its inner lines below a few line widths)
+// x: finger width in px at 1 m   y: focal distance in metres   z: aperture relative to haze radius
 uniform vec4 inkParams3;
 
 float depthAt(vec2 uv) {
     float d = abs(texture2D(depthSampler, uv).r);
-    return d < 1e-4 ? 1e5 : d;
+    // No geometry can be closer than the 15 cm near plane. Bilinear samples on
+    // the zero-cleared sky can otherwise invent foreground specks at silhouettes.
+    return d < 0.14 ? 1e5 : d;
 }
 vec3 normalAt(vec2 uv) {
     vec3 n = texture2D(normalSampler, uv).xyz;
@@ -108,6 +110,7 @@ void main(void) {
     // what is this pixel? (unknown pixels - sky, crowd, decals - print at the architecture weight)
     vec4 idC = inkParams2.w > 0.5 ? texture2D(idSampler, vUV) : vec4(0.0);
     float known = step(0.5, idC.a);
+    if (inkParams2.w > 0.5 && known < 0.5) dc = 1e5;
     float inkW = mix(0.8, idC.b, known);
     float bits = idBits(idC);
     float hero = bit(bits, 1.0);
@@ -189,8 +192,16 @@ void main(void) {
     // An athlete against a busy ground (the crowd, the cage, the hall's glazing, the far stands)
     // gets a rim of paper stock knocked out behind them, like a printer's trap: the figure reads
     // first, the clutter second.
+    // A shallow lens on close shots. Reuse the paper trap's taps, rejecting foreground
+    // colours so faces and uniforms never bleed onto the seats. Leave play and wide
+    // shots deep in focus (on the range the sight and distant board must both read).
+    float focus = inkParams3.y;
+    float farField = smoothstep(focus * 2.1, focus * 4.5 + 4.0, dc);
+    float blur = farField * (1.0 - smoothstep(5.0, 10.0, focus));
     float haze = 0.0;
     if (inkParams2.y > 0.0 && hero < 0.5 && inkParams2.w > 0.5) {
+        vec3 back = col;
+        float weight = 1.0;
         float hits = 0.0;
         for (int k = 0; k < 12; k++) {
             float fk = float(k);
@@ -199,7 +210,17 @@ void main(void) {
             vec2 o = vec2(cos(a), sin(a)) * r * texel;
             float hn = bit(idBits(texture2D(idSampler, vUV + o)), 1.0);
             if (hn > 0.5 && depthAt(vUV + o) < dc * 0.86) hits += k < 6 ? 1.0 : 0.6;
+            // Two staggered rings form the aperture of the lens.
+            if (blur > 0.01) {
+                vec2 at = vUV + o * inkParams3.z;
+                if (depthAt(at) > focus * 1.85) {
+                    back += texture2D(textureSampler, at).rgb;
+                    weight += 1.0;
+                }
+            }
         }
+        col = mix(col, back / weight, blur);
+        ink *= 1.0 - 0.89 * blur;
         float busy = max(clutter, step(55.0, dc));
         haze = smoothstep(0.0, 3.2, hits) * mix(0.12, 1.0, busy) * inkParams2.y;
     }
@@ -286,9 +307,10 @@ export class PrintPass {
     private _gbuffer: GeometryBufferRenderer | null = null;
     private _ids = false;
     private _time = 0;
-    public lineWidth = 1.35;
+    public lineWidth = 1.18;
+    public focusDistance = 20;
     public paperStrength = 0.22;
-    public saturation = 1.2;
+    public saturation = 1.12;
     public grain = 0.01;
     public vignette = 0.38;
     /** Ink density variation across flat colour (uneven press). */
@@ -307,7 +329,7 @@ export class PrintPass {
     /** Extra silhouette width on athletes (fraction). */
     public heroLine = 0.18;
     /** Paper haze behind athletes on busy grounds (0 disables it). */
-    public haze = 0.55;
+    public haze = 0.39;
     public inkColor = paletteColor(PALETTE.ink);
     public paperColor = paletteColor(PALETTE.paper);
 
@@ -378,7 +400,7 @@ export class PrintPass {
             effect.setFloat4("aoParams", focal * this.aoRadius, this.ao, this.aoRadius, hasInk && this.ao > 0 ? 1 : 0);
             effect.setColor3("aoTint", this.aoTint);
             effect.setFloat4("inkParams2", this.heroLine, this.haze, 3.2 * Math.max(1, h / 720), hasInk && this._ids ? 1 : 0);
-            effect.setFloat4("inkParams3", focal * 0.017, 0, 0, 0);
+            effect.setFloat4("inkParams3", focal * 0.017, this.focusDistance, 0.46, 0);
 
         };
         this.postProcess = pp;

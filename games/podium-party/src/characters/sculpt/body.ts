@@ -12,6 +12,7 @@
  * edge prints as a crisp, anti-aliased line no matter how coarse the mesh is.
  */
 import { BODY, JOINT_COUNT, J } from "../rig";
+import { capsule, Geo, mergeGeometries } from "../kit";
 import { type Vec3, bounds, boxDist, ellipsoid, roundBox, roundCone, prepare, primDist, smin, unionDist, type Prim } from "./sdf";
 import { polygonize } from "./surfaceNets";
 
@@ -30,12 +31,14 @@ export interface BodySpec {
 export interface SkinnedBodyData {
     positions: Float32Array;
     normals: Float32Array;
+    /** A second fitted surface on the same weights for the loose singlet and split shorts. */
+    track: { positions: Float32Array; normals: Float32Array };
     indices: Uint32Array;
     /** Per vertex: shorts, singlet, sock, chest pattern (signed distances in metres, >0 inside). */
     kitA: Float32Array;
-    /** Per vertex: singlet binding (neck/armholes), shorts hem binding, wristband, sock stripes. */
+    /** Per vertex: singlet binding, shorts hem binding, wristband, distance round the thigh. */
     kitB: Float32Array;
-    /** Per vertex: swim jammers (waist to above the knee), archer's armguard (bow forearm), 0, 0. */
+    /** Per vertex: jammers, armguard, horizontal and vertical rest coordinates on the vest. */
     kitC: Float32Array;
     matricesIndices: Float32Array;
     matricesWeights: Float32Array;
@@ -46,9 +49,16 @@ export interface SkinnedBodyData {
     /** Distance from the chest's centre line to the singlet surface where the bib sits. */
     bibZ: number;
     bibY: number;
+    bib: Bib;
     /** Front surface depth where a medal hangs (0.14 h above the chest joint). */
     medalZ: number;
     medalY: number;
+}
+
+export interface Bib {
+    positions: Float32Array;
+    indices: Uint32Array;
+    uvs: Float32Array;
 }
 
 // regions (labels carried by primitives)
@@ -133,6 +143,7 @@ interface Shape {
     w: number;
     positions: Float32Array;
     normals: Float32Array;
+    track?: SkinnedBodyData["track"];
     indices: Uint32Array;
     matricesIndices: Float32Array;
     matricesWeights: Float32Array;
@@ -144,6 +155,7 @@ interface Shape {
     legR: [Vec3, Vec3, Vec3, Vec3];
     bibY: number;
     bibZ: number;
+    bib: Bib;
     medalY: number;
     medalZ: number;
 }
@@ -151,6 +163,8 @@ interface Shape {
 function sculptShape(h: number, build: number): Shape {
     const w = 0.92 + build * 0.22;
     const lw = 0.92 + build * 0.18;
+    const armW = 0.84 + build * 0.38;
+    const waist = 0.126 + build * 0.045;
 
     // ------------------------------------------------------------------ bind skeleton
     const legLength = -(BODY.hipY * h) + BODY.thigh * h + BODY.shin * h + BODY.ankle;
@@ -193,11 +207,12 @@ function sculptShape(h: number, build: number): Shape {
             ellipsoid(add(H, [0.056 * w, -0.042 * h, -0.04 * w]), [0.068 * w, 0.066 * h, 0.06 * w], 0.04, R_TORSO),
             ellipsoid(add(H, [-0.056 * w, -0.042 * h, -0.04 * w]), [0.068 * w, 0.066 * h, 0.06 * w], 0.04, R_TORSO),
             // waist and belly
-            ellipsoid(add(S, [0, 0.04 * h, 0.01]), [0.13 * w, 0.12 * h, 0.112 * w], 0.07, R_TORSO),
+            ellipsoid(add(S, [0, 0.045 * h, 0.002]), [waist * w, 0.146 * h, (0.099 + 0.03 * build) * w], 0.085, R_TORSO),
             // ribcage, a touch wider at the top: an athletic V
-            ellipsoid(add(C, [0, 0.072 * h, 0.012]), [0.158 * w, 0.114 * h, 0.124 * w], 0.07, R_TORSO),
-            // shoulder line: a soft bar between the shoulders
-            roundCone(add(C, [-0.115 * w, 0.128 * h, -0.012]), add(C, [0.115 * w, 0.128 * h, -0.012]), 0.058 * lw, 0.058 * lw, 0.06, R_TORSO),
+            ellipsoid(add(C, [0, 0.055 * h, 0.008]), [(0.161 + 0.022 * build) * w, 0.133 * h, 0.119 * w], 0.076, R_TORSO),
+            // Sloping trapezius from the neck into the head of each deltoid.
+            roundCone(add(C, [-0.162 * w, 0.131 * h, -0.008]), add(C, [0, 0.168 * h, -0.013]), 0.055 * armW, 0.057 * lw, 0.055, R_TORSO),
+            roundCone(add(C, [0.162 * w, 0.131 * h, -0.008]), add(C, [0, 0.168 * h, -0.013]), 0.055 * armW, 0.057 * lw, 0.055, R_TORSO),
             // neck
             roundCone(add(C, [0, 0.11 * h, -0.004]), add(N, [0, 0.05, -0.004]), 0.064, 0.052, 0.05, R_NECK),
         ]),
@@ -207,10 +222,11 @@ function sculptShape(h: number, build: number): Shape {
         return {
             join: 0.05,
             prims: prepare([
-                ellipsoid(add(sh, scale(dir, 0.022)), [0.062 * lw, 0.066 * lw, 0.06 * lw], 0, region),
-                roundCone(sh, el, 0.05 * lw, 0.043 * lw, 0.04, region),
-                roundCone(el, wr, 0.044 * lw, 0.035 * lw, 0.025, region),
-                ellipsoid(add(el, scale(dir, 0.04)), [0.045 * lw, 0.047 * lw, 0.044 * lw], 0.035, region),
+                ellipsoid(add(sh, scale(dir, 0.033)), [0.062 * armW, 0.062 * armW, 0.069 * armW], 0, region),
+                roundCone(sh, el, 0.054 * armW, 0.043 * armW, 0.033, region),
+                ellipsoid(add(add(sh, scale(dir, 0.115 * h)), [0, 0, 0.008]), [0.049 * armW, 0.053 * armW, 0.057 * armW], 0.034, region),
+                roundCone(el, wr, 0.045 * armW, 0.035 * lw, 0.023, region),
+                ellipsoid(add(el, scale(dir, 0.052)), [0.046 * armW, 0.049 * armW, 0.047 * armW], 0.029, region),
             ]),
         };
     };
@@ -219,10 +235,10 @@ function sculptShape(h: number, build: number): Shape {
         return {
             join: 0.06,
             prims: prepare([
-                roundCone(hip, knee, 0.088 * lw, 0.062 * lw, 0, region),
-                ellipsoid(add(add(hip, scale(dir, 0.14 * h)), [0, 0, 0.012]), [0.082 * lw, 0.1 * h, 0.082 * lw], 0.05, region),
-                roundCone(knee, ankle, 0.062 * lw, 0.042 * lw, 0.03, region),
-                ellipsoid(add(add(knee, scale(dir, 0.1 * h)), [0, 0, -0.022]), [0.058 * lw, 0.085 * h, 0.056 * lw], 0.05, region),
+                roundCone(hip, knee, 0.088 * lw, 0.058 * lw, 0, region),
+                ellipsoid(add(add(hip, scale(dir, 0.132 * h)), [0, 0, 0.013]), [0.084 * lw, 0.105 * h, 0.088 * armW], 0.045, region),
+                roundCone(knee, ankle, 0.059 * lw, 0.042 * lw, 0.025, region),
+                ellipsoid(add(add(knee, scale(dir, 0.108 * h)), [0, 0, -0.023]), [0.061 * lw, 0.099 * h, 0.06 * armW], 0.038, region),
             ]),
         };
     };
@@ -349,11 +365,40 @@ function sculptShape(h: number, build: number): Shape {
     }
 
     // ------------------------------------------------------------------ bib and medal spots
-    const frontZ = (yy: number) => {
-        for (let zz = 0; zz < 0.3; zz += 0.002) if (field(0, yy, zz) > 0) return zz;
-        return 0.1;
+    const frontZ = (yy: number, xx = 0) => {
+        let low = 0;
+        let high = 0.3;
+        for (let i = 0; i < 12; i++) {
+            const z = (low + high) / 2;
+            if (field(xx, yy, z) > 0) high = z;
+            else low = z;
+        }
+        return high;
     };
-    const bibY = H[1] + 0.29 * h;
+    const bibY = H[1] + 0.246 * h;
+    const bibZ = frontZ(bibY);
+    // Pin the bib to the actual chest contour. At the corners the paper lifts slightly.
+    const points: number[] = [];
+    const triangles: number[] = [];
+    const uv: number[] = [];
+    const cols = 8;
+    const rows = 5;
+    for (let i = 0; i <= rows; i++) {
+        for (let j = 0; j <= cols; j++) {
+            const u = j / cols;
+            const v = i / rows;
+            const x = (u - 0.5) * 0.17 * w;
+            const y = (v - 0.5) * 0.115 * h;
+            points.push(x, y, frontZ(y + bibY, x) - bibZ + 0.004 * Math.pow(2 * u - 1, 4));
+            uv.push(u, v);
+            if (i < rows && j < cols) {
+                const a = i * (cols + 1) + j;
+                const b = a + cols + 1;
+                triangles.push(a, a + 1, b, b, a + 1, b + 1);
+            }
+        }
+    }
+    const bib: Bib = { positions: new Float32Array(points), indices: new Uint32Array(triangles), uvs: new Float32Array(uv) };
     const medalY = C[1] + 0.14 * h;
     return {
         h,
@@ -370,7 +415,8 @@ function sculptShape(h: number, build: number): Shape {
         legL,
         legR,
         bibY,
-        bibZ: frontZ(bibY),
+        bibZ,
+        bib,
         medalY,
         medalZ: frontZ(medalY),
     };
@@ -394,17 +440,18 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
     const kitA = new Float32Array(n * 4);
     const kitB = new Float32Array(n * 4);
     const kitC = new Float32Array(n * 4);
+    const cloth = shape.track ? null : P.slice();
     // swim jammers stop a hand above the knee; the armguard wraps the bow arm's forearm
     const jamHem = BODY.thigh * h - 0.05;
     const guardMid = upperArm + BODY.foreArm * h * 0.56;
     const guardHalf = BODY.foreArm * h * 0.3;
-    const waistY = S[1] + 0.012 * h;
-    const topHemY = S[1] - 0.03 * h;
-    const neckY = N[1] - 0.012;
-    const hemS = 0.125 * h;
-    const splitS = 0.05 * h;
+    const waistY = S[1] - 0.001 * h;
+    const topHemY = S[1] - 0.022 * h;
+    const neckY = N[1] - 0.009;
+    const hemS = 0.145 * h;
+    const splitS = 0.07 * h;
     const legLen = (BODY.thigh + BODY.shin) * h;
-    const sockTop = legLen - 0.135;
+    const sockTop = legLen - 0.166;
     const foreLen = upperArm + BODY.foreArm * h;
     const chestY = C[1] + 0.072 * h;
     for (let v = 0; v < n; v++) {
@@ -417,16 +464,16 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         const ax = Math.abs(x);
         // ---- singlet: above the hem, outside the neck hole and both armholes, inside the shoulders
         const front = sm(-0.04, 0.05, z);
-        const nrx = 0.078 * w;
-        const nry = 0.03 + 0.05 * front;
-        const neckField = (Math.hypot(x / nrx, (y - neckY) / nry) - 1) * Math.min(nrx, nry);
+        const nrx = 0.084 * w;
+        const nry = 0.028 + 0.047 * front;
+        const neckField = (Math.hypot(x / nrx, Math.min(0, y - neckY) / nry) - 1) * Math.min(nrx, nry);
         const sh = x >= 0 ? armL[0] : armR[0];
         const ahx = ax - (Math.abs(sh[0]) + 0.004);
         const ahy = y - (sh[1] - 0.028 * h);
         const ahz = z + 0.004;
-        const armholeEll = (Math.hypot(ahx / 0.07, ahy / (0.105 * h), ahz / 0.088) - 1) * 0.07;
-        const shoulderPlane = Math.abs(sh[0]) - 0.012 - ax;
-        const holes = Math.min(neckField, armholeEll, shoulderPlane + 0.03);
+        const armholeEll = (Math.hypot(ahx / 0.072, ahy / (0.127 * h), ahz / (0.094 * w)) - 1) * 0.072;
+        const shoulderPlane = Math.abs(sh[0]) - 0.005 - ax;
+        const holes = Math.min(neckField, armholeEll, shoulderPlane);
         const singlet = Math.min(y - topHemY, holes);
         // ---- shorts: below the waist and above the split hem on each thigh
         const lc = x >= 0 ? legL : legR;
@@ -435,7 +482,7 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         const ox = (x - (lc[0][0] + lc[3][0] * sLeg)) * (x >= 0 ? 1 : -1);
         const oz = z - (lc[0][2] + lc[3][2] * sLeg);
         const outer = ox / (Math.hypot(ox, oz) || 1);
-        const hem = hemS - splitS * sm(0.55, 0.97, outer) - sLeg;
+        const hem = hemS - splitS * sm(0.35, 1, outer) - sLeg;
         // only round the pelvis and thighs (never an arm that hangs past the hips)
         const shorts = Math.min(waistY - y, hem, 0.17 - Math.hypot(ox, oz));
         // ---- tube socks
@@ -443,24 +490,41 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         // ---- wristbands (accessory)
         const ac = x >= 0 ? armL : armR;
         const sA = sArm(p, ac);
-        const wrist = spec.wristbands ? 0.024 - Math.abs(sA - (foreLen - 0.04)) : -1;
+        const wrist = spec.wristbands ? 0.031 - Math.abs(sA - (foreLen - 0.045)) : -1;
+        if (cloth) {
+            // The thin folds, elastic waistband and flared hem are real geometry. Keep this
+            // surface on the same skinning data as the fitted suit, including in the shadow pass.
+            const top = sm(-0.005, 0.012, singlet);
+            const waist = y - topHemY;
+            const lateral = sm(0.054, 0.16, ax);
+            const folds = Math.sin(waist * 122 + x * 11 + z * 18) * (1 - sm(0.032, 0.16, waist));
+            const vest = (0.005 + (0.005 + folds * 0.0024) * (1 - sm(0.046, 0.168, waist))) * top;
+            const flare = 1 - sm(0, 0.105, hem);
+            const pleat = Math.sin(93 * x + 57 * z + 12 * y);
+            const loose = 0.007 + flare * (0.009 + pleat * 0.002) + 0.002 * lateral;
+            const leg = loose * sm(-0.01, 0.019, shorts) * sm(0.002, 0.06, ax + Math.abs(z));
+            const elastic = 0.006 * (1 - sm(0.01, 0.029, Math.abs(waist + 0.016))) * sm(0.24, 0.19, ax);
+            const cuff = sm(-0.006, 0.009, sock) * (0.0025 + 0.002 * (1 - sm(0.0, 0.028, sock)));
+            const lift = Math.max(vest, leg, cuff) + elastic;
+            for (let k = 0; k < 3; k++) cloth[3 * v + k] += shape.normals[3 * v + k] * lift;
+        }
         // ---- chest pattern (<0 = accent)
         let pat = 1;
         switch (spec.pattern) {
             case "band":
-                pat = Math.abs(y - chestY) - 0.032;
+                pat = Math.abs(y - chestY + 0.104 * h) - 0.035;
                 break;
             case "hoops": {
-                const per = 0.062;
+                const per = 0.083;
                 const u = (y - topHemY) / per;
                 pat = Math.max((Math.abs(u - Math.floor(u) - 0.5) - 0.25) * per, y - (neckY - 0.07));
                 break;
             }
             case "sash":
-                pat = Math.abs(x * 0.74 - (y - chestY + 0.02) * 0.67) - 0.034;
+                pat = Math.abs(x * 0.66 - (y - chestY + 0.06) * 0.75) - 0.038;
                 break;
             case "chevron":
-                pat = Math.abs(y - (chestY + 0.035 - ax * 0.75)) * 0.8 - 0.024;
+                pat = Math.abs(y - (chestY - 0.135 + ax * 0.62)) * 0.85 - 0.03;
                 break;
             case "panels":
                 pat = 0.088 * w - ax;
@@ -482,7 +546,7 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         kitB[v * 4] = holes;
         kitB[v * 4 + 1] = hem;
         kitB[v * 4 + 2] = wrist;
-        kitB[v * 4 + 3] = 0;
+        kitB[v * 4 + 3] = 0.09 * Math.atan2(Math.abs(oz), ox);
         kitC[v * 4] = Math.min(waistY - y, jamHem - sLeg, 0.17 - Math.hypot(ox, oz));
         if (x >= 0) {
             // only round the forearm itself, never the hip it hangs beside
@@ -491,11 +555,18 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
             const oz0 = z - (ac[0][2] + ac[3][2] * sA);
             kitC[v * 4 + 1] = Math.min(guardHalf - Math.abs(sA - guardMid), 0.07 - Math.hypot(ox0, oy0, oz0));
         } else kitC[v * 4 + 1] = -1;
+        kitC[v * 4 + 2] = x / w;
+        kitC[v * 4 + 3] = (y - chestY) / h;
     }
 
+    if (cloth) {
+        const normals = new Geo(cloth, shape.indices).computeVertexNormals().normals!;
+        shape.track = { positions: cloth, normals };
+    }
     return {
         positions: shape.positions,
         normals: shape.normals,
+        track: shape.track!,
         indices: shape.indices,
         kitA,
         kitB,
@@ -506,6 +577,7 @@ function paintKit(shape: Shape, spec: BodySpec): SkinnedBodyData {
         jointPos: pos,
         bibZ: shape.bibZ,
         bibY: shape.bibY,
+        bib: shape.bib,
         medalZ: shape.medalZ,
         medalY: shape.medalY,
     };
@@ -518,18 +590,18 @@ export interface RigidPart {
     indices: Uint32Array;
     /** Hands: 0..1 per vertex where a fingernail is. */
     nail?: Float32Array;
+    /** First vertex of raised laces on a shoe. */
+    laces?: number;
 }
 
 const partCache = new Map<string, RigidPart>();
 
-export type HandPose = "relaxed" | "fist" | "open" | "grip";
-export const HAND_POSES: HandPose[] = ["relaxed", "fist", "open", "grip"];
+export type HandPose = "relaxed" | "fist" | "open" | "grip" | "stride";
+export const HAND_POSES: HandPose[] = ["relaxed", "fist", "open", "grip", "stride"];
 
 /**
  * A cartoon hand in the hand joint's space (hangs along -Y, palm toward the body, thumb
- * forward). Four sculpted poses: a relaxed, softly curled mitt; a clenched fist with the thumb
- * across the knuckles; an open waving hand with parted fingers; and a grip whose fingers wrap
- * round a bar running forward through the grip point.
+ * forward). The runner keeps the index and thumb loose, with the other fingers curled.
  */
 /** Finger curl per pose: [knuckle, middle, end] flexion toward the palm (rad), index to little. */
 const FINGER_CURL: Record<HandPose, [number, number, number][]> = {
@@ -557,6 +629,12 @@ const FINGER_CURL: Record<HandPose, [number, number, number][]> = {
         [1.16, 1.36, 0.8],
         [1.2, 1.36, 0.8],
     ],
+    stride: [
+        [0.87, 1.08, 0.66],
+        [1.01, 1.29, 0.73],
+        [1.12, 1.38, 0.82],
+        [1.19, 1.5, 0.87],
+    ],
 };
 /** Fan of the fingers (rad, + toward the thumb side), index to little. */
 const FINGER_SPLAY: Record<HandPose, number[]> = {
@@ -564,6 +642,7 @@ const FINGER_SPLAY: Record<HandPose, number[]> = {
     open: [0.17, 0.05, -0.07, -0.2],
     fist: [0.02, 0, -0.02, -0.04],
     grip: [0.02, 0, -0.02, -0.04],
+    stride: [0.035, 0, -0.018, -0.05],
 };
 /** Thumb bones as directions (thumb side +x, palm +z): metacarpal, first and last phalanx. */
 const THUMB_DIRS: Record<HandPose, [number, number, number][]> = {
@@ -586,6 +665,11 @@ const THUMB_DIRS: Record<HandPose, [number, number, number][]> = {
         [0.3, -0.68, 0.66],
         [-0.34, -0.74, 0.58],
         [-0.6, -0.68, 0.32],
+    ],
+    stride: [
+        [0.36, -0.74, 0.55],
+        [-0.12, -0.84, 0.45],
+        [-0.35, -0.91, 0.25],
     ],
 };
 
@@ -700,7 +784,7 @@ function sculptHandBase(pose: HandPose): RigidPart {
     }
     const pr = prepare(prims);
     const fd = (x: number, y: number, z: number) => unionDist(pr, x, y, z);
-    const m = polygonize(fd, [-0.085, -0.17, -0.06], [0.085, 0.03, 0.1], 0.0027);
+    const m = polygonize(fd, [-0.085, -0.17, -0.06], [0.085, 0.03, 0.1], pose === "stride" ? 0.0034 : 0.0027);
     // nails: the back of each last finger bone, toward its tip
     const n = m.positions.length / 3;
     const nail = new Float32Array(n);
@@ -781,19 +865,37 @@ export function sculptShoe(limbW: number): RigidPart {
     const hit = partCache.get(key);
     if (hit) return hit;
     const s = lw;
-    const prims = prepare([
-        // sole
-        roundBox([0, -0.088, 0.046], [0.058 * s, 0.013, 0.124], 0.011, 0, 0),
-        // upper: heel counter, vamp and a rounded toe box
-        ellipsoid([0, -0.052, -0.035], [0.052 * s, 0.046, 0.05], 0.03, 0),
-        roundBox([0, -0.056, 0.05], [0.052 * s, 0.03, 0.085], 0.03, 0.03, 0),
-        ellipsoid([0, -0.064, 0.122], [0.052 * s, 0.03, 0.05], 0.03, 0),
-        // collar round the ankle
-        roundCone([0, -0.05, -0.012], [0, -0.012, -0.012], 0.05 * s, 0.047 * s, 0.03, 0),
+    const upper = prepare([
+        ellipsoid([0, -0.051, -0.035], [0.052 * s, 0.048, 0.05], 0, 0),
+        roundBox([0, -0.055, 0.047], [0.051 * s, 0.03, 0.091], 0.029, 0.028, 0),
+        ellipsoid([0, -0.061, 0.115], [0.055 * s, 0.029, 0.057], 0.024, 0),
+        roundCone([0, -0.05, -0.012], [0, -0.012, -0.012], 0.05 * s, 0.048 * s, 0.027, 0),
+        // A raised tongue from the ankle to the toe panel.
+        roundCone([0, -0.042, 0.046], [0, -0.056, 0.108], 0.035 * s, 0.029 * s, 0.014, 0),
     ]);
-    const f = (x: number, y: number, z: number) => unionDist(prims, x, y, z);
-    const m = polygonize(f, [-0.09, -0.125, -0.11], [0.09, 0.02, 0.2], 0.0055);
-    const part = { positions: m.positions, normals: m.normals, indices: m.indices };
+    const f = (x: number, y: number, z: number) => {
+        // Round heel, narrow waist and a sweeping toe spring. The flat under the ball
+        // stays at the contact height used by the jump-board and foot plant measurements.
+        const taper = sm(0.035, 0.112, z);
+        const rx = s * (0.054 + 0.005 * taper - 0.004 * sm(0.0, 0.04, z) * (1 - taper));
+        const capZ = z - Math.max(-0.023, Math.min(0.115, z));
+        const outer = Math.hypot(x * 0.055 / rx, capZ) - 0.055;
+        const soleY = y - 0.008 * sm(0.117, 0.17, z);
+        const vertical = Math.abs(soleY + 0.087) - 0.014;
+        const sole = -smin(-vertical, -outer, 0.008);
+        return Math.max(-0.101 - y, smin(unionDist(upper, x, y, z), sole, 0.008));
+    };
+    const m = polygonize(f, [-0.09, -0.125, -0.11], [0.09, 0.055, 0.2], 0.0049);
+    const pieces = [new Geo(m.positions, m.indices, m.normals)];
+    // Four raised laces. Sample the tongue rather than assuming a standard instep height.
+    for (let k = 0; k < 4; k++) {
+        const z = 0.048 + 0.016 * k;
+        let y = 0.01;
+        while (y > -0.04 && f(0, y, z) > 0) y -= 0.001;
+        pieces.push(capsule(0.0042, (0.05 - k * 0.002) * s, 2, 8).place([0, y + 0.001, z], [0, k % 2 ? -0.08 : 0.08, Math.PI / 2]));
+    }
+    const shoe = mergeGeometries(pieces);
+    const part = { positions: shoe.positions, normals: shoe.normals!, indices: shoe.index!, laces: m.vertexCount };
     partCache.set(key, part);
     return part;
 }

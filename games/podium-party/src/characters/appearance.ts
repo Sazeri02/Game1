@@ -2,6 +2,8 @@ export type HairStyle = "crop" | "spiky" | "ponytail" | "bob" | "afro" | "buns" 
 export type Accessory = "none" | "headband" | "glasses" | "wristbands" | "shades" | "sweatbands" | "laurel";
 
 export interface Appearance {
+    /** A named rival's portrait. Ordinary profiles use their editable proportions. */
+    portrait?: string;
     skin: string;
     hair: string;
     hairStyle: HairStyle;

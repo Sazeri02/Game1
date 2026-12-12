@@ -86,7 +86,7 @@ export function partsToBabylon(part: Part, scene: Scene, opts: BridgeOptions = {
             mesh.material = convertMaterial(scene, o.material);
             if (o.userData.outline) {
                 mesh.renderOutline = true;
-                mesh.outlineWidth = opts.outlineWidth ?? 0.012;
+                mesh.outlineWidth = opts.outlineWidth ?? 0.005;
                 mesh.outlineColor = opts.outlineColor ?? new Color3(0.13, 0.09, 0.12);
             }
             mesh.isPickable = false;

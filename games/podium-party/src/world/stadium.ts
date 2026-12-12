@@ -3,23 +3,23 @@ import { INK_WEIGHT, PALETTE } from "../engine/look";
 import { ClothWave } from "../engine/wave";
 import { SurfacePlugin } from "../engine/surface";
 import { toonMaterial } from "../engine/toon";
-import { Crowd, type Seat } from "./crowd";
+import { Crowd } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { SEAT_TOP, STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
 import { GroundMarks } from "./marks";
 import { Marshals } from "./officials";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
-import { FONT_BODY, FONT_DISPLAY, dotMatrix, paperFill, stripe } from "./paint";
+import { FONT_BODY, FONT_DISPLAY, dotMatrix, gamesSun, paperFill, stripe } from "./paint";
 
 /** World palette - derived from the print palette in engine/look.ts. */
 const COLORS = {
-    track: hex("#d2553b"),
-    trackDark: hex("#b9472f"),
+    track: hex("#dd5038"),
+    trackDark: hex("#ca3e32"),
     line: hex(PALETTE.paper),
-    grassA: "#578f48",
-    grassB: "#74ac5e",
-    apron: hex("#3e7a5c"),
+    grassA: "#39975c",
+    grassB: "#68b75a",
+    apron: hex("#138583"),
     concrete: hex("#d9cfbd"),
     sand: hex("#ecd197"),
     /** stand bands from the front row up: the podium stripe wrapped round the bowl */
@@ -77,6 +77,7 @@ export class Stadium {
         this._buildFieldEvents();
         const infield = buildInfield(_scene);
         for (const m of infield.meshes) this._add(m);
+        this.shadeCasters.push(...infield.shadeCasters);
         this.photoLenses.push(...infield.lenses);
         this.bowl = buildBowl(_scene);
         for (const m of this.bowl.meshes) this._add(m);
@@ -144,14 +145,21 @@ export class Stadium {
         const R = TRACK.radius;
         // surface
         const surf = new GeoBuilder();
-        this._ribbon(surf, [0, TRACK_WIDTH + 0.7], 0.0, () => COLORS.track, ovalSamples(64, 12));
-        // chute extension for the straight sprints
         const cx0 = TRACK.chuteStartX;
-        const a = surf.vertex(cx0, 0, R - 0.0, COLORS.track);
-        const b = surf.vertex(-LS / 2 + 0.5, 0, R, COLORS.track);
-        const c = surf.vertex(-LS / 2 + 0.5, 0, R + TRACK_WIDTH + 0.7, COLORS.track);
-        const d = surf.vertex(cx0, 0, R + TRACK_WIDTH + 0.7, COLORS.track);
-        surf.quad(a, b, c, d);
+        const samples = ovalSamples(80, 12);
+        // Bands of two rubber mixes. The chute is laid on top of the return bend.
+        for (let lane = 0; lane <= TRACK.lanes; lane++) {
+            const o = lane * TRACK.laneWidth;
+            const w = lane < TRACK.lanes ? TRACK.laneWidth : 0.7;
+            const tint = lane === TRACK.lanes ? hex("#a6333a") : lane % 2 ? COLORS.trackDark : COLORS.track;
+            this._ribbon(surf, [o, o + w], 0, () => tint, samples);
+            const z = R + o;
+            const end = -LS / 2;
+            surf.quad(
+                surf.vertex(cx0, 0.005, z, tint), surf.vertex(end, 0.005, z, tint),
+                surf.vertex(end, 0.005, z + w, tint), surf.vertex(cx0, 0.005, z + w, tint)
+            );
+        }
         surf.orient(() => [0, 1, 0]);
         const trackMat = toonMaterial(s, "track", { rim: 0.05 });
         // rubber crumb, lane wear and sheen, worked out per pixel (see engine/surface.ts)
@@ -160,7 +168,7 @@ export class Stadium {
 
         // inner curb
         const curb = new GeoBuilder();
-        this._ribbon(curb, [-0.32, -0.3, -0.02, 0], [0, 0.06, 0.06, 0], () => COLORS.line, ovalSamples(64, 12));
+        this._ribbon(curb, [-0.32, -0.3, -0.02, 0], [0, 0.06, 0.06, 0], () => COLORS.line, samples);
         curb.orient(() => [0, 1, 0]);
         this._add(curb.build("curb", s, toonMaterial(s, "white", { color: new Color3(1, 1, 1) })), true);
 
@@ -168,7 +176,7 @@ export class Stadium {
         const lines = new GeoBuilder();
         for (let k = 0; k <= TRACK.lanes; k++) {
             const o = k * TRACK.laneWidth;
-            this._ribbon(lines, [o - 0.025, o + 0.025], 0.012, () => COLORS.line, ovalSamples(64, 12));
+            this._ribbon(lines, [o - 0.025, o + 0.025], 0.012, () => COLORS.line, samples);
             const z = R + o;
             const v0 = lines.vertex(cx0, 0.012, z - 0.025, COLORS.line);
             const v1 = lines.vertex(-LS / 2, 0.012, z - 0.025, COLORS.line);
@@ -184,7 +192,16 @@ export class Stadium {
             const v3 = lines.vertex(x - w / 2, y, R + TRACK_WIDTH, col);
             lines.quad(v0, v1, v2, v3);
         };
-        across(TRACK.finishX, 0.08);
+        // Camera calibration patches where each lane divider meets the finish.
+        across(TRACK.finishX, 0.115);
+        for (let i = 0; i <= TRACK.lanes; i++) {
+            const x = TRACK.finishX;
+            const z = R + i * TRACK.laneWidth;
+            lines.quad(
+                lines.vertex(x - 0.055, 0.019, z - 0.085, COLORS.ink), lines.vertex(x + 0.055, 0.019, z - 0.085, COLORS.ink),
+                lines.vertex(x + 0.055, 0.019, z + 0.085, COLORS.ink), lines.vertex(x - 0.055, 0.019, z + 0.085, COLORS.ink)
+            );
+        }
         across(EVENTS_LAYOUT.sprint.startX, 0.05);
         across(EVENTS_LAYOUT.hurdles.startX, 0.05);
         // hurdle positions marks
@@ -208,46 +225,36 @@ export class Stadium {
         new SurfacePlugin(lineMat, "paint");
         this._add(lines.build("laneLines", s, lineMat), true);
 
-        // lane numbers painted before the start lines
-        for (const startX of [EVENTS_LAYOUT.sprint.startX - 1.2, TRACK.finishX + 3]) {
-            for (let l = 1; l <= TRACK.lanes; l++) {
-                const tex = canvasTexture(
-                    s,
-                    `lane${l}`,
-                    64,
-                    64,
-                    (ctx, w, h) => {
-                        ctx.clearRect(0, 0, w, h);
-                        ctx.fillStyle = PALETTE.paper;
-                        ctx.font = `italic 800 60px ${FONT_DISPLAY}`;
-                        ctx.textAlign = "center";
-                        ctx.textBaseline = "middle";
-                        ctx.fillText(String(l), w / 2, h / 2 + 3);
-                    },
-                    true
-                );
-                const p = CreatePlane(`laneNum${l}`, { size: 0.9 }, s);
-                const m = new StandardMaterial(`laneNumMat${l}`, s);
-                m.diffuseTexture = tex;
-                m.emissiveColor = new Color3(0.95, 0.95, 0.95);
-                m.disableLighting = true;
-                m.useAlphaFromDiffuseTexture = true;
-                m.zOffset = -3;
-                p.metadata = { noInk: true };
-                p.material = m;
-                p.rotation.x = Math.PI / 2;
-                p.rotation.y = Math.PI / 2;
-                p.position.set(startX, 0.016, R + TRACK.laneWidth * (l - 0.5));
-                p.isPickable = false;
-                this._add(p);
-            }
+        // Print all three sets of lane numerals in a single draw. The leading
+        // edge of each figure faces the direction of travel.
+        const paint = new GeoBuilder();
+        const digits = canvasTexture(s, "laneNumbers", 1024, 192, (ctx, w, h) => {
+            ctx.fillStyle = PALETTE.paper;
+            ctx.font = `italic 900 175px ${FONT_DISPLAY}`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            for (let l = 0; l < TRACK.lanes; l++) ctx.fillText(String(l + 1), (l + 0.5) * w / TRACK.lanes, h / 2 + 1);
+        }, true);
+        for (const x of [EVENTS_LAYOUT.hurdles.startX - 1.8, EVENTS_LAYOUT.sprint.startX - 1.8, TRACK.finishX + 1.3]) {
+            const a = paint.vertex(x - 1, 0.018, R, COLORS.line, 0, 0);
+            const b = paint.vertex(x - 1, 0.018, R + TRACK_WIDTH, COLORS.line, 1, 0);
+            const c = paint.vertex(x + 1, 0.018, R + TRACK_WIDTH, COLORS.line, 1, 1);
+            const d = paint.vertex(x + 1, 0.018, R, COLORS.line, 0, 1);
+            paint.quad(a, b, c, d);
         }
+        const m = toonMaterial(s, "laneNumbers", { rim: 0 });
+        m.diffuseTexture = digits;
+        m.useAlphaFromDiffuseTexture = true;
+        m.transparencyMode = 1;
+        m.zOffset = -3;
+        const labels = this._add(paint.build("laneNumbers", s, m), true);
+        labels.metadata = { noInk: true };
     }
 
     private _buildInfield(): void {
         const s = this._scene;
         const g = new GeoBuilder();
-        const samples = ovalSamples(48, 10);
+        const samples = ovalSamples(80, 12);
         const center = g.vertex(0, -0.005, 0);
         for (const u of samples) {
             const p = ovalAt(u);
@@ -262,24 +269,31 @@ export class Stadium {
         }
         const mat = toonMaterial(s, "grass", { rim: 0.04 });
         const tex = canvasTexture(s, "grassTex", 256, 256, (ctx, w, h) => {
-            // mown stripes, printed flat, with a little stipple
+            // Cross-mown squares and scattered highlights from the grass tips.
             ctx.fillStyle = COLORS.grassA;
-            ctx.fillRect(0, 0, w / 2, h);
+            ctx.fillRect(0, 0, w, h);
             ctx.fillStyle = COLORS.grassB;
             ctx.fillRect(w / 2, 0, w / 2, h);
+            ctx.fillStyle = "rgba(17,90,63,0.18)";
+            ctx.fillRect(0, 0, w, h / 2);
             for (let i = 0; i < 2600; i++) {
                 const x = Math.random() * w;
                 ctx.fillStyle = Math.random() < 0.5 ? "rgba(246,238,220,0.07)" : "rgba(31,26,46,0.06)";
                 ctx.fillRect(x, Math.random() * h, 1, 2);
             }
         });
+        tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
         mat.diffuseTexture = tex;
         new SurfacePlugin(mat, "grass");
         this._add(g.build("infield", s, mat), true);
 
         // apron + advertising boards in front of the stands
         const apron = new GeoBuilder();
-        this._ribbon(apron, [TRACK_WIDTH + 0.7, STAND.front + 0.3], -0.002, () => COLORS.apron);
+        const edge = TRACK_WIDTH + 0.7;
+        const apronSteps = [edge, edge + 0.1, edge + 0.45, edge + 0.5, STAND.front + 0.3];
+        [COLORS.line, hex("#155b70"), COLORS.line, COLORS.apron].forEach((color, i) => {
+            this._ribbon(apron, apronSteps.slice(i, i + 2), -0.002, () => color, ovalSamples(80, 12));
+        });
         apron.orient(() => [0, 1, 0]);
         const apronMat = toonMaterial(s, "apron", {});
         new SurfacePlugin(apronMat, "rubber");
@@ -290,13 +304,17 @@ export class Stadium {
         const bo = STAND.front - 0.2;
         const samples2 = ovalSamples(64, 24);
         const list = [...samples2, PERIMETER];
-        const PANEL = 9.5;
+        let distance = 0;
         for (const u of list) {
             const p = ovalAt(u);
             const x = p.x + p.nx * bo;
             const z = p.z + p.nz * bo;
-            // arc length along the boards (bigger radius on the bends)
-            const su = u / PANEL;
+            // Keep each printed panel the same length around the bends.
+            if (boards.vertexCount) {
+                const prev = boards.positions.length - 3;
+                distance += Math.hypot(x - boards.positions[prev], z - boards.positions[prev + 2]);
+            }
+            const su = distance / ((PERIMETER + Math.PI * 2 * bo) / 80);
             boards.vertex(x, 0, z, [1, 1, 1], -su, 0);
             boards.vertex(x, 1.1, z, [1, 1, 1], -su, 1);
         }
@@ -306,80 +324,51 @@ export class Stadium {
         }
         boards.orient((x, _y, z) => [-x, 0, -z]);
         const boardMat = toonMaterial(s, "boards", { rim: 0, halftone: 0.3 });
-        const adTex = canvasTexture(s, "adTex", 2048, 128, (ctx, w, h) => this._paintAds(ctx, w, h));
+        const adTex = canvasTexture(s, "adTex", 2048, 56, (ctx, w, h) => this._paintAds(ctx, w, h));
         adTex.wrapU = Texture.WRAP_ADDRESSMODE;
         adTex.uScale = 1 / 8;
+        adTex.anisotropicFilteringLevel = 4;
         boardMat.diffuseTexture = adTex;
         this._add(boards.build("adBoards", s, boardMat));
     }
 
-    /** Eight board panels (256px each) for invented period sponsors. */
-    private _paintAds(ctx: CanvasRenderingContext2D, _w: number, h: number): void {
+    /** Fictional sponsor marks printed as a strip and wrapped round the apron. */
+    private _paintAds(ctx: CanvasRenderingContext2D, w: number, h: number): void {
         const P = PALETTE;
-        const panel = (i: number, bg: string, draw: (x: number) => void) => {
-            const x = i * 256;
-            paperFill(ctx, x, 0, 256, h, bg, 0.6);
-            draw(x);
-        };
-        const text = (str: string, x: number, y: number, size: number, color: string, font = FONT_DISPLAY, weight = "italic 900", align: CanvasTextAlign = "center") => {
-            ctx.fillStyle = color;
-            ctx.font = `${weight} ${size}px ${font}`;
-            ctx.textAlign = align;
+        const marks = [
+            ["PODIUM PARTY", P.ink, P.paper], ["KOMET", P.vermilion, P.paper], ["Sunday Cola", P.paper, P.teal], ["PRESTO", P.butter, P.ink],
+            ["ALTO", P.cobalt, P.paper], ["BRISA", P.paper, P.vermilion], ["ORBIT FM", P.teal, P.paper], ["MAPLE & SONS", P.ink, P.butter],
+        ];
+        const width = w / marks.length;
+        marks.forEach(([label, bg, fg], i) => {
+            ctx.save();
+            ctx.translate(i * width, 0);
+            paperFill(ctx, 0, 0, width, h, bg, 0.6);
+            ctx.fillStyle = fg;
+            ctx.font = `italic 900 ${i === 2 ? 37 : 46}px ${FONT_DISPLAY}`;
+            ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(str, x, y);
-        };
-        panel(0, P.ink, (x) => {
-            stripe(ctx, x + 14, 26, 60, 76, 18);
-            text("PODIUM PARTY", x + 160, 56, 46, P.paper);
-            text("SUMMER GAMES", x + 160, 92, 22, P.butter, FONT_BODY, "600");
-        });
-        panel(1, P.vermilion, (x) => {
-            text("KOMET", x + 128, 54, 72, P.paper);
-            text("RUNNING SHOES", x + 128, 100, 20, P.ink, FONT_BODY, "600");
-        });
-        panel(2, P.paper, (x) => {
-            ctx.fillStyle = P.teal;
-            ctx.beginPath();
-            ctx.arc(x + 56, 64, 38, 0, Math.PI * 2);
-            ctx.fill();
-            text("S", x + 56, 66, 54, P.paper);
-            text("Sunday", x + 160, 56, 50, P.teal, FONT_DISPLAY, "italic 700");
-            text("COLA", x + 160, 96, 22, P.ink, FONT_BODY, "600");
-        });
-        panel(3, P.butter, (x) => {
-            text("PRESTO", x + 128, 52, 64, P.ink);
-            text("COLOUR FILM · 36 EXP", x + 128, 98, 18, P.ink, FONT_BODY, "600");
-        });
-        panel(4, P.cobalt, (x) => {
-            text("ALTO", x + 92, 64, 70, P.paper);
-            text("OFFICIAL", x + 196, 50, 18, P.butter, FONT_BODY, "600");
-            text("TIMING", x + 196, 76, 18, P.butter, FONT_BODY, "600");
-        });
-        panel(5, P.paper, (x) => {
-            ctx.fillStyle = P.tangerine;
-            ctx.fillRect(x, 0, 256, 18);
-            ctx.fillRect(x, h - 18, 256, 18);
-            text("BRISA", x + 128, 62, 70, P.tangerine);
-        });
-        panel(6, P.teal, (x) => {
-            text("ORBIT", x + 110, 58, 66, P.paper);
-            text("FM 101", x + 110, 100, 20, P.ink, FONT_BODY, "600");
-            ctx.strokeStyle = P.paper;
-            ctx.lineWidth = 5;
-            for (let k = 0; k < 3; k++) {
-                ctx.beginPath();
-                ctx.arc(x + 214, 64, 12 + k * 11, -0.7, 0.7);
-                ctx.stroke();
+            ctx.fillText(label, width * 0.58, h / 2, width - 68);
+            if (i === 0) gamesSun(ctx, 7, 3, 49);
+            else if (i === 1 || i === 4) {
+                ctx.transform(1, 0, -0.36, 1, 24, h - 10);
+                for (let k = 0; k < 3; k++) ctx.fillRect(k * 10, 0, 7, -16 - k * 9);
+            } else if (i === 3 || i === 5) {
+                stripe(ctx, 11, 10, 34, h - 20, 10);
+            } else {
+                for (let k = 0; k < 3; k++) {
+                    ctx.beginPath();
+                    ctx.arc(32, h / 2, 5 + k * 7, -2.6, i === 6 ? 1.1 : Math.PI);
+                    ctx.strokeStyle = fg;
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                }
             }
+            ctx.restore();
         });
-        panel(7, P.ink, (x) => {
-            text("MAPLE & SONS", x + 128, 54, 44, P.butter);
-            text("BISCUITS SINCE 1921", x + 128, 94, 18, P.paper, FONT_BODY, "600");
-        });
-        // ink rule top & bottom
         ctx.fillStyle = P.ink;
-        ctx.fillRect(0, 0, 2048, 5);
-        ctx.fillRect(0, h - 5, 2048, 5);
+        ctx.fillRect(0, 0, w, 2);
+        ctx.fillRect(0, h - 2, w, 2);
     }
 
     // ------------------------------------------------------------------ field events
@@ -421,8 +410,16 @@ export class Stadium {
             const v = [g.vertex(x0, 0.014, z0, COLORS.line), g.vertex(x1, 0.014, z1, COLORS.line), g.vertex(x2, 0.014, z2, COLORS.line), g.vertex(x3, 0.014, z3, COLORS.line)];
             g.quad(v[0], v[1], v[2], v[3]);
         }
+        g.orient(() => [0, 1, 0]);
+        const mat = toonMaterial(s, "fieldMarks", { color: new Color3(1, 1, 1), rim: 0 });
+        mat.zOffset = -2;
+        new SurfacePlugin(mat, "paint");
+        this._add(g.build("fieldMarks", s, mat), true);
+
         // sector lines + distance arcs
-        const sector = (ox: number, oz: number, halfAngle: number, from: number, to: number, step: number) => {
+        const sector = (ox: number, oz: number, degrees: number, from: number, to: number, origin = 0) => {
+            const g = new GeoBuilder();
+            const halfAngle = degrees * Math.PI / 360;
             for (const sgn of [1, -1]) {
                 const a = sgn * halfAngle;
                 const dx = Math.cos(a),
@@ -437,7 +434,7 @@ export class Stadium {
                 ];
                 g.quad(v[0], v[1], v[2], v[3]);
             }
-            for (let r = step; r <= to; r += step) {
+            for (let r = 10 + origin; r <= to; r += 10) {
                 if (r < from + 5) continue;
                 const n = 24;
                 for (let i = 0; i < n; i++) {
@@ -453,34 +450,12 @@ export class Stadium {
                     g.quad(v[0], v[1], v[2], v[3]);
                 }
             }
-        };
-        // the landing sectors: a faint chalk wash over the turf between the lines, so the throwing
-        // cone reads from the high cameras
-        const wash = (ox: number, oz: number, halfAngle: number, from: number, to: number) => {
-            const n = 20;
-            const tint = mixColor(COLORS.line, hex(COLORS.grassB), 0.8);
-            for (let i = 0; i < n; i++) {
-                const a0 = -halfAngle + (2 * halfAngle * i) / n;
-                const a1 = -halfAngle + (2 * halfAngle * (i + 1)) / n;
-                const v = [
-                    g.vertex(ox + Math.cos(a0) * from, 0.006, oz + Math.sin(a0) * from, tint),
-                    g.vertex(ox + Math.cos(a1) * from, 0.006, oz + Math.sin(a1) * from, tint),
-                    g.vertex(ox + Math.cos(a1) * to, 0.006, oz + Math.sin(a1) * to, tint),
-                    g.vertex(ox + Math.cos(a0) * to, 0.006, oz + Math.sin(a0) * to, tint),
-                ];
-                g.quad(v[0], v[1], v[2], v[3]);
-            }
+            g.orient(() => [0, 1, 0]);
+            const chalk = this._add(g.build("sector", s, mat), true);
+            chalk.setEnabled(false);
+            return chalk;
         };
         const hm = L.hammer;
-        wash(acx, jv.z, (28.96 / 2) * (Math.PI / 180), jv.arcRadius + 0.5, 104);
-        wash(hm.x, hm.z, (34.92 / 2) * (Math.PI / 180), hm.cageRadius + 1, 90);
-        sector(acx, jv.z, (28.96 / 2) * (Math.PI / 180), jv.arcRadius, 108, 10);
-        sector(hm.x, hm.z, (34.92 / 2) * (Math.PI / 180), hm.cageRadius + 1, 92, 10);
-        g.orient(() => [0, 1, 0]);
-        const mat = toonMaterial(s, "fieldMarks", { color: new Color3(1, 1, 1), rim: 0 });
-        mat.zOffset = -2;
-        new SurfacePlugin(mat, "paint");
-        this._add(g.build("fieldMarks", s, mat), true);
 
         // sand pit (raised border + sand surface)
         const pit = new GeoBuilder();
@@ -491,6 +466,14 @@ export class Stadium {
         pit.box((px0 + px1) / 2, 0.03, pz0 - 0.1, px1 - px0 + 0.4, 0.06, 0.2, COLORS.concrete);
         pit.box((px0 + px1) / 2, 0.03, pz1 + 0.1, px1 - px0 + 0.4, 0.06, 0.2, COLORS.concrete);
         pit.box(px1 + 0.1, 0.03, lj.z, 0.2, 0.06, lj.pitWidth, COLORS.concrete);
+        for (let i = 1; i < 100; i++) {
+            const x = px0 + i / 10;
+            const wide = i % 10 === 0, half = i % 5 === 0;
+            const depth = wide ? 0.19 : half ? 0.13 : 0.07;
+            for (const [z, side] of [[pz0, -1], [pz1, 1]]) {
+                pit.box(x, 0.061, z + side * depth / 2, wide ? 0.06 : 0.014, 0.007, depth, wide ? COLORS.bands[0] : COLORS.ink);
+            }
+        }
         const nx = 20,
             nz = 6;
         const base = pit.vertexCount;
@@ -629,14 +612,18 @@ export class Stadium {
         };
         for (const r of [50, 60, 70, 80, 90]) {
             const a = (28.96 / 2 + 3) * (Math.PI / 180);
-            marker(acx + Math.cos(a) * r, jv.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
+            marker(acx + Math.cos(a) * (r + jv.arcRadius), jv.z + Math.sin(a) * (r + jv.arcRadius), `${r}m`, Math.PI / 2);
         }
+        // Javelin distances are measured from the foul arc. Show only the
+        // active discipline's sector, including in the high flight camera.
+        group.push(sector(acx, jv.z, 28.96, jv.arcRadius, 108, jv.arcRadius));
         this._markers.javelin = group;
         group = [];
         for (const r of [50, 60, 70, 80]) {
             const a = -(34.92 / 2 + 3) * (Math.PI / 180);
             marker(hm.x + Math.cos(a) * r, hm.z + Math.sin(a) * r, `${r}m`, Math.PI / 2);
         }
+        group.push(sector(hm.x, hm.z, 34.92, hm.cageRadius + 1, 92));
         this._markers.hammer = group;
         group = [];
         for (const d of [6, 7, 8, 9]) {
@@ -668,7 +655,6 @@ export class Stadium {
             tex.uScale = -1;
             const mat = new StandardMaterial(`screenMat${side}`, s);
             mat.diffuseTexture = tex;
-            mat.emissiveTexture = tex;
             mat.disableLighting = true;
             mat.emissiveColor = new Color3(1, 1, 1);
             const scr = CreatePlane(`screen${side}`, { width: 26, height: 13 }, s);
@@ -679,7 +665,12 @@ export class Stadium {
             this._add(scr);
             const frame = new GeoBuilder();
             frame.box(0, 0, 0.4, 27.5, 14.5, 0.6, COLORS.ink);
-            frame.box(0, -10, 0.6, 2, 8, 1, COLORS.steel);
+            frame.box(0, 7.55, 0.15, 29, 0.62, 2.2, COLORS.line);
+            frame.box(0, -7.45, 0.15, 28, 0.46, 1.3, COLORS.bands[2]);
+            for (const side of [-1, 1]) {
+                frame.box(side * 9.4, -11, 0.6, 1.35, 9.6, 1.4, COLORS.steel);
+                frame.tube([0, -6, 0.6], [side * 9.4, -12.2, 0.6], 0.45, COLORS.steel);
+            }
             const fm = frame.build("screenFrame", s, toonMaterial(s, "screenFrame", {}));
             fm.parent = scr;
             const screen: StadiumScreen = { mesh: scr, texture: tex };
@@ -695,16 +686,22 @@ export class Stadium {
         tex.uScale = -1;
         const mat = new StandardMaterial("clockMat", s);
         mat.diffuseTexture = tex;
-        mat.emissiveTexture = tex;
+        mat.emissiveColor = new Color3(1, 1, 1);
         mat.disableLighting = true;
         const p = CreatePlane("finishClock", { width: 3.6, height: 1.12, sideOrientation: Mesh.DOUBLESIDE }, s);
         p.material = mat;
-        p.position.set(TRACK.finishX + 4, 2.6, TRACK.radius + TRACK_WIDTH + 2.6);
-        p.rotation.y = Math.PI;
+        // Stay beyond the low finish-line lens looking back up the straight.
+        p.position.set(TRACK.finishX + 13, 2.6, TRACK.radius + TRACK_WIDTH + 1.2);
+        p.rotation.y = 0.45;
         this._add(p);
         const stand = new GeoBuilder();
-        stand.box(0, -1.3, 0.1, 0.2, 2.6, 0.2, COLORS.steel);
+        for (const x of [-1.2, 1.2]) {
+            stand.box(x, -1.3, 0.1, 0.14, 2.6, 0.14, COLORS.steel);
+            stand.box(x, -2.5, 0.1, 0.5, 0.2, 1.1, COLORS.ink);
+            stand.box(x, -1.6, 0.1, 0.18, 0.7, 0.18, COLORS.bands[2]);
+        }
         stand.box(0, 0, 0.15, 3.9, 1.35, 0.2, COLORS.ink);
+        stand.box(0, 0.69, 0.04, 4.05, 0.08, 0.45, COLORS.bands[2]);
         const sm = stand.build("clockStand", s, toonMaterial(s, "clockStand", {}));
         sm.parent = p;
         const clock = { mesh: p, texture: tex };
@@ -726,24 +723,25 @@ export class Stadium {
             h = 512;
         ctx.fillStyle = PALETTE.ink;
         ctx.fillRect(0, 0, w, h);
-        // slanted accent block + stripe
+        // Large enough to read over the stands from the opposite straight.
         ctx.fillStyle = accent;
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(300, 0);
-        ctx.lineTo(220, h);
-        ctx.lineTo(0, h);
+        ctx.moveTo(323, 0);
+        ctx.lineTo(345, 0);
+        ctx.lineTo(265, h);
+        ctx.lineTo(243, h);
         ctx.closePath();
         ctx.fill();
+        gamesSun(ctx, 16, 96, 250);
         stripe(ctx, 0, h - 60, w, 60, 0);
         ctx.fillStyle = PALETTE.paper;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.font = `italic 900 112px ${FONT_DISPLAY}`;
-        ctx.fillText(title, 270, h / 2 - 70, w - 300);
-        ctx.font = `600 54px ${FONT_BODY}`;
+        ctx.font = `italic 900 160px ${FONT_DISPLAY}`;
+        ctx.fillText(title, 350, h / 2 - 78, w - 390);
+        ctx.font = `600 78px ${FONT_BODY}`;
         ctx.fillStyle = PALETTE.butter;
-        ctx.fillText(subtitle.toUpperCase(), 274, h / 2 + 40, w - 300);
+        ctx.fillText(subtitle.toUpperCase(), 354, h / 2 + 65, w - 390);
         screen.texture.update(true);
     }
 

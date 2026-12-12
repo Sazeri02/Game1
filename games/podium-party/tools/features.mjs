@@ -3,7 +3,7 @@
 // the Crowd stripe banked and ready to call SHOWTIME; a field event's rival inset and ghost.
 //
 //   node tools/features.mjs [--out tools/out/features] [--only archery,dive,showtime,ghost]
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -17,18 +17,14 @@ const only = opt("only", "").split(",").filter(Boolean);
 const want = (k) => !only.length || only.includes(k);
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({
-    executablePath: "/usr/bin/google-chrome",
-    headless: true,
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
-});
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => {
     if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 300));
 });
-await page.goto(`${opt("url", "http://127.0.0.1:5173")}/?manual=1`);
+await page.goto(`${opt("url", gameURL)}/?manual=1`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 240000 });
 await page.evaluate(() => window.__game.audio.unlock());
 const adv = (s, render = false) => page.evaluate(([s, r]) => window.__game.advance(s, 1 / 30, r), [s, render]);

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Summer Games</title>
+  <path fill="#211c34" d="M0 0H100V100H0Z"/>
+  <circle cx="50" cy="42" r="27" fill="#ffbd39"/>
+  <circle cx="50" cy="42" r="35" stroke-dasharray="4.58 4.58" stroke="#ffbd39" stroke-width="9" fill="none"/>
+  <path stroke="#ee492c" d="M5 54H95" stroke-width="10"/>
+  <path stroke="#f88c31" d="M5 63H95" stroke-width="10"/>
+  <path stroke="#ffce48" d="M5 72H95" stroke-width="10"/>
+  <path stroke="#32afa1" d="M5 81H95" stroke-width="10"/>
+  <path stroke="#3365cb" d="M5 90H95" stroke-width="10"/>
+</svg>

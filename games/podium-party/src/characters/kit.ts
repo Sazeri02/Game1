@@ -299,7 +299,7 @@ export function mergeVertices(g: Geo, tolerance = 1e-4): Geo {
     return new Geo(pick(g.positions)!, out, pick(g.normals), pick(g.colors));
 }
 
-/** Joins non-indexed geometries that carry the same attributes into one. */
+/** Joins geometries that carry the same attributes. Keep shared indices through skinning. */
 export function mergeGeometries(list: Geo[]): Geo {
     const join = (get: (g: Geo) => Float32Array | null): Float32Array | null => {
         if (!get(list[0])) return null;
@@ -307,13 +307,21 @@ export function mergeGeometries(list: Geo[]): Geo {
         let at = 0;
         for (const g of list) {
             const a = get(g);
-            if (!a || g.index) throw new Error("mergeGeometries: the pieces must be non-indexed with the same attributes");
+            if (!a) throw new Error("mergeGeometries: the pieces must have the same attributes");
             out.set(a, at);
             at += a.length;
         }
         return out;
     };
-    return new Geo(join((g) => g.positions)!, null, join((g) => g.normals), join((g) => g.colors));
+    const indices = new Uint32Array(list.reduce((n, g) => n + (g.index?.length ?? g.count), 0));
+    let at = 0;
+    let base = 0;
+    for (const g of list) {
+        const count = g.index?.length ?? g.count;
+        for (let i = 0; i < count; i++) indices[at++] = base + (g.index ? g.index[i] : i);
+        base += g.count;
+    }
+    return new Geo(join((g) => g.positions)!, indices, join((g) => g.normals), join((g) => g.colors));
 }
 
 // ------------------------------------------------------------------ generators

@@ -19,7 +19,7 @@ export interface CameraState {
 }
 
 /** The narrowest width a shot keeps, as a multiple of its height (1: its square middle). */
-const PORTRAIT_KEEP = 1.3;
+export const PORTRAIT_KEEP = 1.3;
 
 /**
  * Cinematic camera: critically damped follow of a desired position/target, screen shake and

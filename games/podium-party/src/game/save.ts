@@ -56,6 +56,8 @@ export interface SaveData {
     rivalry: Record<string, { w: number; l: number }>;
     /** Player 2's head-to-head against each rival. */
     rivalry2: Record<string, { w: number; l: number }>;
+    /** Highest difficulty beaten for each card in the Rival Tour. */
+    tour: Record<string, Difficulty>;
     /** Party duels: how often each player finished ahead of the other, per event. */
     duel: Partial<Record<EventId, { p1: number; p2: number }>>;
     /** The Summer Games in progress, if any. */
@@ -75,11 +77,18 @@ const OLD_SWIM_SEED = 20.91;
 
 function defaults(): SaveData {
     const nation = NATIONS[1];
-    const app = randomAppearance(rng(Date.now() & 0xffff), nation.kit);
-    app.hairStyle = "spiky";
+    // A matched pair of starters. Existing player customisations always win when loading.
+    const app: Appearance = {
+        ...randomAppearance(rng(1976), nation.kit),
+        skin: "#eab38f", hairStyle: "spiky", hair: "#51251f", eyes: "#18334d", lashes: false, accessory: "headband",
+        accessoryColor: "#fff0c8", shoes: "#ffd23f", build: 0.58, height: 1,
+    };
     const nation2 = NATIONS[2];
-    const app2 = randomAppearance(rng((Date.now() >> 7) & 0xffff), nation2.kit);
-    app2.hairStyle = "ponytail";
+    const app2: Appearance = {
+        ...randomAppearance(rng(1977), nation2.kit),
+        skin: "#97603f", hairStyle: "ponytail", hair: "#321c1a", eyes: "#291b14", lashes: true, accessory: "wristbands",
+        accessoryColor: "#ffd23f", shoes: "#ff4f6d", build: 0.46, height: 0.99,
+    };
     return {
         version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
@@ -93,6 +102,7 @@ function defaults(): SaveData {
         notes: {},
         rivalry: {},
         rivalry2: {},
+        tour: {},
         duel: {},
         games: null,
         hints: [],
@@ -122,6 +132,7 @@ export class Save {
                     rivalry2: { ...parsed.rivalry2 },
                     personalBests: { ...parsed.personalBests },
                     personalBests2: { ...parsed.personalBests2 },
+                    tour: { ...parsed.tour },
                     duel: { ...parsed.duel },
                     games: parsed.games && Array.isArray(parsed.games.field) && Array.isArray(parsed.games.results) ? parsed.games : null,
                     hints: Array.isArray(parsed.hints) ? parsed.hints : [],

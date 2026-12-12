@@ -207,17 +207,26 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
         [1.6, 0.55, PALETTE.bronze],
     ];
     for (const [x, hgt, c] of steps) {
-        g.box(x, hgt / 2, 0, 1.55, hgt, 1.4, hex(PALETTE.paper));
+        g.box(x, hgt / 2, 0, 1.55, hgt, 1.4, hex(PALETTE.ink));
+        // Fluted enamel side panels, brass edge and a recessed foot.
+        for (const side of [-1, 1]) {
+            for (let j = 0; j < 7; j++) {
+                const sideX = side * (0.36 + 0.062 * j);
+                g.box(x + sideX, hgt / 2 - 0.07, 0.707, 0.056, hgt - 0.275, 0.03, hex(j === 6 ? c : PALETTE.paper));
+            }
+        }
+        g.box(x, hgt + 0.005, 0, 1.51, 0.01, 1.36, hex(c));
+        g.box(x, hgt + 0.012, 0, 1.43, 0.008, 1.28, hex(PALETTE.paper));
         g.box(x, hgt - 0.04, 0, 1.6, 0.08, 1.45, hex(PALETTE.ink));
         // trim: the stripe wrapped round the step under the cap
         PALETTE.stripe.forEach((sc, i) => g.box(x, hgt - 0.1 - i * 0.032, 0, 1.565, 0.032, 1.415, hex(sc)));
         // plate for the numeral, ink-edged
-        g.box(x, hgt / 2 - 0.04, 0.705, 0.66, Math.min(0.5, hgt - 0.3), 0.02, hex(PALETTE.ink));
-        g.box(x, hgt / 2 - 0.04, 0.712, 0.6, Math.min(0.44, hgt - 0.36), 0.02, hex(c));
+        g.box(x, hgt / 2 - 0.072, 0.705, 0.66, Math.min(0.6, hgt - 0.27), 0.02, hex(PALETTE.ink));
+        g.box(x, hgt / 2 - 0.072, 0.712, 0.6, Math.min(0.55, hgt - 0.3), 0.02, hex(c));
     }
     // base skirt in the five stripe bands
     PALETTE.stripe.forEach((c, i) => g.box(0, 0.012 + i * 0.012, 0, 6.2 - i * 0.12, 0.012, 2.6 - i * 0.05, hex(c)));
-    const m = g.build("podiumMesh", scene, toonMaterial(scene, "propVC", {}));
+    const m = g.build("podiumMesh", scene, toonMaterial(scene, "podiumEnamel", { rim: 0.15 }));
     m.parent = root;
     hero(m);
     // numerals, printed flat on the plates (planes face -Z in a right-handed scene: flip them)
@@ -244,11 +253,11 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
         mat.alphaCutOff = 0.4;
         mat.disableLighting = true;
         mat.emissiveColor = new Color3(1, 1, 1);
-        const size = Math.min(0.46, hgt - 0.32);
+        const size = Math.min(0.55, hgt - 0.28);
         const p = CreatePlane(`podiumNum${i}`, { size }, scene);
         p.material = mat;
         p.rotation.y = Math.PI;
-        p.position.set(x, hgt / 2 - 0.04, 0.726);
+        p.position.set(x, hgt / 2 - 0.072, 0.726);
         p.parent = root;
         p.metadata = { noInk: true };
     });
@@ -257,16 +266,26 @@ export function buildPodium(scene: Scene): { root: TransformNode; heights: [numb
 
 /** Medal on a ribbon. */
 export function buildMedal(scene: Scene, kind: "gold" | "silver" | "bronze"): Mesh {
-    const col = kind === "gold" ? PALETTE.gold : kind === "silver" ? PALETTE.silver : PALETTE.bronze;
-    const disc = CreateCylinder(`medal-${kind}`, { diameter: 0.13, height: 0.02, tessellation: 20 }, scene);
-    disc.rotation.x = Math.PI / 2;
-    disc.material = toonMaterial(scene, `medal-${kind}`, { color: hex(col), specular: new Color3(1, 1, 0.9), specularPower: 32, rim: 0.5, emissive: hex(col).scale(0.15) });
-    const ribbon = new GeoBuilder();
-    ribbon.box(0.05, 0.12, -0.01, 0.035, 0.22, 0.01, hex(PALETTE.vermilion));
-    ribbon.box(-0.05, 0.12, -0.01, 0.035, 0.22, 0.01, hex(PALETTE.cobalt));
-    const rm = ribbon.build("ribbon", scene, toonMaterial(scene, "propVC", {}));
-    rm.parent = disc;
-    rm.rotation.x = -Math.PI / 2;
+    const metal = hex(PALETTE[kind]);
+    const glint = Color3.Lerp(metal, hex("#ffffec"), 0.62);
+    const g = new GeoBuilder();
+    // A stepped milled edge and embossed sunburst. The medal's front faces local +Y.
+    g.cylinder(0, -0.007, 0, 0.078, 0.078, 0.009, metal, 40);
+    g.cylinder(0, 0.009, 0, 0.078, 0.075, 0.012, glint, 40);
+    g.cylinder(0, 0.012, 0, 0.068, 0.068, 0.013, metal.scale(0.66), 40);
+    g.cylinder(0, 0.013, 0, 0.034, 0.031, 0.017, glint, 24);
+    for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const x = Math.cos(a), z = Math.sin(a);
+        g.tube([x * 0.042, 0.014, z * 0.042], [x * 0.058, 0.014, z * 0.058], 0.005, glint, 0.004);
+    }
+    for (const side of [-1, 1]) {
+        // The lanyard angles back over the collar as it rises.
+        g.tube([0, 0, -0.043], [0.107 * side, -0.075, -0.22], 0.022, hex(side > 0 ? PALETTE.cobalt : PALETTE.vermilion));
+        g.tube([0, 0.019, -0.043], [0.107 * side, -0.056, -0.22], 0.005, glint);
+    }
+    const disc = g.build(`medal-${kind}`, scene, toonMaterial(scene, "medalMetal", { character: true, gloss: 0.32, glossPower: 14, rim: 0.15 }));
+    disc.metadata = { inkWeight: INK_WEIGHT.hairline, noAO: true };
     return disc;
 }
 

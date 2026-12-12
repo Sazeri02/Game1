@@ -11,6 +11,7 @@ import { FieldEvent } from "./fieldBase";
 import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
+import { strikeToe } from "../anim/locomotion";
 
 const LJ = EVENTS_LAYOUT.longJump;
 
@@ -66,12 +67,6 @@ const RUNUP = 26;
  */
 const RUNUP_TOP = 11.4;
 const RIVAL_VMAX = 9.42;
-/**
- * On a foot strike the planted shoe's toe sits this far ahead of the hips, per metre of leg: a human's
- * take-off (pressed on the beat, as the foot comes down) and a rival's (on the strike itself).
- */
-const TOE_PER_LEG = 0.31;
-const RIVAL_TOE_PER_LEG = 0.2;
 /** Landing: the heels break the sand this far ahead of the hips, per metre of leg. */
 const HEEL_PER_LEG = 0.82;
 /** The run clip's stride phase at a foot strike (either foot: every half cycle). */
@@ -174,7 +169,7 @@ export class LongJump extends FieldEvent {
             hitchLast: null,
             botBeat: 0,
             hitchPhase: 0,
-            toe: (c.isPlayer ? TOE_PER_LEG : RIVAL_TOE_PER_LEG) * a.dims.legLength,
+            toe: strikeToe(a.dims.legLength),
             heel: HEEL_PER_LEG * a.dims.legLength,
             toeX: 0,
             strike: NaN,
@@ -238,10 +233,10 @@ export class LongJump extends FieldEvent {
                     j.speed = j.runup!.update(dt);
                     g.hud.speedlines((j.speed - 9) / 3);
                     const toBoard = LJ.boardX - (j.x + j.toe);
-                    this._boardFinder(j, toBoard);
+                    this._boardFinder(j, toBoard, dt);
                     const ctl = g.controls(j.c);
                     if (toBoard < 9) this.promptFor(j.c, ["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
-                    if (ctl.pressed("action")) this._takeoff(j);
+                    if (!ctl.bot && ctl.pressed("action")) this._takeoff(j);
                     else if (ctl.bot) this._botBoard(j, dt, toBoard);
                     // the take-off grows from the stride as drawn, the one its toe was judged on
                     if (j.phase !== "run") a.anim.params.phase = drawn;
@@ -255,6 +250,9 @@ export class LongJump extends FieldEvent {
                 if (!isP && j.phase === "run") {
                     // steer the last strides so a foot comes down on the take-off spot, as a jumper does
                     const len = runStrideLength(j.speed);
+                    a.anim.params.strideDistance = len;
+                    a.anim.params.drive = 0;
+                    a.anim.params.wobble = 0;
                     const toGo = LJ.boardX - j.err - j.toe - j.x;
                     const ph = a.anim.params.phase;
                     if (toGo < 6) {
@@ -306,6 +304,7 @@ export class LongJump extends FieldEvent {
                 const u = clamp(j.t / j.flightT, 0, 1);
                 if (isP) this._hitchKick(j, u, dt);
                 if (isP) this._reach(j, u);
+                a.anim.params.touch = isP ? (j.reached ? clamp((u - j.reachU) / 0.085, 0, 1) : 0) : clamp((u - 0.71) / 0.21, 0, 1);
                 // the reach pulls the landing in smoothly rather than snapping it
                 const pull = j.reached ? j.reachBonus * clamp((u - j.reachU) / Math.max(0.08, 1 - j.reachU), 0, 1) : 0;
                 j.x = j.takeoffX + (j.landX + pull - j.heel - j.takeoffX) * u;
@@ -392,11 +391,12 @@ export class LongJump extends FieldEvent {
      * The board finder: inside the last three strides the ribbon shows where the next take-off foot
      * will land against the board, and the steps follow your taps (micro-strides) so you can steer it.
      */
-    private _boardFinder(j: Jump, toBoard: number): void {
+    private _boardFinder(j: Jump, toBoard: number, dt: number): void {
         const ru = j.runup!;
         const st = ru.stride;
-        const stride = st.speed / Math.max(0.1, st.cadence);
-        const inZone = toBoard > -0.2 && toBoard < stride * 3.3 && st.speed > 4;
+        const stride = j.speed / Math.max(0.1, st.cadence);
+        // Start half a beat before the first of the three steering taps.
+        const inZone = toBoard > -0.2 && toBoard < stride * 3.5 && st.speed > 4;
         if (inZone && !ru.micro) {
             ru.micro = true;
             ru.ribbon.gauge("board", "Board", [
@@ -409,7 +409,9 @@ export class LongJump extends FieldEvent {
         let best = Infinity;
         for (let k = 0; k < 5; k++) {
             const t = (st.nextBeat() + k - st.steps) / st.cadence;
-            const off = toBoard - st.speed * t;
+            // Steps have advanced through this frame, whereas the rendered toe is
+            // still on the last frame. Include the same ground travel as the athlete.
+            const off = toBoard - j.speed * (dt + t);
             if (Math.abs(off) < Math.abs(best)) best = off;
         }
         // 0..1: 2 m behind the board .. on it; past it is a foul
@@ -426,8 +428,9 @@ export class LongJump extends FieldEvent {
     private _botBoard(j: Jump, dt: number, toBoard: number): void {
         const ru = j.runup!;
         const st = ru.stride;
-        // the frame nearest the beat lands within half a frame's run of it: aim that far behind
-        const aim = 0.02 + (j.speed * dt) / 2;
+        // The shoe sweeps back at ground speed into contact. As on the board finder,
+        // project the current frame and leave a small margin for timing error.
+        const aim = 0.13 + j.speed * dt;
         if (ru.micro) {
             // the strike nearest the aim point, and how many taps are left to steer it there
             let k = 0;
@@ -455,23 +458,20 @@ export class LongJump extends FieldEvent {
     private _hitchKick(j: Jump, u: number, dt: number): void {
         const g = this.game;
         const i = g.controls(j.c);
-        if (j.reached || u > 0.72) {
-            j.a.anim.params.aux = j.hitchPhase > 0 ? j.hitchPhase : 0;
-            return;
-        }
         let side: "left" | "right" | null = i.pressed("left") ? "left" : i.pressed("right") ? "right" : null;
         if (i.bot && Math.floor(j.t / 0.16) !== Math.floor((j.t - dt) / 0.16)) side = j.hitchLast === "left" ? "right" : "left";
-        if (side && side !== j.hitchLast) {
+        if (!j.reached && u <= 0.72 && side && side !== j.hitchLast) {
+            const complete = j.hitch >= 1;
             j.hitchLast = side;
             j.hitch = Math.min(1, j.hitch + 0.34);
             j.hitchPhase += Math.PI;
             g.audio.whoosh(0.5 + j.hitch * 0.3, 0.12);
-            if (j.hitch >= 1) {
+            if (j.hitch >= 1 && !complete) {
                 g.hud.popup("Hitch-kick!", 50, 70, TONE.good);
                 if (this.isP1(j.c)) this.bump("hitchKicks");
             }
         }
-        // the legs turn over toward the target phase; nothing drives them and they drift forward
+        // Let the last kick finish as the legs extend into the landing.
         const cur = j.a.anim.params.aux;
         j.a.anim.params.aux = cur + (Math.max(0.01, j.hitchPhase) - cur) * (1 - Math.exp(-dt * 14));
     }
@@ -555,13 +555,14 @@ export class LongJump extends FieldEvent {
         j.a.play("jumpAir", { fade: 0.08 });
         j.a.anim.params.amount = 0;
         j.a.anim.params.aux = j.c.isPlayer ? 0.01 : 0;
+        j.a.anim.params.touch = 0;
         j.hitchPhase = 0.01;
-        if (j.c.isPlayer) this.promptFor(j.c, ["←", "→"], "Hitch-kick! Run in the air, then SPACE: legs out");
         j.a.squash(0.25);
         j.a.setExpression(j.c.isPlayer ? "surprised" : "determined");
         g.audio.whoosh(0.9, 0.3);
         g.hud.hideGauge();
         g.hud.hidePrompt();
+        if (j.c.isPlayer) this.promptFor(j.c, ["←", "→"], "Hitch-kick in the air. SPACE to reach");
         g.hud.hideMeter();
         const inZone = Math.abs(j.angle - 45) <= 6 * g.hype.window;
         g.hud.popup(`${Math.round(j.angle)}°`, 50, 62, inZone ? TONE.good : TONE.warn);

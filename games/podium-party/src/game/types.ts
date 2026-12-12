@@ -18,6 +18,8 @@ export interface Competitor {
     playerIndex?: 1 | 2;
     /** Named rival from the cast (AI only). */
     rival?: Rival;
+    /** The opponent to finish ahead of in this Rival Tour series. */
+    tourOpponent?: boolean;
 }
 
 export interface ResultRow {

@@ -3,7 +3,7 @@
 // --detail prints the bot's technique on each human javelin attempt (where it withdrew, clean
 // crossover steps, block timing against the beat, foul), long jump (board, plant, steered steps,
 // angle, hitch-kick, legs out) and dive (sheet, turned, entry), to check it plays like a skilled human.
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -19,11 +19,11 @@ const detail = args.includes("--detail");
 // to a whole 33 ms frame late, which costs a rhythm event like the swim about 2 % of its strokes
 const fps = Number(opt("fps", 60));
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-await page.goto(`http://127.0.0.1:5173/?manual=1&bot=1&quality=low${query ? "&" + query : ""}`);
+await page.goto(`${gameURL}/?manual=1&bot=1&quality=low${query ? "&" + query : ""}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 // technique log: a frame hook watches the human's javelin run-up (withdraw, crossovers, block)
 if (detail)
@@ -55,21 +55,22 @@ if (detail)
                 ljLast = null;
                 return;
             }
-            if (j.phase === "run" && ljLast !== "run") lj = { err: null, micro: false, speed: null, angle: null, x: null, hitch: 0, reach: null, mark: null, foul: false };
+            if (j.phase === "run" && ljLast !== "run") lj = { err: null, micro: false, speed: null, angle: null, hitch: 0, reach: null, mark: null, foul: false };
             if (j.phase === "angle" && ljLast === "run" && lj) {
                 const st = j.runup?.stride;
                 lj.err = st ? Math.round(((st.steps - Math.round(st.steps)) / st.cadence) * 1000) : null;
                 lj.micro = j.microOk;
                 lj.speed = +j.speed.toFixed(2);
-                lj.x = j.takeoffX;
             }
             if (j.phase === "air" && ljLast === "angle" && lj) lj.angle = Math.round(j.angle);
-            if (j.phase === "land" && ljLast === "air" && lj) {
+            // Wait for the actual heels in the sand and use the judged toe, not a
+            // fixed distance ahead of the runner's hips.
+            if (j.phase === "land" && j.touched && lj) {
                 lj.hitch = +j.hitch.toFixed(2);
                 lj.reach = j.reached ? +j.reachU.toFixed(2) : null;
                 lj.foul = j.foul;
                 lj.mark = isFinite(j.mark) ? +j.mark.toFixed(2) : null;
-                lj.board = lj.mark !== null ? +(j.landX - j.mark - (lj.x + 0.15)).toFixed(2) : null;
+                lj.board = lj.mark !== null ? +(j.landX - j.mark - j.toeX).toFixed(2) : null;
                 window.__tech.push({ lj });
                 lj = null;
             }

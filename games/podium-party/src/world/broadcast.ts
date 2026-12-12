@@ -10,6 +10,8 @@ import { FONT_DISPLAY } from "./paint";
  * They are deliberately flat and unlit - overlay graphics, not objects - and skip the ink pass.
  */
 
+const paper = Color3.FromHexString(PALETTE.paper);
+
 export interface TargetSpec {
     /** Stable key (record / leader / best). */
     id: string;
@@ -25,9 +27,8 @@ export interface TargetSpec {
 interface LineVisual {
     spec: TargetSpec;
     root: TransformNode;
-    stripe: Mesh;
     mat: StandardMaterial;
-    labelMat: StandardMaterial;
+    base: Color3;
     passed: boolean;
     pulse: number;
 }
@@ -85,7 +86,7 @@ function flatMaterial(scene: Scene, name: string, color: string, alpha = 0.92): 
     return mat;
 }
 
-/** A broadcast tag painted on a canvas: ink slab, coloured tab, label and value. */
+/** A cut-paper timing plate. A stopwatch marks pace, a pennant marks a distance. */
 function labelTexture(scene: Scene, spec: TargetSpec): DynamicTexture {
     const W = 512;
     const H = 176;
@@ -109,17 +110,46 @@ function labelTexture(scene: Scene, spec: TargetSpec): DynamicTexture {
         c.closePath();
         c.fill();
     };
-    slab(18, 18, W - 30, H - 30, spec.color);
-    slab(6, 6, W - 30, H - 30, PALETTE.ink);
-    // colour tab
-    slab(10, 10, 58, H - 38, spec.color);
+    slab(15, 16, W - 20, H - 22, spec.color);
+    slab(3, 3, W - 22, H - 23, PALETTE.paper);
+    slab(7, 7, W - 30, H - 31, PALETTE.ink);
+    slab(11, 11, 106, H - 39, spec.color);
+    c.strokeStyle = PALETTE.ink;
+    c.fillStyle = PALETTE.ink;
+    c.lineWidth = 7;
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    if (spec.at === 0) {
+        c.beginPath();
+        c.arc(63, 83, 28, 0, 2 * Math.PI);
+        c.moveTo(54, 43);
+        c.lineTo(72, 43);
+        c.moveTo(63, 43);
+        c.lineTo(63, 55);
+        c.moveTo(63, 68);
+        c.lineTo(63, 83);
+        c.lineTo(76, 87);
+        c.stroke();
+    } else {
+        c.beginPath();
+        c.moveTo(47, 111);
+        c.lineTo(57, 43);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(57, 45);
+        c.lineTo(94, 65);
+        c.lineTo(51, 84);
+        c.fill();
+    }
+    // Keep long surnames inside the trim on the leading athlete's board.
     c.fillStyle = PALETTE.paper;
-    c.font = `italic 800 46px ${FONT_DISPLAY}`;
+    c.font = `italic 800 44px ${FONT_DISPLAY}`;
     c.textBaseline = "alphabetic";
-    c.fillText(spec.label.toUpperCase(), 84, 66);
+    c.fillText(spec.label.toUpperCase(), 130, 59, 330);
     c.fillStyle = spec.color;
-    c.font = `italic 900 64px ${FONT_DISPLAY}`;
-    c.fillText(spec.value, 76, 132);
+    c.font = `italic 900 79px ${FONT_DISPLAY}`;
+    c.fillText(spec.value, 118, 134, 256);
+    for (let i = 0; i < 3; i++) slab(389 + i * 22, 78, 34, 56, spec.color);
     c.restore();
     tex.update();
     return tex;
@@ -148,7 +178,9 @@ export class FieldLines {
             keep.push(s);
         }
         keep.sort((a, b) => a.at - b.at);
-        keep.forEach((spec, i) => {
+        let last: Vector3 | null = null;
+        let level = 0;
+        keep.forEach((spec) => {
             const root = new TransformNode(`target-${spec.id}`, this._scene);
             const stripe = ribbon(this._scene, `target-${spec.id}-line`, this._geo.points(spec.at), this._geo.width);
             const mat = flatMaterial(this._scene, `target-${spec.id}-mat`, spec.color);
@@ -158,8 +190,10 @@ export class FieldLines {
             const plane = ribbon(this._scene, `target-${spec.id}-tag`, [new Vector3(-size * 1.45, 0, 0), new Vector3(size * 1.45, 0, 0)], size);
             plane.rotation.x = -Math.PI / 2;
             plane.position.copyFrom(pos);
-            // stagger boards that are close together so they never overlap
-            plane.position.y += (i % 2) * size * 1.05;
+            // Three nearby marks can fit inside a single board's width at long jump.
+            level = last && Vector3.Distance(last, pos) < size * 3 ? level + 1 : 0;
+            plane.position.y += level * size * 1.05;
+            last = pos;
             plane.billboardMode = Mesh.BILLBOARDMODE_Y;
             const labelMat = flatMaterial(this._scene, `target-${spec.id}-tagmat`, "#ffffff", 1);
             const tex = labelTexture(this._scene, spec);
@@ -172,7 +206,7 @@ export class FieldLines {
             plane.parent = root;
             // flip the uv so the canvas reads left-to-right, upright
             plane.scaling.y = -1;
-            this._lines.push({ spec, root, stripe, mat, labelMat, passed: false, pulse: 0 });
+            this._lines.push({ spec, root, mat, base: mat.emissiveColor.clone(), passed: false, pulse: 0 });
         });
     }
 
@@ -200,10 +234,8 @@ export class FieldLines {
         this._t += dt;
         for (const l of this._lines) {
             l.pulse = Math.max(0, l.pulse - dt * 1.6);
-            const base = Color3.FromHexString(l.spec.color);
             const k = l.pulse * (0.5 + 0.5 * Math.sin(this._t * 40));
-            l.mat.emissiveColor = Color3.Lerp(base, new Color3(1, 1, 1), k);
-            l.stripe.scaling.y = 1;
+            Color3.LerpToRef(l.base, paper, k, l.mat.emissiveColor);
         }
     }
 
@@ -266,7 +298,8 @@ export class PaceLine {
         this._tag = ribbon(scene, `pace-${spec.id}-tag`, [new Vector3(-size * 1.45, 0, 0), new Vector3(size * 1.45, 0, 0)], size);
         this._tag.rotation.x = -Math.PI / 2;
         this._tag.scaling.y = -1;
-        this._tag.position.set(0, y + size * 0.75, z1 + 0.6);
+        // At the gun both lines share a coordinate. Stack the personal best above the record.
+        this._tag.position.set(0, y + size * (spec.id === "best" ? 1.78 : 0.75), z1 + 0.6);
         this._tag.billboardMode = Mesh.BILLBOARDMODE_Y;
         const tm = flatMaterial(scene, `pace-${spec.id}-tagmat`, "#ffffff", 1);
         const tex = labelTexture(scene, spec);

@@ -197,6 +197,7 @@ export function rivalCompetitor(r: Rival, difficulty: Difficulty): Competitor {
     const nation = nationByCode(r.nation);
     const app = randomAppearance(rng(r.id.length * 7919 + r.id.charCodeAt(0) * 131), nation.kit);
     Object.assign(app, r.look);
+    app.portrait = r.id;
     app.accessoryColor = nation.kit.accent;
     return { id: `rival-${r.id}`, name: r.name, nation, appearance: app, isPlayer: false, skill: base(difficulty), rival: r };
 }

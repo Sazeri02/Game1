@@ -6,21 +6,82 @@ import { Championship } from "../game/championship";
 import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine } from "../game/rivals";
+import { rivalTour, tourPoint } from "../game/tour";
 import { PLAYTEST, playtestRows, savePlaytestLog } from "../game/playtest";
 import { ICONS, icon, pictogram } from "./icons";
 import { h, keycaps, lampDigits } from "./ui";
+import mark from "./wordmark.svg";
+import sun from "./sun.svg";
 
 // ======================================================================================
 // Building blocks of the printed programme
 // ======================================================================================
 
-/** The wordmark: two heavy italic words with the podium stripe slashing behind them. */
+/** The lettering is one continuous die-cut, shared with the loading screen. */
 function wordmark(small = false): HTMLElement {
-    return h("div", { class: `wordmark${small ? " small" : ""}`, role: "img", "aria-label": "Podium Party, Summer Games" }, h("div", { class: "slash" }), h("span", { class: "w" }, "PODIUM"), h("span", { class: "w" }, "PARTY"), h("span", { class: "tag" }, "Summer Games"));
+    return h(
+        "div",
+        { class: `wordmark${small ? " small" : ""}` },
+        h("img", { src: mark, alt: "Podium Party" }),
+        h("div", { class: "tag" }, icon(ICONS.star), "Summer Games", icon(ICONS.star))
+    );
+}
+
+let unmutedLevel = 1;
+
+function quickControls(game: Game): HTMLElement {
+    const s = game.save.data.settings;
+    const audio = h("button", {
+        "data-nav": true,
+        onclick: () => {
+            if (s.master > 0) {
+                unmutedLevel = s.master;
+                s.master = 0;
+            } else s.master = unmutedLevel;
+            game.applySettings();
+            syncSound();
+        },
+    });
+    const syncSound = () => {
+        audio.replaceChildren(icon(s.master ? ICONS.sound : ICONS.muted));
+        audio.title = s.master ? "Mute" : "Unmute";
+        audio.setAttribute("aria-label", audio.title);
+    };
+    syncSound();
+    // A toggle replaces its glyph during the click. Stop it here so the title's
+    // tap-anywhere handler cannot mistake the detached SVG for the playfield.
+    const controls = h("div", { class: "quick-controls", onclick: (e: MouseEvent) => e.stopPropagation() }, audio);
+    if (!document.fullscreenEnabled) return controls;
+    controls.append(h("button", {
+        "data-nav": true,
+        class: "full",
+        "aria-label": "Toggle full screen",
+        title: "Toggle full screen",
+        onclick: async () => {
+            try {
+                if (document.fullscreenElement) await document.exitFullscreen();
+                else await document.documentElement.requestFullscreen();
+            } catch {
+                game.ui.toast("Full screen is unavailable");
+            }
+        },
+    }, icon(ICONS.fullscreen), icon(ICONS.window)));
+    return controls;
+}
+
+/** Eight event stamps and the local player count printed along the lower margin. */
+function programmeStrip(): HTMLElement {
+    return h(
+        "div",
+        { class: "programme-strip" },
+        h("span", { class: "players" }, icon(ICONS.players), "1–2 Players"),
+        h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) => pictogram(id))),
+        h("span", {}, "8 Events")
+    );
 }
 
 /** A slanted programme bar (button) with an optional icon. */
-function bar(label: string, onclick: () => void, opts: { icon?: string; primary?: boolean; slim?: boolean } = {}): HTMLButtonElement {
+export function bar(label: string, onclick: () => void, opts: { icon?: string; primary?: boolean; slim?: boolean } = {}): HTMLButtonElement {
     const cls = ["bar", opts.primary ? "primary" : "", opts.slim ? "slim" : ""].filter(Boolean).join(" ");
     return h("button", { class: cls, "data-nav": true, onclick }, opts.icon ? icon(opts.icon) : null, h("span", {}, label));
 }
@@ -30,17 +91,17 @@ function backBar(onclick: () => void): HTMLButtonElement {
 }
 
 /** Page heading: big italic title on the left, optional context tag. */
-function pageTitle(title: string, sub?: string): HTMLElement {
-    return h("div", { class: "page-title" }, h("h1", {}, title), sub ? h("div", { class: "sub" }, h("span", {}, sub)) : null);
+export function pageTitle(title: string, sub?: string): HTMLElement {
+    return h("div", { class: "page-title" }, h("img", { src: sun, alt: "" }), h("h1", {}, title), sub ? h("div", { class: "sub" }, sub) : null);
 }
 
 function medalDots(gold: number, silver: number, bronze: number): HTMLElement {
-    const one = (kind: string, n: number, label: string) => h("span", { title: label }, h("span", { class: `medal-dot ${kind}` }), String(n));
+    const one = (kind: string, n: number, label: string) => h("span", { title: label, "aria-label": `${n} ${label}` }, h("span", { class: `medal-dot ${kind}` }), String(n));
     return h("div", { class: "medal-counts" }, one("gold", gold, "Gold"), one("silver", silver, "Silver"), one("bronze", bronze, "Bronze"));
 }
 
 function chip(label: string, selected: boolean, onclick: () => void): HTMLButtonElement {
-    return h("button", { class: `chip${selected ? " selected" : ""}`, "data-nav": true, onclick }, h("span", {}, label));
+    return h("button", { class: `chip${selected ? " selected" : ""}`, "aria-pressed": String(selected), "data-nav": true, onclick }, h("span", {}, label));
 }
 
 function ordinal(n: number): string {
@@ -56,37 +117,37 @@ export function title(game: Game): void {
     game.enterMenus();
     game.setAttractMode("orbit");
     const touch = game.input.lastDevice === "touch" || matchMedia("(pointer: coarse)").matches;
-    const el = h("div", { class: "title-screen", onclick: () => go() }, wordmark(), h("div", { class: "press-start" }, h("span", { class: "lamp" }), h("span", {}, touch ? "TAP TO START" : "PRESS SPACE")));
-    let done = false;
-    const hook = () => {
-        // another screen took over (e.g. a deep link into an event): retire quietly
-        if (!el.isConnected) {
-            done = true;
-            game.frameHooks.delete(hook);
-            return;
-        }
-        if (game.input.pressed("action") || game.input.pressed("confirm")) go();
-    };
-    const go = () => {
-        if (done) return;
-        done = true;
-        game.frameHooks.delete(hook);
-        game.audio.unlock();
-        game.audio.select();
-        game.audio.playMusic("menu");
-        mainMenu(game);
-    };
-    game.frameHooks.add(hook);
-    game.ui.show(el);
+    const start = h(
+        "button",
+        { class: "press-start", "data-nav": true },
+        h("span", {}, touch ? "Tap to start" : game.input.lastDevice === "gamepad" ? "Press A to start" : "Press space to start"),
+        icon(ICONS.fast)
+    );
+    const el = h(
+        "div",
+        {
+            class: "title-screen",
+            onclick: (e: MouseEvent) => {
+                game.audio.unlock();
+                if (!(e.target as Element).closest("button")) game.audio.select();
+                game.audio.playMusic("menu");
+                mainMenu(game);
+            },
+        },
+        h("div", { class: "title-lockup" }, wordmark(), start),
+        quickControls(game),
+        programmeStrip()
+    );
+    game.ui.show(el, { focus: start });
 }
 
 export function mainMenu(game: Game): void {
-    game.setAttractMode("orbit");
+    game.setAttractMode("menu");
     const p = game.playerCompetitor();
     const m = game.save.data.medals;
     const saved = game.save.data.games;
     const first = saved
-        ? bar(`Resume the Games · ${saved.results.length} of ${saved.events?.length ?? 8} done`, () => resumeChampionship(game), { icon: ICONS.podium, primary: true })
+        ? bar(`Resume the Games · ${saved.results.length}/${saved.events?.length ?? 8}`, () => resumeChampionship(game), { icon: ICONS.podium, primary: true })
         : bar("Summer Games", () => championshipStart(game), { icon: ICONS.podium, primary: true });
     const el = h(
         "div",
@@ -101,6 +162,7 @@ export function mainMenu(game: Game): void {
                 first,
                 saved ? bar("New Summer Games", () => championshipStart(game), { icon: ICONS.podium }) : null,
                 bar("Quick play", () => eventSelect(game), { icon: ICONS.stopwatch }),
+                bar("Rival tour", () => rivalTour(game), { icon: ICONS.flag }),
                 bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
                 bar("Records", () => records(game), { icon: ICONS.records }),
                 bar("How to play", () => howToPlay(game), { icon: ICONS.help }),
@@ -110,14 +172,12 @@ export function mainMenu(game: Game): void {
         ),
         h(
             "div",
-            { class: "right" },
-            h(
-                "div",
-                { class: "pass", "aria-label": "Your accreditation" },
-                h("div", { class: "band" }),
-                h("div", { class: "body" }, h("img", { class: "flag", src: flagDataUrl(p.nation), alt: p.nation.name }), h("div", { class: "name" }, p.name), h("div", { class: "nation" }, p.nation.name), h("div", { class: "medals" }, medalDots(m.gold, m.silver, m.bronze)))
-            )
-        )
+            { class: "pass", "aria-label": "Your accreditation" },
+            h("img", { class: "flag", src: flagDataUrl(p.nation), alt: "" }),
+            h("div", { class: "identity" }, h("div", { class: "name" }, p.name), h("div", { class: "nation" }, p.nation.name)),
+            medalDots(m.gold, m.silver, m.bronze)
+        ),
+        quickControls(game)
     );
     game.ui.show(el, { onBack: () => title(game), focus: first });
 }
@@ -147,6 +207,8 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
                         "data-nav": true,
                         role: "button",
                         "aria-label": c,
+                        "aria-pressed": String(current() === c),
+                        tabindex: 0,
                         onclick: () => {
                             set(c);
                             render();
@@ -191,6 +253,9 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
                     src: flagDataUrl(n),
                     title: n.name,
                     alt: n.name,
+                    role: "button",
+                    tabindex: 0,
+                    "aria-pressed": String(prof.nation === n.code),
                     class: prof.nation === n.code ? "selected" : "",
                     "data-nav": true,
                     onclick: () => {
@@ -238,7 +303,7 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
         h(
             "div",
             { class: "panel" },
-            h("div", { class: "row", style: { marginBottom: "6px" } }, h("div", { class: "page-title", style: { padding: "0", margin: "0" } }, h("h1", { style: { fontSize: "var(--t5)" } }, "My athlete")), h("div", { class: "spacer" }), tabs),
+            h("div", { class: "editor-head" }, h("h1", {}, "My athlete"), tabs),
             h("h3", {}, "Name"),
             nameInput,
             h("h3", {}, "Nation", nationLabel),
@@ -259,7 +324,7 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
             buildSlider,
             h("h3", {}, "Height"),
             heightSlider,
-            h("div", { class: "row", style: { marginTop: "22px", justifyContent: "flex-end", paddingRight: "8px" } }, bar("Done", done, { icon: ICONS.check, primary: true }))
+            h("div", { class: "row editor-foot" }, bar("Done", done, { icon: ICONS.check, primary: true }))
         )
     );
     game.ui.show(el, { onBack: done, focus: flags.querySelector("img.selected") as HTMLElement });
@@ -278,8 +343,10 @@ function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTM
     const stars = h("div", { class: "stars", "aria-label": `${got} of 3 coach's notes` }, ...[0, 1, 2].map((i) => icon(ICONS.star, `ico star${i < got ? " got" : ""}`)));
     return h(
         "div",
-        { class: `ticket${opts.done ? " done" : ""}`, "data-nav": true, role: "button", "aria-label": info.name, onclick: onPick },
-        h("div", { class: "field", style: { background: info.color } }, opts.no ? h("span", { class: "no" }, String(opts.no)) : null, pictogram(id), stars),
+        { class: `ticket${opts.done ? " done" : ""}`, "data-nav": true, role: "button", tabindex: 0, "aria-label": info.name, onclick: onPick },
+        h("div", { class: `field ${id}`, style: { background: info.color } },
+            h("span", { class: "no" }, String(opts.no ?? EVENT_ORDER.indexOf(id) + 1).padStart(2, "0")), pictogram(id), stars
+        ),
         opts.badge ?? null,
         h("div", { class: "name" }, info.name),
         h("div", { class: "meta" }, meta)
@@ -305,7 +372,7 @@ function playersGroup(game: Game, onChange: () => void): HTMLElement {
     return row;
 }
 
-function difficultyGroup(game: Game): HTMLElement {
+export function difficultyGroup(game: Game): HTMLElement {
     const row = h("div", { class: "group" });
     const render = () => {
         row.innerHTML = "";
@@ -330,22 +397,26 @@ export function eventSelect(game: Game): void {
     game.setAttractMode("events");
     const hint = h("div", { class: "note" }, "Player 1 uses ", keycaps(["A", "D", "W"]), ", player 2 uses ", keycaps(["←", "→", "↑"]), " (or two gamepads). Races are head to head; field events take turns.");
     const syncHint = () => (hint.style.display = game.party ? "block" : "none");
-    syncHint();
-    const tickets = EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id)));
+    const tickets = h("div", { class: "tickets" });
+    const refresh = () => {
+        syncHint();
+        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))));
+    };
+    refresh();
     const el = h(
         "div",
-        {},
-        pageTitle("Quick play", "Any event, any time"),
-        h("div", { class: "tickets" }, ...tickets),
-        h("div", { class: "options-bar" }, backBar(() => mainMenu(game)), playersGroup(game, syncHint), difficultyGroup(game)),
+        { class: "programme quick-play" },
+        pageTitle("Quick play", "Choose an event"),
+        tickets,
+        h("div", { class: "options-bar" }, backBar(() => mainMenu(game)), playersGroup(game, refresh), difficultyGroup(game)),
         hint
     );
-    game.ui.show(el, { onBack: () => mainMenu(game), focus: tickets[0] });
+    game.ui.show(el, { onBack: () => mainMenu(game), focus: tickets.firstElementChild as HTMLElement });
 }
 
 async function playQuick(game: Game, id: EventId, field?: Competitor[]): Promise<void> {
     const f = field ?? (game.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)]);
-    game.pruneAthletes(new Set([...f.map((c) => c.id), "player", "player2", ...Array.from({ length: 6 }, (_, i) => `demo-${i}`)]));
+    game.pruneAthletes(new Set([...f.map((c) => c.id), "player", "player2", "demo-1", "demo-2"]));
     const outcome = await game.runEvent(id, f);
     if (!outcome) return;
     tallyMedals(game, outcome);
@@ -365,7 +436,7 @@ async function playQuick(game: Game, id: EventId, field?: Competitor[]): Promise
     });
 }
 
-function tallyMedals(game: Game, o: EventOutcome): void {
+export function tallyMedals(game: Game, o: EventOutcome): void {
     game.save.recordRivalry(o);
     const r = o.playerRow;
     if (!r || !isFinite(r.value)) return;
@@ -379,7 +450,7 @@ function tallyMedals(game: Game, o: EventOutcome): void {
 // ======================================================================================
 // Results: the broadcast results board
 // ======================================================================================
-export function results(game: Game, o: EventOutcome, actions: { onContinue: () => void; onRetry?: () => void }): void {
+export function results(game: Game, o: EventOutcome, actions: { onContinue: () => void; onRetry?: () => void; tourScore?: string }): void {
     const info = EVENT_INFOS[o.eventId];
     game.hud.clear();
     game.audio.playMusic("results");
@@ -398,7 +469,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             "tr",
             { class: r.competitor.isPlayer ? "player" : "", style: { animationDelay: `${0.15 + i * 0.05}s` } },
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
-            h("td", { style: { width: "44px" } }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
+            h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? h("span", { class: "stamp you" }, game.party ? `P${r.competitor.playerIndex}` : "You") : null),
             h("td", { class: "nt" }, plain, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
             h("td", { class: "mk" }, lampDigits(r.display))
@@ -427,22 +498,25 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     );
     if (earned.notes.length) game.audio.perfect();
     // a word from the rival who matters most in this result
-    const quote = rivalQuote(game, o);
+    const quote = rivalQuote(game, o, actions.tourScore);
     const cont = bar("Continue", once(() => actions.onContinue()), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
-        {},
+        { class: "score-screen" },
         h(
             "div",
             { class: "board results" },
             h(
                 "div",
                 { class: "head" },
-                h("div", { class: "badge", style: { background: info.color } }, pictogram(info.id)),
-                h("div", { class: "titles" }, h("div", { class: "ev" }, `${info.name} final`), h("div", { class: "headline", style: { color: medalColor } }, headline)),
+                h("div", { class: `badge ${info.id}`, style: { background: info.color } }, pictogram(info.id)),
+                h("div", { class: "titles" },
+                    h("div", { class: "ev" }, `${info.name} final`),
+                    h("h1", { class: "headline", style: { color: medalColor } }, medalColor !== "var(--paper)" ? icon(ICONS.medal) : null, headline)
+                ),
                 h("div", { class: "flags" }, o.newRecord ? h("span", { class: "stamp" }, "New record") : o.personalBest ? h("span", { class: "stamp pb" }, "Personal best") : null)
             ),
-            h("table", { class: "standings" }, ...rows),
+            h("table", { class: "standings", "aria-label": "Event results" }, ...rows),
             h("div", { class: "res-extra" }, notesEl, quote),
             h("div", { class: "foot" }, actions.onRetry ? bar("Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
         )
@@ -451,13 +525,20 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     game.ui.show(el, { focus: cont });
 }
 
-function rivalQuote(game: Game, o: EventOutcome): HTMLElement | null {
+function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElement | null {
     if (game.party) return duelLine(game, o);
     const me = o.playerRow;
     const winner = o.rows[0];
     let speaker: ResultRow | undefined;
     let line = "";
-    if (me && me.rank === 1 && isFinite(me.value)) {
+    if (tourScore && me) {
+        speaker = o.rows.find((r) => r.competitor.tourOpponent);
+        const rv = speaker?.competitor.rival;
+        if (rv && speaker) {
+            const result = tourPoint(o);
+            line = result === "Draw" ? "A draw. No point this time." : pickLine(result === "You" ? rv.lines.beaten : rv.lines.win);
+        }
+    } else if (me && me.rank === 1 && isFinite(me.value)) {
         speaker = o.rows.find((r) => r.competitor.rival && r !== me);
         if (speaker) line = pickLine(speaker.competitor.rival!.lines.beaten);
     } else if (winner?.competitor.rival) {
@@ -471,7 +552,7 @@ function rivalQuote(game: Game, o: EventOutcome): HTMLElement | null {
         "div",
         { class: "res-quote" },
         h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: "" }),
-        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, `You ${rec.w}, ${shortName(rv.name)} ${rec.l} head to head`))
+        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, tourScore ?? `You ${rec.w}, ${shortName(rv.name)} ${rec.l} head to head`))
     );
 }
 
@@ -526,22 +607,22 @@ export function championshipStart(game: Game): void {
     const go = bar("Begin the Games", begin, { icon: ICONS.next, primary: true });
     const el = h(
         "div",
-        {},
+        { class: "programme championship" },
         pageTitle("Summer Games", "Eight events, one medal table"),
         h(
             "div",
-            { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "78vh" } },
+            { class: "panel" },
             h(
                 "p",
                 { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } },
                 ch.party
-                    ? "Player 1 and Player 2 go head to head in all eight events against these six. Each of you keeps your own row on the medal table; the higher of you takes the bragging rights, the top of the table takes the Games."
-                    : `You compete for ${game.save.nation.name} in all eight events against these seven. The top three in each event take medals for their nation. Top the table to win the Games.`
+                    ? "Face six rivals and each other across eight events. You each have a place on the medal table. Finish on top to win the Games."
+                    : `Represent ${game.save.nation.name} against seven rivals. The top three in each event earn medals. Finish on top of the table to win the Games.`
             ),
             field,
             // re-draw the field for the other player count
-            h("div", { class: "options-bar", style: { justifyContent: "flex-start", marginTop: "0" } }, playersGroup(game, () => championshipStart(game)), difficultyGroup(game)),
-            h("div", { class: "row", style: { marginTop: "24px", justifyContent: "space-between", paddingLeft: "10px" } }, backBar(() => mainMenu(game)), go)
+            h("div", { class: "options-bar" }, playersGroup(game, () => championshipStart(game)), difficultyGroup(game)),
+            h("div", { class: "row actions" }, backBar(() => mainMenu(game)), go)
         )
     );
     game.ui.show(el, { onBack: () => mainMenu(game), focus: go });
@@ -615,10 +696,10 @@ export function championshipHub(game: Game): void {
     const play = bar(`Next: ${EVENT_INFOS[next].name}`, () => void playChampionship(game), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
-        { class: "scroll", style: { padding: "20px 0" } },
+        { class: "programme schedule" },
         pageTitle("Summer Games", `Event ${ch.index + 1} of ${ch.events.length}`),
-        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...cards), h("div", { class: "panel", style: { width: "min(330px, 92vw)" } }, h("h3", { style: { margin: "0 0 8px", fontFamily: "var(--font-display)", fontStyle: "italic", fontWeight: "800", fontSize: "var(--t2)" } }, "Medal table"), medalTableEl(ch))),
-        h("div", { class: "row", style: { marginTop: "26px", gap: "28px" } }, bar("Leave the Games", () => confirmQuit(game), { slim: true }), play)
+        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...cards), h("div", { class: "panel" }, h("h3", {}, "Medal table"), medalTableEl(ch))),
+        h("div", { class: "row actions" }, bar("Leave the Games", () => confirmQuit(game), { slim: true }), play)
     );
     game.ui.show(el, { onBack: () => confirmQuit(game), focus: play });
 }
@@ -632,7 +713,7 @@ function confirmQuit(game: Game): void {
             "div",
             { class: "panel dialog" },
             h("h2", {}, "Leave the Summer Games?"),
-            h("p", {}, "The Games is saved after every event: resume it from the main menu. Abandon it to start again."),
+            h("p", {}, "The Games save after every event. Resume from the main menu or abandon this run to start again."),
             h(
                 "div",
                 { class: "row", style: { justifyContent: "flex-end", gap: "26px" } },
@@ -690,12 +771,12 @@ export function championshipFinal(game: Game): void {
     const finish = bar("Finish", () => ((game.stadium.crowd.waving = false), (game.championship = null), game.mood.set("day", 1.2), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
-        {},
+        { class: "programme final" },
         pageTitle(
             ch.party ? (myRank === 1 ? `Player ${top.player} wins the Games` : `Player ${top.player} wins the head to head`) : myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`,
             ch.party ? `Final medal table · the better human finished ${ordinal(myRank)}` : "Final medal table"
         ),
-        h("div", { class: "panel", style: { width: "min(560px, 92vw)" } }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, finish))
+        h("div", { class: "panel" }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, finish))
     );
     game.ui.show(el, { focus: finish });
 }
@@ -726,11 +807,11 @@ export function records(game: Game): void {
     const c = game.save.data.championships;
     const el = h(
         "div",
-        {},
+        { class: "programme records" },
         pageTitle("Records"),
         h(
             "div",
-            { class: "panel", style: { width: "min(720px, 94vw)", padding: "16px 24px" } },
+            { class: "panel" },
             h("table", { class: "ledger compact" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, showP2 ? `${shortName(game.save.data.profile.name)} (P1)` : "Your best"), showP2 ? h("th", {}, `${shortName(game.save.data.profile2.name)} (P2)`) : null), ...rows),
             duel.p1 + duel.p2 > 0 ? h("div", { class: "row", style: { marginTop: "8px", gap: "12px" } }, h("strong", {}, "Party duels"), h("span", { class: "num" }, `P1 ${duel.p1} – ${duel.p2} P2`)) : null,
             h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
@@ -749,11 +830,11 @@ export function records(game: Game): void {
 export function howToPlay(game: Game): void {
     const el = h(
         "div",
-        {},
+        { class: "programme guide" },
         pageTitle("How to play"),
         h(
             "div",
-            { class: "panel scroll", style: { width: "min(820px, 94vw)", maxHeight: "70vh" } },
+            { class: "panel scroll", tabindex: 0 },
             h("p", { style: { marginTop: 0, fontSize: "var(--t1)", lineHeight: "1.5" } }, "Keyboard: ", keycaps(["←", "→"]), " or ", keycaps(["A", "D"]), " are the two run buttons, ", keycaps(["SPACE"]), " is the action button and ", keycaps(["ESC"]), " pauses. Gamepad: ", keycaps(["A", "B"]), " or the triggers run, ", keycaps(["X"]), " is action. On touch screens the buttons appear when you need them."),
             h(
                 "div",
@@ -768,7 +849,7 @@ export function howToPlay(game: Game): void {
                 return h("div", { class: "how-row" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto")), h("strong", {}, info.name), h("span", { class: "hint", style: { fontSize: "var(--t0)" } }, info.tagline), h("div", {}, ...info.controls.map((c) => h("div", { class: "row", style: { marginTop: "6px" } }, keycaps(c.keys), h("span", {}, c.text)))));
             })
         ),
-        h("div", { class: "row", style: { marginTop: "20px", alignSelf: "flex-start", paddingLeft: "calc(3vw + 34px)" } }, backBar(() => mainMenu(game)))
+        h("div", { class: "row actions" }, backBar(() => mainMenu(game)))
     );
     game.ui.show(el, { onBack: () => mainMenu(game) });
 }
@@ -776,12 +857,20 @@ export function howToPlay(game: Game): void {
 export function settings(game: Game): void {
     const s = game.save.data.settings;
     const slider = (label: string, get: () => number, set: (v: number) => void) =>
-        h("div", { style: { margin: "12px 0" } }, h("div", { class: "row", style: { fontWeight: "700", fontSize: "var(--t1)" } }, label), h("input", { type: "range", min: 0, max: 100, value: Math.round(get() * 100), "aria-label": label, oninput: (e: Event) => (set(+(e.target as HTMLInputElement).value / 100), game.applySettings()) }));
+        h("label", { class: "slider" }, label, h("input", {
+            type: "range", min: 0, max: 100, value: Math.round(get() * 100), "aria-label": label,
+            oninput: (e: Event) => {
+                const input = e.target as HTMLInputElement;
+                set(+input.value / 100);
+                input.nextElementSibling!.textContent = input.value;
+                game.applySettings();
+            }
+        }), h("b", {}, String(Math.round(get() * 100))));
     const toggle = (label: string, get: () => boolean, set: (v: boolean) => void) => {
         const row = h("div", { class: "option-row", style: { margin: "10px 0" } });
         const render = () => {
             row.innerHTML = "";
-            row.append(h("span", { class: "label", style: { minWidth: "150px" } }, label), chip("On", get(), () => (set(true), render(), game.applySettings())), chip("Off", !get(), () => (set(false), render(), game.applySettings())));
+            row.append(h("span", { class: "label" }, label), chip("On", get(), () => (set(true), render(), game.applySettings())), chip("Off", !get(), () => (set(false), render(), game.applySettings())));
         };
         render();
         return row;
@@ -789,7 +878,7 @@ export function settings(game: Game): void {
     const res = h("div", { class: "option-row", style: { margin: "10px 0" } });
     const renderRes = () => {
         res.innerHTML = "";
-        res.append(h("span", { class: "label", style: { minWidth: "150px" } }, "Resolution"));
+        res.append(h("span", { class: "label" }, "Resolution"));
         for (const [v, l] of [
             [0.6, "Low"],
             [0.8, "Medium"],
@@ -801,11 +890,11 @@ export function settings(game: Game): void {
     renderRes();
     const el = h(
         "div",
-        {},
+        { class: "programme settings" },
         pageTitle("Settings"),
         h(
             "div",
-            { class: "panel", style: { width: "min(540px, 94vw)" } },
+            { class: "panel" },
             slider("Master volume", () => s.master, (v) => (s.master = v)),
             slider("Music", () => s.music, (v) => (s.music = v)),
             slider("Effects and crowd", () => s.sfx, (v) => (s.sfx = v)),

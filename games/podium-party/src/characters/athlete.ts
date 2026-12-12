@@ -1,20 +1,22 @@
-import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, CreatePlane, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
 import { BoundingInfo } from "core/Culling/boundingInfo";
 import { kitColors, kitMaterial, type KitMode, type KitPlugin } from "../engine/kit";
 import { PALETTE } from "../engine/look";
-import { toonMaterial } from "../engine/toon";
-import { faceMaterial, irisTones, type FaceLook, type FacePlugin } from "../engine/face";
+import { disposeModels, toonMaterial } from "../engine/toon";
+import { faceMaterial, type FacePlugin } from "../engine/face";
 import { hairMaterial, type HairPlugin } from "../engine/hair";
 import { FONT_DISPLAY } from "../world/paint";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
-import { rng, type Appearance } from "./appearance";
+import type { Appearance } from "./appearance";
+import { faceLook } from "./portrait";
 import { partsToBabylon } from "./bridge";
 import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT } from "./rig";
 import { HAND_POSES, patternForNation, sculptBody, sculptFoot, sculptHand, sculptShoe, type HandPose, type RigidPart } from "./sculpt/body";
 import { buildChibi } from "./chibiFactory";
+import { Geo } from "./kit";
 
 export type Expression = "neutral" | "happy" | "joy" | "effort" | "surprised" | "sad" | "determined" | "wince" | "grit" | "gasp" | "squint" | "shock" | "grin";
 
@@ -56,7 +58,7 @@ const face = (d: Partial<FaceDef>): FaceDef => ({ ...NEUTRAL_FACE, ...d });
 
 const EXPRESSIONS: Record<Expression, FaceDef> = {
     neutral: face({}),
-    happy: face({ lower: 0.3, eyeH: 1.02, browY: 0.004, browA: -0.12, browArch: 0.85, mouthW: 1.05, smile: 1.0, openT: 0.0015, openB: 0.014, shapeT: 0.9, shapeB: 0.55, teethT: 0.75, tongue: 0.35, blush: 0.25 }),
+    happy: face({ lower: 0.3, eyeH: 1.02, browY: 0.004, browA: -0.12, browArch: 0.85, mouthW: 1.05, smile: 1.0, openT: 0.003, openB: 0.021, shapeT: 0.9, shapeB: 0.55, teethT: 1, tongue: 0.52, blush: 0.25 }),
     joy: face({ happy: 1, eyeW: 1.08, browY: 0.012, browA: -0.2, browArch: 1.0, mouthW: 1.25, smile: 1.3, openT: 0.003, openB: 0.03, shapeT: 1.0, shapeB: 0.5, teethT: 0.8, tongue: 0.6, blush: 0.75 }),
     effort: face({ open: 0.8, lower: 0.38, eyeW: 1.05, browY: -0.006, browA: 0.45, browArch: 0.2, mouthW: 1.0, smile: -0.15, openT: 0.009, openB: 0.02, shapeT: 0.4, shapeB: 0.45, teethT: 0.6, teethB: 0.4, blush: 0.35 }),
     surprised: face({ open: 1.18, lower: 0, eyeW: 1.1, eyeH: 1.1, pupil: 0.78, browY: 0.022, browA: -0.18, browArch: 1.2, mouthW: 0.55, smile: 0, openT: 0.012, openB: 0.016, tongue: 0.25 }),
@@ -64,7 +66,7 @@ const EXPRESSIONS: Record<Expression, FaceDef> = {
     determined: face({ open: 0.84, lower: 0.32, browY: -0.006, browA: 0.38, browArch: 0.25, mouthW: 0.9, smile: 0.05 }),
     wince: face({ open: 0, lower: 0.35, browY: -0.004, browA: 0.35, browArch: 0, mouthW: 1.05, smile: -0.4, openT: 0.003, openB: 0.005, shapeT: 0.2, shapeB: 0.2, teethT: 1, teethB: 1, grit: 1 }),
     /** Exertion: narrowed eyes under hard brows, teeth clenched. */
-    grit: face({ open: 0.58, lower: 0.46, eyeW: 1.05, browY: -0.012, browA: 0.6, browArch: 0.1, mouthW: 1.15, smile: -0.1, openT: 0.0055, openB: 0.0075, shapeT: 0.18, shapeB: 0.18, teethT: 1, teethB: 1, grit: 1, blush: 0.5 }),
+    grit: face({ open: 0.58, lower: 0.46, eyeW: 1.05, browY: -0.014, browA: 0.6, browArch: 0.1, mouthW: 1.15, smile: -0.1, openT: 0.0085, openB: 0.0125, shapeT: 0.18, shapeB: 0.18, teethT: 1, teethB: 1, grit: 1, blush: 0.5 }),
     /** Out of breath / a gulp mid-air. */
     gasp: face({ open: 1.04, lower: 0, eyeH: 1.05, browY: 0.016, browA: -0.28, browArch: 0.8, mouthW: 0.62, smile: 0, openT: 0.012, openB: 0.028, tongue: 0.45, blush: 0.45 }),
     /** Sighting: eyes slitted, brows knitted, mouth set. */
@@ -101,32 +103,6 @@ const FACE_SPRING: Record<FaceKey, [number, number]> = {
 const FACE_N = FACE_KEYS.length;
 const FK = Object.fromEntries(FACE_KEYS.map((k, i) => [k, i])) as Record<FaceKey, number>;
 
-/** One athlete's fixed facial proportions: a little variety across the cast, stable per look. */
-function faceLook(app: Appearance): FaceLook {
-    let h = 2166136261;
-    for (const ch of `${app.skin}${app.hair}${app.hairStyle}${app.eyes}${app.height.toFixed(3)}${app.build.toFixed(3)}`) {
-        h ^= ch.charCodeAt(0);
-        h = Math.imul(h, 16777619);
-    }
-    const r = rng(h >>> 0);
-    const ink = Color3.FromHexString("#22141c");
-    const brow = app.hairStyle === "bald" ? Color3.FromHexString(app.skin).scale(0.55) : Color3.Lerp(Color3.FromHexString(app.hair), ink, 0.18);
-    return {
-        ...irisTones(app.eyes),
-        lash: ink,
-        brow,
-        lashes: app.lashes,
-        eyeX: 0.0826 + (r() - 0.5) * 0.005,
-        eyeY: 0.0045 + (r() - 0.5) * 0.004,
-        eyeA: 0.043 + (r() - 0.5) * 0.004,
-        eyeB: 0.058 + (r() - 0.5) * 0.008,
-        tilt: (r() - 0.4) * 0.16,
-        irisSize: 0.7 + (r() - 0.5) * 0.08,
-        browY: 0.074 + (r() - 0.5) * 0.006,
-        mouthY: -0.088 + (r() - 0.5) * 0.004,
-    };
-}
-
 export type { HandPose, KitMode };
 
 /** Optional extras for a kit: a thrower's glove on the left hand, chalked hands, a swim cap. */
@@ -139,6 +115,7 @@ export interface KitOptions {
 
 /** What the hands do for each clip [left, right] (overlays win over the base clip). */
 const HANDS_FOR: Partial<Record<ClipName, [HandPose, HandPose]>> = {
+    run: ["stride", "stride"],
     blocks: ["open", "open"],
     hurdle: ["open", "open"],
     javelinCarry: ["open", "grip"],
@@ -146,6 +123,8 @@ const HANDS_FOR: Partial<Record<ClipName, [HandPose, HandPose]>> = {
     hammerSpin: ["grip", "grip"],
     hammerRelease: ["grip", "grip"],
     swim: ["open", "open"],
+    flipTurn: ["open", "open"],
+    wallPush: ["open", "open"],
     tread: ["open", "open"],
     dive: ["open", "open"],
     diveAir: ["open", "open"],
@@ -391,8 +370,10 @@ export class Athlete {
         });
         const mesh = new Mesh(`${this.name}-skin`, scene);
         const vd = new VertexData();
-        vd.positions = data.positions;
-        vd.normals = data.normals;
+        this._sculpt = data;
+        this._skin = mesh;
+        vd.positions = data.track.positions;
+        vd.normals = data.track.normals;
         vd.indices = flipWinding(data.indices);
         vd.matricesIndices = data.matricesIndices;
         vd.matricesWeights = data.matricesWeights;
@@ -425,28 +406,34 @@ export class Athlete {
 
         // bib and medal sit on the sculpted chest
         const chestY = data.jointPos[J.chest][1];
-        this._nodes.get("bib")?.position.set(0, data.bibY - chestY, data.bibZ + 0.004);
+        this._nodes.get("bib")?.position.set(0, data.bibY - chestY, data.bibZ + 0.012);
         this._nodes.get("medal")?.position.set(0, data.medalY - chestY + 0.06, data.medalZ - 0.018);
 
         // mitts and spikes
         const limbW = 0.92 + app.build * 0.18;
-        const partMat = toonMaterial(scene, "bridge-vc", { color: new Color3(1, 1, 1), character: true, halftone: 0.4, rim: 0.14, threshold: 0.2 });
+        const partMat = toonMaterial(scene, "spikes", { character: true, halftone: 0.22, gloss: app.shoes === "#e8b23a" ? 0.56 : 0.16, glossPower: 58, rim: 0.19, threshold: 0.24 });
         const skinMat = toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
         const skin = Color3.FromHexString(app.skin);
         const shoe = Color3.FromHexString(app.shoes);
-        const shoeAccent = Color3.FromHexString(app.shoeAccent);
+        const shoeAccent = Color3.FromHexString(app.shoes === app.shoeAccent ? app.top : app.shoeAccent);
         const paper = Color3.FromHexString(PALETTE.paper);
         const sole = Color3.FromHexString("#e9dcc0");
-        const shoePaint = (x: number, y: number, z: number): Color3 => {
-            if (y < -0.078) return sole;
+        const tread = Color3.FromHexString("#3c2836");
+        const suede = Color3.Lerp(shoe, tread, 0.23);
+        const body = sculptShoe(limbW);
+        const shoePaint = (x: number, y: number, z: number, i: number): Color3 => {
+            if (i >= body.laces!) return paper;
+            const t = Math.max(0, Math.min(1, (z - 0.117) / 0.053));
+            const sy = y - 0.008 * t * t * (3 - 2 * t);
+            if (sy < -0.094) return sy > -0.099 || Math.cos(238 * z) > -0.25 ? tread : suede;
+            if (sy < -0.076) return sole;
             const ax = Math.abs(x);
-            // two retro side stripes sweeping back from the laces
-            const d = (z - 0.03) * 0.5 + (y + 0.04) * 0.86;
-            if (ax > 0.028 && y < -0.022 && y > -0.074 && (Math.abs(d) < 0.0075 || Math.abs(d + 0.024) < 0.0075)) return shoeAccent;
-            // heel tab
-            if (z < -0.07 && y > -0.07) return shoeAccent;
-            // lace panel
-            if (ax < 0.021 && y > -0.032 && z > 0.0 && z < 0.1) return paper;
+            // Curving speed stripe, suede heel counter and reinforced toe.
+            const d = z - 0.034 + (y + 0.04) * 1.68 + 12 * (y + 0.04) ** 2;
+            if (ax > 0.032 && y < -0.021 && y > -0.073 && (Math.abs(d) < 0.016 || Math.abs(d + 0.042) < 0.009)) return shoeAccent;
+            if (z < -0.055 && y > -0.044) return shoeAccent;
+            if (y > -0.013 || z < -0.038 || z + ax * 0.36 > 0.143) return suede;
+            if (ax < 0.021 && y > -0.032 && z > 0.03 && z < 0.1) return suede;
             return shoe;
         };
         this._skinColor = skin;
@@ -458,11 +445,12 @@ export class Athlete {
                 const hand = this._rigidPart(scene, `hand${side}-${pose}`, part, () => skin, skinMat, true);
                 // fingers are fine detail: the printer drops the lines between them when small
                 hand.metadata = { ...hand.metadata, fine: true };
+                if (pose === "stride" || pose === "fist") hand.scaling.set(1.1, 1, 1.09);
                 hand.parent = joint;
                 hand.setEnabled(pose === "relaxed");
                 this._hands.push({ mesh: hand, side, pose, part });
             }
-            const shoeMesh = this._rigidPart(scene, `shoe${side}`, sculptShoe(limbW), shoePaint, partMat);
+            const shoeMesh = this._rigidPart(scene, `shoe${side}`, body, shoePaint, partMat);
             shoeMesh.parent = this._nodes.get(`foot${side}`)!;
             this._shoes.push(shoeMesh);
             const footSkin = (_x: number, y: number) => (y < -0.0985 ? Color3.Lerp(skin, sole, 0.3) : skin);
@@ -476,6 +464,8 @@ export class Athlete {
         this._paintHands();
     }
 
+    private _sculpt: ReturnType<typeof sculptBody>;
+    private _skin: Mesh;
     private _kit: KitPlugin | null = null;
     private _kitMode: KitMode = "track";
     private _kitOpts: KitOptions = {};
@@ -492,11 +482,18 @@ export class Athlete {
     public setKit(mode: KitMode, opts: KitOptions = {}): void {
         const o = this._kitOpts;
         if (this._kitBuilt && mode === this._kitMode && !!o.glove === !!opts.glove && !!o.chalk === !!opts.chalk && o.cap !== false === (opts.cap !== false)) return;
+        const aquatic = mode === "aquatic";
+        const handsChanged = !!o.glove !== !!opts.glove || !!o.chalk !== !!opts.chalk || (this._kitMode === "archery") !== (mode === "archery");
+        if (aquatic !== (this._kitMode === "aquatic")) {
+            const surface = aquatic ? this._sculpt : this._sculpt.track;
+            this._skin.setVerticesData(VertexBuffer.PositionKind, surface.positions, false, 3);
+            this._skin.setVerticesData(VertexBuffer.NormalKind, surface.normals, false, 3);
+            this._skin.setBoundingInfo(new BoundingInfo(new Vector3(-1.4, -0.6, -1.4), new Vector3(1.4, 2.6, 1.4)));
+        }
         this._kitBuilt = true;
         this._kitMode = mode;
         this._kitOpts = opts;
         if (this._kit) this._kit.mode = mode;
-        const aquatic = mode === "aquatic";
         const capped = aquatic && opts.cap !== false;
         for (const m of this._shoes) m.setEnabled(!aquatic);
         for (const m of this._feet) m.setEnabled(aquatic);
@@ -513,7 +510,7 @@ export class Athlete {
         else if (this._bibText) this._bib?.setEnabled(true);
         if (mode === "archery") this._buildQuiver().setEnabled(true);
         else this._quiver?.setEnabled(false);
-        this._paintHands();
+        if (handsChanged) this._paintHands();
     }
 
     public get kitMode(): KitMode {
@@ -631,7 +628,7 @@ export class Athlete {
 
     private _skeleton: Skeleton | null = null;
 
-    private _rigidPart(scene: Scene, name: string, part: RigidPart, paint: (x: number, y: number, z: number) => Color3, mat: StandardMaterial, updatable = false): Mesh {
+    private _rigidPart(scene: Scene, name: string, part: RigidPart, paint: (x: number, y: number, z: number, index: number) => Color3, mat: StandardMaterial, updatable = false): Mesh {
         const mesh = new Mesh(`${this.name}-${name}`, scene);
         const vd = new VertexData();
         vd.positions = part.positions;
@@ -640,7 +637,7 @@ export class Athlete {
         const n = part.positions.length / 3;
         const colors = new Float32Array(n * 4);
         for (let i = 0; i < n; i++) {
-            const c = paint(part.positions[i * 3], part.positions[i * 3 + 1], part.positions[i * 3 + 2]);
+            const c = paint(part.positions[i * 3], part.positions[i * 3 + 1], part.positions[i * 3 + 2], i);
             colors[i * 4] = c.r;
             colors[i * 4 + 1] = c.g;
             colors[i * 4 + 2] = c.b;
@@ -815,15 +812,18 @@ export class Athlete {
         }
         const scene = this.root.getScene();
         if (!this._bib) {
-            const tex = new DynamicTexture(`${this.name}-bibTex`, { width: 128, height: 96 }, scene, true);
-            // planes are mirrored in the right-handed scene: flip U so the number reads correctly
-            tex.wrapU = 1;
-            tex.uScale = -1;
+            const tex = new DynamicTexture(`${this.name}-bibTex`, { width: 256, height: 172 }, scene, true);
             const mat = toonMaterial(scene, `${this.name}-bib`, { character: true, halftone: 0, rim: 0, threshold: 0.12 });
             mat.diffuseTexture = tex;
-            const p = CreatePlane(`${this.name}-bib`, { width: 0.15, height: 0.112 }, scene);
+            const p = new Mesh(`${this.name}-bib`, scene);
+            const { positions, indices, uvs } = this._sculpt.bib;
+            const vd = new VertexData();
+            vd.positions = positions;
+            vd.normals = new Geo(positions, indices).computeVertexNormals().normals!;
+            vd.indices = flipWinding(indices);
+            vd.uvs = uvs;
+            vd.applyToMesh(p);
             p.material = mat;
-            p.rotation.y = Math.PI;
             p.parent = this._nodes.get("bib")!;
             p.isPickable = false;
             p.metadata = { noInk: true };
@@ -836,28 +836,39 @@ export class Athlete {
         const tex = (this._bib.material as StandardMaterial).diffuseTexture as DynamicTexture;
         const c = tex.getContext() as unknown as CanvasRenderingContext2D;
         c.fillStyle = PALETTE.paper;
-        c.fillRect(0, 0, 128, 96);
+        c.fillRect(0, 0, 256, 172);
         const n = PALETTE.stripe.length;
         PALETTE.stripe.forEach((col, i) => {
             c.fillStyle = col;
-            c.fillRect((i * 128) / n, 0, 128 / n + 1, 12);
+            c.fillRect((i * 256) / n, 0, 256 / n + 1, 20);
         });
         c.fillStyle = PALETTE.ink;
         c.textAlign = "center";
         c.textBaseline = "middle";
         if (this._seat) {
             // a party player: the seat mark first, the number beside it
-            drawSeatMark(c, this._seat, 34, 56, 27);
+            drawSeatMark(c, this._seat, 64, 96, 54);
             c.fillStyle = PALETTE.ink;
-            c.font = `italic 800 ${text.length > 2 ? 40 : 54}px ${FONT_DISPLAY}`;
-            c.fillText(text, 94, 58);
+            c.font = `italic 900 ${text.length > 2 ? 84 : 111}px ${FONT_DISPLAY}`;
+            c.fillText(text, 179, 99, 114);
         } else {
-            c.font = `italic 800 ${text.length > 2 ? 62 : 72}px ${FONT_DISPLAY}`;
-            c.fillText(text, 64, 58);
+            c.font = `italic 900 ${text.length > 2 ? 124 : 138}px ${FONT_DISPLAY}`;
+            c.fillText(text, 124, 99, 201);
         }
         c.strokeStyle = PALETTE.ink;
-        c.lineWidth = 6;
-        c.strokeRect(0, 0, 128, 96);
+        c.lineWidth = 9;
+        c.strokeRect(0, 0, 256, 172);
+        // Brass press studs at the four corners, with the same light on each rim.
+        for (const x of [14, 242]) for (const y of [19, 156]) {
+            c.fillStyle = PALETTE.ink;
+            c.beginPath();
+            c.arc(x, y, 6.8, 0, 2 * Math.PI);
+            c.fill();
+            c.fillStyle = "#ffcb73";
+            c.beginPath();
+            c.arc(x + 0.6, y - 1, 4.1, 0, 2 * Math.PI);
+            c.fill();
+        }
         tex.update(true);
     }
 
@@ -884,6 +895,10 @@ export class Athlete {
         this.anim.clearOverlays();
         this.anim.params.amount = 0;
         this.anim.params.aux = 0;
+        this.anim.params.drive = 0;
+        this.anim.params.wobble = 0;
+        this.anim.params.touch = 0;
+        this.anim.params.strideDistance = undefined;
         this.anim.params.side = 1;
         this.lookAt(null);
         this.groundY = 0;
@@ -1165,7 +1180,7 @@ export class Athlete {
         f.eye3[0] = Math.max(0.4, x[FK.pupil]);
         // brows dip a touch as the eyes close
         f.brow[0] = x[FK.browY] - blink * 0.0015;
-        f.brow[1] = x[FK.browA];
+        f.brow[1] = x[FK.browA] + f.look.browAngle * (1 - Math.min(1, Math.abs(x[FK.browA]) * 2));
         f.brow[2] = x[FK.browArch];
         let openB = Math.max(0, x[FK.openB]);
         let openT = Math.max(0, x[FK.openT]);
@@ -1179,8 +1194,8 @@ export class Athlete {
             // laughing
             openB *= 1 + 0.14 * Math.sin(this._faceTime * 13);
         }
-        f.mouth[0] = Math.max(0.3, x[FK.mouthW]);
-        f.mouth[1] = x[FK.smile];
+        f.mouth[0] = Math.max(0.3, x[FK.mouthW] * f.look.mouthWidth);
+        f.mouth[1] = x[FK.smile] + (f.look.smile - NEUTRAL_FACE.smile) * Math.max(0, 1 - 2 * Math.abs(x[FK.smile] - NEUTRAL_FACE.smile));
         f.mouth[2] = openT;
         f.mouth[3] = openB;
         f.mouth2[0] = Math.max(0.08, x[FK.shapeT]);
@@ -1230,8 +1245,7 @@ export class Athlete {
 
     public dispose(): void {
         this._blob.dispose();
-        for (const m of this.meshes) if (m.material && ((m.material as any).kit || (m.material as any).face || (m.material as any).hair)) m.material.dispose();
-        this.root.dispose(false, true);
+        disposeModels([this.root]);
         this._skeleton?.dispose();
         this._hairSkeleton?.dispose();
     }

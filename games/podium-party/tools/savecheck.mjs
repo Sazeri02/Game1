@@ -1,9 +1,9 @@
 // Save check: a two-player Summer Games is checkpointed after every result and resumes after the
 // tab is closed; each player's rivalry and the party duel go on their own profile.
 //   node tools/savecheck.mjs        (needs npm run dev on http://127.0.0.1:5173)
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
@@ -13,7 +13,7 @@ const check = (ok, what) => {
     if (!ok) failures++;
 };
 const boot = async () => {
-    await page.goto("http://127.0.0.1:5173/?manual=1&bot=1&quality=low");
+    await page.goto(`${gameURL}/?manual=1&bot=1&quality=low`);
     await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
     await page.evaluate(() => window.__game.audio.unlock());
 };
@@ -73,7 +73,7 @@ const ch = await page.evaluate(() => { const c = window.__game.championship; ret
 check(ch && ch.party && ch.p2 && ch.index === 1 && ch.events.join() === "sprint,hurdles", `the resumed Games is the same two-player Games at event 2 (${JSON.stringify(ch && { index: ch.index, events: ch.events })})`);
 check(ch?.table === medalsBefore, "the medal table is the same after the reload");
 check(ch?.rivals === 6, `the same named rivals are in the field (${ch?.rivals})`);
-check(await page.evaluate(() => document.body.innerText.includes("Event 2 of 2")), "the hub shows event 2 of 2");
+check(await page.evaluate(() => document.querySelector(".schedule .page-title .sub")?.textContent === "Event 2 of 2"), "the hub shows event 2 of 2");
 check(errors.length === 0, `no page errors${errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""}`);
 console.log(failures ? `${failures} FAILED` : "all passed");
 await browser.close();
