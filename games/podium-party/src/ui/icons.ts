@@ -16,106 +16,34 @@ const head = (x: number, y: number, r = 9.5) => `<circle cx="${x}" cy="${y}" r="
 const line = (pts: [number, number][], w = W) => `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" stroke-width="${w}"/>`;
 
 export const PICTOGRAMS: Record<EventId, string> = {
-    // sprinter at full drive, body pitched forward
+    // The negative spaces between the arms and the knees survive at scorebug size.
     sprint: svg(
-        head(64, 15) +
-            line([
-                [58, 29],
-                [44, 54],
-            ]) +
-            line([
-                [55, 33],
-                [69, 42],
-                [80, 33],
-            ]) +
-            line([
-                [55, 33],
-                [41, 37],
-                [31, 49],
-            ]) +
-            line([
-                [44, 54],
-                [63, 63],
-                [61, 84],
-            ]) +
-            line([
-                [44, 54],
-                [35, 73],
-                [17, 80],
-            ])
+        head(65, 14) +
+        line([[56, 29], [40, 54]]) +
+        line([[54, 30], [68, 43], [83, 31]]) +
+        line([[54, 30], [37, 25], [22, 38]]) +
+        line([[40, 54], [63, 62], [60, 85]]) +
+        line([[40, 54], [28, 73], [8, 79]])
     ),
-    // lead leg straight over the barrier, trail leg folded
     hurdles: svg(
         head(57, 13) +
-            line([
-                [52, 26],
-                [41, 45],
-            ]) +
-            line([
-                [50, 29],
-                [66, 30],
-                [80, 24],
-            ]) +
-            line([
-                [50, 29],
-                [37, 34],
-                [28, 43],
-            ]) +
-            line([
-                [41, 45],
-                [64, 47],
-                [86, 43],
-            ]) +
-            line([
-                [41, 45],
-                [26, 52],
-                [21, 38],
-            ]) +
-            line(
-                [
-                    [30, 68],
-                    [74, 68],
-                ],
-                7
-            ) +
-            line(
-                [
-                    [35, 68],
-                    [35, 92],
-                ],
-                5
-            ) +
-            line(
-                [
-                    [69, 68],
-                    [69, 92],
-                ],
-                5
-            )
+        line([[50, 28], [39, 46]]) +
+        line([[50, 28], [67, 28], [82, 17]], 10) +
+        line([[50, 28], [34, 19], [20, 25]], 10) +
+        line([[39, 46], [65, 45], [88, 39]]) +
+        line([[39, 46], [16, 51], [25, 38]]) +
+        line([[29, 65], [74, 65]], 8) +
+        line([[34, 65], [34, 91]], 5) +
+        line([[69, 65], [69, 91]], 5)
     ),
-    // hang in the air, arms flung forward, feet reaching for the sand
     longJump: svg(
-        head(33, 15) +
-            line([
-                [37, 28],
-                [44, 50],
-            ]) +
-            line([
-                [39, 31],
-                [56, 22],
-                [70, 14],
-            ]) +
-            line([
-                [44, 50],
-                [62, 54],
-                [80, 48],
-            ]) +
-            line([
-                [44, 50],
-                [58, 64],
-                [77, 63],
-            ]) +
-            `<path d="M 10 88 Q 30 81 50 88 T 92 86" stroke-width="5"/>`
+        head(32, 14) +
+        line([[37, 29], [45, 52]]) +
+        line([[37, 29], [53, 22], [66, 11]], 10) +
+        line([[37, 29], [23, 42], [10, 39]], 10) +
+        line([[45, 52], [65, 47], [83, 36]]) +
+        line([[45, 52], [62, 65], [85, 56]]) +
+        `<path d="M10 88 Q30 81 50 88T92 86" stroke-width="5"/>`
     ),
     // arm drawn back, javelin across the whole frame
     javelin: svg(
@@ -154,70 +82,31 @@ export const PICTOGRAMS: Record<EventId, string> = {
     ),
     // turning in the circle, the hammer swinging out on its wire
     hammer: svg(
-        head(38, 16) +
-            line([
-                [38, 29],
-                [39, 56],
-            ]) +
-            line([
-                [38, 33],
-                [57, 38],
-            ]) +
-            line([
-                [57, 38],
-                [79, 22],
-            ], 4) +
-            `<circle cx="84" cy="18" r="9" fill="currentColor" stroke="none"/>` +
-            line([
-                [39, 56],
-                [28, 72],
-                [26, 90],
-            ]) +
-            line([
-                [39, 56],
-                [51, 72],
-                [55, 90],
-            ]) +
-            `<path d="M 14 58 A 36 36 0 0 1 52 8" stroke-width="4" stroke-dasharray="1 9"/>`
+        head(37, 24) +
+        line([[39, 38], [45, 60]]) +
+        line([[39, 38], [58, 43]]) +
+        line([[58, 43], [83, 25]], 4) +
+        head(85, 24, 9) +
+        line([[45, 60], [32, 70], [23, 90]]) +
+        line([[45, 60], [62, 72], [69, 90]]) +
+        `<path d="M12 60A40 40 0 0 1 77 15" stroke-width="4" stroke-dasharray="1 9"/>`
     ),
-    // freestyle: one arm recovering over the water
+    // Freestyle recovery with the elbow out of the water.
     swim: svg(
-        head(24, 50) +
-            line([
-                [36, 55],
-                [74, 58],
-            ]) +
-            line([
-                [38, 54],
-                [36, 31],
-                [17, 30],
-            ]) +
-            line([
-                [74, 58],
-                [92, 52],
-            ]) +
-            `<path d="M 4 74 q 8 -7 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0" stroke-width="5"/>` +
-            `<path d="M 12 88 q 8 -7 16 0 t 16 0 t 16 0 t 16 0 t 16 0" stroke-width="5"/>`
+        head(22, 49) +
+        line([[37, 53], [69, 56], [89, 50]]) +
+        line([[37, 53], [57, 28], [31, 19]]) +
+        `<path d="M4 73q8-7 16 0t16 0t16 0t16 0t16 0" stroke-width="5"/>` +
+        `<path d="M12 88q8-7 16 0t16 0t16 0t16 0" stroke-width="5"/>`
     ),
-    // head first off the platform, long and straight, arms stretched to the water
     dive: svg(
-        `<path d="M 4 22 H 32" stroke-width="6"/>` +
-            `<path d="M 26 14 Q 44 -6 60 6" stroke-width="4" stroke-dasharray="1 9"/>` +
-            head(52, 61) +
-            line([
-                [56, 47],
-                [64, 23],
-            ]) +
-            line([
-                [64, 23],
-                [70, 6],
-            ]) +
-            line([
-                [58, 47],
-                [64, 66],
-                [56, 80],
-            ]) +
-            `<path d="M 4 92 q 8 -7 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0" stroke-width="5"/>`
+        `<path d="M4 22H30" stroke-width="6"/>` +
+        `<path d="M24 14Q42 -1 60 10" stroke-width="4" stroke-dasharray="1 9"/>` +
+        head(42, 54) +
+        line([[54, 47], [66, 28]]) +
+        line([[66, 28], [76, 8]]) +
+        line([[54, 47], [51, 65], [41, 78]]) +
+        `<path d="M4 92q8-7 16 0t16 0t16 0t16 0t16 0" stroke-width="5"/>`
     ),
     // full draw, arrow on the string
     archery: svg(
@@ -265,6 +154,12 @@ export const PICTOGRAMS: Record<EventId, string> = {
 
 /** Interface icons, same construction rule. */
 export const ICONS = {
+    sound: svg('<path d="M10 38H27L48 18V82L27 62H10Z" fill="currentColor" stroke-width="6"/><path d="M64 35Q77 50 64 65 M76 21Q102 50 76 79" stroke-width="8"/>'),
+    muted: svg('<path d="M10 38H27L48 18V82L27 62H10Z" fill="currentColor" stroke-width="6"/><path d="M65 39L87 61 M65 61L87 39" stroke-width="8"/>'),
+    fullscreen: svg('<path d="M15 39V15H39 M61 15H85V39 M85 61V85H61 M39 85H15V61" stroke-width="9"/>'),
+    window: svg('<path d="M39 15V39H15 M85 39H61V15 M61 85V61H85 M15 61H39V85" stroke-width="9"/>'),
+    fast: svg('<path d="M8 20L38 50L8 80 M50 20L80 50L50 80" stroke-width="16" stroke-linecap="square" stroke-linejoin="miter"/>'),
+    players: svg('<g stroke="none" fill="currentColor"><circle cx="32" cy="29" r="17"/><circle cx="74" cy="34" r="14"/><path d="M4 85V77Q4 52 32 52Q60 52 60 77V85ZM68 85V77Q68 65 61 57Q87 49 96 73V85Z"/></g>'),
     // the game's mark: a 2-1-3 podium
     podium: svg(`<g fill="currentColor" stroke="none"><rect x="36" y="26" width="28" height="64" rx="3"/><rect x="6" y="46" width="28" height="44" rx="3"/><rect x="66" y="58" width="28" height="32" rx="3"/></g>`),
     stopwatch: svg(`<circle cx="50" cy="56" r="32" stroke-width="10"/>` + line([[50, 56], [50, 36]], 9) + line([[42, 12], [58, 12]], 9) + line([[50, 14], [50, 24]], 9) + line([[78, 26], [84, 20]], 8)),

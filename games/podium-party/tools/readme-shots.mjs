@@ -4,12 +4,12 @@
 //   node tools/readme-shots.mjs [--only menus,sprint] [--out <dir>] [--dpr 2] [--url http://127.0.0.1:5173]
 //
 // Scenes: menus, sprint, javelin, longJump, hammer, hurdles, archery, swim, dive, pages. Start the
-// dev server first (npm run dev). Chrome is /usr/bin/google-chrome unless CHROME names another.
+// dev server first (npm run dev). Set CHROME to override the auto-detected Chrome/Chromium path.
 //
 // Scenes run in one browser context, so the save (records, medals) fills up as events are played
 // and the Records page at the end has something to show. Each scene boots a fresh page with
 // ?manual=1 (deterministic stepping) and ?bot=1 (the built-in bot plays the player's part).
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,28 +20,30 @@ const opt = (name, def) => {
     return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : def;
 };
 const out = resolve(opt("out", resolve(dirname(fileURLToPath(import.meta.url)), "../../../docs/screenshots")));
-const base = opt("url", "http://127.0.0.1:5173");
+const base = opt("url", gameURL);
 const dpr = Number(opt("dpr", "2"));
 const only = opt("only", "")
     .split(",")
     .filter(Boolean);
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({
-    executablePath: process.env.CHROME ?? "/usr/bin/google-chrome",
-    headless: true,
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
-});
+const browser = await launch();
+let failed = false;
 const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: dpr });
+
+context.setDefaultTimeout(120000);
 
 async function boot() {
     const page = await context.newPage();
-    page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+    page.on("pageerror", (e) => {
+        failed = true;
+        console.error("[pageerror]", e.message);
+    });
     page.on("console", (m) => {
         const t = m.text();
         if (m.type() === "error" && !t.includes("404") && !t.includes("ReadPixels")) console.log("[page error]", t.slice(0, 200));
     });
-    await page.goto(`${base}/?manual=1&bot=1`);
+    await page.goto(`${base}/?manual=1&bot=1`, { timeout: 120000 });
     await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 600000 });
     await page.evaluate(() => window.__game.audio.unlock());
     return page;
@@ -56,7 +58,8 @@ const press = async (page, key) => {
 };
 async function shot(page, name) {
     await page.evaluate(() => window.__game.advance(0.04));
-    await page.waitForTimeout(400);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(name === "results-board" ? 1100 : 450);
     await page.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 90, scale: "css" });
     console.log("wrote", `${out}/${name}.jpg`);
 }
@@ -67,8 +70,7 @@ async function until(page, fn, { max = 60, tap = null, arg = null } = {}) {
         if (tap && i % 3 === 0 && (await page.evaluate(tap))) await press(page, i % 6 ? "Space" : "Enter");
         await step(page, 0.1);
     }
-    console.log("  (timed out waiting)");
-    return false;
+    throw new Error(`Timed out after ${max}s waiting for ${fn}`);
 }
 async function startEvent(page, id) {
     await page.evaluate((id) => {
@@ -98,13 +100,15 @@ async function atPhase(page, phase, off, max = 120) {
 const scenes = {
     async menus() {
         const page = await boot();
-        // the title: the stands rehearse their card stunts behind the wordmark
-        await until(page, () => window.__game.stadium.crowd.cardsUp, { max: 40 });
-        await step(page, 1.2);
+        // The home straight, just as the flags and cards go up.
+        await step(page, 3.7);
         await shot(page, "title");
         await page.evaluate(() => window.__screens.mainMenu(window.__game));
         await step(page, 2.5);
         await shot(page, "main-menu");
+        await page.getByRole("button", { name: "Rival tour" }).click();
+        await step(page, 0.65);
+        await shot(page, "rival-tour");
         await page.evaluate(() => window.__screens.eventSelect(window.__game));
         await step(page, 2);
         await shot(page, "quick-play");
@@ -131,8 +135,11 @@ const scenes = {
             }
             await step(page, 0.1);
         }
+        if (seen < 3) throw new Error("Missing lane introductions");
         // on to the gun
         await until(page, () => window.__game._event?._phase === "race", { max: 90, tap: () => true });
+        await step(page, 3.55);
+        await shot(page, "sprint-stride");
         // late in the race, clear of the field: the showboat prompt
         await until(page, () => /play to the crowd/i.test(document.body.textContent ?? ""), { max: 14 });
         await step(page, 0.35);
@@ -141,7 +148,8 @@ const scenes = {
         await until(page, () => window.__game._event?._phase === "post", { max: 20 });
         // (the replay ignores a skip in its first half second)
         await until(page, () => window.__game.replay.playing, { max: 8 });
-        await step(page, 0.6);
+        await step(page, 1.15);
+        await shot(page, "replay-finish");
         await press(page, "Space");
         await until(page, () => !window.__game.replay.playing, { max: 20 });
         await step(page, 0.3);
@@ -163,8 +171,10 @@ const scenes = {
             g.endEvent();
             g.runCeremony(g.__outcome);
         });
-        // the low anthem shot, looking up at the flags against the sky, just before the wide cut
-        await until(page, () => (window.__game._ceremony?._flagT ?? -1) > 2.35, { max: 60 });
+        // The ceremony opens with a pan across the home straight.
+        await until(page, () => (window.__game._ceremony?._t ?? -1) > 1, { max: 45 });
+        await shot(page, "supporters");
+        await until(page, () => (window.__game._ceremony?._flagT ?? -1) > 3.15, { max: 60 });
         await shot(page, "medal-ceremony");
         await page.close();
     },
@@ -172,6 +182,8 @@ const scenes = {
     async javelin() {
         const page = await boot();
         await startEvent(page, "javelin");
+        await atPhase(page, "run", 1.85);
+        await shot(page, "javelin-run-up");
         await atPhase(page, "windup", 0.35);
         await shot(page, "javelin");
         await page.close();
@@ -187,6 +199,13 @@ const scenes = {
             g.hype.add(5);
             g.hype.trigger();
         });
+        await atPhase(page, "air", 0);
+        // Follow the slow motion, which can vary with the launch and SHOWTIME.
+        await until(page, () => {
+            const j = window.__game._event?._jump;
+            return j?.phase === "air" && j.t >= j.flightT * 0.86;
+        }, { max: 5 });
+        await shot(page, "longjump-legs-out");
         await atPhase(page, "land", 0.3);
         await shot(page, "long-jump");
         await page.close();
@@ -229,6 +248,8 @@ const scenes = {
         const page = await boot();
         await startEvent(page, "swim");
         await until(page, () => window.__game._event?._horn >= 0, { max: 90, tap: () => true });
+        await step(page, 6.5);
+        await shot(page, "gallery-swim");
         await until(page, () => window.__game._event._swimmers.find((s) => s.c.isPlayer)?.phase === "done", { max: 40 });
         await step(page, 0.5);
         await shot(page, "swimming");
@@ -262,10 +283,7 @@ const scenes = {
         const page = await boot();
         await page.evaluate(() => window.__screens.championshipStart(window.__game));
         await step(page, 1);
-        await page.evaluate(() => {
-            const b = [...document.querySelectorAll("button")].find((x) => /begin|start|let's go|go/i.test(x.textContent ?? ""));
-            b?.click();
-        });
+        await page.getByRole("button", { name: "Begin the Games" }).click();
         await step(page, 2.5);
         await shot(page, "summer-games-hub");
         await page.evaluate(() => window.__screens.records(window.__game));
@@ -282,8 +300,10 @@ for (const [name, run] of Object.entries(scenes)) {
     try {
         await run();
     } catch (e) {
-        console.log(`scene ${name} failed:`, e.message);
+        failed = true;
+        console.error(`scene ${name} failed:`, e.message);
     }
     console.log(`  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 await browser.close();
+if (failed) process.exitCode = 1;

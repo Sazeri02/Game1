@@ -1,0 +1,131 @@
+/* Collectors' album. The right half of the spread is a live portrait on the oval. */
+.screen.tour {
+    background: linear-gradient(95deg, #14142fb0, transparent 70%);
+    padding: 3vh 5vw;
+    align-items: flex-start;
+    touch-action: pan-y;
+}
+.tour-card {
+    width: min(44vw, 72vh, 650px);
+    font-size: clamp(13px, min(1.4vw, 2.35vh), 21px);
+    background: var(--paper) var(--grain);
+    box-shadow: .45em .45em var(--ink);
+    border: var(--rule);
+    color: var(--ink);
+    flex-shrink: 0;
+}
+.tour-mast, .tour-id, .tour-stamp, .tour-mast span, .tour-score, .tour-actions, .tour-card .group {
+    display: flex;
+    align-items: center;
+    gap: .45em;
+}
+.tour-mast, .tour-score {
+    justify-content: space-between;
+    background: var(--ink);
+    color: var(--butter);
+    padding: .5em 1.3em;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+.tour-mast strong, .tour-score b {
+    font: italic 900 2em/1 var(--font-display);
+    color: var(--paper);
+}
+.tour-card .ico { width: 1.2em; height: 1.2em; }
+.tour-card .ico svg, .tour-leg svg { width: 100%; height: 100%; }
+.tour-body { padding: 1em 1.35em 1.25em; position: relative; }
+.tour-body::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: .4em;
+    background: var(--stripe-h);
+}
+.tour-id { font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.tour-id img { width: 2.1em; border: 1px solid; }
+.tour-stamp {
+    color: #067062;
+    transform: rotate(-6deg);
+    border: .15em double;
+    padding: .1em .55em;
+    margin-left: auto;
+}
+.tour-body h1 {
+    font: italic 900 2.65em/1 var(--font-display);
+    text-transform: uppercase;
+    margin: .08em 0;
+}
+.tour-body p { margin: .2em 0 .6em; line-height: 1.14; }
+.tour-flags {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: .3em;
+}
+.tour-flags button {
+    position: relative;
+    padding: .23em;
+    background: #25204315;
+    border: 2px solid transparent;
+    font-size: 1em;
+}
+.tour-flags button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); }
+.tour-flags img { display: block; height: 1.6em; width: 2.4em; margin: auto; box-shadow: 0 0 0 1px #0002; }
+.tour-flags .ico {
+    position: absolute;
+    bottom: -.1em;
+    right: -.1em;
+    background: var(--ink);
+    color: var(--butter);
+    border-radius: 50%;
+}
+.tour-legs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .35em;
+    margin: .8em 0 .45em;
+    border-top: 2px dashed #211c3450;
+    padding-top: .8em;
+}
+.tour-leg {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .25em;
+    padding: .45em .2em;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    line-height: 1;
+}
+.tour-leg small { font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.tour-leg strong { font: italic 800 1.2em/1 var(--font-display); }
+.tour-leg.up { background: var(--ink); color: var(--paper); }
+.tour-leg .picto { width: 2.4em; height: 2.4em; }
+.tour-pick { position: relative; padding: 0; font-size: 1em; color: var(--ink); }
+.tour-pick .ico { position: absolute; right: .4em; top: 40%; }
+.tour-pick .tour-leg { background: var(--butter); }
+.tour-pick.focus, .tour-flags button.focus { outline: 3px solid var(--vermilion); z-index: 1; }
+.tour-card .group { justify-content: center; }
+.tour-card .group .label { display: none; }
+.tour-card .chip { font-size: .95em; padding: .24em .74em; }
+.tour-actions { justify-content: space-between; margin-top: .85em; }
+.tour-card .bar { min-height: 2em; font-size: 1.25em; padding: .35em .75em; gap: .4em; }
+.tour-card .bar.primary { font-size: 1.38em; }
+@media (max-aspect-ratio: 1/1) {
+    .screen.tour {
+        align-items: center;
+        padding: 42vh 2vw 1em;
+        background: linear-gradient(0deg, #14142fb0, transparent 70%);
+    }
+    .tour-card { font-size: clamp(13px, min(3.6vw, 1.68vh), 19px); width: min(92vw, 60vh); }
+    .tour-body { padding: .85em 1em 1em; }
+    .tour-body h1 { font-size: 2.3em; }
+    .tour-mast { padding: .3em 1em; }
+    .tour-flags img { height: 1.8em; width: 2.7em; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 530px) {
+    .screen.tour { padding: 1em 3vw; }
+    .tour-card { font-size: 12px; width: 48vw; }
+    .tour-body { padding: .6em 1.1em; }
+    .tour-legs { margin: .4em 0; padding-top: .4em; }
+    .tour-body h1 { font-size: 2em; }
+}

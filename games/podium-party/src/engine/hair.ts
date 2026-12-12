@@ -6,8 +6,7 @@ import { ToonPlugin } from "./toon";
  *
  * - Strands run down the scalp (along the meridians from a centre above the roots), which is
  *   how every style here is combed. Light catches them in an anisotropic band across the strands,
- *   the anime "angel ring": a crisp bright core in a broader tinted sheen, broken into zigzags
- *   lock by lock.
+ *   with a broad copper-coloured sheen and short glints following the comb.
  * - Fine strand lines across the locks, fading out before they could alias.
  *
  * (The sway itself is skinning: see Athlete, which gives the hair a two-bone skeleton so every
@@ -97,23 +96,26 @@ export class HairPlugin extends MaterialPluginBase {
                     vec3 T = vHairT - toonN * dot(vHairT, toonN);
                     T = length(T) > 1e-4 ? normalize(T) : vHairT;
                     vec3 H = normalize(toonKeyL + toonV);
-                    // the band breaks into zigzags lock by lock
-                    float lockN = phi * 4.2;
-                    float jag = (abs(fract(lockN) - 0.5) - 0.25) * 0.22 + sin(phi * 19.0) * 0.03;
-                    float th = dot(T, H) + hairParams.z + jag;
-                    float core = 1.0 - smoothstep(0.045, 0.075, abs(th));
-                    float sheen = exp(-th * th * 22.0);
+                    float flow = phi + 0.1 * hd.y + 0.025 * sin(11.0 * phi);
+                    float comb = 0.04 * sin(flow * 19.0) + 0.022 * sin(flow * 37.0);
+                    float th = dot(T, H) + hairParams.z + comb;
+                    float edge = clamp(fwidth(th), 0.012, 0.19);
+                    float core = 1.0 - smoothstep(0.018, 0.055 + edge, abs(th));
+                    float broken = smoothstep(-0.4, 0.91, sin(flow * 24.0 + 0.35 * cos(flow * 29.)));
+                    float sheen = exp(-th * th * 13.0);
                     // highlights sit on the top and upper sides of the head, facing the light
                     float upper = smoothstep(-0.25, 0.35, hd.y) * smoothstep(-0.1, 0.4, dot(toonN, toonKeyL));
                     float lit = 0.35 + 0.65 * toonLit;
-                    vec3 tint = hairColor * 1.25 + vec3(0.1, 0.09, 0.08);
-                    color.rgb += tint * sheen * 0.16 * hairParams.x * upper * lit;
-                    color.rgb = mix(color.rgb, mix(tint, vec3(1.0, 0.98, 0.93), 0.4), core * 0.7 * hairParams.x * upper * lit);
+                    vec3 tint = mix(hairColor, vec3(1.0, 0.76, 0.52), 0.29);
+                    float lobe = pow(max(0., dot(toonN, H)), 19.);
+                    float glint = (0.28 + 0.48 * broken) * core * (1.0 - smoothstep(0.055, 0.18, edge));
+                    color.rgb += tint * (sheen * 0.24 + lobe * 0.25) * hairParams.x * upper * lit;
+                    color.rgb = mix(color.rgb, mix(tint, vec3(1.0, 0.98, 0.9), 0.43), glint * hairParams.x * upper * lit);
                     // fine strand lines across the locks, gone before they would shimmer
-                    float sf = phi * 64.0 + sin(phi * 11.0) * 2.2 + hd.y * 3.0;
+                    float sf = flow * 58.0 + hd.y * 4.0;
                     float fade = 1.0 - smoothstep(0.35, 0.9, fwidth(sf));
                     float strand = smoothstep(0.35, 1.0, sin(sf));
-                    color.rgb *= 1.0 - strand * 0.12 * fade * hairParams.y;
+                    color.rgb *= 1.0 - strand * 0.10 * fade * hairParams.y;
                 }
                 #endif
             `,

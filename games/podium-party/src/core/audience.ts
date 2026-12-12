@@ -1,0 +1,124 @@
+/**
+ * The terraces. Distant voices form a constant, gently shifting bed. For reactions we
+ * overdub small groups of individual fans on each side and a closer row of handclaps.
+ */
+import { gain, pan, type Venue } from "./acoustics";
+import { sample } from "./sampleBank";
+import type { Reaction } from "./samples";
+
+export class Audience {
+    private readonly _audience: GainNode;
+    private readonly _tone: BiquadFilterNode;
+    private readonly _water: GainNode;
+    private readonly _banks = new Map<Reaction, AudioBuffer>();
+    private _lapping = false;
+    private _hype = 0;
+    private _level = 0;
+    private _lull = 0;
+    private _lastRoar = -1;
+
+    constructor(private readonly _ctx: BaseAudioContext, private readonly _out: AudioNode, noise: AudioBuffer) {
+        this._audience = gain(_ctx, _out, 0);
+        this._tone = _ctx.createBiquadFilter();
+        this._tone.frequency.value = 1500;
+        this._tone.connect(this._audience);
+        this._water = gain(_ctx, this._audience, 0);
+        for (const side of [-1, 1]) {
+            const mic = pan(_ctx, this._tone, side * 0.77);
+            // The LFO moves the mic level ahead of the fader so a muted crowd stays silent.
+            const distant = gain(_ctx, mic);
+            const lfo = _ctx.createOscillator();
+            lfo.frequency.value = side < 0 ? 0.16 : 0.21;
+            const mod = _ctx.createGain();
+            mod.gain.value = 0.21;
+            lfo.connect(mod);
+            mod.connect(distant.gain);
+            lfo.start();
+            for (const [hz, q, v] of [[201, 0.74, 0.7], [470, 2.6, 1], [940, 3.7, 0.96], [1630, 1.22, 0.48]]) {
+                const band = _ctx.createBiquadFilter();
+                band.type = "bandpass";
+                band.frequency.value = hz * (1 + side * 0.069);
+                band.Q.value = q;
+                band.connect(gain(_ctx, distant, v));
+                const src = _ctx.createBufferSource();
+                src.buffer = noise;
+                src.loop = true;
+                src.playbackRate.value = 0.83 + Math.random() * 0.25;
+                src.connect(band);
+                src.start(0, Math.random() * noise.duration);
+            }
+        }
+    }
+
+    public venue(venue: Venue): void {
+        if (venue === "pool" && !this._lapping) {
+            const buffer = sample(this._ctx, "poolside");
+            for (const side of [-1, 1]) {
+                const water = this._ctx.createBufferSource();
+                water.buffer = buffer;
+                water.loop = true;
+                water.playbackRate.value = side < 0 ? 0.87 : 1.03;
+                water.connect(pan(this._ctx, this._water, side * 0.58));
+                water.start(0, side < 0 ? 2.8 : 0);
+            }
+            this._lapping = true;
+        }
+        this._water.gain.setTargetAtTime(venue === "pool" ? 0.68 : 0, this._ctx.currentTime, 0.21);
+    }
+
+    public set(level: number, ramp: number): void {
+        this._level = level;
+        this._lull = 0;
+        this._update(this._ctx.currentTime, ramp);
+    }
+
+    public hype(value: number): void {
+        const k = Math.round(value * 10) * 0.1;
+        if (k === this._hype) return;
+        this._hype = k;
+        this._update(this._ctx.currentTime, 0.27);
+    }
+
+    public lull(depth: number, at: number): void {
+        this._lull = depth;
+        this._update(at, depth > 0 ? 0.085 : 0.053);
+    }
+
+    private _update(at: number, ramp: number): void {
+        const level = this._level * (1 + 0.5 * this._hype);
+        const v = level > 0 ? (0.029 + level * 0.135) * (1 - this._lull) : 0;
+        this._audience.gain.setTargetAtTime(v, at, ramp);
+        this._tone.frequency.setTargetAtTime(1130 + 1980 * level - 380 * this._lull, at, ramp);
+    }
+
+    public react(kind: Reaction, dur: number, level: number): void {
+        const ctx = this._ctx;
+        const t = ctx.currentTime;
+        if (kind !== "clap") {
+            // Multiple lanes may cross the line on the same frame.
+            if (t - this._lastRoar < 0.15) return;
+            this._lastRoar = t;
+        }
+        let buffer = this._banks.get(kind);
+        if (!buffer) {
+            buffer = sample(ctx, kind);
+            this._banks.set(kind, buffer);
+        }
+        const peak = level * (kind === "clap" ? 0.15 : 0.21);
+        for (const side of [-1, 1]) {
+            const start = t + (side > 0 ? 0.041 : 0);
+            const src = ctx.createBufferSource();
+            src.buffer = buffer;
+            src.playbackRate.value = (side < 0 ? 0.92 : 1.04) + Math.random() * 0.06;
+            src.loop = kind === "clap";
+            const g = gain(ctx, pan(ctx, this._out, 0.72 * side));
+            src.connect(g);
+            g.gain.setValueAtTime(0, start);
+            g.gain.linearRampToValueAtTime(peak, start + Math.min(dur * 0.25, kind === "clap" ? 0.016 : 0.13));
+            g.gain.setValueAtTime(peak, start + dur * 0.42);
+            g.gain.linearRampToValueAtTime(0, start + dur);
+            src.start(start, src.loop ? Math.random() * buffer.duration : 0);
+            src.stop(start + dur);
+        }
+    }
+}

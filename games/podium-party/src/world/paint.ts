@@ -8,6 +8,25 @@ import { PALETTE } from "../engine/look";
 export const FONT_DISPLAY = `"Barlow Condensed", "Arial Narrow", sans-serif`;
 export const FONT_BODY = `"Barlow Semi Condensed", "Arial Narrow", sans-serif`;
 
+/** The Summer Games sun from the programme, printed without the square backing. */
+export function gamesSun(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size / 100, size / 100);
+    ctx.fillStyle = PALETTE.butter;
+    ctx.beginPath();
+    ctx.arc(50, 42, 27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.butter;
+    ctx.lineWidth = 9;
+    ctx.setLineDash([Math.PI * 35 / 24, Math.PI * 35 / 24]);
+    ctx.beginPath();
+    ctx.arc(50, 42, 35, 0, Math.PI * 2);
+    ctx.stroke();
+    stripe(ctx, 5, 49, 90, 46);
+    ctx.restore();
+}
+
 /** Makes sure the webfonts are ready before anything is painted into a canvas texture. */
 export async function loadFonts(): Promise<void> {
     if (!document.fonts) return;

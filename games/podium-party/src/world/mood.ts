@@ -1,7 +1,7 @@
 import { Color3, type Scene } from "../engine/babylon";
 import { ToonLighting } from "../engine/toon";
 import type { PrintPass } from "../engine/look";
-import type { Sky } from "./sky";
+import { SKY_DAY, type Sky } from "./sky";
 
 /**
  * Lighting moods. The whole print palette shifts together - sky bands, sun, violet shade, halftone,
@@ -21,6 +21,7 @@ interface Mood {
     paper: Color3;
     /** sky gradient curve: how high the horizon colour climbs */
     curve: number;
+    twilight: number;
 }
 
 const hex = Color3.FromHexString;
@@ -31,13 +32,14 @@ const MOODS: Record<"day" | "dusk", Mood> = {
         shadeSky: ToonLighting.sky.clone(),
         shadeGround: ToonLighting.ground.clone(),
         dot: ToonLighting.dot.clone(),
-        skyTop: hex("#4f93c9"),
-        skyHorizon: hex("#f4dfb8"),
-        skyBottom: hex("#a7b77c"),
+        skyTop: SKY_DAY.top,
+        skyHorizon: SKY_DAY.horizon,
+        skyBottom: SKY_DAY.bottom,
         sunDisc: hex("#fff6dc"),
         fog: hex("#f2e2c0"),
         paper: hex("#f6eedc"),
         curve: 0.36,
+        twilight: 0,
     },
     dusk: {
         sun: new Color3(0.58, 0.32, 0.12),
@@ -50,7 +52,8 @@ const MOODS: Record<"day" | "dusk", Mood> = {
         sunDisc: hex("#ffe0a8"),
         fog: hex("#ec9e6c"),
         paper: hex("#f7e6cc"),
-        curve: 1.05,
+        curve: 0.87,
+        twilight: 1,
     },
 };
 
@@ -91,7 +94,8 @@ export class MoodDirector {
         const c = this._cur;
         for (const key of COLOR_KEYS) Color3.LerpToRef(this._from[key], this._to[key], k, c[key]);
         c.curve = this._from.curve + (this._to.curve - this._from.curve) * k;
-        this._sky.setCurve(c.curve);
+        c.twilight = this._from.twilight + (this._to.twilight - this._from.twilight) * k;
+        this._sky.setCurve(c.curve, c.twilight);
         ToonLighting.sun.copyFrom(c.sun);
         ToonLighting.sky.copyFrom(c.shadeSky);
         ToonLighting.ground.copyFrom(c.shadeGround);
@@ -107,7 +111,7 @@ export class MoodDirector {
 const COLOR_KEYS = ["sun", "shadeSky", "shadeGround", "dot", "skyTop", "skyHorizon", "skyBottom", "sunDisc", "fog", "paper"] as const;
 
 function cloneMood(m: Mood): Mood {
-    const out = { curve: m.curve } as Mood;
+    const out = { curve: m.curve, twilight: m.twilight } as Mood;
     for (const key of COLOR_KEYS) out[key] = m[key].clone();
     return out;
 }

@@ -2,39 +2,43 @@
  * Procedural audio. No sound files: every effect and the music are synthesised with WebAudio,
  * which keeps the game self-contained.
  */
-import { Band, type ThemeName } from "./band";
+import { BroadcastMix, pan, type Venue } from "./acoustics";
+import { Audience } from "./audience";
+import { Band, type SongName, type ThemeName } from "./band";
+import { Foley } from "./foley";
+import { prepareSamples, sample } from "./sampleBank";
 import { buildMaster, type MasterBus } from "./master";
-
-type SongName = "menu" | "results" | "ceremony" | "finale";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
 export class AudioSystem {
+    // Voice groups, grain clusters and the room responses can be printed while the game loads.
+    private readonly _samples = prepareSamples();
     private _ctx: BaseAudioContext | null = null;
     /** Rendering offline (tools/loudness.mjs): every sound plays, there is no "running" state. */
     private _offline = false;
     private _bus!: MasterBus;
-    private _master!: GainNode;
+    private _mix!: BroadcastMix;
+    private _foley!: Foley;
+    private readonly _feet = [0, 0, 0];
+    private _venue: Venue = "stadium";
+    private _ui!: GainNode;
     private _sfx!: GainNode;
     private _music!: GainNode;
     private _crowdBus!: GainNode;
     private _noise!: AudioBuffer;
-    private _crowdGain!: GainNode;
-    private _crowdFilter!: BiquadFilterNode;
+    private _audience?: Audience;
     private _crowdLevel = 0;
     private _song: SongName | null = null;
-    private _songTimer: number | null = null;
     private _band: Band | null = null;
     private _bandTimer: number | null = null;
     private _bandWant: ThemeName | null = null;
-    private _nextStep = 0;
-    private _step = 0;
     public volumes = { master: 1, music: 0.55, sfx: 0.9 };
 
     /** Must be called from a user gesture before anything plays. */
     public unlock(): void {
         if (this._ctx) {
-            if (this._ctx instanceof AudioContext && this._ctx.state === "suspended") void this._ctx.resume();
+            if (!this._offline && this._ctx.state === "suspended") void (this._ctx as AudioContext).resume();
             return;
         }
         const Ctx = window.AudioContext ?? (window as any).webkitAudioContext;
@@ -47,6 +51,7 @@ export class AudioSystem {
      * Resolves once the master limiter is in the chain.
      */
     public async attachOffline(ctx: OfflineAudioContext): Promise<void> {
+        await this._samples;
         this._offline = true;
         this._attach(ctx);
         await this._bus.ready;
@@ -56,40 +61,79 @@ export class AudioSystem {
         this._ctx = ctx;
         // buses -> trim -> glue compressor -> brickwall limiter -> master volume (see master.ts)
         this._bus = buildMaster(ctx);
-        this._master = this._bus.input;
-        this._sfx = ctx.createGain();
-        this._music = ctx.createGain();
-        this._crowdBus = ctx.createGain();
-        this._sfx.connect(this._master);
-        this._music.connect(this._master);
-        this._crowdBus.connect(this._master);
+        this._mix = new BroadcastMix(ctx, this._bus.input, this._venue);
+        this._sfx = this._mix.sport;
+        this._foley = new Foley(ctx, this._sfx);
+        this._ui = this._mix.sfx;
+        this._music = this._mix.band;
+        this._crowdBus = this._mix.crowd;
         this.applyVolumes();
-        const len = ctx.sampleRate * 2;
-        this._noise = ctx.createBuffer(1, len, ctx.sampleRate);
-        const d = this._noise.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-        this._startCrowdBed();
-        if (this._offline) return;
-        if (this._song) {
-            const s = this._song;
-            this._song = null;
-            this.playMusic(s);
-        }
-        if (this._bandWant) this.playBand(this._bandWant);
+        this._noise = sample(ctx, "noise");
+        this._audience = new Audience(ctx, this._crowdBus, this._noise);
+        this._audience.venue(this._venue);
+        this.setCrowd(this._crowdLevel);
+        if (this._song || this._bandWant) this._score();
     }
 
     /** The band engine (tools drive it directly offline). */
     public get band(): Band | null {
-        if (!this._band && this._ctx) this._band = new Band(this._ctx, this._music);
+        if (!this._band && this._ctx) this._band = new Band(this._ctx, this._music, this._noise);
         return this._band;
     }
 
     public applyVolumes(): void {
         if (!this._ctx) return;
-        this._bus.volume.gain.value = this.volumes.master;
-        this._sfx.gain.value = this.volumes.sfx;
-        this._music.gain.value = this.volumes.music * 0.8;
-        this._crowdBus.gain.value = this.volumes.sfx * 0.8;
+        const at = this.t;
+        const set = (fader: GainNode, level: number) => {
+            const v = Math.min(1, Math.max(0, level));
+            if (at === 0) fader.gain.value = v;
+            else {
+                fader.gain.cancelScheduledValues(at);
+                fader.gain.setTargetAtTime(v, at, 0.006);
+                fader.gain.setValueAtTime(v, at + 0.05);
+            }
+        };
+        set(this._bus.volume, this.volumes.master);
+        set(this._mix.sfx, this.volumes.sfx);
+        set(this._mix.music, this.volumes.music * 0.8);
+        this._crowdBus.gain.value = 0.8;
+    }
+
+    public setVenue(venue: Venue): void {
+        this._venue = venue;
+        this._mix?.setVenue(venue);
+        this._audience?.venue(venue);
+    }
+
+    public setPerspective(timeScale: number, paused: boolean, replay: boolean): void {
+        this._mix?.perspective(timeScale, paused, replay);
+    }
+
+    public submerge(under: boolean, seat?: number): void {
+        if (!this._mix?.submerge(under, seat) || !this.ok) return;
+        this._burst(under ? 0.8 : 0.37, 0.25, "bandpass", under ? 850 : 270, under ? 160 : 2700, this._sfx, this.t, 0.7, 0.045);
+    }
+
+    public breathe(good: boolean, seat?: number): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, seat === 2 ? 0.26 : -0.1);
+        this._burst(0.23, 0.18, "bandpass", 820, good ? 1980 : 1400, out, this.t, 2.3, 0.1);
+        this._burst(0.26, 0.08, "bandpass", 3500, 1900, out, this.t + 0.02, 0.8, 0.08);
+    }
+
+    public impact(strength: "light" | "medium" | "heavy"): void {
+        if (!this.ok) return;
+        const k = strength === "light" ? 0.35 : strength === "medium" ? 0.64 : 1;
+        this._mix.duck(0.42 * k, 0.12);
+        this._foley.play("impact", 0.38 * k, this.t, 1.25 - k * 0.37);
+    }
+
+    public shutters(count: number, seconds: number): void {
+        if (!this.ok) return;
+        for (let i = 0; i < Math.min(10, Math.ceil(count / 6)); i++) {
+            const t = this.t + Math.random() * seconds;
+            this._foley.play("shutter", 0.08 + Math.random() * 0.07, t, 0.86 + Math.random() * 0.3, (Math.random() - 0.5) * 1.65);
+        }
     }
 
     private get ok(): boolean {
@@ -104,8 +148,9 @@ export class AudioSystem {
      * earlier by the output latency so the sound reaches the speaker on the frame that shows it.
      */
     public when(ahead: number, timeScale = 1): number {
-        const ctx = this._ctx!;
-        const late = ctx instanceof AudioContext ? (ctx.outputLatency || ctx.baseLatency || 0) : 0;
+        if (!this._ctx) return 0;
+        const ctx = this._ctx as AudioContext;
+        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0);
         return Math.max(ctx.currentTime, ctx.currentTime + Math.max(0, ahead) / Math.max(0.05, timeScale) - late);
     }
 
@@ -115,7 +160,7 @@ export class AudioSystem {
      * instant (zero latency), once per `key`. Returns true when it was scheduled this call.
      */
     public cue(key: string, ahead: number, timeScale: number, play: (at: number) => void, lookahead = 0.12): boolean {
-        if (!this.ok || ahead > lookahead * Math.max(0.05, timeScale) || this._cued.has(key)) return false;
+        if (!this.ok || ahead > lookahead * Math.max(0.05, timeScale) || (this._cued.get(key) ?? -Infinity) > this.t - 1) return false;
         const at = this.when(ahead, timeScale);
         this._cued.set(key, at);
         play(at);
@@ -181,188 +226,111 @@ export class AudioSystem {
     }
 
     // ------------------------------------------------------------------ crowd
-    private _startCrowdBed(): void {
-        const ctx = this._ctx!;
-        const src = this._noiseSrc();
-        const bp = ctx.createBiquadFilter();
-        bp.type = "bandpass";
-        bp.frequency.value = 700;
-        bp.Q.value = 0.5;
-        const lp = ctx.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.value = 1800;
-        this._crowdFilter = lp;
-        const g = ctx.createGain();
-        g.gain.value = 0;
-        src.connect(bp);
-        bp.connect(lp);
-        lp.connect(g);
-        g.connect(this._crowdBus);
-        src.start();
-        this._crowdGain = g;
-        // slow murmur modulation
-        const lfo = ctx.createOscillator();
-        lfo.frequency.value = 0.23;
-        const lfoG = ctx.createGain();
-        lfoG.gain.value = 0.02;
-        lfo.connect(lfoG);
-        lfoG.connect(g.gain);
-        lfo.start();
-        this.setCrowd(this._crowdLevel);
-    }
-
-    /** Background crowd level 0..1 (0 = silent, e.g. menus). */
     public setCrowd(level: number, ramp = 0.8): void {
         this._crowdLevel = level;
-        if (!this._ctx || !this._crowdGain) return;
-        const v = 0.025 + level * 0.12;
-        this._crowdGain.gain.setTargetAtTime(level <= 0 ? 0 : v, this.t, ramp);
-        this._crowdFilter.frequency.setTargetAtTime(1200 + level * 1800, this.t, ramp);
+        this._audience?.set(level, ramp);
     }
 
-    /** A swelling roar of the crowd. */
     public cheer(level = 1, dur = 2.5): void {
-        if (!this.ok) return;
-        const ctx = this._ctx!;
-        const t0 = this.t;
-        this._burst(dur, 0.18 * level, "bandpass", 900, 1300, this._crowdBus, t0, 0.6, 0.25);
-        this._burst(dur * 0.8, 0.08 * level, "bandpass", 2400, 2000, this._crowdBus, t0, 1.2, 0.3);
-        // "woo" voices
-        for (let i = 0; i < 6; i++) {
-            const o = ctx.createOscillator();
-            o.type = "sawtooth";
-            const base = 280 + Math.random() * 380;
-            o.frequency.setValueAtTime(base, t0);
-            o.frequency.linearRampToValueAtTime(base * (1.1 + Math.random() * 0.25), t0 + 0.4 + Math.random() * 0.4);
-            o.frequency.linearRampToValueAtTime(base * 0.9, t0 + dur);
-            const f = ctx.createBiquadFilter();
-            f.type = "bandpass";
-            f.frequency.value = 800 + Math.random() * 500;
-            f.Q.value = 3;
-            const g = ctx.createGain();
-            o.connect(f);
-            f.connect(g);
-            g.connect(this._crowdBus);
-            this._env(g, t0 + Math.random() * 0.2, 0.3, 0.012 * level, dur * 0.8);
-            o.start(t0);
-            o.stop(t0 + dur + 0.6);
-        }
+        if (this.ok) this._audience?.react("cheer", dur, level);
     }
 
     public applause(dur = 3, level = 1): void {
-        if (!this.ok) return;
-        const t0 = this.t;
-        const n = Math.floor(dur * 70 * level);
-        for (let i = 0; i < n; i++) {
-            const t = t0 + Math.random() * dur * (0.4 + 0.6 * Math.random());
-            this._burst(0.02 + Math.random() * 0.02, 0.05 + Math.random() * 0.05, "highpass", 1500 + Math.random() * 2500, 1200, this._crowdBus, t, 0.7, 0.001);
-        }
+        if (this.ok) this._audience?.react("clap", dur, level);
     }
 
     public aww(): void {
-        if (!this.ok) return;
-        const ctx = this._ctx!;
-        const t0 = this.t;
-        for (let i = 0; i < 6; i++) {
-            const o = ctx.createOscillator();
-            o.type = "sawtooth";
-            const base = 330 + Math.random() * 200;
-            o.frequency.setValueAtTime(base, t0);
-            o.frequency.exponentialRampToValueAtTime(base * 0.62, t0 + 1.3);
-            const f = ctx.createBiquadFilter();
-            f.type = "bandpass";
-            f.frequency.value = 700;
-            f.Q.value = 2.5;
-            const g = ctx.createGain();
-            o.connect(f);
-            f.connect(g);
-            g.connect(this._crowdBus);
-            this._env(g, t0, 0.15, 0.02, 1.2);
-            o.start(t0);
-            o.stop(t0 + 1.5);
-        }
+        if (this.ok) this._audience?.react("aww", 1.48, 0.8);
     }
 
     // ------------------------------------------------------------------ sfx
     public gun(): void {
         if (!this.ok) return;
-        this._burst(0.35, 0.55, "lowpass", 6000, 300, this._sfx, this.t, 0.7, 0.001);
-        this._tone(140, 0.25, "sine", 0.5, this._sfx, this.t, 40);
-        this._burst(1.2, 0.12, "lowpass", 1400, 200, this._sfx, this.t + 0.05, 0.5, 0.05);
+        this._mix.duck(0.55, 0.19);
+        this._foley.play("start", 0.61, this.t);
+        this._foley.play("start", 0.11, this.t + 0.174, 0.85, -0.62);
     }
 
     public horn(): void {
         if (!this.ok) return;
-        for (const f of [440, 554, 659]) this._tone(f, 0.55, "square", 0.08, this._sfx, this.t, undefined, 0.01);
+        this._mix.duck(0.5, 0.21);
+        for (const f of [432, 440, 659]) this._tone(f, 0.38, "triangle", 0.095, this._sfx, this.t, f * 0.984, 0.009);
+        this._burst(0.18, 0.16, "bandpass", 1220, 730);
     }
 
-    public step(intensity = 1, at = this.t): void {
+    public step(intensity = 1, at = this.t, seat = 0): void {
         if (!this.ok) return;
-        this._burst(0.045, 0.12 * intensity, "lowpass", 1800, 300, this._sfx, at, 0.6, 0.001);
+        const side = ++this._feet[seat] % 2 ? 1 : -1;
+        const position = (seat === 2 ? 0.4 : seat === 1 ? -0.4 : 0) + 0.095 * side;
+        const rate = 0.92 + intensity * 0.075 + side * 0.043 + Math.random() * 0.05;
+        this._foley.play(side > 0 ? "heel" : "toe", 0.23 * intensity, at, rate, position);
     }
 
-    /** A dry woodblock tock: the metronome of a rhythm (stroke ring, crossover steps). */
+    /** Keep the wooden metronome on the desk even as the camera goes underwater. */
     public tock(pitch = 1, vol = 0.1, at = this.t): void {
         if (!this.ok) return;
-        this._tone(1180 * pitch, 0.05, "sine", vol, this._sfx, at, 900 * pitch, 0.001);
-        this._burst(0.02, vol * 0.6, "bandpass", 2600 * pitch, 2000 * pitch, this._sfx, at, 2, 0.001);
+        this._foley.play("block", 2.45 * vol, at, pitch, pitch < 0.9 ? 0.25 : 0, this._ui);
     }
 
     public whoosh(pitch = 1, vol = 0.35): void {
         if (!this.ok) return;
-        this._burst(0.45, vol, "bandpass", 300 * pitch, 2400 * pitch, this._sfx, this.t, 1.4, 0.08);
+        const t = this.t;
+        this._burst(0.42, vol, "bandpass", 350 * pitch, 1900 * pitch, pan(this._ctx!, this._sfx, -0.33), t, 1.3, 0.051);
+        this._burst(0.34, vol * 0.59, "bandpass", 1850 * pitch, 480, pan(this._ctx!, this._sfx, 0.45), t + 0.048, 1.4, 0.045);
     }
 
     public thud(vol = 0.6, at = this.t): void {
         if (!this.ok) return;
-        this._tone(110, 0.22, "sine", vol, this._sfx, at, 45);
-        this._burst(0.12, vol * 0.4, "lowpass", 900, 200, this._sfx, at);
+        if (this._bandWant === "archery") this._foley.play("pulse", vol, at, vol > 0.18 ? 0.9 : 1.3, 0, this._ui);
+        else this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
     }
 
     public sand(): void {
-        if (!this.ok) return;
-        this._burst(0.5, 0.45, "lowpass", 2500, 400, this._sfx, this.t, 0.5, 0.005);
-        this._tone(90, 0.2, "sine", 0.4, this._sfx, this.t, 50);
+        if (this.ok) this._foley.play("sand", 0.49, this.t, 0.95 + Math.random() * 0.11);
     }
 
     public splash(vol = 0.5): void {
         if (!this.ok) return;
-        this._burst(0.6, vol, "lowpass", 4000, 250, this._sfx, this.t, 0.5, 0.004);
-        for (let i = 0; i < 4; i++) this._tone(500 + Math.random() * 700, 0.08, "sine", vol * 0.15, this._sfx, this.t + 0.05 + Math.random() * 0.3, 1400);
+        const light = vol <= 0.3;
+        this._foley.play(light ? "rip" : "splash", 0.14 + vol * 0.43, this.t, 1.15 - 0.3 * vol, -0.16);
+        if (vol >= 0.45) this._foley.play("stroke", vol * 0.24, this.t + 0.084, 0.81 + Math.random() * 0.15, 0.56);
     }
 
-    public stroke(): void {
+    public stroke(quality = 1, side = "left", seat?: number): void {
         if (!this.ok) return;
-        this._burst(0.18, 0.16, "bandpass", 1600, 500, this._sfx, this.t, 0.8, 0.01);
+        const pos = (side === "left" ? -0.25 : 0.25) + (seat === 2 ? 0.36 : -0.05);
+        this._foley.play("stroke", 0.14 + quality * 0.12, this.t, 0.94 + Math.random() * 0.16, pos);
+        if (quality < 0.35) this._foley.play("splash", 0.18, this.t + 0.018, 1.33, pos);
     }
 
     public clank(): void {
         if (!this.ok) return;
-        this._tone(620, 0.25, "triangle", 0.2, this._sfx, this.t, 560);
-        this._tone(1240, 0.15, "sine", 0.1, this._sfx, this.t);
-        this._burst(0.08, 0.2, "highpass", 3000, 2000);
+        if (this._bandWant) this._foley.play("hurdle", 0.38, this.t, 0.93 + Math.random() * 0.16);
+        else this._foley.play("medal", 0.17, this.t);
     }
 
     public twang(): void {
-        if (!this.ok) return;
-        this._tone(196, 0.35, "sawtooth", 0.12, this._sfx, this.t, 180);
-        this._burst(0.12, 0.2, "bandpass", 2000, 600);
+        if (this.ok) this._foley.play("string", 0.34, this.t, 1, -0.22);
     }
 
     public thunk(): void {
         if (!this.ok) return;
-        this._tone(220, 0.12, "square", 0.12, this._sfx, this.t, 90);
-        this._burst(0.08, 0.3, "lowpass", 2000, 400);
+        this._foley.play(this._bandWant === "javelin" ? "turf" : "target", 0.44, this.t, 1.03, 0.17);
     }
 
     public swish(speed = 1): void {
         if (!this.ok) return;
-        this._burst(0.22, 0.12 + 0.12 * speed, "bandpass", 600 + speed * 600, 1800 + speed * 1500, this._sfx, this.t, 2, 0.06);
+        const vol = 0.12 + 0.17 * speed;
+        const p = this._bandWant === "hammer" ? 0.6 : 0.29;
+        this._burst(0.21, vol, "bandpass", 500 + speed * 450, 1500 + speed * 1480, pan(this._ctx!, this._sfx, -p), this.t, 1.7, 0.06);
+        this._burst(0.17, vol * 0.73, "bandpass", 1550, 390, pan(this._ctx!, this._sfx, p), this.t + 0.057, 1.6, 0.026);
     }
 
     public beep(high = false): void {
         if (!this.ok) return;
-        this._tone(high ? 1320 : 880, high ? 0.35 : 0.14, "square", 0.08, this._sfx, this.t, undefined, 0.002);
+        const f = high ? 1320 : 880;
+        this._tone(f, high ? 0.32 : 0.17, "sine", 0.115, this._ui, this.t, undefined, 0.002);
+        this._tone(f * 2, 0.114, "sine", 0.032, this._ui);
     }
 
     private _drone: { o: OscillatorNode; sub: OscillatorNode; lfo: OscillatorNode; lp: BiquadFilterNode; g: GainNode; trem: GainNode } | null = null;
@@ -430,8 +398,11 @@ export class AudioSystem {
 
     public blip(pitch = 1, at = this.t): void {
         if (!this.ok) return;
-        this._tone(660 * pitch, 0.06, "triangle", 0.12, this._sfx, at, 880 * pitch);
+        this._tone(655 * pitch, 0.078, "triangle", 0.09, this._ui, at, 787 * pitch, 0.002);
+        this._tone(1310 * pitch, 0.035, "sine", 0.024, this._ui, at);
     }
+
+    private _phrase: GainNode | null = null;
 
     /**
      * The booth, as a muffled TV mumble: one short formant-filtered buzz per syllable, with the pitch
@@ -441,6 +412,11 @@ export class AudioSystem {
     public mumble(voice: "ray" | "babs", text: string): void {
         if (!this.ok) return;
         const ctx = this._ctx!;
+        // Each caption owns one phrase. Fade interrupted lines rather than building up
+        // a room full of announcers during lead changes or fast-forward.
+        if (this._phrase) this._phrase.gain.setTargetAtTime(0, this.t, 0.012);
+        const phrase = this._phrase = ctx.createGain();
+        phrase.connect(pan(ctx, this._mix.booth, voice === "ray" ? -0.1 : 0.1));
         const base = voice === "ray" ? 118 : 214;
         const vowels = voice === "ray" ? [[640, 1190], [400, 1700], [300, 870], [520, 1100]] : [[760, 1300], [330, 2200], [450, 1000], [590, 1650]];
         const words = text.split(/\s+/).filter(Boolean).slice(0, 14);
@@ -470,38 +446,52 @@ export class AudioSystem {
                     o.connect(f);
                     f.connect(g);
                 }
-                g.connect(this._sfx);
+                g.connect(phrase);
                 g.gain.setValueAtTime(0.0001, t);
-                g.gain.linearRampToValueAtTime(1.1, t + 0.012);
+                g.gain.linearRampToValueAtTime((voice === "ray" ? 0.77 : 0.56) * (i === 0 ? 1 : 0.82), t + 0.012);
                 g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
                 o.start(t);
                 o.stop(t + dur + 0.02);
                 t += dur + 0.025;
             }
-            t += 0.07;
+            t += /[,.!?]$/.test(w) ? 0.117 : 0.044;
         }
+        if (total && this.volumes.sfx > 0) this._mix.duck(0.21, t - this.t, true);
+    }
+
+    /** Tactile console buttons, with the broadcast's musical intervals on top. */
+    private _chime(notes: number[], spacing: number, level: number): void {
+        const t = this.t;
+        notes.forEach((n, i) => {
+            const at = t + i * spacing;
+            const last = i === notes.length - 1;
+            this._tone(NOTE(n), last ? 0.31 : 0.17, "sine", level, this._ui, at, undefined, 0.003);
+            this._tone(NOTE(n) * 2.01, 0.071, "sine", level * 0.29, this._ui, at);
+        });
     }
 
     public select(): void {
         if (!this.ok) return;
-        this._tone(784, 0.08, "square", 0.06, this._sfx, this.t);
-        this._tone(1175, 0.12, "square", 0.06, this._sfx, this.t + 0.07);
+        this._foley.play("switch", 0.16, this.t, 1.08, 0, this._ui);
+        this._chime([72, 77], 0.046, 0.073);
     }
 
     public back(): void {
         if (!this.ok) return;
-        this._tone(587, 0.08, "square", 0.05, this._sfx, this.t);
-        this._tone(392, 0.12, "square", 0.05, this._sfx, this.t + 0.07);
+        this._foley.play("switch", 0.14, this.t, 0.78, 0, this._ui);
+        this._chime([72, 65], 0.06, 0.067);
     }
 
     public perfect(): void {
         if (!this.ok) return;
-        [1047, 1319, 1568, 2093].forEach((f, i) => this._tone(f, 0.12, "triangle", 0.1, this._sfx, this.t + i * 0.045));
+        this._chime([79, 81, 84], 0.048, 0.095);
     }
 
     public bad(): void {
         if (!this.ok) return;
-        this._tone(220, 0.3, "sawtooth", 0.08, this._sfx, this.t, 110);
+        this._foley.play("switch", 0.12, this.t, 0.66, 0, this._ui);
+        this._tone(241, 0.274, "triangle", 0.12, this._ui, this.t, 126);
+        this._tone(176, 0.22, "triangle", 0.069, this._ui, this.t + 0.063, 118);
     }
 
     public whistle(): void {
@@ -528,8 +518,8 @@ export class AudioSystem {
 
     public record(): void {
         if (!this.ok) return;
-        const seq = [72, 76, 79, 84, 79, 84, 88];
-        seq.forEach((n, i) => this._tone(NOTE(n), 0.16, "square", 0.07, this._sfx, this.t + i * 0.09));
+        this._chime([69, 72, 74, 77, 81, 84, 89], 0.079, 0.094);
+        this._foley.play("medal", 0.1, this.t + 0.47);
     }
 
     /** Medal fanfare (brass-like). */
@@ -577,44 +567,48 @@ export class AudioSystem {
         this._tone(NOTE(36 + shift), 0.9, "sine", 0.4, this._sfx, t0 + 1.33, NOTE(34));
     }
 
-    // ------------------------------------------------------------------ music sequencer
+    // ------------------------------------------------------------------ the broadcast band
+    /** The studio and live scores share a single transport. A result can outlive its event. */
     public playMusic(song: SongName | null): void {
-        if (song) this.playBand(null);
         if (this._song === song) return;
         this._song = song;
-        if (this._songTimer !== null) {
-            clearInterval(this._songTimer);
-            this._songTimer = null;
-        }
-        if (!song || !this._ctx) return;
-        this._step = 0;
-        this._nextStep = this.t + 0.1;
-        this._songTimer = window.setInterval(() => this._schedule(), 25);
+        if (song) this._bandWant = null;
+        this._score();
     }
 
-    // ------------------------------------------------------------------ the broadcast band
-    /** The house band for an event (null stops it). It is the music of a live event; menus keep the songs. */
     public playBand(theme: ThemeName | null): void {
+        if (theme) this._song = null;
         this._bandWant = theme;
-        if (theme) this.playMusic(null);
+        if (!this._song) this._score();
+    }
+
+    private _score(): void {
+        this._mix?.submerge(false);
+        this._audience?.hype(0);
+        this._cued.clear();
+        const theme = this._song ?? this._bandWant;
         if (!this._ctx) return;
         if (this._bandTimer !== null) {
             clearInterval(this._bandTimer);
             this._bandTimer = null;
         }
         if (!theme) {
-            this._band?.stop(0.8);
+            this._band?.stop(0.58);
             return;
         }
-        if (!this._band) this._band = new Band(this._ctx, this._music);
-        const band = this._band;
-        band.start(theme, this.t + 0.15);
-        this._bandTimer = window.setInterval(() => band.schedule(this.t + 0.15), 25);
+        const band = this.band!;
+        band.start(theme, this.t + 0.085);
+        if (!this._offline) {
+            band.schedule(this.t + 0.16);
+            this._bandTimer = window.setInterval(() => band.schedule(this.t + 0.16), 32);
+        }
     }
 
     /** The crowd's mood (0..1) and SHOWTIME lift the band. */
     public setBandHype(h: number, showtime = false): void {
+        if (this._song) return;
         this._band?.setHype(h, showtime);
+        this._audience?.hype(showtime ? 1.3 : h);
     }
 
     /** A moment: brass hit and crash. */
@@ -629,155 +623,6 @@ export class AudioSystem {
 
     /** The crowd bed holds its breath (depth 0..1) without losing the level it returns to. */
     public lull(depth: number, at = this.t): void {
-        if (!this._crowdGain || this._crowdLevel <= 0) return;
-        this._crowdGain.gain.setTargetAtTime((0.025 + this._crowdLevel * 0.12) * (1 - depth), at, depth > 0 ? 0.09 : 0.05);
-    }
-
-    private _schedule(): void {
-        if (!this._ctx || !this._song) return;
-        const song = SONGS[this._song];
-        const stepDur = 60 / song.bpm / 4;
-        // after the tab was hidden, don't blast all the missed notes at once
-        if (this._nextStep < this.t - 0.2) this._nextStep = this.t + 0.05;
-        while (this._nextStep < this.t + 0.12) {
-            this._playStep(song, this._step, this._nextStep, stepDur);
-            this._step++;
-            this._nextStep += stepDur;
-        }
-    }
-
-    private _playStep(song: Song, step: number, t: number, sd: number): void {
-        const bar = Math.floor(step / 16) % song.chords.length;
-        const s = step % 16;
-        const chord = song.chords[bar];
-        const root = song.key + chord[0];
-        const out = this._music;
-        // drums
-        if (song.drums) {
-            if (s % 4 === 0) this._kick(t);
-            if (s === 4 || s === 12) this._burst(0.12, 0.16, "bandpass", 1800, 900, out, t, 0.6, 0.001);
-            if (s % 2 === 0) this._burst(0.03, s % 4 === 2 ? 0.07 : 0.035, "highpass", 7000, 6000, out, t, 0.5, 0.001);
-        }
-        // bass
-        const bassPat = song.bass;
-        if (bassPat[s] !== null) {
-            this._tone(NOTE(root - 24 + (bassPat[s] as number)), sd * 1.6, "triangle", 0.22, out, t);
-        }
-        // chord stabs / pads
-        if (song.stabs.includes(s)) {
-            for (const iv of chord.slice(1)) this._tone(NOTE(root + iv), sd * 1.5, "square", 0.025, out, t);
-        }
-        // arpeggio
-        if (song.arp && s % 2 === 1) {
-            const tones = chord.slice(1);
-            const iv = tones[(s >> 1) % tones.length];
-            this._tone(NOTE(root + 12 + iv), sd * 0.9, "triangle", 0.035, out, t);
-        }
-        // melody
-        const mel = song.melody[(bar * 16 + s) % song.melody.length];
-        if (mel !== null && mel !== undefined) {
-            this._tone(NOTE(song.key + 12 + mel), sd * 1.8, "square", 0.045, out, t, undefined, 0.004);
-            this._tone(NOTE(song.key + 24 + mel), sd * 1.2, "sine", 0.02, out, t);
-        }
-    }
-
-    private _kick(t: number): void {
-        this._tone(150, 0.16, "sine", 0.45, this._music, t, 45, 0.001);
+        this._audience?.lull(depth, at);
     }
 }
-
-interface Song {
-    bpm: number;
-    key: number;
-    chords: number[][]; // [rootOffset, ...intervals]
-    bass: (number | null)[];
-    stabs: number[];
-    arp: boolean;
-    drums: boolean;
-    melody: (number | null)[];
-}
-
-const _ = null;
-const SONGS: Record<SongName, Song> = {
-    menu: {
-        bpm: 124,
-        key: 60,
-        chords: [
-            [0, 0, 4, 7],
-            [7, 0, 4, 7],
-            [9, 0, 3, 7],
-            [5, 0, 4, 7],
-        ],
-        bass: [0, _, 12, _, 0, _, 12, 7, 0, _, 12, _, 0, 7, 12, _],
-        stabs: [2, 6, 10, 14],
-        arp: true,
-        drums: true,
-        // 4 bars x 16 steps, scale degrees in semitones from the key
-        melody: [
-            7, _, 9, _, 12, _, 9, 7, _, _, 4, _, 7, _, _, _,
-            11, _, 9, _, 7, _, 11, _, 14, _, _, 12, _, _, 11, _,
-            9, _, 12, _, 16, _, 14, 12, _, _, 9, _, 12, _, _, _,
-            9, _, 7, _, 5, _, 9, _, 7, _, 4, _, 2, _, _, _,
-        ],
-    },
-    results: {
-        bpm: 104,
-        key: 62,
-        chords: [
-            [0, 0, 4, 7],
-            [5, 0, 4, 7],
-            [9, 0, 3, 7],
-            [7, 0, 4, 7],
-        ],
-        bass: [0, _, _, _, 7, _, _, _, 0, _, _, _, 7, _, 12, _],
-        stabs: [0, 4, 8, 12],
-        arp: true,
-        drums: false,
-        melody: [
-            12, _, _, _, 11, _, 12, _, 14, _, _, _, 16, _, _, _,
-            17, _, _, _, 16, _, 14, _, 12, _, _, _, _, _, _, _,
-            16, _, _, _, 14, _, 12, _, 9, _, _, _, 12, _, _, _,
-            14, _, _, _, 12, _, 11, _, 14, _, _, _, _, _, _, _,
-        ],
-    },
-    ceremony: {
-        bpm: 84,
-        key: 58,
-        chords: [
-            [0, 0, 4, 7],
-            [5, 0, 4, 9],
-            [7, 0, 4, 7],
-            [0, 0, 4, 7],
-        ],
-        bass: [0, _, _, _, _, _, _, _, 7, _, _, _, _, _, _, _],
-        stabs: [0, 8],
-        arp: false,
-        drums: false,
-        melody: [
-            7, _, _, _, 12, _, _, _, 11, _, 9, _, 7, _, _, _,
-            9, _, _, _, 12, _, _, _, 17, _, _, _, 16, _, _, _,
-            14, _, _, _, 11, _, _, _, 14, _, 12, _, 11, _, _, _,
-            12, _, _, _, _, _, _, _, 12, _, _, _, _, _, _, _,
-        ],
-    },
-    finale: {
-        bpm: 132,
-        key: 65,
-        chords: [
-            [0, 0, 4, 7],
-            [9, 0, 3, 7],
-            [5, 0, 4, 7],
-            [7, 0, 4, 7],
-        ],
-        bass: [0, _, 0, 12, 0, _, 0, 12, 0, _, 0, 12, 7, _, 12, _],
-        stabs: [2, 6, 10, 14],
-        arp: true,
-        drums: true,
-        melody: [
-            12, _, 12, _, 14, _, 16, _, 19, _, _, 16, _, _, 14, _,
-            12, _, 9, _, 12, _, 16, _, 14, _, _, _, 12, _, _, _,
-            9, _, 12, _, 17, _, 16, _, 14, _, 12, _, 14, _, _, _,
-            16, _, 14, _, 12, _, 11, _, 12, _, _, _, _, _, _, _,
-        ],
-    },
-};

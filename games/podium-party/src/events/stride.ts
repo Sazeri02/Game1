@@ -53,6 +53,8 @@ export class StrideRunner {
     /** > 0 while sprawled after a tumble */
     public tumbling = 0;
     public inGroove = false;
+    /** Timing window scale for this seat. The ribbon uses the same multiplier as the judge. */
+    public window = 1;
     public perfects = 0;
     public goods = 0;
     public misses = 0;
@@ -72,7 +74,6 @@ export class StrideRunner {
     public botAim = 0;
 
     private _last: "left" | "right" | null = null;
-    private _claimed = 0;
     private _resolved = 0;
     private _sinceTap = 0;
     private _leanHeld = 0;
@@ -134,10 +135,9 @@ export class StrideRunner {
 
     /** A hurdle clearance resets the footfalls: you land, then find the beat again. */
     public land(): void {
-        const f = Math.floor(this.steps);
-        this._claimed = Math.max(this._claimed, f);
-        this._resolved = Math.max(this._resolved, f);
-        this.steps = f + 0.15;
+        // An early tap may already have paid for the next strike on take-off.
+        this._resolved = Math.max(this._resolved, Math.floor(this.steps));
+        this.steps = this._resolved + 0.15;
     }
 
     /** A hurdle clipped or crashed: the rhythm breaks. */
@@ -160,7 +160,7 @@ export class StrideRunner {
         const leanAllowed = opts.leanAllowed !== false && this.tumbling <= 0;
         let { left, right } = input;
         let leanKey = input.lean && leanAllowed;
-        if (this._bot) {
+        if (this._bot && !airborne && this.tumbling <= 0) {
             const b = this._bot.step(this, dt);
             left = b.left;
             right = b.right;
@@ -172,7 +172,9 @@ export class StrideRunner {
         this._sinceTap += dt;
 
         // ---- taps
-        if (this.tumbling <= 0) {
+        // There is no footfall to pay for in mid-air. Don't let a key held over the bar
+        // spoil the rhythm or make the bot spend the next strike before it lands.
+        if (!airborne && this.tumbling <= 0) {
             if (left) this._tap("left", out);
             if (right) this._tap("right", out);
         }
@@ -180,7 +182,7 @@ export class StrideRunner {
         if (!airborne && this.tumbling <= 0) {
             while ((this.steps - (this._resolved + 1)) / this.cadence > WINDOW.outer) {
                 this._resolved++;
-                if (this._resolved > this._claimed) this._judge("miss", 0, null, out, false, this._resolved);
+                this._judge("miss", 0, null, out, false, this._resolved);
             }
         }
 
@@ -243,18 +245,21 @@ export class StrideRunner {
             this._sinceTap = Math.min(this._sinceTap, 0.25);
             return;
         }
-        if (n <= this._claimed || side === this._last) {
-            this._claimed = Math.max(this._claimed, n);
-            this._resolved = Math.max(this._resolved, this._claimed);
+        // At high cadence, the next beat's early window overlaps the previous beat's
+        // late window. A tap on the next beat must still account for the skipped one.
+        while (this._resolved + 1 < n) {
+            this._judge("miss", 0, null, out, false, ++this._resolved);
+        }
+        if (n <= this._resolved || side === this._last) {
+            this._resolved = Math.max(this._resolved, n);
             this._last = side;
             this._judge("double", err, side, out, true, n);
             return;
         }
-        this._claimed = n;
-        this._resolved = Math.max(this._resolved, n);
+        this._resolved = n;
         this._last = side;
         this._sinceTap = 0;
-        const grade: PlantGrade = abs <= WINDOW.perfect ? "perfect" : abs <= WINDOW.good ? "good" : err < 0 ? "early" : "late";
+        const grade: PlantGrade = abs <= WINDOW.perfect * this.window ? "perfect" : abs <= WINDOW.good * this.window ? "good" : err < 0 ? "early" : "late";
         this._judge(grade, err, side, out, false, n);
     }
 

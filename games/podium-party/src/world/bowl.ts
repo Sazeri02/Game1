@@ -1,9 +1,11 @@
 import { Color3, DynamicTexture, MaterialPluginBase, Matrix, Mesh, Quaternion, Vector3, type Material, type Scene, type UniformBuffer } from "../engine/babylon";
-import { PALETTE } from "../engine/look";
+import { PALETTE, INK_WEIGHT } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { NATIONS, drawFlag } from "../game/nations";
 import type { Seat } from "./crowd";
-import { GeoBuilder, hex, mixColor } from "./geo";
+import { GeoBuilder, hex, mixColor, type Point3 } from "./geo";
+import { Palms } from "./palms";
+import { FONT_DISPLAY, gamesSun } from "./paint";
 import { TRACK, TRACK_WIDTH, ovalAt } from "./layout";
 
 /**
@@ -14,7 +16,7 @@ import { TRACK, TRACK_WIDTH, ovalAt } from "./layout";
  *    giant stripe while looking like a real place.
  *  - Aisles, vomitories (the tunnel mouths fans pour out of) and a marathon gate the sprint chute
  *    runs into, with the upper tier bridging over it.
- *  - A cantilevered roof hung from a crown of sculpted concrete fins: the stadium's silhouette
+ *  - Banks of scalloped roofs suspended from paired stays: the stadium's silhouette
  *    against the sky, and a long printed shadow across the seats and the track.
  *  - Floodlight pylons with lamp grids and fan flags on the crown.
  *
@@ -44,11 +46,10 @@ const UPPER_BACK = UPPER_FRONT + STAND.upperRows * STAND.upperDepth;
 const UPPER_TOP = UPPER_Y0 + STAND.upperRows * STAND.upperRise;
 /** Outer wall of the bowl. */
 export const BOWL_BACK = UPPER_BACK + 1.0;
-const BACK_WALL_TOP = UPPER_TOP + 3.2;
+const BACK_WALL_TOP = UPPER_TOP + 1.45;
 
-/** Roof: inner edge offset, and the top surface height along it. */
-export const ROOF = { inner: LOWER_BACK - 2.2, outer: BOWL_BACK + 4.6, yInner: 27.4, yOuter: 26.5, thick: 0.55 };
-const roofTop = (o: number) => ROOF.yInner + ((o - ROOF.inner) / (ROOF.outer - ROOF.inner)) * (ROOF.yOuter - ROOF.yInner);
+/** Springing of the umbrella shells above the back wall and over the concourse. */
+export const ROOF = { inner: LOWER_BACK + 0.7, outer: BOWL_BACK + 5.6, yInner: 24.8, yOuter: 24.5, thick: 0.46 };
 
 /** Height of a stand seat's pan above the tread. */
 export const SEAT_TOP = 0.25;
@@ -217,7 +218,7 @@ const C = {
     ink: hex(PALETTE.ink),
     tunnel: hex("#2a2340"),
     bands: PALETTE.stripe.map(hex),
-    roofTop: hex("#ddd0b4"),
+    roofTop: hex("#fff6df"),
     roofUnder: hex("#efe6d2"),
     steel: hex("#5d5874"),
     paper: hex(PALETTE.paper),
@@ -247,10 +248,11 @@ class FlagWavePlugin extends MaterialPluginBase {
             CUSTOM_VERTEX_UPDATE_POSITION: `
                 #ifdef FLAGWAVE
                 {
-                    // uv.x: 0 at the pole, 1 at the fly. Colour.a carries a per-flag phase.
-                    float k = uv.x;
-                    float ph = color.a * 6.2831;
-                    positionUpdated.z += sin(k * 5.0 - flagTime * 6.5 + ph) * 0.42 * k + sin(k * 9.0 - flagTime * 9.0 + ph) * 0.12 * k;
+                    // Colour.a stores the flag index and distance from its lanyard.
+                    float k = fract(color.a) / 0.9;
+                    float ph = floor(color.a) * 2.39;
+                    vec2 radial = normalize(position.xz - vec2(clamp(position.x, -${LS / 2}, ${LS / 2}), 0.0));
+                    positionUpdated.xz += radial * (sin(k * 5.0 - flagTime * 6.5 + ph) * 0.42 * k + sin(k * 9.0 - flagTime * 9.0 + ph) * 0.12 * k);
                     positionUpdated.y += sin(k * 4.0 - flagTime * 5.0 + ph) * 0.12 * k - 0.25 * k * k;
                 }
                 #endif`,
@@ -305,6 +307,8 @@ export function buildBowl(scene: Scene): BowlBuild {
         const profiles = { normal: standProfile("normal"), vom: standProfile("vom"), gate: standProfile("gate") };
         const faceColor = (a: ProfPt, b: ProfPt): Color3 => {
             if (b.kind === "wall" && a.o === b.o && b.o === STAND.front) return C.ink;
+            if (b.kind === "wall" && Math.abs(b.o - UPPER_FRONT) < 0.001) return C.tunnel;
+            if (b.kind === "concourse" && a.y === 0) return C.bands[3];
             if (b.kind === "wall" && a.o === b.o) return a.y === 0 && b.y >= LOWER_TOP - 0.01 && b.o === LOWER_BACK ? C.concreteShade : C.concreteDeep;
             if (b.kind === "concourse") return C.concrete;
             const row = b.row;
@@ -344,7 +348,9 @@ export function buildBowl(scene: Scene): BowlBuild {
             g.quad(v0, v1, v2, v3);
         }
         g.orient((x, _y, z) => [x, 0, z], from);
-        add(g.build("bowl", scene, toonMaterial(scene, "bowl", { rim: 0.04 }), { flat: true }));
+        const bowl = add(g.build("bowl", scene, toonMaterial(scene, "bowl", { rim: 0.04 }), { flat: true }));
+        // Keep treads in the depth buffer, but don't ink their edges across the crowd.
+        bowl.metadata = { noAO: true, inkWeight: 0.01, clutter: true };
     }
 
     // ---------------------------------------------------------------- side walls, portals, aisles
@@ -469,132 +475,188 @@ export function buildBowl(scene: Scene): BowlBuild {
                 ], 0.94, hex(col), sgn * 0.45);
             });
         }
-        const gm = (gate0 + gate1) / 2;
-        const gw = sAtRow(gate1, LOWER_BACK) - sAtRow(gate0, LOWER_BACK);
-        prism(gm, [
-            [LOWER_BACK - 0.03, 0],
-            [LOWER_BACK + 0.02, 0],
-            [LOWER_BACK + 0.02, 5.2],
-            [LOWER_BACK - 0.03, 5.2],
-        ], Math.min(9, gw * 0.55), C.tunnel);
-        // concrete frame round the portal
-        prism(gm, [
-            [LOWER_BACK - 0.25, 5.2],
-            [LOWER_BACK + 0.02, 5.2],
-            [LOWER_BACK + 0.02, 6.0],
-            [LOWER_BACK - 0.25, 6.0],
-        ], Math.min(9, gw * 0.55) + 1.2, C.paper);
         add(g.build("bowlDetail", scene, toonMaterial(scene, "bowlDetail", { rim: 0.04 }), { flat: true }));
-
-        // ------------------------------------------------------------ the roof and its crown
-        const roof = new GeoBuilder();
-        const ribbon = (offs: number[], ys: number[], col: (oi: number) => Color3) => {
-            const start = roof.vertexCount;
-            for (const u of list) {
-                offs.forEach((o, oi) => roof.vertex(...at(u, o, ys[oi]), col(oi)));
-            }
-            const n = offs.length;
-            for (let i = 0; i < list.length - 1; i++) {
-                for (let k = 0; k < n - 1; k++) {
-                    const a = start + i * n + k;
-                    roof.quad(a, a + n, a + n + 1, a + 1);
-                }
-            }
-        };
-        const top0 = roofTop(ROOF.inner);
-        const top1 = roofTop(ROOF.outer);
-        // top surface
-        let f = roof.indices.length;
-        ribbon([ROOF.inner, ROOF.outer], [top0, top1], () => C.roofTop);
-        roof.orient(() => [0, 1, 0], f);
-        // underside, with a lighter soffit strip near the front
-        f = roof.indices.length;
-        ribbon([ROOF.inner, ROOF.inner + 3, ROOF.outer], [top0 - ROOF.thick, roofTop(ROOF.inner + 3) - ROOF.thick, top1 - ROOF.thick], (oi) => (oi === 0 ? C.paper : C.roofUnder));
-        roof.orient(() => [0, -1, 0], f);
-        // the fascia: the podium stripe all the way round the roof edge, ink below
-        f = roof.indices.length;
-        const bh = 0.3;
-        for (let b = 0; b < 5; b++) ribbon([ROOF.inner, ROOF.inner], [top0 + 0.05 - b * bh, top0 + 0.05 - (b + 1) * bh], () => C.bands[b]);
-        ribbon([ROOF.inner, ROOF.inner], [top0 + 0.05 - 5 * bh, top0 - 5 * bh - 0.25], () => C.ink);
-        roof.orient((x, _y, z) => [-x, 0, -z], f);
-        // fascia's top lip and back edge
-        f = roof.indices.length;
-        ribbon([ROOF.inner, ROOF.inner], [top0 - ROOF.thick, top0 + 0.05 - 5 * bh], () => C.paper);
-        roof.orient((x, _y, z) => [x, 0, z], f);
-        f = roof.indices.length;
-        ribbon([ROOF.outer, ROOF.outer], [top1, top1 - ROOF.thick - 0.3], () => C.concreteDeep);
-        roof.orient((x, _y, z) => [x, 0, z], f);
-        const roofMesh = roof.build("roof", scene, toonMaterial(scene, "roof", { rim: 0.04 }));
-        add(roofMesh);
     }
 
-    // ---------------------------------------------------------------- crown fins and roof beams
-    const finUs: number[] = [];
+    // ---------------------------------------------------------------- marathon gate
+    {
+        const tex = new DynamicTexture("gateTiles", { width: 1536, height: 448 }, scene, true);
+        const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+        c.fillStyle = "#173757";
+        c.fillRect(0, 0, 1536, 448);
+        c.fillStyle = PALETTE.paper;
+        c.font = `italic 900 105px ${FONT_DISPLAY}`;
+        c.textAlign = "center";
+        c.fillText("SUMMER GAMES", 768, 101);
+        for (const x of [90, 1276]) gamesSun(c, x, 31, 170);
+        // A tiled arch around the actual entry, with each stripe turning the corner.
+        PALETTE.stripe.forEach((col, k) => {
+            const inset = 480 + 14 * k;
+            const y = 136 + 13 * k;
+            c.strokeStyle = col;
+            c.lineWidth = 15;
+            c.beginPath();
+            c.moveTo(0, y + 93);
+            c.lineTo(inset - 162, y + 93);
+            c.bezierCurveTo(inset - 98, y + 93, inset - 118, y, inset, y);
+            c.lineTo(1536 - inset, y);
+            c.bezierCurveTo(1536 - inset + 118, y, 1536 - inset + 98, y + 93, 1536 - inset + 162, y + 93);
+            c.lineTo(1536, y + 93);
+            c.stroke();
+        });
+        c.fillStyle = "#121628";
+        c.fillRect(524, 200, 488, 248);
+        c.fillStyle = "#393448";
+        for (let x = 26; x < 1500; x += 58) c.fillRect(x, 344, 36, 104);
+        c.fillStyle = PALETTE.butter;
+        for (let i = 0; i < 8; i++) c.fillRect(545 + 58 * i, 208, 38, 7);
+        tex.update(true);
+        const gate = new GeoBuilder();
+        for (let i = 0; i <= 20; i++) {
+            const u = gate1 - (gate1 - gate0) * i / 20;
+            const v = gate.vertex(...at(u, LOWER_BACK - 0.09, 0), C.paper, i / 20, 0);
+            gate.vertex(...at(u, LOWER_BACK - 0.09, LOWER_TOP), C.paper, i / 20, 1);
+            if (i) gate.quad(v - 2, v, v + 1, v - 1);
+        }
+        const mm = toonMaterial(scene, "gateMural", { rim: 0, emissive: hex("#38373c") });
+        mm.diffuseTexture = tex;
+        add(gate.build("marathonGate", scene, mm), false);
+    }
+
+    // ---------------------------------------------------------------- balcony rails
     {
         const g = new GeoBuilder();
-        const o = BOWL_BACK + 1.5;
-        const per = rowPerimeter(o);
-        const n = 44;
-        for (let i = 0; i < n; i++) {
-            const u = uAtRow((per * (i + 0.5)) / n + sAtRow(LS / 2, o), o);
-            finUs.push(u);
+        const o = UPPER_FRONT - 0.06;
+        for (let i = 0; i < list.length - 1; i++) {
+            const u0 = list[i];
+            const u1 = list[i + 1];
+            const rail = (top: number, low: number, col: Color3) => g.quad(
+                g.vertex(...at(u0, o, top), col), g.vertex(...at(u1, o, top), col),
+                g.vertex(...at(u1, o, low), col), g.vertex(...at(u0, o, low), col)
+            );
+            rail(UPPER_Y0 + 0.16, UPPER_Y0 - 0.17, C.paper);
+            rail(UPPER_Y0 - 0.17, UPPER_Y0 - 0.37, C.bands[2]);
+            rail(LOWER_TOP + 0.25, LOWER_TOP, C.bands[3]);
         }
-        const prismAt = (u: number, poly: [number, number][], t: number, col: Color3) => {
-            const [tx, tz] = tangent(u);
-            const from = g.indices.length;
-            const side = (sgn: number) =>
-                poly.map(([oo, y]) => {
-                    const [x, yy, z] = at(u, oo, y);
-                    return g.vertex(x + tx * sgn * t * 0.5, yy, z + tz * sgn * t * 0.5, col);
-                });
-            const A = side(-1);
-            const B = side(1);
-            for (let i = 1; i < poly.length - 1; i++) {
-                g.tri(A[0], A[i], A[i + 1]);
-                g.tri(B[0], B[i + 1], B[i]);
+        for (const v of voms) {
+            // Warm banding on each tunnel mouth helps the eye find the exits.
+            const back = STAND.front + VOM_ROWS[1] * STAND.lowerDepth - 0.16;
+            const top = STAND.lowerY0 + VOM_ROWS[1] * STAND.lowerRise;
+            g.tube(at(v.u0, back, top - 0.18), at(v.u1, back, top - 0.18), 0.18, C.bands[2]);
+            for (const u of [v.u0, v.u1]) {
+                const front = STAND.front + VOM_ROWS[0] * STAND.lowerDepth;
+                g.tube(at(u, front, top - 2.12), at(u, back, top + 0.89), 0.14, C.bands[3]);
             }
-            for (let i = 0; i < poly.length; i++) {
-                const j = (i + 1) % poly.length;
-                g.quad(A[i], A[j], B[j], B[i]);
-            }
-            let cx = 0,
-                cy = 0,
-                cz = 0;
-            for (const [oo, y] of poly) {
-                const p = at(u, oo, y);
-                cx += p[0];
-                cy += p[1];
-                cz += p[2];
-            }
-            g.orient((x, y, z) => [x - cx / poly.length, y - cy / poly.length, z - cz / poly.length], from);
+        }
+        const face = add(g.build("standTrim", scene, toonMaterial(scene, "railTrim", { rim: 0.02 })), false);
+        face.metadata = { noAO: true, inkWeight: INK_WEIGHT.thin };
+    }
+
+    // ------------------------------------------------------------ the two banks of shell roofs
+    const flagPosts: { u: number; y: number }[] = [];
+    {
+        const roof = new GeoBuilder();
+        const structure = new GeoBuilder();
+        const lights = new GeoBuilder();
+        const palms = new Palms();
+        const rail = hex("#255269");
+        const fascia = hex("#167c86");
+        const honey = hex("#ffa353");
+        const glass = hex("#397c91");
+        const lamp = hex("#ffedbc");
+        const datum = BOWL_BACK + 2;
+        const bays = 20;
+        const span = rowPerimeter(datum) / bays;
+        const uInBay = (i: number, t: number) => uAtRow(LS / 2 + (i + t * 0.5) * span, datum);
+        const face = (g: GeoBuilder, a: Point3, b: Point3, c: Point3, d: Point3, col: Color3, lower = col) => {
+            g.quad(g.vertex(...a, col), g.vertex(...b, col), g.vertex(...c, lower), g.vertex(...d, lower));
         };
-        const B = BOWL_BACK;
-        const yi = roofTop(ROOF.inner);
-        for (const u of finUs) {
-            // the column: wide at the foot, rising behind the bowl
-            prismAt(u, [
-                [B + 0.05, 0],
-                [B + 3.6, 0],
-                [B + 4.1, 30.5],
-                [B + 2.9, 35.6],
-                [B + 0.05, roofTop(B) + 0.4],
-            ], 0.75, C.fin);
-            // the arm: a tapering cantilever down to the roof's front edge
-            prismAt(u, [
-                [B + 0.05, roofTop(B) + 0.4],
-                [B + 2.9, 35.6],
-                [ROOF.inner + 0.3, yi + 0.6],
-                [ROOF.inner + 0.3, yi - 0.02],
-            ], 0.6, C.fin);
-            // beam under the roof
-            prismAt(u, [
-                [ROOF.inner + 0.6, yi - ROOF.thick],
-                [B, roofTop(B) - ROOF.thick],
-                [B, roofTop(B) - ROOF.thick - 1.3],
-                [ROOF.inner + 0.6, yi - ROOF.thick - 0.35],
-            ], 0.4, C.concreteDeep);
+
+        for (let i = 0; i < bays; i++) {
+            const u = uInBay(i, 0);
+            const open = Math.abs((i % (bays / 2)) - bays / 4) < 2;
+            const crest = i % 2 ? 1 : 0;
+            // Pull the soffit up and out over each section. Between sections it falls
+            // back to a common gutter. The open ends frame the two video boards.
+            const section = (t: number, depth: number, drop = 0) => {
+                const arch = 1 - t * t;
+                // Set the centre shells of the main stand further back so the
+                // low opening dolly and the runners in lane five catch the sun.
+                const recess = Math.max(0, 5 * Math.cos(Math.PI * 2 * (i + t * 0.5) / bays) - 4) * 4;
+                const inner = ROOF.inner - arch * 2.4 + recess;
+                const o = inner + (ROOF.outer - inner) * depth;
+                const lip = ROOF.yInner + arch * (4.2 + crest);
+                const tail = ROOF.yOuter + arch * 8.4;
+                const saddle = 4 * depth * (1 - depth) * (1.4 + 0.6 * arch);
+                return at(uInBay(i, t), o, lip + (tail - lip) * depth - saddle - drop);
+            };
+            const panes = 16;
+            for (let k = 0; k < panes; k++) {
+                const t0 = k * 2 / panes - 1;
+                const t1 = (k + 1) * 2 / panes - 1;
+                const u0 = uInBay(i, t0);
+                const u1 = uInBay(i, t1);
+                // The clerestory behind the last row is interrupted by palm terraces.
+                const sill = BACK_WALL_TOP;
+                const wall = (o: number, h: number, y: number, col: Color3, lower = col) =>
+                    face(structure, at(u0, o, h), at(u1, o, h), at(u1, o, y), at(u0, o, y), col, lower);
+                wall(BOWL_BACK - 0.12, sill, sill - 0.65, rail);
+                wall(BOWL_BACK - 0.14, sill + 0.16, sill, C.paper);
+                if (open) continue;
+                if (k >= 2 && k < panes - 2) {
+                    wall(datum, sill + 2.6, sill, rail, k % 4 ? glass : fascia);
+                    wall(datum - 0.4, sill + 3.1, sill + 2.6, C.fin);
+                    structure.tube(at(u0, datum - 0.2, sill), at(u0, datum - 0.2, sill + 2.6), 0.085, C.fin);
+                }
+                const rim = (top: number, bottom: number, color: Color3) =>
+                    face(roof, section(t0, 0, top), section(t1, 0, top), section(t1, 0, bottom), section(t0, 0, bottom), color);
+                rim(0, 0.32, C.paper);
+                rim(0.32, 0.9, honey);
+                rim(0.9, 1.28, rail);
+                for (let r = 0; r < 4; r++) {
+                    const f = r / 4;
+                    const b = (r + 1) / 4;
+                    face(roof, section(t0, f), section(t0, b), section(t1, b), section(t1, f), C.roofTop);
+                    const depth = ROOF.thick;
+                    const soffit = k === 0 || k === panes - 1 ? fascia : k === 1 || k === panes - 2 ? honey : C.roofUnder;
+                    face(roof, section(t0, f, depth), section(t1, f, depth), section(t1, b, depth), section(t0, b, depth), soffit);
+                    if (k % 4 === 0) {
+                        structure.tube(section(t0, f, depth), section(t0, b, depth), 0.16, C.concreteDeep, 0.2);
+                    }
+                }
+                // Warm strips of lamps recessed into the leading edge.
+                if (k > 1 && k < panes - 2) {
+                    face(lights, section(t0 + 0.01, 0.01, 1.29), section(t1 - 0.01, 0.01, 1.29),
+                        section(t1 - 0.01, 0.065, 1.29), section(t0 + 0.01, 0.065, 1.29), lamp);
+                }
+            }
+            if (!open) {
+                const high = 40.5 + 2 * crest;
+                const mast = at(u, datum, high);
+                structure.tube(at(u, datum, 0), mast, 1.7, C.fin, 0.42, 7);
+                structure.tube(at(u, datum, high - 1.3), mast, 0.51, C.bands[0], 0.48);
+                for (const side of [-1, 1]) {
+                    structure.tube(at(u, datum, 17), section(0.66 * side, 0.95), 0.75, C.fin, 0.45);
+                    structure.tube(mast, section(0.8 * side, 0.04), 0.1, rail);
+                    structure.tube(mast, section(0.32 * side, 0.04), 0.11, rail);
+                }
+                flagPosts.push({ u, y: high });
+            } else if (i % (bays / 2) !== 5) {
+                flagPosts.push({ u, y: BACK_WALL_TOP });
+            }
+            const trees = open ? [-0.97, -0.74, -0.28, -0.04, 0.6, 0.79] : [-0.94, -0.76, -0.48];
+            for (const t of trees) {
+                if (open && i % (bays / 2) === 5 && Math.abs(t) < 0.91) continue;
+                const [x, y, z] = at(uInBay(i, t), datum + 8 + 2 * Math.sin(i), UPPER_TOP - 1);
+                palms.plant(x, y, z, (open ? 13.5 : 10.4) + 3 * Math.sin(i * 13 + t * 12));
+            }
         }
-        add(g.build("crown", scene, toonMaterial(scene, "crown", { rim: 0.06 }), { flat: true }));
+        add(roof.build("roof", scene, toonMaterial(scene, "roof", { rim: 0.05, halftone: 0.34, backFaceCulling: false })));
+        const supports = add(structure.build("crown", scene, toonMaterial(scene, "crown", { rim: 0.04 })));
+        supports.metadata = { inkWeight: INK_WEIGHT.thin, clutter: true };
+        const bulbs = add(lights.build("eaveLamps", scene, toonMaterial(scene, "eaveLamp", { unlit: true, backFaceCulling: false })), false);
+        bulbs.metadata = { noInk: true };
+        add(palms.build(scene), false);
     }
 
     // ---------------------------------------------------------------- flags on the crown
@@ -612,17 +674,15 @@ export function buildBowl(scene: Scene): BowlBuild {
         const g = new GeoBuilder();
         const poles = new GeoBuilder();
         let k = 0;
-        for (let i = 0; i < finUs.length; i += 2) {
-            const u = finUs[i];
-            const [x, , z] = at(u, BOWL_BACK + 2.9, 35.6);
-            poles.cylinder(x, 35.4, z, 0.09, 0.07, 41.5, C.steel, 6);
+        for (const { u, y } of flagPosts) {
+            const [x, , z] = at(u, BOWL_BACK + 2, y);
+            poles.cylinder(x, y - 0.2, z, 0.11, 0.07, y + 6, C.steel, 6);
             const [tx, tz] = tangent(u);
             const idx = k++ % picks.length;
             const cu = (idx % cols) / cols;
             const cv = Math.floor(idx / cols) / rows;
-            const phase = (k * 0.37) % 1;
-            const W = 3.4;
-            const H = 2.2;
+            const W = 4.2;
+            const H = 2.7;
             const nx = 8;
             const ny = 3;
             const start = g.vertexCount;
@@ -631,8 +691,8 @@ export function buildBowl(scene: Scene): BowlBuild {
                     const fx = ix / nx;
                     const fy = iy / ny;
                     // flags fly along the tangent; local z of the wave is the radial direction
-                    g.vertex(x + tx * fx * W, 41.3 - (1 - fy) * H, z + tz * fx * W, [1, 1, 1], cu + fx / cols, 1 - (cv + (1 - fy) / rows));
-                    g.colors[g.colors.length - 1] = phase;
+                    g.vertex(x + tx * fx * W, y + 5.8 - (1 - fy) * H, z + tz * fx * W, [1, 1, 1], cu + fx / cols, 1 - (cv + (1 - fy) / rows));
+                    g.colors[g.colors.length - 1] = idx + fx * 0.9;
                 }
             }
             for (let iy = 0; iy < ny; iy++) {
@@ -761,20 +821,20 @@ export function buildBowl(scene: Scene): BowlBuild {
         });
         tex.update(true);
         const g = new GeoBuilder();
-        const o = UPPER_FRONT - 0.08;
+        const o = UPPER_FRONT - 0.16;
         const top = UPPER_Y0 + 0.35;
-        const spots = [0.12, 0.31, 0.47, 0.66, 0.83, 0.97].flatMap((f) => [f * LS, LS + ARC + f * LS]).concat([LS + ARC * 0.3, LS + ARC * 0.7, 2 * LS + ARC * 1.75, 2 * LS + ARC * 1.2]);
+        const spots = Array.from({ length: AISLES }, (_, k) => aisleU(k) + AISLE_STEP * 0.5);
         spots.forEach((u0, i) => {
             const m = i % msgs.length;
             const cu = (m % 2) / 2;
             const cv = Math.floor(m / 2) / 6;
-            const W = 8.5 + (i % 3) * 1.3;
-            const H = W * (bh / bw) * 1.05;
+            const W = 9.6 + (i % 3) * 0.75;
+            const H = 2.18;
             const n = 6;
             const start = g.vertexCount;
             for (let k = 0; k <= n; k++) {
                 // banners hang along the row; texture runs against u so it reads from the field
-                const u = u0 + W / 2 - (W * k) / n;
+                const u = uAtRow(sAtRow(u0, o) + W / 2 - (W * k) / n, o);
                 const sag = Math.sin((k / n) * Math.PI) * 0.12;
                 const [x, , z] = at(u, o, 0);
                 g.vertex(x, top - sag, z, [1, 1, 1], cu + (k / n) / 2, 1 - cv);
@@ -796,11 +856,18 @@ export function buildBowl(scene: Scene): BowlBuild {
     const seats: Seat[] = [];
     {
         const seat = new GeoBuilder();
-        // chibi-scale bucket seats (the pan's top is SEAT_TOP: the fans sit on it)
-        seat.box(0, SEAT_TOP - 0.035, 0.02, 0.46, 0.07, 0.4, [1, 1, 1]);
-        seat.box(0, SEAT_TOP + 0.205, -0.2, 0.46, 0.44, 0.06, [1, 1, 1]);
-        seat.box(0, (SEAT_TOP - 0.07) / 2, 0.0, 0.08, SEAT_TOP - 0.07, 0.08, [0.6, 0.6, 0.6]);
-        const seatMesh = seat.build("seats", scene, toonMaterial(scene, "seatMat", { rim: 0.04, halftone: 0.4 }), { flat: true });
+        // The moulded seat is a folded strip. Ten triangles per bucket versus
+        // 36 for solid boxes, a significant saving across all 29 rows.
+        for (const [y, z, w, k] of [
+            [0, 0.05, 0.09, 0.35], [SEAT_TOP - 0.07, 0.21, 0.22, 0.75],
+            [SEAT_TOP, 0.23, 0.23, 1], [SEAT_TOP, -0.15, 0.23, 0.78],
+            [SEAT_TOP + 0.37, -0.23, 0.23, 1], [SEAT_TOP + 0.42, -0.23, 0.18, 1],
+        ]) {
+            const i = seat.vertex(-w, y, z, [k, k, k]);
+            seat.vertex(w, y, z, [k, k, k]);
+            if (i) seat.quad(i - 2, i - 1, i + 1, i);
+        }
+        const seatMesh = seat.build("seats", scene, toonMaterial(scene, "seatMat", { rim: 0.04, halftone: 0.4, backFaceCulling: false }));
         const mats: number[] = [];
         const cols: number[] = [];
         const m = new Matrix();

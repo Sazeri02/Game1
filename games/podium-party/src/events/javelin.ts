@@ -245,11 +245,13 @@ export class Javelin extends FieldEvent {
         const x = t.a.position.x;
         const k = clamp(t.speed / 10, 0, 1);
         if (t.phase === "windup" || t.phase === "release") return this._releaseShot(x);
-        return { position: new Vector3(x + 3 + k, 1.6 + k * 0.3, JV.z + 5.4), target: new Vector3(x + 1.8, 1.1, JV.z), fov: 0.72 + k * 0.12 };
+        // Look down past the near shoulder, keeping the athlete’s eyes clear
+        // of the shaft throughout the approach and the block.
+        return { position: new Vector3(x + 3 + k, 3.05 + k * 0.3, JV.z + 5.4), target: new Vector3(x + 1.8, 1.1, JV.z), fov: 0.72 + k * 0.12 };
     }
 
     private _releaseShot(x: number): { position: Vector3; target: Vector3; fov: number } {
-        return { position: new Vector3(x + 1.5, 1.6, JV.z + 6), target: new Vector3(x + 2.5, 1.3, JV.z), fov: 0.72 };
+        return { position: new Vector3(x + 1.5, 3.15, JV.z + 6), target: new Vector3(x + 2.5, 1.3, JV.z), fov: 0.72 };
     }
 
     protected tick(dt: number): void {
@@ -298,9 +300,14 @@ export class Javelin extends FieldEvent {
                 }
                 t.x += t.speed * dt;
                 a.position.x = t.x;
-                if (!isP) a.anim.params.phase += (t.speed * dt) / runStrideLength(t.speed);
+                if (!isP) {
+                    a.anim.params.strideDistance = runStrideLength(t.speed);
+                    a.anim.params.drive = 0;
+                    a.anim.params.wobble = 0;
+                    a.anim.params.phase += (t.speed * dt) / a.anim.params.strideDistance;
+                }
                 a.anim.params.speed = clamp(t.speed / 11, 0, 0.85);
-                if (!isP) a.play("run", { fade: 0.2 });
+                if (!isP && t.phase === "run") a.play("run", { fade: 0.2 });
                 if (t.phase === "run" && t.x > JV.lineX + 0.3) {
                     t.foul = true;
                     if (isP) this.verdict = "ran over the line before the throw";

@@ -1,6 +1,8 @@
 import { PALETTE } from "../engine/look";
+import { disposeModels } from "../engine/toon";
 import { Vector3, type Mesh, type TransformNode } from "../engine/babylon";
-import { EVENTS_LAYOUT } from "../world/layout";
+import { STAND } from "../world/bowl";
+import { EVENTS_LAYOUT, TRACK } from "../world/layout";
 import { buildFlagPole, buildMedal, buildPodium } from "../world/props";
 import { flagDataUrl } from "./nations";
 import type { Game } from "./game";
@@ -10,7 +12,7 @@ const MEDALS = ["gold", "silver", "bronze"] as const;
 
 /** Victory ceremony: podium, medals, flags rising and an anthem. */
 export class Ceremony {
-    private readonly _root: TransformNode;
+    private readonly _heights: number[];
     private readonly _nodes: (TransformNode | Mesh)[] = [];
     private readonly _flags: { flag: Mesh; root: TransformNode; target: number }[] = [];
     private _t = 0;
@@ -22,15 +24,15 @@ export class Ceremony {
         private readonly _top: Competitor[],
         private readonly _info: EventInfo
     ) {
-        const { root } = buildPodium(_game.scene);
-        this._root = root;
+        const { root, heights } = buildPodium(_game.scene);
+        this._heights = heights;
         const P = EVENTS_LAYOUT.podium;
         root.position.set(P.x, 0, P.z);
         this._nodes.push(root);
         const xs = [0, -1.6, 1.6];
         _top.forEach((c, i) => {
             const fp = buildFlagPole(_game.scene, c.nation, 7 - i * 0.6);
-            fp.root.position.set(P.x + xs[i] * 1.3, 0, P.z - 3.5);
+            fp.root.position.set(P.x + xs[i] * 1.5 - 0.8, 0, P.z - 3.5);
             this._nodes.push(fp.root);
             fp.flag.position.y = 0.8;
             this._flags.push({ flag: fp.flag, root: fp.root, target: 7 - i * 0.6 - 0.6 });
@@ -59,16 +61,18 @@ export class Ceremony {
     public async run(): Promise<void> {
         const g = this._game;
         const P = EVENTS_LAYOUT.podium;
-        const heights = [1.0, 0.7, 0.55];
+        const heights = this._heights;
         const xs = [0, -1.6, 1.6];
         const center = new Vector3(P.x, 1.4, P.z);
-        g.cam.shot({ position: new Vector3(P.x + 1, 2.6, P.z + 10), target: center, fov: 0.75 }, true);
+        g.stadium.crowd.cardStunt(null);
+        const opening = { position: new Vector3(P.x + 1, 1.65, P.z + 9), target: center, fov: 0.60 };
         g.audio.setCrowd(0.5);
         g.stadium.crowd.excitement = 0.6;
         for (const s of g.stadium.screens) g.stadium.drawScreen(s, "VICTORY CEREMONY", this._info.name, this._info.color);
         const aths = this._top.map((c) => g.athleteFor(c));
         aths.forEach((a, i) => {
             a.setVisible(true);
+            a.setBib(null);
             a.teleport(new Vector3(P.x + xs[i] * 1.2, 0, P.z + 2.2), 0);
             a.play("clap", { fade: 0 });
             a.setExpression("happy");
@@ -76,9 +80,23 @@ export class Ceremony {
         });
         g.hud.badge(this._info, "Victory Ceremony");
         g.hud.skip();
-        await this._wait(1.2);
+        // Cut to the flag-waving home straight, then back to the podium on the applause.
+        // The cards have been put down, so the trackside camera can see individual faces.
+        if (g.debug.get("crowd") !== "0") {
+            const z = TRACK.radius + STAND.front;
+            g.stadium.crowd.cheer(1.1, 0.58);
+            g.cam.follow(() => ({
+                position: new Vector3(-3.25 + this._t * 0.85, 2.25, z - 2.7),
+                target: new Vector3(-2.4, 2.62, z + 0.64),
+                fov: 0.69,
+            }), true);
+            await this._wait(1.65);
+        }
+        g.cam.shot(opening, true);
+        await this._wait(0.9);
         // step up: bronze, silver, gold
         for (const i of [2, 1, 0]) {
+            if (this._skip) return;
             const a = aths[i];
             const c = this._top[i];
             const from = a.position.clone();
@@ -102,7 +120,7 @@ export class Ceremony {
             a.setExpression(i === 0 ? "joy" : "happy");
             g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, ${MEDALS[i]} medal`, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
             g.audio.applause(1.5, 0.8);
-            g.cam.shot({ position: new Vector3(to.x + 0.4, to.y + 1.5, to.z + 3.4), target: new Vector3(to.x, to.y + 1.2, to.z), fov: 0.6 });
+            g.cam.shot({ position: new Vector3(to.x - 0.2, to.y + 1.16, to.z + 2.52), target: new Vector3(to.x, to.y + 1.32, to.z), fov: 0.55 }, true);
             await this._wait(0.6);
             // medal
             const medal = buildMedal(g.scene, MEDALS[i]);
@@ -114,20 +132,31 @@ export class Ceremony {
             // glints at the medal that spread sideways and fall: nothing rises across the face
             g.fx.burst("sparkle", to.add(new Vector3(0, 1.05, 0.25)), 14, 0.12, 0.8, { dir1: [-1.2, -0.9, 0.1], dir2: [1.2, -0.1, 0.5] });
             await this._wait(1.0);
+            if (this._skip) return;
+            if (i !== 0) g.cam.shot(opening, true);
         }
         // anthem & flags
         g.hud.hideLowerThird();
-        g.cam.shot({ position: new Vector3(P.x, 2.4, P.z + 9.5), target: new Vector3(P.x, 3.2, P.z - 1), fov: 0.8 });
+        g.cam.follow(() => {
+            const lift = Math.min(1, Math.max(0, this._flagT) / 5.5);
+            return {
+                position: new Vector3(P.x + 0.12 - 1.85 * lift, 1.1, P.z + 7.1 + 0.7 * lift),
+                target: new Vector3(P.x, 2.18 + lift * 1.26, P.z - 1),
+                fov: 0.73 + 0.14 * lift,
+            };
+        }, true);
         g.audio.fanfare("gold");
         await this._wait(2.0);
         g.audio.playMusic("ceremony");
         this._flagT = 0;
         g.stadium.crowd.waving = true;
         g.stadium.crowd.cardStunt({ kind: "nation", nation: this._top[0].nation }, 12);
-        aths.forEach((a) => a.lookAt(new Vector3(P.x, 6, P.z - 3.5)));
-        await this._wait(2.5);
-        g.cam.shot({ position: new Vector3(P.x - 2, 6.5, P.z + 12), target: new Vector3(P.x, 3.5, P.z - 2), fov: 0.85 });
-        await this._wait(3.0);
+        // Their own flags rise behind the rostrum. Salute the main stand above
+        // the cameras so nobody has to twist around to look over a shoulder.
+        aths.forEach((a) => a.lookAt(new Vector3(P.x, 4.1, P.z + 10)));
+        await this._wait(5.5);
+        if (this._skip) return;
+        g.cam.shot({ position: new Vector3(P.x - 0.55, 1.6, P.z + 6.4), target: new Vector3(P.x, 1.78, P.z), fov: 0.63 }, true);
         // cannons behind the podium, aimed up and away from the camera: the shower frames the
         // medallists and falls behind them, never across their faces
         g.fx.confettiCannons(new Vector3(P.x, 0.6, P.z - 1.2), new Vector3(0, 0, -1), 2.6, 4);
@@ -140,14 +169,13 @@ export class Ceremony {
         });
         g.stadium.crowd.cheer(1.1, 0.4);
         await this._wait(2.5);
-        g.stadium.crowd.waving = false;
-        g.audio.playMusic(null);
-        g.hud.clear();
     }
 
     public dispose(): void {
+        this._game.audio.playMusic(null);
+        this._game.hud.clear();
         for (const c of this._top) this._game.athleteFor(c).groundY = 0;
-        for (const n of this._nodes) n.dispose(false, true);
+        disposeModels(this._nodes);
         this._game.stadium.crowd.waving = false;
         this._game.stadium.crowd.cardStunt(null);
     }

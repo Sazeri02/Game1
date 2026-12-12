@@ -4,7 +4,7 @@
 //
 // For each level the theme is rendered for N bars; prints peak / RMS per bar and writes
 // <theme>-spectrogram.png (time across, frequency up, one row of panels per level).
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -19,11 +19,12 @@ const bars = Number(opt("bars", "8"));
 const out = resolve(opt("out", "tools/out"));
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
-await page.goto("http://127.0.0.1:5173/?manual=1&quality=low");
-await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
+// Keep Vite's reload client out of long offline renders while the game is being edited.
+await page.route("**/audio-test", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+await page.goto(`${gameURL}/audio-test`);
 const res = await page.evaluate(
     async ({ theme, levels, bars }) => {
         const { Band } = await import("/src/core/band.ts");
@@ -31,7 +32,7 @@ const res = await page.evaluate(
         const panels = [];
         const stats = [];
         for (const lv of levels) {
-            const bpmGuess = { sprint: 118, hurdles: 126, longJump: 108, javelin: 104, swim: 96, hammer: 100, dive: 88, archery: 80, highlights: 122 }[theme];
+            const bpmGuess = { sprint: 118, hurdles: 126, longJump: 108, javelin: 104, swim: 96, hammer: 100, dive: 88, archery: 80, highlights: 122, menu: 116, results: 101, ceremony: 86, finale: 128 }[theme];
             const secs = ((60 / bpmGuess) * 4 * bars) + 1;
             const ctx = new OfflineAudioContext(1, Math.ceil(sr * secs), sr);
             const master = ctx.createGain();

@@ -4,7 +4,7 @@
  * The limiter is a lookahead peak limiter in an AudioWorklet: the signal is delayed by 5 ms, the
  * gain needed to keep every sample under the ceiling is known before the sample leaves, and the
  * gain applied is never above it, so nothing gets past the ceiling (a brickwall). The ceiling sits
- * at -1.5 dBFS, a margin that keeps inter-sample (true) peaks under about -1 dBTP.
+ * at -1.9 dBFS, a margin that keeps inter-sample (true) peaks under about -1 dBTP.
  *
  * Where AudioWorklet is missing (very old browsers, file:// pages) a fast compressor and an
  * oversampled hard clipper at the same ceiling stand in.
@@ -15,16 +15,16 @@
  */
 
 /** Linear gain into the glue compressor (loudness normalisation, measured by tools/loudness.mjs). */
-export const MIX_TRIM = 2.24; // +7 dB
-/** Sample-peak ceiling of the limiter, dBFS (leaves ~0.5 dB for inter-sample peaks: about -1 dBTP). */
-export const CEILING_DB = -1.5;
+export const MIX_TRIM = 2.48; // +7.9 dB
+/** Sample-peak ceiling of the limiter, dBFS (leaves ~0.9 dB for inter-sample peaks: about -1 dBTP). */
+export const CEILING_DB = -1.9;
 
 const LIMITER_SRC = `
 class PodiumLimiter extends AudioWorkletProcessor {
     constructor(opts) {
         super();
         const p = (opts && opts.processorOptions) || {};
-        this.ceil = Math.pow(10, (p.ceilingDb ?? -1.5) / 20);
+        this.ceil = Math.pow(10, (p.ceilingDb ?? -1.9) / 20);
         this.L = Math.max(16, Math.round(sampleRate * (p.lookahead ?? 0.005)));
         this.size = this.L + 1;
         this.dl = [new Float32Array(this.size), new Float32Array(this.size)];
@@ -107,6 +107,8 @@ function loadLimiter(ctx: BaseAudioContext): Promise<boolean> {
 export interface MasterBus {
     /** Mix in here. */
     input: GainNode;
+    /** Processing time of the glue compressor and peak limiter in seconds. */
+    latency: number;
     /** The user's master volume (after the limiter, so normalisation is independent of it). */
     volume: GainNode;
     /** Resolves once the brickwall limiter is in the chain (true = worklet, false = fallback). */
@@ -142,17 +144,21 @@ export function buildMaster(ctx: BaseAudioContext): MasterBus {
     glue.connect(fast);
     fast.connect(clip);
     clip.connect(volume);
-    const bus: MasterBus = { input, volume, ready: Promise.resolve(false), limiter: null };
+    // DynamicsCompressorNode has a fixed 6 ms pre-delay. Include both stages in the
+    // rhythm clock, replacing the second compressor with the worklet's own lookahead.
+    const lookahead = 0.005;
+    const bus: MasterBus = { input, volume, latency: 0.012, ready: Promise.resolve(false), limiter: null };
     bus.ready = loadLimiter(ctx).then((ok) => {
         if (!ok) return false;
         try {
-            const lim = new AudioWorkletNode(ctx, "podium-limiter", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { ceilingDb: CEILING_DB, lookahead: 0.005, release: 0.08 } });
+            const lim = new AudioWorkletNode(ctx, "podium-limiter", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { ceilingDb: CEILING_DB, lookahead, release: 0.08 } });
             glue.disconnect();
             glue.connect(lim);
             lim.connect(volume);
             fast.disconnect();
             clip.disconnect();
             bus.limiter = lim;
+            bus.latency = 0.006 + lookahead;
             return true;
         } catch {
             return false;

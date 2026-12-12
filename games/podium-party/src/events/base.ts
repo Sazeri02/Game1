@@ -140,6 +140,7 @@ export abstract class SportEvent {
     /** Lower-third note for a competitor: rivals get their persona, players their tag. */
     protected introNote(c: Competitor, extra = ""): string {
         const you = c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : "";
+        if (c.tourOpponent) return `Tour opponent · ${c.rival?.nickname} · ${c.nation.name}`;
         if (c.rival) return `${c.rival.nickname}. ${c.rival.persona}`;
         return `${c.nation.name}${extra ? `, ${extra}` : ""}${you}`;
     }
@@ -200,8 +201,13 @@ export abstract class SportEvent {
     }
 
     public abort(): void {
+        if (this._aborted) return;
         this._aborted = true;
-        for (const w of this._waiters) w.reject(new EventAborted());
+        // Release the event's caller as well as the script waiting on its next cue.
+        // If finish already resolved done, the completed result stays intact.
+        const reason = new EventAborted();
+        this._reject(reason);
+        for (const w of this._waiters) w.reject(reason);
         this._waiters.length = 0;
     }
 
@@ -218,7 +224,9 @@ export abstract class SportEvent {
         const queryWarm = new URLSearchParams(location.search).get("warmup");
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
         const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
-        this.game.ui.hud.intro(this.info, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best");
+        const target = this.field.find((c) => c.tourOpponent);
+        const intro = target ? { ...this.info, tagline: `Rival Tour · Finish ahead of ${target.name}` } : this.info;
+        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best");
         await this.wait(0.3, true);
         if (warmable && queryWarm) warm = true;
         await this.until(() => go || warm || this.game.input.pressed("action") || this.game.input.pressed("confirm") || (warmable && this.game.input.pressed("up")));

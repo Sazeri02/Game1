@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/title.jpg" alt="Podium Party title screen: the wordmark over a sunlit athletics stadium, the crowd holding up cards in rainbow stripes and athletes warming up on the track" width="100%">
+<img src="docs/screenshots/title.jpg" alt="Three runners head down the home straight beneath the Podium Party lettering" width="100%">
 
 # Podium Party: Summer Games
 
@@ -34,133 +34,125 @@ in front of a crowd you have to win over.
 
 ## About the game
 
-Podium Party is a browser game in the multi-event athletics genre. Every event is a short skill
-test built on timing and rhythm: mash to run, time the take-off, hold for the release angle, breathe
-between strokes, tuck and open a dive at the right moment, steady the bow against the wind.
+In **Podium Party**, every event has a rhythm. Alternate feet on the beat to accelerate, plant
+your take-off foot at the board and time the last dip across the line. In the pool, trade a stroke
+for a breath. At the range, wait for the quiet moment between heartbeats.
 
-Around those events sit four systems that make each run play out differently:
+Take on the full Summer Games, play an event with a friend on one screen, or challenge a favourite
+opponent in **Rival Tour**. You race in a field of eight, but the series comes down to who finishes
+ahead of the other twice. Your rival chooses two specialities. You choose the event in between.
 
 | System | What it does |
 |---|---|
 | **The Field** | Twelve named rivals (The Comet, The Diesel, The Showboat, The Prodigy…) with event aptitudes and traits that drive the AI. Fast starters lead early and fade, closers surge late, steady throwers rarely foul. You keep a head-to-head record against each one. |
 | **Crowd hype** | Perfect moments light the five-band stripe under the scorebug. Light all five for **SHOWTIME**: the crowd roars and timing windows get more forgiving for a few seconds. In a Summer Games, half your hype carries into the next event. |
 | **Showboating** | Clear of the field late in the 100 m, hold action to play to the crowd. Big hype, but you slow down, and the rivals can catch you. |
-| **Something to beat** | Every field attempt is laid out against lines painted on the ground for the game record, the leader and your best. Races carry record-pace bands and a running-order chip with your place and the gap that matters. Rivals passing you get called. |
+| **Something to beat** | Field attempts are measured against lines painted on the ground for the game record, the leader and your best. Races carry record-pace bands and a running-order chip with your place and the gap that matters. Rivals passing you get called. |
 | **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
 
-A live commentary caption reacts to what actually happens in each event, field events end on a
-staged champion shot, and medal ceremonies and the Games finale play out at dusk. Finish in the top
-three of a race and you get a few seconds to celebrate your way (left, right or action pick the
-move); the crowd answers, and a little hype carries into the next event.
+The booth calls the action as it happens. Finish on the podium in a race and you have a few seconds
+to pick your celebration. The stands answer with a card display. At dusk the camera finds the fans
+before the medallists take the podium.
 
-The venues are built to be looked at. The stadium is an oval bowl with vomitories, a marathon gate
-and a cantilevered roof, and the afternoon sun throws its shadows across the stands and the track.
-Every seat holds a card, so the crowd prints pixel mosaics on cue: SHOWTIME, new records, the
-winner's flag. The infield has the high jump, shot circle, pole vault and steeplechase water jump,
-with photographers kneeling past the line. Swimming and diving move to a 1970s aquatics hall with a
-folded concrete roof, sunlit glazing and caustics printed on the pool floor.
-
-The athletes are sculpted, skinned figures: one continuous body with full-cheeked heads, five-finger
-hands and kits printed per pixel, live painted faces that blink, glance and pull a dozen expressions,
-and hair that catches the light and swings. They move on a key-posed run cycle with weight shifts,
-breathing and inertia that carries through the body. More than twenty thousand fans fill the bowl,
-each one a little sculpted figure that claps, cheers, stands, waves and turns to watch the action.
+The stadium has a scalloped canopy, banks of coloured seats, palms and a trackside press crew.
+Swimming and diving move to a glass-walled aquatics hall. Listen for the short outdoor echoes of a
+start and the longer reflections of a splash. The house band follows the crowd from a quiet groove
+to a full brass section.
 
 ## Screenshots
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/main-menu.jpg" alt="Main menu styled as a printed match programme, with the athlete's accreditation pass"></td>
-    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play event select: eight event tickets in a four-by-two grid with pictograms and earned stars"></td>
+    <td width="50%"><img src="docs/screenshots/main-menu.jpg" alt="Three athletes posing beside the event menu and player pass"></td>
+    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play selection with eight illustrated event tickets"></td>
   </tr>
   <tr>
-    <td><b>Main menu.</b> Menus are printed like a match programme.</td>
-    <td><b>Quick Play.</b> Eight events, each with its own pictogram and three coach's notes.</td>
+    <td><b>Main menu.</b> Pick a mode, edit your athlete or check your records.</td>
+    <td><b>Quick Play.</b> Each event has its own pictogram and three coach’s notes.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/lane-intros.jpg" alt="100 m lane introductions: sculpted athletes with painted faces, styled hair and five-finger hands in national kits and race bibs, Desmond Clarke waving to a packed, flag-waving stand, and a broadcast lower third naming him, The Smile"></td>
-    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="100 m race late on: the leader mid-stride, the running-order chip in first place, the speed meter and a showboat prompt"></td>
+    <td><img src="docs/screenshots/rival-tour.jpg" alt="Dario Vance in his USA kit beside the flags and three events of his challenge"></td>
+    <td><img src="docs/screenshots/supporters.jpg" alt="The camera turns towards the home crowd before the medals"></td>
+  </tr>
+  <tr>
+    <td><b>Rival Tour.</b> Choose a rival, your event and a difficulty.</td>
+    <td><b>The stands.</b> Supporters get their moment on camera too.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/lane-intros.jpg" alt="An athlete introduced by the trackside camera before the 100 m"></td>
+    <td><img src="docs/screenshots/sprint-showboat.jpg" alt="The leader and the hold-to-showboat prompt on the home straight"></td>
   </tr>
   <tr>
     <td><b>Lane introductions.</b> Every rival has a name, a nickname and a way of racing.</td>
-    <td><b>Showboating.</b> Clear late, you can play to the crowd, at a risk. The chip shows your place and the gap.</td>
+    <td><b>Showboating.</b> Get the crowd on your side at the risk of losing the lead.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/celebration.jpg" alt="After the 100 m: the winner throws their arms wide to the cameras with the field jogging beside them, the finish order with P. One first in 9.42, and the crowd holding up cards that spell GBR across the stand"></td>
-    <td><img src="docs/screenshots/aquatics-hall.jpg" alt="The aquatics hall: the 10 m diving tower in front of a sunrise supergraphic and the AQUATICS lettering, bleachers under tall glazing and sunlight striping the deck"></td>
+    <td><img src="docs/screenshots/celebration.jpg" alt="The sprint winner celebrating in front of the main stand"></td>
+    <td><img src="docs/screenshots/aquatics-hall.jpg" alt="The diving tower and spectator galleries inside the aquatics hall"></td>
   </tr>
   <tr>
-    <td><b>Celebrations.</b> Finish in the top three and pick your celebration; the stands print the winner's nation in cards.</td>
-    <td><b>Aquatics hall.</b> A sunrise supergraphic behind the tower, sunlit glazing and caustics printed on the pool floor.</td>
+    <td><b>Celebrations.</b> Finish in the top three and pick a move.</td>
+    <td><b>Aquatics hall.</b> Look through the water for patterns of light on the pool tiles.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results-board.jpg" alt="Results board for the 100 m final: gold and a new record for the player with the reaction time, every time, a coach's note earned and a quote from Dario Vance, The Comet, in front of the beaten field and a stand spelling RECORD! in cards"></td>
-    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Medal ceremony at dusk: the medallists on the podium look up as three flags rise against a sunset sky, with the crowd spelling GBR in cards behind"></td>
+    <td><img src="docs/screenshots/results-board.jpg" alt="The final sprint standings and a comment from a rival"></td>
+    <td><img src="docs/screenshots/medal-ceremony.jpg" alt="Three medallists on the podium as the flags go up at sunset"></td>
   </tr>
   <tr>
-    <td><b>Results board.</b> Times, records, coach's notes earned and a word from a rival.</td>
-    <td><b>Medal ceremony.</b> Podium, flags and anthem, at dusk.</td>
+    <td><b>Results board.</b> Times, records, coach’s notes and a word from a rival.</td>
+    <td><b>Medal ceremony.</b> The band plays the anthem at dusk.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/javelin.jpg" alt="Javelin throw: the athlete plants the block foot with the javelin drawn back under a SOLID BLOCK call, with the release-angle gauge, the wind and the round leaderboard"></td>
-    <td><img src="docs/screenshots/long-jump.jpg" alt="Long jump in SHOWTIME: the jumper lands in a spray of sand past the lines for the leader and the game record, a 9.96 m new game record on the board, the stands spelling SHOWTIME in cards and speed lines bursting round the pit"></td>
+    <td><img src="docs/screenshots/javelin.jpg" alt="The thrower plants the front foot and draws the javelin back"></td>
+    <td><img src="docs/screenshots/long-jump.jpg" alt="A long jumper landing in the pit with SHOWTIME active"></td>
   </tr>
   <tr>
-    <td><b>Javelin.</b> Hold to set the release angle on the run-up, then a side-on tracking shot follows the flight.</td>
-    <td><b>Long Jump.</b> The lines to beat are painted in the sand. Light all five hype bands for SHOWTIME and the stands spell it out in cards.</td>
+    <td><b>Javelin.</b> Plant, set the release angle and ride the lift on the way down.</td>
+    <td><b>Long Jump.</b> Look for the lines marking the lead and record in the sand.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/hammer.jpg" alt="Hammer thrower spinning inside the cage with the turn rhythm ring at 2 of 4, the field watching and the round leaderboard"></td>
-    <td><img src="docs/screenshots/swimming.jpg" alt="50 m freestyle touch: a place plate reading 1st in 20.50 as the swimmers in their caps reach the wall between strings of finned lane floats"></td>
+    <td><img src="docs/screenshots/hammer.jpg" alt="A hammer thrower turning in the cage alongside the rhythm meter"></td>
+    <td><img src="docs/screenshots/swimming.jpg" alt="The swimmers reaching the wall between the lane ropes"></td>
   </tr>
   <tr>
-    <td><b>Hammer.</b> Four turns in rhythm, then release down the sector. Rivals' throws can be fast-forwarded.</td>
-    <td><b>50 m Freestyle.</b> Stroke in rhythm, breathe, and race the record-pace band to the wall.</td>
+    <td><b>Hammer.</b> Take an extra turn for speed or release while the angle is right.</td>
+    <td><b>50 m Freestyle.</b> Alternate strokes, breathe and race the pace marker to the wall.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/hurdles.jpg" alt="110 m hurdles: the athlete clearing a barrier mid-race, a sparkle for the clean take-off, the running-order chip and speed meter"></td>
-    <td><img src="docs/screenshots/archery.jpg" alt="Archery arrow-cam: the arrow lands in the inner ten with a 10 plate, the wind indicator and live end-by-end scores"></td>
+    <td><img src="docs/screenshots/hurdles.jpg" alt="A runner clearing a barrier during the 110 m hurdles"></td>
+    <td><img src="docs/screenshots/archery.jpg" alt="A close view of the target and the score after the arrow lands"></td>
   </tr>
   <tr>
-    <td><b>110 m Hurdles.</b> Time each take-off: perfect ones give a boost, late ones clip the barrier.</td>
-    <td><b>Archery.</b> Aim against breathing sway and wind; the arrow-cam follows every shot to the boss.</td>
+    <td><b>110 m Hurdles.</b> Keep a three-stride rhythm and release over the bar to skim it.</td>
+    <td><b>Archery.</b> Read the flags and loose in the lull between heartbeats.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/diving.jpg" alt="10 m platform: a diver tucked mid-somersault in front of the hall's tall glazing and nation flags, with the round leaderboard"></td>
-    <td><img src="docs/screenshots/diving-judges.jpg" alt="Diving result: the diver surfaces beaming as five judges' cards read 9.5 and 9.0, the high and low struck out, for three and a half somersaults with a half twist, 92.40 points"></td>
+    <td><img src="docs/screenshots/diving.jpg" alt="A diver turning a somersault from the ten-metre platform"></td>
+    <td><img src="docs/screenshots/diving-judges.jpg" alt="The diver surfaces as the five judges reveal their marks"></td>
   </tr>
   <tr>
-    <td><b>10 m Platform.</b> Hold to tuck and spin, let go to open out, tap left or right for a half twist.</td>
-    <td><b>Judges' cards.</b> Five judges score the entry; the high and low are struck out and the rest multiplied by the dive's difficulty.</td>
+    <td><b>10 m Platform.</b> Tuck to spin, open out and twist while straight.</td>
+    <td><b>Judges’ cards.</b> The middle three scores count towards the dive.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games hub showing eight event tickets and the nations' medal table"></td>
-    <td><img src="docs/screenshots/records.jpg" alt="Records page with game records, personal bests, career medals and the coach's notes star track"></td>
+    <td><img src="docs/screenshots/summer-games-hub.jpg" alt="Summer Games schedule and national medal table"></td>
+    <td><img src="docs/screenshots/records.jpg" alt="Game records, personal bests, medals and stars"></td>
   </tr>
   <tr>
-    <td><b>Summer Games.</b> Eight events and a medal table, against the same field.</td>
-    <td><b>Records.</b> Game records, personal bests and the star track.</td>
+    <td><b>Summer Games.</b> Meet the same field across all eight events.</td>
+    <td><b>Records.</b> Compare your best marks and check the next unlock.</td>
   </tr>
 </table>
 
 ## Getting started
 
-**Requirements:** Node.js 20 or newer and a browser with WebGL 2. A dedicated or recent integrated
-GPU is recommended.
+Use Node.js 20.19+ on the 20.x line or Node.js 22.12+ and a WebGL 2 browser.
+A recent integrated or dedicated GPU is recommended.
 
 ```bash
-git clone https://github.com/mirzotipi-wq/Game1.git
-```
-
-```bash
+git clone https://github.com/Sazeri02/Game1.git
 cd Game1/games/podium-party
-```
-
-```bash
 npm install
-```
-
-```bash
 npm run dev
 ```
 
@@ -187,23 +179,25 @@ whole monorepo.
 | Spring, tuck and open (diving) | Hold and release `Space` | Hold and release `X` | Hold and release ACTION |
 | Half twist (diving, when stretched out) | `←` or `→` | `A` or `B` | On-screen L / R |
 | Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
+| Call SHOWTIME with five bands | `Shift` | Select or stick click | Tap the stripe |
 | Showboat (100 m, when clear late) | Hold `Space` | Hold `X` | Hold ACTION |
 | Celebrate (top three in a race) | `←`, `→` or `Space` | `A`, `B` or `X` | L, R or ACTION |
 | Fast-forward a rival's attempt | `Space` or `Enter` | `X` / `A` | ACTION |
 | Menus | Arrows and `Enter`, `Esc` to go back | D-pad and `A`, `B` to go back | Tap |
 | Pause | `Esc` or `P` | Start | Pause button |
 
-**Two-player party** (Quick Play, Players: 2P): Player 1 uses `A` `D` and `W` (or `Space`), Player 2
-uses `←` `→` and `↑` (or `Enter`), or two gamepads. Races are head to head in neighbouring lanes;
-field events and archery take turns.
+Choose **Two-player party** in Quick Play or Summer Games. Player 1 uses `A` `D` and `W` (or
+`Space`). Player 2 uses `←` `→` and `↑` (or `Enter`). Two gamepads work too. Race in neighbouring
+lanes and take turns in the field, at the range and on the diving tower.
 
 ## Game modes and events
 
-**Modes**
-
-- **Summer Games:** meet your seven rivals, then contest all eight events with the same field. Top
-  three take medals for the nations' medal table, with a podium ceremony after each event.
-- **Quick Play:** any single event against random rivals, solo or two-player.
+- **Summer Games** keeps the same field for all eight events. Medals count towards the national
+  table. You can resume a saved Games after closing the tab.
+- **Quick Play** lets you pick one event and retry it, solo or with a friend.
+- **Rival Tour** pairs you with one of twelve rivals. Pick the middle event before starting.
+  A tie is worth zero points. Win twice in up to three events to stamp the rival’s card.
+  The highest difficulty you beat is saved. Leaving ends the series and keeps your Games save.
 - **My Athlete:** name, nation (33 nations), skin tone, ten hairstyles, kit, build and accessories.
   Kit colours follow your nation; some accessories are unlocked with stars.
 - **Records:** game records (seeded with real-world marks), personal bests, career medals and the
@@ -216,8 +210,8 @@ the browser's local storage.
 
 | Event | How it plays |
 |---|---|
-| 100 m Dash | Lane introductions, false-start rule, reaction time, mash to sprint, dip at the line, photo finish. |
-| 110 m Hurdles | Mash to run, time each take-off. Perfect take-offs give a boost; late ones clip the barrier. |
+| 100 m Dash | Load the start, alternate feet on the beat and dip on the last stride. |
+| 110 m Hurdles | Keep the stride rhythm and release just above each barrier for a faster clearance. |
 | Long Jump | Three rounds against lines for the record, the leader and your best. Take off on the board without overstepping, hold for the angle. |
 | Javelin | Run up, hold to set the release angle, release before the foul line. |
 | Hammer | Tap in rhythm through four turns, then release down the sector. |
@@ -244,14 +238,14 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   architecture is baked once into a sun-space depth map, so the roof, the stands and the hall's
   mullions lay crisp printed shadows across everything below them.
 - **Venues.** The stadium bowl is drawn as one stripe: lower and upper tiers in the five bands,
-  vomitories and aisles, a marathon gate, a roof hung from crown fins, nation flags, floodlight
+  vomitories and aisles, a marathon gate, a scalloped roof hung from crown fins, nation flags, floodlight
   pylons and hand-painted fan banners on the balcony. The aquatics hall is concrete modernism: a
   folded-plate roof with ridge skylights, deep fins with clerestory glass, bucket-seat bleachers,
   dish lamps, ticking pace clocks and a sunrise supergraphic behind the diving tower.
 - **Ground.** The track is rubber crumb worked out per pixel, sun-bleached in patches, worn darker
   on the inside lanes, with a polished footpath down every lane. The infield's mown stripes swap
   light and dark as the camera moves, over clumps, drier patches and blade speckle; line paint is
-  scuffed thin. Nothing tiles and nothing shimmers.
+  scuffed thin.
 - **Crowd.** More than twenty thousand sculpted fans (torso, round head, sleeves, hands, legs and
   shoes), each skinned to a ten-bone skeleton in the vertex shader. They clap on the beat, pump
   their fists, throw both arms up, get to their feet when it boils over, wave real nation flags and
@@ -274,11 +268,13 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   teeth and tongue. Every feature runs on a spring: blinks (now and then a double), saccades and a
   gaze that leads the head, lids that follow the eyes, a jaw that works with effort and pants after
   a race.
-- **Animation.** A key-posed run cycle blends from jog to sprint, with the hips dropping at
-  mid-stance and the chest and arms countering the legs. Speeding up and braking lean the spine,
-  and the shoulders follow through. The chest breathes, slow at rest and quick and deep after a
-  race. Hair is skinned to its own little bone and swings and bounces with every stride; ponytails
-  trail on springs. Divers somersault around their centre of mass.
+- **Animation.** The planted foot stays in place on the track as the runner passes over it,
+  then rolls onto the toe. The board finder uses the same foot contact as the jump animation.
+  Swimmers hear the same beat that judges their stroke. Divers rotate about their centre of mass.
+- **Sound.** Synthesised footsteps, splashes, applause and camera shutters share a stereo mix
+  with the house band. The two venues have different reflections, and local players get
+  separate timing cues.
+
 - **Broadcast layer.** What a TV director paints over the picture: target lines on the sand and the
   grass, record-pace bands sweeping down the track and the pool, and a running-order chip. They are
   flat, unlit and never inked, so they read as graphics laid over the field, not objects in it.
@@ -290,7 +286,7 @@ programme (menus) and the TV broadcast graphics (in-event HUD).
   to the main stand and a raised telephoto from beyond the line catches the winner from the front.
 - **Type.** Barlow Condensed heavy italic for display, Barlow Semi Condensed for text, Doto
   dot-matrix for clocks and marks.
-- **Interface.** Slanted bars, hard ink shadows, event tickets and an accreditation pass in menus;
+- **Interface.** Slanted bars, hard ink shadows, event tickets and a player pass in menus;
   scorebug, lamp clock, LED meters, lower thirds and a results board in events. Every pictogram and
   icon is drawn for the game; there is no emoji.
 
@@ -327,22 +323,20 @@ Babylon.js meshes and a skeleton at runtime.
   (`__game.advance(seconds)`) and take screenshots at precise moments.
 - Dev pages in `games/podium-party/dev/` render the athlete line-up and the pictogram sheet in
   isolation.
-- The screenshots in this README are retaken by `games/podium-party/tools/readme-shots.mjs`. With
-  the dev server running, `node tools/readme-shots.mjs` lets the built-in bot play every scene and
-  saves the frames to `docs/screenshots/`; `--only sprint,dive` retakes a few.
-- Run `npm run typecheck` and `npm run build` before opening a pull request.
+- With the dev server running, use `node tools/readme-shots.mjs --dpr 1` from
+  `games/podium-party` to capture the gallery at 1920×1080. Add `--only sprint,dive` for a subset.
+  Set `CHROME` to the path of your Chromium executable if needed.
+- Run `npm run typecheck` and `npm run build` before opening a pull request. The
+  [game README](games/podium-party/README.md#verification) lists the browser and motion checks.
 
 ## Roadmap and known limitations
 
-Podium Party is in beta (0.4): every mode is complete, stable and playable end to end, and the
-venues, crowd and athletes are at their intended look. Balance, audio and performance are still
-being tuned.
-
-- Audio is synthesised placeholder sound effects and music.
+- The audio mix has automated checks for timing, level and stereo placement. Listening tests on
+  speakers and headphones are still needed.
 - Difficulty and coach's-note thresholds have been tuned with an automated player and need human
   playtesting.
-- In field events and diving, rivals' attempts are mostly simulated; one rival per round is shown
-  live, and it can be fast-forwarded.
+- In field events and diving, rivals' attempts are mostly simulated; one or two rivals per round appear
+  live and can be fast-forwarded.
 - Local play only; there is no online multiplayer.
 - On weaker GPUs, lower *Settings → Resolution* or turn off shadows and ink outlines.
 

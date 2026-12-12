@@ -12,7 +12,7 @@
 // Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
 // and seven rivals, steps the simulation and writes a JPEG at each requested second.
 // With --bot the built-in test bot plays; without it the harness only watches.
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -25,7 +25,7 @@ const opt = (name, def) => {
 const bot = args.includes("--bot");
 const hq = args.includes("--hq");
 const out = resolve(opt("out", "tools/out"));
-const base = opt("url", "http://127.0.0.1:5173");
+const base = opt("url", gameURL);
 const at = opt("at", "2,5,8").split(",").map(Number);
 const rshots = opt("rshots", "")
     .split(",")
@@ -33,11 +33,7 @@ const rshots = opt("rshots", "")
     .map(Number);
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({
-    executablePath: "/usr/bin/google-chrome",
-    headless: true,
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
-});
+const browser = await launch();
 // --size 960x540 / 390x844: the laptop and phone layouts
 const size = opt("size", "");
 const [vw, vh] = size ? size.split("x").map(Number) : hq ? [1920, 1080] : [1600, 900];

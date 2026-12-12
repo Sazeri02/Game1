@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -6 780 435" fill-rule="evenodd">
+  <title>Podium Party</title>
+  <!-- The same stamped P leads both lines. All outlines share the same baseline lean. -->
+  <defs>
+    <path id="p" d="M0 0H60Q106 0 106 46Q106 93 60 93H41V133H0ZM41 32V61H51Q65 61 65 46Q65 32 51 32Z"/>
+    <g id="podium">
+      <use href="#p"/>
+      <path transform="translate(113)" d="M56-3Q112-3 112 53V80Q112 136 56 136Q0 136 0 80V53Q0-3 56-3ZM56 32Q42 32 42 52V81Q42 101 56 101Q70 101 70 81V52Q70 32 56 32Z"/>
+      <path transform="translate(233)" d="M0 0H52Q108 0 108 55V78Q108 133 52 133H0ZM41 35V98H48Q66 98 66 77V56Q66 35 48 35Z"/>
+      <path transform="translate(349)" d="M0 0H42V133H0Z"/>
+      <path transform="translate(400)" d="M0 0H42V84Q42 101 55 101Q68 101 68 84V0H110V82Q110 136 55 136Q0 136 0 82Z"/>
+      <path transform="translate(519)" d="M0 0H46L72 51L98 0H144V133H105V62L81 108H63L39 62V133H0Z"/>
+    </g>
+    <g id="party" transform="translate(0 148) scale(1.145 1.16)">
+      <use href="#p"/>
+      <path transform="translate(92)" d="M0 133L38 0H87L125 133H81L77 113H46L42 133ZM51 82H72L62 36Z"/>
+      <path transform="translate(225)" d="M0 0H61Q108 0 108 45Q108 73 86 84L112 133H64L44 90H41V133H0ZM41 32V61H51Q66 61 66 46Q66 32 51 32Z"/>
+      <path transform="translate(344)" d="M0 0H104V36H73V133H31V36H0Z"/>
+      <path transform="translate(458)" d="M0 0H45L61 44L77 0H122L82 84V133H40V84Z"/>
+    </g>
+    <g id="both">
+      <use href="#podium"/>
+      <use href="#party"/>
+    </g>
+    <clipPath id="base"><rect x="-50" y="300" width="294" height="100"/></clipPath>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffe05d"/>
+      <stop offset=".62" stop-color="#ffca36"/>
+      <stop offset=".62" stop-color="#ffb531"/>
+      <stop offset=".85" stop-color="#ffb531"/>
+      <stop offset=".85" stop-color="#ff9731"/>
+    </linearGradient>
+    <linearGradient id="cream" x2="0" y2="1">
+      <stop stop-color="#fffcee"/>
+      <stop offset=".83" stop-color="#fff5dc"/>
+      <stop offset=".83" stop-color="#ffe7bd"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(74 72) rotate(-4.5) skewX(-13)" stroke-linejoin="round">
+    <!-- Offset lithographic plates, with a common ivory die cut. -->
+    <g fill="#1f1a30">
+      <path d="M10 20H652V143H10Z" stroke="#fff4d9" stroke-width="25"/>
+      <g stroke="#fff4d9" stroke-width="35">
+        <use href="#both" y="23" x="-6"/>
+        <use href="#both"/>
+      </g>
+      <use href="#both" y="23" x="-6" stroke="#1f1a30" stroke-width="24"/>
+      <use href="#both" y="17" x="-4" stroke="#ed482e" stroke-width="22" clip-path="url(#base)"/>
+      <path d="M0 20H650V170H300V225H210V170H0Z M240 293H580V325H240Z"/>
+      <use href="#both" y="9" x="-2" stroke="#1f1a30" stroke-width="25"/>
+      <use href="#both" stroke="#1f1a30" stroke-width="24"/>
+    </g>
+    <use href="#podium" fill="url(#cream)"/>
+    <use href="#party" fill="url(#sun)"/>
+  </g>
+</svg>

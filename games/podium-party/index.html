@@ -2,15 +2,17 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <link rel="icon" type="image/svg+xml" href="/src/ui/sun.svg" />
+        <link rel="stylesheet" href="/src/ui/styles.css" />
         <meta name="theme-color" content="#1f1a2e" />
         <title>Podium Party — Summer Games</title>
     </head>
     <body>
-        <canvas id="game" touch-action="none"></canvas>
+        <canvas id="game" touch-action="none" aria-label="Podium Party playing field"></canvas>
         <div id="ui"></div>
-        <div id="loading">
-            <div class="wordmark small"><div class="slash"></div><span class="w">PODIUM</span><span class="w">PARTY</span><span class="tag">Summer Games</span></div>
+        <div id="loading" role="status">
+            <img class="wordmark" src="/src/ui/wordmark.svg" alt="Podium Party" />
             <div class="bar"><div></div></div>
             <div class="tip">Opening the gates</div>
         </div>

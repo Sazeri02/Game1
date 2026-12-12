@@ -1,13 +1,15 @@
 // Measures the game's mix the way a broadcaster would: ITU-R BS.1770-4 integrated loudness (K-weighted,
 // gated, LUFS), short-term maximum, sample peak and 4x-oversampled true peak.
 //
-//   node tools/loudness.mjs [--themes sprint,swim,...] [--secs 24] [--hype 0.4]
+//   node tools/loudness.mjs [--themes sprint,swim,...] [--secs 24] [--hype 0.4] [--wav tools/out]
 //
 // Each scene is the real AudioSystem (the same master chain, trim, compressor and limiter as the game)
 // rendered into a 48 kHz OfflineAudioContext at the default volumes: the event's house band at the
 // given hype, the crowd bed, and a scripted run of effects (footsteps, booth chatter, cheers, hits).
 // Needs the dev server (npm run dev) on 127.0.0.1:5173.
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => {
@@ -21,27 +23,44 @@ const hype = Number(opt("hype", "0.4"));
 const trim = Number(opt("trim", "0"));
 /** Isolate one part of the scene: band | crowd | sfx | booth | all. */
 const part = opt("part", "all");
+const wav = opt("wav", null);
+if (wav) mkdirSync(wav, { recursive: true });
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
-await page.goto("http://127.0.0.1:5173/dev/icons.html").catch(() => {});
-// the dev server reloads the page when a source file changes under it: settle, then retry
-const evaluate = async (fn, arg) => {
-    for (let i = 0; ; i++) {
-        try {
-            await page.waitForLoadState("load");
-            return await page.evaluate(fn, arg);
-        } catch (e) {
-            if (i >= 3 || !/context was destroyed|navigation/i.test(String(e))) throw e;
-            await page.waitForTimeout(1500);
-        }
-    }
-};
-const rows = await evaluate(
+// Keep Vite's reload client out of long offline renders while the game is being edited.
+await page.route("**/audio-test", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+await page.goto(`${gameURL}/audio-test`);
+if (wav) await page.exposeFunction("saveAudio", (theme, data) => writeFileSync(join(wav, theme + ".wav"), Buffer.from(data, "base64")));
+const rows = await page.evaluate(
     async ({ themes, secs, hype, trim, part }) => {
         const { AudioSystem } = await import("/src/core/audio.ts");
         const SR = 48000;
+        const save = (theme, buffer) => {
+            const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
+            const bytes = new Uint8Array(44 + buffer.length * 4);
+            const header = new DataView(bytes.buffer);
+            const fourcc = (i, s) => bytes.set(new TextEncoder().encode(s), i);
+            fourcc(0, "RIFF");
+            header.setUint32(4, bytes.length - 8, true);
+            fourcc(8, "WAVEfmt ");
+            header.setUint32(16, 16, true);
+            header.setUint16(20, 1, true);
+            header.setUint16(22, 2, true);
+            header.setUint32(24, SR, true);
+            header.setUint32(28, SR * 4, true);
+            header.setUint16(32, 4, true);
+            header.setUint16(34, 16, true);
+            fourcc(36, "data");
+            header.setUint32(40, bytes.length - 44, true);
+            for (let i = 0; i < buffer.length; i++) {
+                for (let c = 0; c < 2; c++) header.setInt16(44 + 4 * i + 2 * c, Math.round(channels[c][i] * 32767), true);
+            }
+            let raw = "";
+            for (let i = 0; i < bytes.length; i += 16384) raw += String.fromCharCode(...bytes.subarray(i, i + 16384));
+            return window.saveAudio(theme, btoa(raw));
+        };
         // ---- BS.1770-4: K-weighting (48 kHz coefficients), 400 ms blocks, 75 % overlap, gates
         const biquad = (x, b, a) => {
             const y = new Float32Array(x.length);
@@ -74,22 +93,22 @@ const rows = await evaluate(
             // sample peak and a 4x-oversampled true peak (windowed-sinc interpolation)
             let sp = 0, tp = 0, spAt = 0;
             const taps = 16;
+            const phases = [0.25, 0.5, 0.75].map((d) => Float64Array.from({ length: taps * 2 }, (_, i) => {
+                const x = Math.PI * (i - taps + 1 - d);
+                return (Math.sin(x) / x) * (0.5 + 0.5 * Math.cos(x / taps));
+            }));
             for (const c of chans) {
                 for (let i = 0; i < c.length; i++) {
                     const a = Math.abs(c[i]);
                     if (a > sp) { sp = a; spAt = i / SR; }
                     if (a > tp) tp = a;
                     if (a < 0.5) continue; // only look between samples near the top
-                    for (let f = 1; f < 4; f++) {
-                        const d = f / 4;
+                    for (const weights of phases) {
                         let s = 0;
                         for (let t = -taps + 1; t <= taps; t++) {
                             const j = i + t;
                             if (j < 0 || j >= c.length) continue;
-                            const xx = t - d;
-                            const sinc = Math.abs(xx) < 1e-9 ? 1 : Math.sin(Math.PI * xx) / (Math.PI * xx);
-                            const w = 0.5 + 0.5 * Math.cos((Math.PI * xx) / taps);
-                            s += c[j] * sinc * w;
+                            s += c[j] * weights[t + taps - 1];
                         }
                         if (Math.abs(s) > tp) tp = Math.abs(s);
                     }
@@ -102,37 +121,82 @@ const rows = await evaluate(
         for (const theme of themes) {
             const ctx = new OfflineAudioContext(2, Math.ceil(SR * secs), SR);
             const audio = new AudioSystem();
-            audio.volumes = { master: 1, music: 0.55, sfx: 0.9 };
+            const studio = ["menu", "results", "ceremony", "finale"].includes(theme);
+            audio.setVenue(["swim", "dive"].includes(theme) ? "pool" : "stadium");
+            if (studio) audio.playMusic(theme);
+            else audio.playBand(theme);
             await audio.attachOffline(ctx);
             audio._bus.input.gain.value *= Math.pow(10, trim / 20);
-            audio.setCrowd(part === "all" || part === "crowd" ? (theme === "archery" ? 0.15 : 0.45) : 0, 0.01);
+            const crowd = studio || theme === "archery" ? 0.15 : 0.45;
+            audio.setCrowd(part === "all" || part === "crowd" ? crowd : 0, 0.01);
             const band = audio.band;
-            band.start(theme, 0);
-            band.setHype(hype, false);
+            audio.setBandHype(hype, false);
             band.level = band.target;
             if (part === "all" || part === "band") band.schedule(secs);
-            // a scripted stretch of an event: run-up footsteps, the booth, a hit, a cheer, a big moment
-            const lines = ["And they're away, a lovely start from the inside lane!", "Here comes the Diesel!", "Oh, that's lovely. I hate it.", "That's a stunning effort, the crowd are on their feet!"];
             const script = [];
-            for (let t = 1; t < secs - 1; t += 0.29) script.push([t, (a) => a.step(0.9)]);
-            for (let t = 2; t < secs - 1; t += 4.2) script.push([t, (a, i) => a.mumble(i % 2 ? "babs" : "ray", lines[i % lines.length])]);
-            for (let t = 5; t < secs - 1; t += 7) script.push([t, (a) => (a.cheer(1, 2.5), a.bandHit())]);
-            for (let t = 3; t < secs - 1; t += 2.5) script.push([t, (a) => a.blip(1.2)]);
-            script.push([secs * 0.6, (a) => (a.gun(), a.fanfare("short"))]);
-            if (part !== "all") for (let i = script.length - 1; i >= 0; i--) {
-                const src = String(script[i][1]);
-                const kind = /mumble/.test(src) ? "booth" : /cheer/.test(src) ? "crowd" : "sfx";
-                if (kind !== part) script.splice(i, 1);
+            const cue = (kind, time, fn) => {
+                if (time > 0 && time < secs - 0.01 && (part === "all" || part === kind)) script.push([time, fn]);
+            };
+            const lines = ["That's a lovely start!", "Here comes the Diesel!", "Oh, that's lovely. I hate it.", "The crowd are on their feet!"];
+            if (!studio) {
+                for (let t = 2, i = 0; t < secs - 1; t += 4.2, i++) {
+                    const line = lines[i % lines.length];
+                    const voice = i % 2 ? "babs" : "ray";
+                    cue("booth", t, () => audio.mumble(voice, line));
+                }
+                for (let t = 5; t < secs - 1; t += 7) {
+                    cue("crowd", t, () => audio.cheer(1, 2.5));
+                    if (part === "all") cue("band", t, () => audio.bandHit());
+                }
+                for (let t = 3; t < secs - 1; t += 2.5) cue("sfx", t, () => audio.blip(1.2));
+                if (theme === "swim") {
+                    cue("sfx", 0.5, () => audio.horn());
+                    cue("sfx", 1.25, () => { audio.splash(0.6); audio.submerge(true); });
+                    cue("sfx", 2.4, () => audio.submerge(false));
+                    for (let i = 0; 2.8 + i * 0.54 < secs; i++) {
+                        const side = i % 2 ? "left" : "right";
+                        cue("sfx", 2.8 + i * 0.54, () => { audio.tock(); audio.stroke(1, side); });
+                        if (i % 8 === 6) cue("sfx", 3 + i * 0.54, () => audio.breathe(true));
+                    }
+                } else if (theme === "dive") {
+                    cue("sfx", 1.1, () => audio.whoosh());
+                    cue("sfx", 2.2, () => audio.swish(1.3));
+                    cue("sfx", 3.2, () => audio.splash(0.25));
+                    cue("sfx", 9.2, () => { audio.splash(1); audio.thud(); });
+                } else if (theme === "archery") {
+                    for (let t = 1; t < secs; t += 0.85) {
+                        cue("sfx", t, () => audio.thud(0.24));
+                        cue("sfx", t + 0.255, () => audio.thud(0.12));
+                    }
+                    cue("sfx", 4.1, () => audio.twang());
+                    cue("sfx", 4.8, () => audio.thunk());
+                } else if (theme === "hammer") {
+                    for (let t = 1; t < 4; t += 0.48) cue("sfx", t, () => audio.swish());
+                    cue("sfx", 4, () => audio.whoosh());
+                    cue("sfx", 6, () => audio.thud(0.9));
+                } else {
+                    if (theme === "sprint" || theme === "hurdles") cue("sfx", 0.6, () => audio.gun());
+                    for (let t = 1; t < secs - 1; t += 0.29) cue("sfx", t, () => audio.step(0.9));
+                    if (theme === "longJump") cue("sfx", 5, () => audio.sand());
+                    if (theme === "javelin") cue("sfx", 5, () => audio.thunk());
+                    if (theme === "hurdles") cue("sfx", 3.4, () => audio.clank());
+                }
+                cue("sfx", secs * 0.6, () => { audio.impact("medium"); audio.fanfare("short"); });
+                cue("crowd", secs * 0.77, () => audio.applause(2));
             }
             // suspend points must sit on a render quantum (128 frames): merge cues that share one
             const at = new Map();
-            script.forEach(([t, fn], i) => {
+            script.forEach(([t, fn]) => {
                 const q = Math.round((t * SR) / 128) / (SR / 128);
                 if (!at.has(q)) at.set(q, []);
-                at.get(q).push(() => fn(audio, i));
+                at.get(q).push(fn);
             });
-            for (const [q, fns] of at) ctx.suspend(q).then(() => { for (const f of fns) f(); ctx.resume(); });
-            const buf = await ctx.startRendering();
+            const pending = [...at].map(([q, fns]) => ctx.suspend(q).then(() => {
+                for (const f of fns) f();
+                return ctx.resume();
+            }));
+            const [buf] = await Promise.all([ctx.startRendering(), ...pending]);
+            if (window.saveAudio) await save(theme, buf);
             out.push({ theme, ...measure([buf.getChannelData(0), buf.getChannelData(1)]) });
         }
         return out;

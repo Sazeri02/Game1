@@ -59,7 +59,7 @@ export class FieldRunup {
         this.started = true;
         this.stride.begin();
         // whole half-cycles only: the run clip's feet strike at phase 0 and 0.5, so they land on the beat
-        this._phase0 = Math.round(this._a.anim.params.phase * 2) / 2;
+        this._phase0 = this._ctl.pressed("right") && !this._ctl.pressed("left") ? 0.5 : 0;
     }
 
     /** Advance the stride. SPACE is the take-off / throw here, so there is no lean on a runway. */
@@ -67,6 +67,7 @@ export class FieldRunup {
         const g = this._game;
         const i = this._ctl;
         const st = this.stride;
+        st.window = g.hype.window;
         const a = this._a;
         const tapL = !i.bot && i.pressed("left");
         const tapR = !i.bot && i.pressed("right");
@@ -77,7 +78,10 @@ export class FieldRunup {
         g.hud.litKey(i.keys.right, i.down("right"));
         // the feet land on the beat, so the animation is driven by the stride itself
         if (st.tumbling <= 0) {
-            a.anim.params.phase = this._phase0 + (st.steps - 0.97) / 2;
+            a.anim.params.phase = this._phase0 + (st.steps - 1) / 2;
+            a.anim.params.strideDistance = (2 * st.speed * g.hype.speed) / st.cadence;
+            a.anim.params.drive = 0.35 * clamp(1 - st.speed / 8, 0, 1);
+            a.anim.params.wobble = 0;
             a.play("run", { fade: 0.2 });
         } else {
             a.play("stumble", { fade: 0.1 });

@@ -41,15 +41,10 @@ const PANELS = (() => {
     return out.sort((p, q) => p.x0 - q.x0);
 })();
 const FLAG_COLS = 8;
-const FLAG_ROWS = 4;
-/** Where a flag waver's raised left hand holds the stick (fan space). */
-const FLAG_HAND = [0.34, 0.99, 0.12];
+const FLAG_ROWS = Math.ceil(NATIONS.length / FLAG_COLS);
 
-/**
- * What a crowd mesh is: "fan" (the merged body and head, skinned to a little skeleton in the
- * shader), "headwear" (hair styles and sun hats riding the head), "card" or "flag".
- */
-type Kind = "fan" | "headwear" | "card" | "flag";
+/** Accessories use the same seat transforms and pose as the thin-instanced fans. */
+type Kind = "fan" | "headwear" | "card" | "flag" | "scarf";
 
 /** What one crowd's shaders read every frame (each venue keeps its own). */
 interface CrowdState {
@@ -71,7 +66,7 @@ class CrowdPlugin extends MaterialPluginBase {
         private readonly _tex: DynamicTexture | null,
         private readonly _state: CrowdState
     ) {
-        super(material, "Crowd", 150, { CROWD: false, CROWD_FAN: false, CROWD_HEADWEAR: false, CROWD_CARD: false, CROWD_FLAG: false, CROWD_TEX: false }, true, true);
+        super(material, "Crowd", 150, { CROWD: false, CROWD_FAN: false, CROWD_HEADWEAR: false, CROWD_CARD: false, CROWD_FLAG: false, CROWD_SCARF: false, CROWD_TEX: false }, true, true);
     }
 
     public override prepareDefines(defines: any): void {
@@ -80,6 +75,7 @@ class CrowdPlugin extends MaterialPluginBase {
         defines.CROWD_HEADWEAR = this._kind === "headwear";
         defines.CROWD_CARD = this._kind === "card";
         defines.CROWD_FLAG = this._kind === "flag";
+        defines.CROWD_SCARF = this._kind === "scarf";
         defines.CROWD_TEX = this._kind === "card" || this._kind === "flag";
     }
 
@@ -133,6 +129,9 @@ class CrowdPlugin extends MaterialPluginBase {
                     uniform sampler2D crowdTexSampler;
                     varying vec2 vCrowdUV;
                     #endif
+                    #ifdef CROWD_SCARF
+                    varying vec2 vKnit;
+                    #endif
                     #ifdef CROWD_FAN
                     varying vec3 vCrowdCol;
                     varying vec4 vCrowdLocal;
@@ -149,50 +148,87 @@ class CrowdPlugin extends MaterialPluginBase {
                         #endif
                     }
                     #endif
+                    #ifdef CROWD_SCARF
+                    {
+                        float hem = abs(vKnit.y - 0.055);
+                        float stripe = abs(abs(vKnit.x) - 0.232);
+                        float bars = min(abs(stripe - 0.032) - 0.016, 0.048 - hem);
+                        float star = abs(vKnit.x) + abs(vKnit.y - 0.055) * 1.36 - 0.055;
+                        baseColor.rgb = mix(baseColor.rgb, vec3(1., 0.95, 0.8), 1.0 - smoothstep(-0.004, 0.004, min(bars, star)));
+                    }
+                    #endif
                     #ifdef CROWD_FAN
                     {
                         baseColor.rgb = vCrowdCol;
+                        float style = vCrowdFace.z;
+                        float aw = max(length(fwidth(vCrowdLocal.xy)) * 0.48, 0.0008);
+                        vec3 ink = vec3(0.12, 0.075, 0.14);
+                        vec3 cream = vec3(1.0, 0.96, 0.86);
                         if (vCrowdLocal.w > 0.5) {
-                            // a printed face: dot eyes with a glint, and a smile that opens into a shout
                             vec3 q = vCrowdLocal.xyz - vec3(0.0, 0.93, 0.0);
-                            float front = step(0.06, q.z);
-                            float aw = max(length(fwidth(q.xy)) * 0.7, 1e-4);
-                            vec2 e = vec2(abs(q.x) - 0.058, q.y - 0.006);
-                            float eh = 0.03 * (1.0 - vCrowdFace.y * 0.9);
-                            float eye = 1.0 - smoothstep(-aw, aw, length(e / vec2(0.021, eh)) * 0.021 - 0.021);
-                            float glint = 1.0 - smoothstep(-aw, aw, length(e - vec2(-0.007, 0.011)) - 0.0065);
-                            vec2 m = vec2(q.x, q.y + 0.068);
+                            float front = smoothstep(0.035, 0.09, q.z);
                             float open = vCrowdFace.x;
-                            float mw = 0.034 - open * 0.01;
-                            // closed: a smile arc; open: a round shout
-                            float arc = abs(m.y - (m.x * m.x / (mw * mw)) * 0.016 + 0.004) - 0.0045;
-                            arc = max(arc, abs(m.x) - mw);
-                            float shout = length(m / vec2(mw * 0.85, 0.012 + open * 0.016)) - 1.0;
-                            float md = mix(arc, shout * 0.012, step(0.2, open));
-                            float mouth = 1.0 - smoothstep(-aw, aw, md);
-                            vec3 ink = vec3(0.13, 0.08, 0.14);
-                            baseColor.rgb = mix(baseColor.rgb, ink, max(eye, mouth) * front);
-                            baseColor.rgb = mix(baseColor.rgb, vec3(1.0, 0.98, 0.94), glint * eye * front * step(0.3, 1.0 - vCrowdFace.y) * (1.0 - vCrowdFace.z));
-                            // sunglasses on a few: two dark lenses on a bar, with a sky glint
-                            if (vCrowdFace.z > 0.5) {
-                                vec2 l = vec2(abs(q.x) - 0.06, q.y - 0.004);
-                                float lens = length(l / vec2(0.042, 0.03)) - 1.0;
-                                float bar = max(abs(q.y - 0.012) - 0.005, abs(q.x) - 0.1);
-                                float sh = 1.0 - smoothstep(-aw, aw, min(lens * 0.03, bar));
-                                float sky = smoothstep(0.2, 0.9, (l.y - l.x * 0.6) / 0.03 + 0.4) * step(lens, 0.0);
-                                baseColor.rgb = mix(baseColor.rgb, mix(vec3(0.08, 0.07, 0.12), vec3(0.35, 0.42, 0.6), sky * 0.5), sh * front);
+                            float blink = vCrowdFace.y;
+                            // Smiles broaden, cheeks lift and the eyes squeeze shut on a shout.
+                            vec2 e = vec2(abs(q.x) - 0.061, q.y - 0.004);
+                            float eh = 0.03 * (1.0 - blink * 0.88);
+                            e.y -= blink * (0.006 - min(0.022, 23.0 * e.x * e.x));
+                            float eye = 1.0 - smoothstep(-aw, aw, length(e * vec2(1., 0.022 / eh)) - 0.022);
+                            float glint = 1.0 - smoothstep(-aw, aw, length(e - vec2(-0.007, 0.011)) - 0.007);
+                            float brow = max(abs(e.x) - 0.023, abs(e.y + 9.0 * e.x * e.x - 0.052 - open * 0.01) - 0.0055);
+                            vec2 m = vec2(q.x, q.y + 0.065);
+                            float mw = 0.033 + 0.012 * fract(style * 9.7);
+                            float arc = m.y - (m.x * m.x / (mw * mw)) * 0.016 + 0.004;
+                            float mouth = max(abs(m.x) - mw, abs(arc) - 0.005);
+                            float grin = max(m.y - 0.007 - 0.008 * open, length(m * vec2(0.88, 1.35)) - mw);
+                            mouth = mix(mouth, grin, smoothstep(0.04, 0.42, open));
+                            float smile = 1.0 - smoothstep(-aw, aw, mouth);
+                            vec3 inside = mix(ink, vec3(0.94, 0.29, 0.25), smoothstep(0.01, 0.022, -m.y));
+                            inside = mix(inside, cream, smoothstep(-0.002, 0.004, m.y) * smoothstep(0.32, 0.55, open));
+                            // Fade tiny facial marks out together below a few pixels per head.
+                            float detail = front * (1.0 - smoothstep(0.014, 0.047, aw));
+                            float cheek = 1.0 - smoothstep(0.25, 1.25, length((e + vec2(-0.042, 0.046)) / vec2(0.036, 0.022)));
+                            baseColor.rgb = mix(baseColor.rgb, vec3(1.0, 0.38, 0.27), cheek * 0.41 * detail);
+                            baseColor.rgb = mix(baseColor.rgb, ink, max(eye, 1.0 - smoothstep(-aw, aw, brow)) * detail);
+                            baseColor.rgb = mix(baseColor.rgb, cream, glint * eye * detail * (1.0 - blink));
+                            baseColor.rgb = mix(baseColor.rgb, inside, smile * detail);
+                            if (style < 0.14) {
+                                // Smoked lenses, a gold bridge and a reflected diagonal of sky.
+                                vec2 l = vec2(abs(q.x) - 0.061, q.y - 0.004);
+                                float lens = length(l * vec2(0.82, 1.0)) - 0.037;
+                                float frame = min(lens - 0.004, max(abs(q.y - 0.015) - 0.005, abs(q.x) - 0.104));
+                                float streak = 1.0 - smoothstep(0.004, 0.009, abs(l.x - 0.52 * l.y + 0.014));
+                                vec3 glass = mix(ink, vec3(0.37, 0.52, 0.73), smoothstep(0.0, 0.03, l.y) + streak * 0.52);
+                                vec3 shades = mix(vec3(0.88, 0.57, 0.22), glass, 1.0 - smoothstep(-aw, aw, lens));
+                                baseColor.rgb = mix(baseColor.rgb, shades, (1.0 - smoothstep(-aw, aw, frame)) * detail);
+                            } else if (style > 0.77) {
+                                // Two strokes of face paint at the edge of each cheek.
+                                vec2 stripe = vec2(abs(q.x) - 0.108, q.y + 0.042);
+                                stripe.x -= stripe.y * 0.32;
+                                float dash = max(abs(stripe.x) - 0.018, abs(stripe.y) - 0.02);
+                                vec3 paint = stripe.x < 0.0 ? cream : (style < 0.9 ? vec3(0.94, 0.24, 0.12) : vec3(0.1, 0.36, 0.72));
+                                baseColor.rgb = mix(baseColor.rgb, paint, detail * (1.0 - smoothstep(-aw, aw, dash)));
                             }
-                            // a rosy cheek
-                            float ck = exp(-pow(length(vec2(abs(q.x) - 0.095, q.y + 0.04) / vec2(0.032, 0.02)), 2.0) * 1.6);
-                            baseColor.rgb = mix(baseColor.rgb, baseColor.rgb * vec3(1.0, 0.7, 0.7), ck * 0.4 * front);
+                        } else if (vCrowdLocal.w < -0.5) {
+                            // Ringer tees, two-tone polos and retro chest chevrons.
+                            vec3 q = vCrowdLocal.xyz;
+                            float cut = fract(style * 8.1);
+                            float chest = q.y - 0.57 + (cut < 0.42 ? 0.0 : 0.54 * (0.12 - abs(q.x)));
+                            float band = min(abs(chest) - 0.024, abs(chest + 0.052) - 0.01);
+                            float hem = abs(q.x) > 0.156 ? abs(q.y - 0.576) - 0.011 : 0.689 + abs(q.x) * 0.19 - q.y;
+                            vec3 trim = vCrowdCol.b > 0.78 ? vec3(0.14, 0.26, 0.49) : cream;
+                            float pattern = cut < 0.68 ? min(band, hem) : hem;
+                            baseColor.rgb = mix(vCrowdCol, trim, (1.0 - smoothstep(-aw, aw, pattern)) * (1.0 - smoothstep(0.025, 0.07, aw)));
                         }
                     }
                     #endif`,
                 CUSTOM_FRAGMENT_BEFORE_FOG: `
                     #ifdef CROWD
                     #ifdef CROWD_CARD
-                    color.rgb *= mix(0.84, 1.04, crowdLetter);
+                    // The paper catches reflected light even beneath the grandstand roof.
+                    color.rgb = mix(color.rgb, baseColor.rgb, 0.75) * mix(0.91, 1.08, crowdLetter);
                     #else
+                    color.rgb = mix(color.rgb, baseColor.rgb, 0.21);
                     // the crowd isn't in the ink pass: it prints its own hairline silhouette
                     float cRim = 1.0 - smoothstep(0.1, 0.34, abs(dot(normalW, viewDirectionW)));
                     color.rgb = mix(color.rgb, vec3(0.122, 0.102, 0.18), cRim * 0.34);
@@ -210,6 +246,9 @@ class CrowdPlugin extends MaterialPluginBase {
                 #ifdef CROWD_TEX
                 varying vec2 vCrowdUV;
                 #endif
+                #ifdef CROWD_SCARF
+                varying vec2 vKnit;
+                #endif
                 #ifdef CROWD_FAN
                 attribute vec2 crowdBone;
                 attribute vec4 crowdColA;
@@ -218,7 +257,6 @@ class CrowdPlugin extends MaterialPluginBase {
                 varying vec4 vCrowdLocal;
                 varying vec3 vCrowdFace;
                 #endif
-                float crowdHash(float n) { return fract(sin(n * 91.345) * 43758.5453); }
                 vec3 crowdRotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }
                 vec3 crowdRotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c); }
                 vec3 crowdRotZ(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z); }
@@ -231,20 +269,28 @@ class CrowdPlugin extends MaterialPluginBase {
                     float ph = seed * 6.2831;
                     float pers = fract(seed * 7.31);
                     float ang = atan(world3.z, world3.x);
-                    float wave = crowdParams.z * smoothstep(0.82, 1.0, cos(ang - t * 1.4));
-                    float ex = clamp(crowdParams.y * (0.45 + 0.55 * pers) + wave, 0.0, 1.5);
-                    // on their feet for the big moments, keenest first
-                    float stand = smoothstep(0.6, 0.85, crowdParams.y * (0.55 + 0.65 * pers));
-                    // card stunt: straights ripple from one end; the bends follow at random
-                    float cardDelay = crowdSeat.y >= 0. ? crowdSeat.y * 0.7 : 0.3 + crowdHash(seed) * 0.35;
-                    float card = clamp(crowdParams.w * 1.7 - cardDelay, 0.0, 1.0);
-                    card = card * card * (3.0 - 2.0 * card);
-                    float bob = 0.02 * sin(t * (1.3 + fract(seed * 3.7) * 0.8) + ph)
-                              + ex * 0.12 * abs(sin(t * (5.5 + fract(seed * 3.1) * 2.5) + ph));
-                    float rise = clamp(stand * (1.0 - card) + wave, 0.0, 1.0);
-                    float lift = bob * (1.0 - card * 0.8) + rise * 0.25;
-                    // leaning in when it matters, swaying when it does not (and steady behind a card)
-                    float lean = (ex * 0.14 + 0.05 * sin(t * 0.6 + ph * 2.0) * (1.0 - min(ex, 1.0))) * (1.0 - card * 0.75);
+                    // Sections answer one another on the beat. A rising wave rolls from the
+                    // apron to the high seats, a few keen fans anticipating the next crest.
+                    float level = crowdParams.y;
+                    float row = world3.y;
+                    float wave = crowdParams.z * smoothstep(0.8, 1.0, cos(ang - t * 1.46 + row * 0.018));
+                    float section = cos(ang * 6.0 - t * 1.7 + row * 0.23 + pers * 0.45);
+                    float chant = smoothstep(0.46, 0.96, section) * smoothstep(0.08, 0.4, level);
+                    float ex = clamp(level * (0.45 + 0.59 * pers) + wave + chant * 0.23, 0.0, 1.35);
+                    float stand = smoothstep(0.58, 0.87, level * (0.55 + 0.66 * pers) + chant * 0.24);
+                    float tempo = t * 6.45 + ang * 3.0 + row * 0.072;
+                    float rhythm = mix(tempo + ph * 0.19, t * (5.4 + pers * 2.2) + ph, step(0.72, pers));
+                    // One cue per seat, shared by face, clothes, signage, scarves and flags.
+                    float cardDelay = 0.28 * (1.0 + cos(ang * 2.0)) + 0.004 * row + 0.05 * pers;
+                    float card = smoothstep(0.0, 1.0, crowdParams.w * 1.72 - cardDelay);
+                    float rise = clamp(stand + wave, 0.0, 1.0) * (1.0 - card);
+                    float jump = max(0.0, sin(rhythm * 2.0) - 0.06);
+                    float bob = 0.012 * sin(t * (1.3 + pers) + ph) + 0.023 * ex * sin(rhythm);
+                    float lift = (bob + 0.12 * rise * ex * jump) * (1.0 - card) + rise * 0.25;
+                    float sway = (0.028 * sin(t * 1.5 + ph) + 0.063 * ex * sin(tempo * 0.5 + pers)) * (1.0 - card);
+                    float lean = (ex * 0.095 + 0.075 * sin(t * 0.87 + ph * 2.0) + 0.04 * chant) * (1.0 - card);
+                    float scarf = step(2.5, crowdSeat.w);
+                    float scarfPitch = mix(1.08, 2.65, smoothstep(0.19, 0.55, ex + 0.17 * pers)) + 0.075 * sin(rhythm);
                     // the head follows the action (with a glance of its own now and then); fans near
                     // the camera look straight down the lens
                     vec3 fwd = normalize(world2.xyz);
@@ -268,7 +314,7 @@ class CrowdPlugin extends MaterialPluginBase {
                     {
                         #ifdef CROWD_FAN
                         float bone = crowdBone.x;
-                        vCrowdLocal = vec4(position, step(8.5, bone));
+                        vCrowdLocal = vec4(position, step(8.5, bone) - color.r);
                         #else
                         float bone = 9.0;
                         #endif
@@ -284,17 +330,17 @@ class CrowdPlugin extends MaterialPluginBase {
                             float bend = 1.05;
                             // clapping along when it is warm: hands meet on the beat
                             float clap = smoothstep(0.12, 0.3, crowdParams.y) * (1.0 - smoothstep(0.55, 0.85, ex)) * (1.0 - card) * step(0.45, fract(seed * 13.7));
-                            float raise = clamp(ex * 1.3 + wave, 0.0, 1.0);
+                            float raise = smoothstep(0.32, 0.8, ex + 0.08 * sin(rhythm)) * (1.0 - card);
                             float flagger = step(0.5, crowdSeat.w) * lefty * (1.0 - card);
                             clap *= 1.0 - raise;
-                            float beat = pow(abs(sin(t * 6.5 + ph)), 6.0);
+                            float beat = pow(abs(sin(rhythm)), 4.0);
                             pitch = mix(pitch, 0.95, clap);
                             roll = mix(roll, -0.05, clap);
-                            yaw = mix(yaw, 0.34 + 0.24 * beat, clap);
+                            yaw = mix(yaw, 0.27 + 0.34 * beat, clap);
                             bend = mix(bend, 1.5, clap);
                             // a few pump a fist instead of throwing both arms up
                             float pump = step(0.72, fract(seed * 5.3)) * (1.0 - lefty);
-                            float pumpA = sin(t * 8.5 + ph);
+                            float pumpA = sin(rhythm * 1.9);
                             float cheerPitch = mix(2.62, 2.25 + 0.5 * pumpA, pump);
                             float cheerRoll = mix(0.38 + 0.2 * sin(t * 8.0 + ph + side), 0.22, pump);
                             float cheerBend = mix(0.3, 1.0 + 0.6 * pumpA, pump);
@@ -303,6 +349,10 @@ class CrowdPlugin extends MaterialPluginBase {
                             roll = mix(roll, mix(cheerRoll, 0.38, flagger), up);
                             yaw = mix(yaw, 0.0, up);
                             bend = mix(bend, mix(cheerBend, 0.3, flagger), up);
+                            pitch = mix(pitch, scarfPitch, scarf);
+                            roll = mix(roll, 0.34, scarf);
+                            yaw = mix(yaw, 0.0, scarf);
+                            bend = mix(bend, 0.33, scarf);
                             // the card goes up in both hands
                             pitch = mix(pitch, 2.55, card);
                             roll = mix(roll, 0.12, card);
@@ -356,8 +406,8 @@ class CrowdPlugin extends MaterialPluginBase {
                         // the upper body leans from the hips (the legs stay put)
                         if (bone < 4.5 || bone > 8.5) {
                             vec3 Hp = vec3(0.0, 0.26, 0.0);
-                            p = Hp + crowdRotX(p - Hp, lean);
-                            nrm = crowdRotX(nrm, lean);
+                            p = Hp + crowdRotX(crowdRotZ(p - Hp, sway), lean);
+                            nrm = crowdRotX(crowdRotZ(nrm, sway), lean);
                         }
                         #ifdef CROWD_FAN
                         {
@@ -368,25 +418,40 @@ class CrowdPlugin extends MaterialPluginBase {
                             float shoe = 1.0 - clamp(mk.r + mk.g + mk.b, 0.0, 1.0);
                             vCrowdCol = crowdColA.rgb * mk.r + crowdColB.rgb * mk.g + pants * mk.b + mix(vec3(0.95, 0.93, 0.9), vec3(0.2, 0.18, 0.24), step(0.5, fract(seed * 9.1))) * shoe;
                             // shouting when it boils over; blinking now and then
-                            float shout = smoothstep(0.35, 0.8, ex) * (0.55 + 0.45 * sin(t * 3.0 + ph * 5.0));
-                            float blink = step(0.985, fract(t * 0.27 + seed * 13.0));
-                            vCrowdFace = vec3(shout, blink, step(fract(seed * 17.3), 0.11));
+                            float shout = smoothstep(0.21, 0.71, ex + 0.23 * pers) * (0.66 + 0.34 * sin(t * 3.0 + ph * 5.0));
+                            float blink = max(step(0.979, fract(t * 0.27 + seed * 13.0)), step(0.61, shout) * step(0.72, pers));
+                            vCrowdFace = vec3(shout, blink, fract(seed * 17.3));
                         }
                         #endif
                     }
                     #endif
                     #ifdef CROWD_CARD
                     {
+                        // Cards are the same size at every seat, regardless of the holder's
+                        // height. They emerge from laps and settle in straight, readable rows.
                         vec3 pivot = vec3(0.0, 1.02, 0.21);
-                        float a = (1.0 - card) * 1.45;
-                        float sc = smoothstep(0.0, 0.3, card);
-                        p = pivot + crowdRotX(p - pivot, a) * sc;
+                        float a = (1.0 - card) * 1.4 + 0.04 * sin(ph + t);
+                        p = pivot + crowdRotX(p - pivot, a) * smoothstep(0.0, 0.28, card);
+                        p.y -= (1.0 - card) * 0.56;
                         nrm = crowdRotX(nrm, a);
                         vCrowdUV = crowdSeat.yz;
-                        // held up in front of the face, leaning with the fan
-                        vec3 Hp = vec3(0.0, 0.26, 0.0);
-                        p = Hp + crowdRotX(p - Hp, lean);
-                        nrm = crowdRotX(nrm, lean);
+                    }
+                    #endif
+                    #ifdef CROWD_SCARF
+                    {
+                        // The two hand positions follow the same shoulder and elbow arcs as
+                        // the fan. The centre sags and the knitted ends swing independently.
+                        vec3 arm = vec3(0.012, -0.2, 0.0) + crowdRotX(vec3(0., -0.205, 0.004), -0.33);
+                        vec3 hand = vec3(0.19, 0.655, 0.0) + crowdRotX(crowdRotZ(arm, 0.34), -scarfPitch);
+                        vKnit = p.xy;
+                        float u = p.x / 0.34;
+                        p.x = hand.x * u;
+                        p.y -= 0.038 * max(0., 1.0 - u * u);
+                        p.z += 0.045 + 0.018 * sin(6.0 * u - 4.0 * t + ph);
+                        p *= 1.0 - card;
+                        p.yz += hand.yz;
+                        vec3 hip = vec3(0.0, 0.26, 0.0);
+                        p = hip + crowdRotX(crowdRotZ(p - hip, sway), lean);
                     }
                     #endif
                     #ifdef CROWD_FLAG
@@ -409,16 +474,16 @@ class CrowdPlugin extends MaterialPluginBase {
                         p *= hide;
                         // the flag rides in the fan's raised hand: lean with the body about the hips
                         float bigS = mix(1.0, 1.8, big);
-                        vec3 hand = vec3(${FLAG_HAND.join(", ")});
-                        vec3 ps = hand + p * bigS;
-                        vec3 Hp = vec3(0.0, 0.26, 0.0);
-                        ps = Hp + crowdRotX(ps - Hp, lean);
-                        p = (ps - hand) / bigS;
-                        lift /= bigS;
+                        vec3 hand = vec3(0.347, 1.001, 0.125);
+                        vec3 hip = vec3(0.0, 0.26, 0.0);
+                        p = hip + crowdRotX(crowdRotZ(hand + p * bigS - hip, sway), lean);
+                        nrm = crowdRotZ(nrm, sweep - 0.12);
                     }
                     #endif
                     positionUpdated = p;
                     positionUpdated.y += lift;
+                    // Step clear of the seat pan as the knees straighten.
+                    positionUpdated.z += rise * 0.24;
                     #ifdef NORMAL
                     normalUpdated = nrm;
                     #endif
@@ -461,11 +526,13 @@ function crowdMaterial(scene: Scene, name: string, kind: Kind, tex: DynamicTextu
     const m = new StandardMaterial(name, scene);
     m.diffuseColor = new Color3(1, 1, 1);
     m.specularColor = new Color3(0, 0, 0);
-    if (kind === "flag" || kind === "card") m.backFaceCulling = false;
+    if (kind === "flag" || kind === "card" || kind === "scarf") m.backFaceCulling = false;
     new CrowdPlugin(m, kind, tex, state);
     const toon = new ToonPlugin(m);
     toon.rimStrength = 0.05;
-    if (kind === "card") toon.halftone = 0.25;
+    toon.character = kind === "fan" || kind === "headwear";
+    toon.halftone = kind === "card" ? 0.12 : 0.28;
+    toon.softness = 0.1;
     return m;
 }
 
@@ -596,8 +663,20 @@ function drawPanel(ctx: CanvasRenderingContext2D, d: CardDesign, t: number, x0: 
             chevrons(ctx, t, 14, x0, W);
             ctx.fillStyle = PALETTE.ink;
             ctx.fillRect(x0, LOWER.top, W, LOWER.rows);
-            const flash = Math.floor(t * 3) % 2 === 0;
-            lowerWord(ctx, "SHOWTIME", flash ? S[2] : PALETTE.paper, x0, W);
+            // Two characters between adjacent stair aisles. A gold highlight travels
+            // through the word from left to right as the five bars fan out at either end.
+            const text = "SHOWTIME";
+            const pitch = straight ? 13 : 18;
+            const lead = Math.floor(t * 7) % 15;
+            for (let i = 0; i < text.length; i++) {
+                const cx = x0 + W * 0.5 + (i - 3.5) * pitch - 0.5;
+                pixelText(ctx, text[i], cx, LOWER.top + 1, straight ? 2 : 3, Math.abs(i - lead) < 2 ? S[2] : PALETTE.paper, 2);
+            }
+            for (let i = 0; i < S.length; i++) {
+                const w = Math.floor(W * 0.112) - Math.abs(i - 2) * 3;
+                ctx.fillStyle = S[i];
+                for (const x of [x0 + 2, x0 + W - w - 2]) ctx.fillRect(x, LOWER.top + 1 + i * 3, w, 2);
+            }
             return true;
         }
         case "record": {
@@ -779,55 +858,66 @@ class FanBuilder {
  */
 function buildFan(fine: boolean): FanBuilder {
     const f = new FanBuilder();
-    const seg = fine ? 8 : 6;
-    const lim = fine ? 5 : 4;
+    if (!fine) {
+        // At broadcast distances heads are only a few pixels wide. Keep all nine joints,
+        // but let the boots, mitten hands and neck share rings with the adjoining limbs.
+        f.lathe(0, 0, [[0.22, 0.16, 0.115], [0.66, 0.18, 0.129], [0.78, 0.052, 0.05]], 5, M_SHIRT, 0);
+        f.lathe(0, 0, [[0.765, 0.053, 0.053], [0.891, 0.179, 0.171], [1.018, 0.157, 0.144], [1.089, 0.046, 0.046]], 6, M_SKIN, 9, true);
+        for (const sx of [1, -1]) {
+            const arm = sx > 0 ? 1 : 3;
+            const thigh = sx > 0 ? 5 : 7;
+            const x = 0.19 * sx;
+            const h = 0.085 * sx;
+            f.tube([x, 0.675, 0], [x, 0.451, 0], 0.073, 0.046, 3, M_SHIRT, arm);
+            f.tube([x, 0.46, 0], [x, 0.245, 0], 0.046, 0.049, 3, M_SKIN, arm + 1);
+            f.tube([h, 0.25, 0], [h, 0.25, 0.28], 0.081, 0.074, 3, M_PANTS, thigh, false, true);
+            f.tube([h, 0.26, 0.28], [h, 0.012, 0.3], 0.058, 0.065, 3, M_PANTS, thigh + 1, false, true);
+        }
+        return f;
+    }
+    const seg = 9;
+    const lim = 6;
     // torso: hips in the seat, a waist, the chest and round shoulders, up into the neck
     f.lathe(
         0,
         0.0,
-        fine
-            ? [
-                  [0.2, 0.12, 0.1],
-                  [0.3, 0.15, 0.125],
-                  [0.43, 0.135, 0.108],
-                  [0.57, 0.152, 0.115],
-                  [0.665, 0.163, 0.108],
-                  [0.72, 0.1, 0.075],
-              ]
-            : [
-                  [0.2, 0.13, 0.11],
-                  [0.43, 0.14, 0.11],
-                  [0.66, 0.16, 0.108],
-                  [0.72, 0.09, 0.07],
-              ],
+        [
+            [0.2, 0.133, 0.107],
+            [0.275, 0.15, 0.124],
+            [0.44, 0.14, 0.108],
+            [0.57, 0.156, 0.125],
+            [0.665, 0.177, 0.12],
+            [0.72, 0.086, 0.078],
+        ],
         seg,
         M_SHIRT,
         0,
         true,
         true
     );
-    f.tube([0, 0.69, 0.0], [0, 0.83, 0.0], 0.05, 0.046, fine ? 6 : 4, M_SKIN, 0, false, false);
-    // head
-    f.ellipsoid([0, 0.93, 0.0], [0.168, 0.164, 0.158], fine ? 10 : 7, fine ? 7 : 5, M_SKIN, 9);
-    if (fine) {
-        // ears
-        for (const sx of [1, -1]) f.ellipsoid([sx * 0.163, 0.915, -0.005], [0.022, 0.034, 0.02], 4, 3, M_SKIN, 9);
-    }
+    f.tube([0, 0.69, 0.0], [0, 0.835, 0.0], 0.06, 0.056, 6, M_SKIN, 0, false, false);
+    // Soft cheeks, a little chin and a button nose. A flatter front keeps the face paint legible.
+    f.lathe(0, 0, [
+        [0.765, 0.055, 0.065], [0.798, 0.126, 0.12], [0.862, 0.169, 0.155],
+        [0.926, 0.174, 0.163], [1.013, 0.147, 0.14], [1.072, 0.092, 0.08], [1.092, 0.024, 0.026],
+    ], 12, M_SKIN, 9, true, true);
+    f.ellipsoid([0, 0.901, 0.158], [0.018, 0.016, 0.013], 5, 3, M_SKIN, 9);
+    for (const sx of [1, -1]) f.ellipsoid([sx * 0.163, 0.915, -0.005], [0.026, 0.037, 0.021], 5, 3, M_SKIN, 9);
     for (const sx of [1, -1]) {
         const up = sx > 0 ? 1 : 3;
         const S: V3 = [sx * 0.19, 0.655, 0.0];
         const at = (dx: number, dy: number, dz = 0): V3 => [S[0] + sx * dx, S[1] + dy, S[2] + dz];
         // a T-shirt sleeve, the bare upper arm, the forearm and a mitten hand
-        f.tube(at(0, 0.025), at(0.004, -0.1), 0.056, 0.05, lim, M_SHIRT, up, true, true);
+        f.tube(at(0, 0.025), at(0.004, -0.1), 0.064, 0.056, lim, M_SHIRT, up, true, true);
         f.tube(at(0.004, -0.09), at(0.012, -0.2), 0.04, 0.037, lim, M_SKIN, up, false, true);
         f.tube(at(0.012, -0.2), at(0.012, -0.37), 0.037, 0.031, lim, M_SKIN, up + 1, true, false);
-        f.ellipsoid(at(0.012, -0.405, 0.004), [0.033, 0.043, 0.026], fine ? 6 : 4, fine ? 4 : 3, M_SKIN, up + 1);
+        f.ellipsoid(at(0.012, -0.405, 0.004), [0.044, 0.052, 0.035], 6, 4, M_SKIN, up + 1);
         // legs: thighs along the seat, shins down to the floor, shoes
         const thigh = sx > 0 ? 5 : 7;
         const H: V3 = [sx * 0.085, 0.25, 0.03];
         f.tube([H[0], H[1], H[2] - 0.02], [H[0], H[1] + 0.005, H[2] + 0.25], 0.07, 0.056, lim, M_PANTS, thigh, true, true);
         f.tube([H[0], H[1], H[2] + 0.25], [H[0], H[1] - 0.215, H[2] + 0.25], 0.052, 0.042, lim, M_PANTS, thigh + 1, false, false);
-        f.ellipsoid([H[0], H[1] - 0.232, H[2] + 0.285], [0.05, 0.034, 0.082], fine ? 6 : 4, 3, M_SHOE, thigh + 1);
+        f.ellipsoid([H[0], H[1] - 0.232, H[2] + 0.285], [0.05, 0.034, 0.082], 6, 3, M_SHOE, thigh + 1);
     }
     return f;
 }
@@ -836,6 +926,8 @@ function buildFan(fine: boolean): FanBuilder {
 function buildHair(style: number, seg: number): GeoBuilder {
     const g = new GeoBuilder();
     const cy = 0.93;
+    const fine = seg > 8;
+    const white = new Color3(1, 1, 1);
     const shell = (r: (th: number, ph: number) => number, thMax: (ph: number) => number, rings: number, zOff = -0.01) => {
         const from = g.vertexCount;
         const fromI = g.indices.length;
@@ -858,37 +950,67 @@ function buildHair(style: number, seg: number): GeoBuilder {
     // the hairline: high over the forehead, low at the nape
     const line = (front: number, back: number) => (ph: number) => front + (back - front) * (0.5 - 0.5 * Math.cos(ph));
     switch (style) {
-        case 0:
-            shell(() => 0.18, line(1.0, 2.05), 4);
+        case 0: {
+            const crop = line(1.02, 2.05);
+            shell(() => 0.187, (ph) => crop(ph) + 0.14 * Math.sin(2 * ph), fine ? 4 : 2);
+            if (fine) g.ellipsoid(-0.067, 1.025, 0.094, 0.093, 0.055, 0.071, white, 7, 4);
             break;
+        }
         case 1:
-            // a bob to the jaw, the ends flicking out
-            shell((th) => 0.182 + Math.max(0, th - 1.5) * 0.05, line(1.05, 2.55), 5);
+            // Flipped bob with side locks covering the tops of the ears.
+            shell((th) => 0.193 + Math.max(0, th - 1.5) * 0.045, line(1.09, 2.69), fine ? 5 : 3);
+            if (fine) for (const sx of [-1, 1]) g.ellipsoid(0.154 * sx, 0.925, 0.046, 0.047, 0.1, 0.067, white, 6, 4);
             break;
         case 2:
-            shell(() => 0.178, line(1.0, 2.0), 4);
-            g.ellipsoid(0, cy + 0.11, -0.13, 0.068, 0.064, 0.064, new Color3(1, 1, 1), Math.max(5, seg - 3), Math.max(4, seg - 6));
+            shell(() => 0.19, line(1.0, 2.15), fine ? 4 : 2);
+            g.ellipsoid(0, cy + 0.165, -0.097, 0.094, 0.083, 0.086, white, fine ? 8 : 5, fine ? 5 : 3);
             break;
         default:
-            // curls: a bigger, bumpy cloud
-            shell((th, ph) => 0.205 + 0.012 * Math.sin(ph * 7) * Math.sin(th * 5), line(1.12, 2.15), seg > 8 ? 6 : 4, -0.02);
+            shell((th, ph) => 0.217 + 0.014 * Math.sin(ph * 7) * Math.sin(th * 5), line(1.16, 2.2), fine ? 5 : 3, -0.02);
+            if (fine) {
+                for (let j = -2; j <= 2; j++) {
+                    const a = j * 0.63;
+                    g.ellipsoid(0.172 * Math.sin(a), 1.008 + (j % 2) * 0.016, 0.162 * Math.cos(a) - 0.01, 0.068, 0.057, 0.052, white, 5, 3);
+                }
+            }
             break;
     }
     return g;
 }
 
-/** Sun hats and caps. */
+/** Broad straw boaters with ribbon bands, or two-tone baseball caps. */
 function buildHat(kind: number): GeoBuilder {
     const g = new GeoBuilder();
     const white = new Color3(1, 1, 1);
+    const dark = new Color3(0.32, 0.24, 0.4);
     if (kind === 0) {
-        g.cylinder(0, 1.035, -0.01, 0.29, 0.27, 1.06, white, 12);
-        g.cylinder(0, 1.05, -0.01, 0.185, 0.16, 1.17, white, 12);
+        g.cylinder(0, 1.025, -0.01, 0.256, 0.25, 1.049, white, 12);
+        g.cylinder(0, 1.048, -0.01, 0.185, 0.16, 1.159, white, 12);
+        g.cylinder(0, 1.05, -0.01, 0.19, 0.181, 1.085, dark, 12);
     } else {
-        // a cap with its peak to the front
-        g.ellipsoid(0, 1.02, -0.01, 0.19, 0.12, 0.19, white, 10, 5);
-        g.box(0, 1.03, 0.2, 0.2, 0.014, 0.16, [1, 1, 1]);
+        g.ellipsoid(0, 1.039, -0.01, 0.194, 0.119, 0.192, white, 10, 5);
+        g.ellipsoid(0, 1.014, 0.147, 0.156, 0.016, 0.135, dark, 8, 3);
+        g.cylinder(0, 1.151, -0.01, 0.027, 0.018, 1.17, dark, 6);
     }
+    return g;
+}
+
+/** A knitted supporter scarf stretched between the hands with fringed ends. */
+function buildScarf(): GeoBuilder {
+    const g = new GeoBuilder();
+    for (let j = 0; j <= 10; j++) {
+        const x = (j - 5) * 0.08;
+        const a = g.vertex(x, -0.01, 0);
+        g.vertex(x, 0.12, 0);
+        if (j) g.quad(a - 2, a, a + 1, a - 1);
+    }
+    for (const s of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+            const y = -0.01 + 0.033 * i;
+            g.quad(g.vertex(s * 0.4, y, 0), g.vertex(s * 0.453, y - 0.02, 0), g.vertex(s * 0.453, y, 0), g.vertex(s * 0.4, y + 0.02, 0));
+        }
+    }
+    g.orient(() => [0, 0, 1]);
     return g;
 }
 
@@ -900,7 +1022,7 @@ export interface CrowdOptions {
 /** Angular slices of the bowl: each is culled on its own and picks its own level of detail. */
 const SECTORS = 12;
 /** Slices nearer the camera than this (metres) draw the fine fans. */
-const LOD_NEAR = 42;
+const LOD_NEAR = 24;
 
 interface Sector {
     min: Vector3;
@@ -951,6 +1073,7 @@ export class Crowd {
     private _redraw = 0;
     private readonly _state: CrowdState = { time: 0, excite: 0.15, wave: 0, cards: 0, look: new Vector3(0, 1, 0), lookWeight: 0, eye: new Vector3(0, -1000, 0) };
     private readonly _sectors: Sector[] = [];
+    private readonly _accessories: Mesh[] = [];
     private _visible = true;
     private readonly _tmpM = new Matrix();
     private readonly _tmpV = new Vector3();
@@ -969,8 +1092,8 @@ export class Crowd {
         this._cardTex = new DynamicTexture("crowdCards", { width: CARD_W, height: CARD_H }, scene, false, Constants.TEXTURE_NEAREST_SAMPLINGMODE);
         this._cardTex.wrapU = this._cardTex.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
         this._cardCtx = this._cardTex.getContext() as unknown as CanvasRenderingContext2D;
-        const fw = 48;
-        const fh = 32;
+        const fw = 96;
+        const fh = 64;
         const flagTex = new DynamicTexture("crowdFlags", { width: FLAG_COLS * fw, height: FLAG_ROWS * fh }, scene, false);
         const fctx = flagTex.getContext() as unknown as CanvasRenderingContext2D;
         const flagNations = NATIONS.slice(0, FLAG_COLS * FLAG_ROWS);
@@ -995,8 +1118,8 @@ export class Crowd {
         const hats = [0, 1].map((k) => buildHat(k).build(`crowdHat${k}`, scene, wearMat));
         // --- the card every fan keeps under their seat ---
         const card = new GeoBuilder();
-        card.box(0, 1.27, 0.21, 0.57, 0.5, 0.02, [1, 1, 1]);
-        this._cardMesh = card.build("crowdCard", scene, crowdMaterial(scene, "crowdCardMat", "card", this._cardTex, st), { flat: true });
+        card.quad(card.vertex(-0.29, 0.985, 0.21), card.vertex(0.29, 0.985, 0.21), card.vertex(0.29, 1.565, 0.21), card.vertex(-0.29, 1.565, 0.21));
+        this._cardMesh = card.build("crowdCard", scene, crowdMaterial(scene, "crowdCardMat", "card", this._cardTex, st));
         // --- hand flags: stick from the hand (origin), cloth on top ---
         const flag = new GeoBuilder();
         flag.box(0, 0.48, 0, 0.025, 0.96, 0.025, hexC(PALETTE.ink));
@@ -1017,13 +1140,13 @@ export class Crowd {
         }));
         const cards = new Bucket();
         const flags = new Bucket();
+        const scarves = new Bucket();
         const mat = new Float32Array(16);
         const m = new Matrix();
         const q = new Quaternion();
         const scale = new Vector3();
         const pos = new Vector3();
-        const hand = new Matrix();
-        const flagWorld = new Matrix();
+        const cardMatrix = new Matrix();
         const seatV = new Float32Array(4);
         const colA = new Float32Array(4);
         const colB = new Float32Array(4);
@@ -1058,9 +1181,10 @@ export class Crowd {
                 onCards++;
             }
             const role = rnd();
-            const flagger = role < 0.03 ? (role < 0.007 ? 2 : 1) : 0;
+            const flagger = role < 0.037 ? (role < 0.007 ? 2 : 1) : 0;
+            const scarf = role >= 0.037 && role < 0.094;
             const seatSeed = rnd();
-            seatV.set([seatSeed, cu, cv, flagger]);
+            seatV.set([seatSeed, cu, cv, scarf ? 3 : flagger]);
             const opts = BAND_SHIRTS[s.band] ?? BAND_SHIRTS[0];
             // children's feet dangle short of the floor
             rgb(colA, pick(opts), Math.max(-0.15, Math.min(kid ? 0.03 : 0.6, sit / sc)));
@@ -1070,7 +1194,7 @@ export class Crowd {
             sec.min.minimizeInPlaceFromFloats(pos.x, pos.y, pos.z);
             sec.max.maximizeInPlaceFromFloats(pos.x, pos.y, pos.z);
             // hair (a few are bald), and a sun hat or a cap on some
-            const hat = rnd() < 0.2 ? (rnd() < 0.6 ? 0 : 1) : -1;
+            const hat = rnd() < 0.26 ? (rnd() < 0.6 ? 0 : 1) : -1;
             const hr = rnd();
             const style = hat >= 0 ? (hr < 0.6 ? 0 : 1) : hr < 0.36 ? 0 : hr < 0.62 ? 1 : hr < 0.76 ? 2 : 3;
             const grey = !kid && rnd() < 0.08;
@@ -1082,15 +1206,18 @@ export class Crowd {
             }
             const bc = BAND_CARDS[s.band] ?? BAND_CARDS[0];
             rgb(col, bc);
-            cards.add(mat, seatV, col);
+            if (scarf) scarves.add(mat, seatV, col);
+            // Card placements are regular even when the fans turn to face the event.
+            if (cu >= 0) {
+                Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, q);
+                Matrix.ComposeToRef(scale.set(1, 1, 1), q, pos.set(s.x, s.y, s.z), cardMatrix);
+                cards.add(cardMatrix.m, seatV, col);
+            }
             if (flagger) {
-                const big = flagger === 2 ? 1.8 : 1;
-                Matrix.ComposeToRef(new Vector3(big, big, big), Quaternion.Identity(), new Vector3(FLAG_HAND[0], FLAG_HAND[1], FLAG_HAND[2]), hand);
-                hand.multiplyToRef(m, flagWorld);
                 const fi = Math.floor(rnd() * flagNations.length);
                 // the atlas is uploaded flipped: a cell's top edge sits at v = 1 - row / rows
                 col.set([seatSeed, (fi % FLAG_COLS) / FLAG_COLS, 1 - Math.floor(fi / FLAG_COLS) / FLAG_ROWS, flagger]);
-                flags.add(flagWorld.m, col, col);
+                flags.add(mat, col, col);
             }
         }
         this.cardSeats = onCards;
@@ -1138,18 +1265,30 @@ export class Crowd {
             si++;
         }
         for (const base of [fanFine, fanCoarse, ...hairFine, ...hairCoarse, ...hats]) base.dispose();
-        setup(this._cardMesh, cards, "color", null);
+        if (cards.count) setup(this._cardMesh, cards, "none", null);
+        if (scarves.count) {
+            const scarf = buildScarf().build("crowdScarf", scene, crowdMaterial(scene, "crowdScarfMat", "scarf", null, st));
+            setup(scarf, scarves, "color", null);
+            this._accessories.push(scarf);
+        }
         this._cardMesh.setEnabled(false);
-        if (flags.count) setup(flagMesh, flags, "none", null);
-        else flagMesh.dispose();
+        if (flags.count) {
+            setup(flagMesh, flags, "none", null);
+            this._accessories.push(flagMesh);
+        } else flagMesh.dispose();
     }
 
     /** Hides or shows the whole crowd. */
     public set visible(v: boolean) {
         this._visible = v;
         for (const s of this._sectors) s.near = null;
-        if (!v) for (const mesh of this.meshes) mesh.setEnabled(false);
-        else this._lod();
+        if (!v) {
+            for (const mesh of this.meshes) mesh.setEnabled(false);
+        } else {
+            for (const mesh of this._accessories) mesh.setEnabled(true);
+            this._cardMesh.setEnabled(this._cards > 0);
+            this._lod();
+        }
     }
 
     /**

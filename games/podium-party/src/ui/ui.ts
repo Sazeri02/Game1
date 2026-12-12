@@ -30,7 +30,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
  * "+", so the decimal point is a single drawn lamp instead.
  */
 export function lampDigits(text: string): HTMLElement {
-    const span = h("span", { class: "lampnum" });
+    const span = h("span", { class: "lampnum", role: "img", "aria-label": text });
     for (const part of text.split(/(\.)/)) {
         if (part === ".") span.append(h("i", { class: "dp" }));
         else if (part) span.append(part);
@@ -67,11 +67,29 @@ export class UI {
         // screen transitions: the five stripe bands sweep across instead of a fade to black
         this._fade = h("div", { class: "wipe" }, h("div"), h("div"), h("div"), h("div"), h("div"));
         document.body.append(this._fade);
-        // mouse hover moves focus
-        this.root.addEventListener("pointerover", (e) => {
-            const t = (e.target as HTMLElement).closest?.("[data-nav]") as HTMLElement | null;
+        // Native Tab, pointer and controller navigation share one active item.
+        const follow = (e: Event) => {
+            const t = (e.target as HTMLElement).closest<HTMLElement>("[data-nav]");
             if (t && t !== this._focus && this._activeRoot()?.contains(t)) this.setFocus(t, false);
-        });
+        };
+        this.root.addEventListener("pointerover", follow);
+        this.root.addEventListener("focusin", follow);
+        // Changing an option can rebuild its row. Preserve that spot for the next key press.
+        this.root.addEventListener("click", (e) => {
+            const root = this._activeRoot();
+            const t = (e.target as HTMLElement).closest<HTMLElement>("[data-nav]");
+            if (!root || !t || !root.contains(t)) return;
+            const row = t.parentElement!;
+            const index = Array.from(row.children).indexOf(t);
+            const hadFocus = document.activeElement === t;
+            setTimeout(() => {
+                if (this._activeRoot() !== root || t.isConnected || !row.isConnected) return;
+                const item = row.children.item(index) as HTMLElement | null;
+                if (!item?.hasAttribute("data-nav")) return;
+                this.setFocus(item, false);
+                if (hadFocus) item.focus({ preventScroll: true });
+            }, 0);
+        }, true);
         this.root.addEventListener("click", (e) => {
             const t = (e.target as HTMLElement).closest?.("button, [data-nav]");
             if (t) this._audio.select();
@@ -86,6 +104,7 @@ export class UI {
     public show(el: HTMLElement | null, opts: ScreenOpts = {}): void {
         if (this._screen) {
             const old = this._screen;
+            old.inert = true;
             old.classList.add("leaving");
             setTimeout(() => old.remove(), 220);
         }
@@ -108,8 +127,12 @@ export class UI {
         }
         this._overlay = el;
         this._overlayOpts = opts;
+        if (this._screen) this._screen.inert = !!el;
+        this.hud.el.inert = !!el;
         if (el) {
             el.classList.add("screen");
+            el.setAttribute("role", "dialog");
+            el.setAttribute("aria-modal", "true");
             this.root.append(el);
             this.setFocus(opts.focus ?? (el.querySelector("[data-nav]") as HTMLElement | null), false);
         } else if (this._screen) {
@@ -127,6 +150,7 @@ export class UI {
         if (el) {
             el.classList.add("focus");
             if (sound) {
+                el.focus({ preventScroll: true });
                 el.scrollIntoView?.({ block: "nearest" });
                 this._audio.blip(1.2);
             }
@@ -176,7 +200,7 @@ export class UI {
         if (i.pressed("down")) this._move(0, 1);
         if (i.pressed("aimLeft")) this._move(-1, 0);
         if (i.pressed("aimRight")) this._move(1, 0);
-        if ((i.pressed("confirm") || i.pressed("action")) && this._focus) {
+        if ((i.pressed("confirm") || i.pressed("action")) && this._focus && root.contains(this._focus)) {
             this._focus.click();
         }
         if (i.pressed("back")) {
@@ -206,7 +230,7 @@ export class UI {
     }
 
     public toast(text: string, ms = 2200): void {
-        const t = h("div", { class: "toast" }, text);
+        const t = h("div", { class: "toast", role: "status" }, text);
         this.root.append(t);
         setTimeout(() => t.remove(), ms);
     }
@@ -315,6 +339,7 @@ export class Hud {
 
     /** Advances the HUD clock and fires what is due; called once per simulated frame. */
     public tick(realDt: number): void {
+        if (this.el.dataset.device !== this._input.lastDevice) this.el.dataset.device = this._input.lastDevice;
         this._now += realDt * 1000;
         if (!this._timers.some((t) => t.at <= this._now)) return;
         const due = this._timers.filter((t) => t.at <= this._now);
@@ -349,7 +374,7 @@ export class Hud {
             return;
         }
         this._part("pause", () => {
-            const b = h("button", { class: "bar slim icon-only", "aria-label": "Pause", style: { position: "absolute", top: "18px", left: "50%", marginLeft: "-28px", pointerEvents: "auto" }, onclick: () => this.onPause?.() }, icon(ICONS.pause));
+            const b = h("button", { class: "pause-button", "aria-label": "Pause", onclick: () => this.onPause?.() }, icon(ICONS.pause));
             return b;
         });
     }
@@ -369,15 +394,22 @@ export class Hud {
         b.innerHTML = "";
         // the event's colour carries through the broadcast graphics (rules, lower thirds)
         this.el.style.setProperty("--event", info.color);
-        const chip = h("div", { class: "chip-ev", style: { background: info.color } }, pictogram(info.id));
+        const chip = h("div", { class: `chip-ev ${info.id}`, style: { background: info.color } }, pictogram(info.id));
         b.append(chip, h("div", { class: "txt" }, h("div", { class: "ev" }, info.name), sub ? h("div", { class: "sub" }, sub) : null));
     }
 
     public clock(text: string, label = ""): void {
         const c = this._part("clock", () => h("div", { class: "hud-clock" }));
-        c.innerHTML = "";
-        c.append(lampDigits(text));
-        if (label) c.append(h("span", { class: "label" }, label[0] + label.slice(1).toLowerCase()));
+        if (c.dataset.value !== text) {
+            c.dataset.value = text;
+            if (c.firstChild) c.firstChild.replaceWith(lampDigits(text));
+            else c.append(lampDigits(text));
+        }
+        if (c.dataset.label !== label) {
+            c.dataset.label = label;
+            c.querySelector(".label")?.remove();
+            if (label) c.append(h("span", { class: "label" }, label));
+        }
     }
 
     /**
@@ -412,7 +444,9 @@ export class Hud {
         // party, turn-based: the stripe of the player who is not up sits back
         el.classList.toggle("off", off);
         const call = this._input.lastDevice === "gamepad" ? "SELECT" : this._input.lastDevice === "touch" ? "TAP" : seat === 1 ? "L-SHIFT" : seat === 2 ? "R-SHIFT" : "SHIFT";
-        (el.querySelector(".lbl") as HTMLElement).textContent = showtime ? "Showtime" : ready ? `${call}: Showtime!` : "Crowd";
+        const lbl = el.querySelector(".lbl")!;
+        const text = showtime ? "Showtime" : ready ? `${call}: Showtime!` : "Crowd";
+        if (lbl.textContent !== text) lbl.textContent = text;
     }
 
     private readonly _onHypeCall: ((() => void) | null)[] = [null, null, null];
@@ -806,8 +840,8 @@ export class Hud {
         this._remove("intro");
         const card = h(
             "div",
-            { class: "intro-card panel" },
-            h("div", { class: "field", style: { background: info.color } }, pictogram(info.id)),
+            { class: "intro-card panel", role: "dialog", "aria-label": info.name },
+            h("div", { class: `field ${info.id}`, style: { background: info.color } }, pictogram(info.id)),
             h(
                 "div",
                 { class: "body" },
@@ -819,7 +853,7 @@ export class Hud {
                 h(
                     "div",
                     { class: "go" },
-                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, keycaps(this._deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
+                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, this._input.lastDevice === "touch" ? null : keycaps(this._deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
                     h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next))
                 )
             )
@@ -972,6 +1006,7 @@ export class Hud {
             return;
         }
         this._touch.classList.add("show");
+        this._touch.classList.toggle("four", buttons.includes("u"));
         this.el.classList.add("touching");
         for (const c of ["l", "r", "a", "u"] as const) {
             (this._touch.querySelector(`.tbtn.${c}`) as HTMLElement).style.display = buttons.includes(c) ? "flex" : "none";

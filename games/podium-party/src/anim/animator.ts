@@ -3,6 +3,8 @@ import { LIMB_MASKS, MASKS, Pose } from "./pose";
 
 interface State {
     clip: ClipName;
+    /** Last sample of the clip's own controls. The incoming clip can reuse the channels. */
+    params: AnimParams;
     t: number;
     w: number;
     fade: number;
@@ -62,7 +64,7 @@ export class Animator {
             return;
         }
         const fade = opts.fade ?? 0.25;
-        this._states.push({ clip, t: opts.time ?? 0, w: fade <= 0 ? 1 : 0, fade: Math.max(fade, 1e-3), speed: opts.speed ?? 1 });
+        this._states.push({ clip, params: { ...this.params }, t: opts.time ?? 0, w: fade <= 0 ? 1 : 0, fade: Math.max(fade, 1e-3), speed: opts.speed ?? 1 });
         if (fade <= 0) {
             this._states.splice(0, this._states.length - 1);
         }
@@ -119,6 +121,9 @@ export class Animator {
             s.t += dt * s.speed;
         }
         const top = this._states[this._states.length - 1];
+        // A diver's fully loaded crouch must survive the first frame of flight, where
+        // amount now controls tuck. Keep outgoing channels while their clocks run out.
+        Object.assign(top.params, this.params);
         top.w = Math.min(1, top.w + dt / top.fade);
         if (top.w >= 1 && this._states.length > 1) {
             this._states.splice(0, this._states.length - 1);
@@ -128,7 +133,7 @@ export class Animator {
             const s = this._states[i];
             const target = i === 0 ? out : this._tmp;
             target.reset();
-            CLIPS[s.clip].fn(target, s.t, this.params, this.dims);
+            CLIPS[s.clip].fn(target, s.t, s.params, this.dims);
             if (i > 0) {
                 // intermediate states also keep fading in while they are covered
                 if (s !== top) s.w = Math.min(1, s.w + dt / s.fade);

@@ -1,7 +1,7 @@
 // Captures an event's warm-up drill: the bot rehearses it (with a little human wobble) and the
 // close-up with the ring, then the verdict stamp, get screenshotted.
 //   node tools/warmup.mjs [eventId] [--hq] [--shots 1.6,3.4] [--out tools/out/warmup]
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 const args = process.argv.slice(2);
@@ -12,17 +12,13 @@ const out = resolve(oi >= 0 ? args[oi + 1] : "tools/out/warmup");
 const si = args.indexOf("--shots");
 const shots = (si >= 0 ? args[si + 1] : "1.2,3.2").split(",").map(Number);
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({
-    executablePath: "/usr/bin/google-chrome",
-    headless: true,
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
-});
+const browser = await launch();
 const page = await browser.newPage({ viewport: hq ? { width: 1920, height: 1080 } : { width: 1600, height: 900 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
 const nobot = args.includes("--nobot");
 const intro = args.includes("--intro");
 const skip = args.includes("--skip");
-await page.goto(`http://127.0.0.1:5173/?manual=1&${intro ? "bot=0" : nobot ? "warmup=1" : "bot=1&warmup=bot"}${hq ? "" : "&quality=low"}`);
+await page.goto(`${gameURL}/?manual=1&${intro ? "bot=0" : nobot ? "warmup=1" : "bot=1&warmup=bot"}${hq ? "" : "&quality=low"}`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 await page.evaluate(() => window.__game.audio.unlock());
 await page.evaluate((ev) => {

@@ -18,23 +18,34 @@ export interface HeadMesh {
     cheeks: [Vec3, Vec3];
 }
 
-let cached: { key: string; mesh: HeadMesh } | null = null;
+// The upper cranium is shared, so hats and hair fit every face. Below the temples we vary
+// the cheek planes, projected bridge of the nose and the width and depth of the jaw.
+const PROFILES = {
+    oval:   { cheek: 0.905, jaw: 0.59, chin: 0.91, nose: 0.135, tip: 0.115 },
+    heart:  { cheek: 0.965, jaw: 0.48, chin: 0.89, nose: 0.105, tip: 0.11 },
+    round:  { cheek: 0.995, jaw: 0.60, chin: 0.86, nose: 0.133, tip: 0.105 },
+    square: { cheek: 0.975, jaw: 0.78, chin: 0.94, nose: 0.164, tip: 0.14 },
+    lean:   { cheek: 0.865, jaw: 0.52, chin: 0.95, nose: 0.108, tip: 0.155 },
+};
+export type HeadShape = keyof typeof PROFILES;
+const cache = new Map<string, HeadMesh>();
 
 /** Head geometry centred on (0, 0, 0) for head radius R. */
-export function sculptHead(R: number): HeadMesh {
-    const key = `${R}`;
-    if (cached && cached.key === key) return cached.mesh;
-    const nose: Vec3 = [0, -0.2 * R, 0.99 * R];
+export function sculptHead(R: number, shape: HeadShape = "oval"): HeadMesh {
+    const key = `${R}|${shape}`;
+    const cached = cache.get(key);
+    if (cached) return cached;
+    const profile = PROFILES[shape];
+    const nose: Vec3 = [0, -0.178 * R, 0.994 * R];
     const prims: Prim[] = prepare([
-        // cranium, a little wider than tall
-        ellipsoid([0, 0.02 * R, -0.02 * R], [1.04 * R, 0.97 * R, 0.98 * R], 0, 0),
-        // full cheeks and a soft jaw: the lower face is the widest, friendliest part
-        ellipsoid([0, -0.34 * R, 0.1 * R], [0.9 * R, 0.6 * R, 0.84 * R], 0.12 * R, 0),
-        // button nose
-        ellipsoid(nose, [0.12 * R, 0.1 * R, 0.1 * R], 0.07 * R, 0),
-        // ears
-        ellipsoid([1.0 * R, -0.06 * R, -0.04 * R], [0.12 * R, 0.21 * R, 0.17 * R], 0.06 * R, 0),
-        ellipsoid([-1.0 * R, -0.06 * R, -0.04 * R], [0.12 * R, 0.21 * R, 0.17 * R], 0.06 * R, 0),
+        ellipsoid([0, 0.13 * R, -0.025 * R], [1.0 * R, 0.88 * R, 0.98 * R], 0, 0),
+        ellipsoid([0, -0.235 * R, 0.105 * R], [profile.cheek * R, 0.56 * R, 0.875 * R], 0.175 * R, 0),
+        ellipsoid([0, -0.585 * R, 0.25 * R], [profile.jaw * R, (profile.chin - 0.585) * R, 0.59 * R], 0.16 * R, 0),
+        ellipsoid([0, -0.09 * R, 0.945 * R], [0.09 * R, 0.21 * R, 0.09 * R], 0.08 * R, 0),
+        ellipsoid(nose, [profile.nose * R, 0.114 * R, profile.tip * R], 0.055 * R, 0),
+        // Ears sit proud of the temples. A warm inner fold is painted in the head colours.
+        ellipsoid([0.995 * R, -0.145 * R, 0.014 * R], [0.165 * R, 0.222 * R, 0.152 * R], 0.07 * R, 0),
+        ellipsoid([-0.995 * R, -0.145 * R, 0.014 * R], [0.165 * R, 0.222 * R, 0.152 * R], 0.07 * R, 0),
     ]);
     const f = (x: number, y: number, z: number) => unionDist(prims, x, y, z);
     const surface = (d: Vec3): number => {
@@ -110,6 +121,6 @@ export function sculptHead(R: number): HeadMesh {
         c[1] = n[1] * r;
         c[2] = n[2] * r;
     }
-    cached = { key, mesh };
+    cache.set(key, mesh);
     return mesh;
 }

@@ -1,5 +1,7 @@
 import { Color3, Mesh, VertexData, type Material, type Scene } from "../engine/babylon";
 
+export type Point3 = [number, number, number];
+
 /**
  * Tiny geometry builder for world meshes. Triangles are authored counter-clockwise (outward
  * normal = (b-a)x(c-a), like Three.js) and flipped to Babylon's winding on build.
@@ -129,6 +131,35 @@ export class GeoBuilder {
             }
         }
         this.orient((px, py, pz) => [(px - x) / rx, (py - y) / ry, (pz - z) / rz], from);
+    }
+
+    /** An open tube between two joints. The narrow end may be tapered. */
+    public tube(a: Point3, b: Point3, radius: number, c: Color3, endRadius = radius, sides = 5): void {
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const dz = b[2] - a[2];
+        const length = Math.hypot(dx, dy, dz);
+        if (length < 1e-6) return;
+        const horizontal = Math.hypot(dx, dz);
+        // An orthogonal frame with the first axis parallel to the ground.
+        const ux = horizontal ? dz / horizontal : 1;
+        const uz = horizontal ? -dx / horizontal : 0;
+        const vx = dy * uz / length;
+        const vy = (dz * ux - dx * uz) / length;
+        const vz = -dy * ux / length;
+        const start = this.vertexCount;
+        for (let k = 0; k < sides; k++) {
+            const angle = 2 * Math.PI * k / sides;
+            const cos = Math.cos(angle), sin = Math.sin(angle);
+            const x = ux * cos + vx * sin;
+            const y = vy * sin;
+            const z = uz * cos + vz * sin;
+            this.vertex(a[0] + x * radius, a[1] + y * radius, a[2] + z * radius, c);
+            this.vertex(b[0] + x * endRadius, b[1] + y * endRadius, b[2] + z * endRadius, c);
+            const i = start + k * 2;
+            const j = start + ((k + 1) % sides) * 2;
+            this.quad(i, j, j + 1, i + 1);
+        }
     }
 
     /** Appends a capped cylinder/cone along +Y from y0 to y1. */

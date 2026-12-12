@@ -17,7 +17,7 @@ import { loadFonts } from "../world/paint";
 import { MoodDirector } from "../world/mood";
 import { Pool } from "../world/pool";
 import { Crowd } from "../world/crowd";
-import { Attract } from "./attract";
+import { Attract, type AttractMode } from "./attract";
 import { Ceremony } from "./ceremony";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
@@ -70,6 +70,7 @@ export class Game {
     private _timeTarget = 1;
     private _slowTimer = 0;
     private readonly _athletes = new Map<string, Athlete>();
+    private _onQuit?: () => void;
     private _event: SportEvent | null = null;
     private _ceremony: Ceremony | null = null;
     private _attract: Attract | null = null;
@@ -214,6 +215,7 @@ export class Game {
         for (const hook of Array.from(this.frameHooks)) hook(realDt);
         // a broadcast replay drives the recorded athletes itself: the event's script is parked
         const replaying = this.replay.playing;
+        this.audio.setPerspective(this.timeScale, this._paused, replaying);
         if (replaying && !this._paused) this.replay.update(realDt);
         const steps = this._event && !this._paused && !replaying ? Math.max(1, Math.round(this.fastForward)) : 1;
         for (let k = 0; k < steps; k++) {
@@ -244,7 +246,13 @@ export class Game {
         this.mood?.update(realDt);
         this.cam.update(this._paused ? 0 : realDt * steps);
         this.replay.late();
-        this.renderer.print?.tick(realDt);
+        const print = this.renderer.print;
+        if (print) {
+            // During live play, the lines to beat, clocks and targets must stay
+            // sharp at every distance. Reserve shallow focus for portrait shots.
+            print.focusDistance = this._event && !replaying ? 40 : Vector3.Distance(this.cam.position, this.cam.target);
+            print.tick(realDt);
+        }
         this.renderer.focus.copyFrom(this.cam.target);
         // the stands watch whatever the camera is watching
         (this.venue === "pool" && this.pool ? this.pool.crowd : this.stadium.crowd).lookAt(this.cam.target);
@@ -255,6 +263,7 @@ export class Game {
     public cameraFlashes(count = 40, seconds = 1.5): void {
         const seats = this.venue === "stadium" ? this.stadium.flashSeats : [];
         if (!seats.length) return;
+        this.audio.shutters(count, seconds);
         for (let i = 0; i < count; i++) {
             setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
         }
@@ -276,6 +285,7 @@ export class Game {
         const s = strength === "light" ? 0.35 : strength === "medium" ? 0.65 : 1;
         if (opts.stop !== false) this._hitStop = Math.max(this._hitStop, 0.03 + 0.07 * s);
         this.cam.kickFov(-0.06 * s);
+        this.audio.impact(strength);
         if (!this.save.data.settings.cameraShake) return;
         this.cam.shake(0.025 + 0.04 * s, 0.12 + 0.12 * s);
         const print = this.renderer.print;
@@ -431,11 +441,11 @@ export class Game {
             await this.scene.whenReadyAsync();
         }
         this.venue = v;
+        this.audio.setVenue(v);
         this.pool?.root.setEnabled(v === "pool");
         this.stadium.root.setEnabled(v === "stadium");
         // the hall is glazed: keep the sky (and its clouds) outside the windows
         this.sky.dome.setEnabled(true);
-        for (const c of this.sky.clouds) c.setEnabled(true);
         // each venue has its own afternoon sun: in the hall it comes in low through the glass
         const sun = v === "pool" ? HALL_SUN : SUN;
         this.renderer.setSun(sun.azimuth, sun.elevation);
@@ -453,12 +463,16 @@ export class Game {
         this.audio.setCrowd(0.15);
     }
 
-    public setAttractMode(mode: "orbit" | "editor" | "events", which: 1 | 2 = 1): void {
+    public setAttractMode(mode: AttractMode, which: 1 | 2 = 1): void {
         if (this._attract) this._attract.editorWhich = which;
         this._attract?.setMode(mode);
     }
 
-    public async runEvent(id: EventId, field: Competitor[]): Promise<EventOutcome | null> {
+    public showRival(c: Competitor): void {
+        this._attract?.setMode("editor", c);
+    }
+
+    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void): Promise<EventOutcome | null> {
         await this.ui.fadeOut();
         this._attract?.exit();
         this._menuActive = false;
@@ -484,6 +498,7 @@ export class Game {
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);
+        this._onQuit = onQuit;
         this._event = ev;
         ev.start();
         if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);
@@ -499,6 +514,7 @@ export class Game {
 
     /** Called after results to clean up the event scene. */
     public endEvent(): void {
+        this._onQuit = undefined;
         this.replay.cancel();
         this.stadium.showMarkers(null);
         this.stadium.marks.clear();
@@ -553,12 +569,14 @@ export class Game {
     public async quitEvent(): Promise<void> {
         this._paused = false;
         this.ui.overlay(null);
+        const onQuit = this._onQuit;
         await this.ui.fadeOut();
         this.endEvent();
         this.hideAllAthletes();
         await this.setVenue("stadium");
         this.enterMenus();
-        if (this.championship) Screens.championshipHub(this);
+        if (onQuit) onQuit();
+        else if (this.championship) Screens.championshipHub(this);
         else Screens.eventSelect(this);
         this.ui.fadeIn();
     }

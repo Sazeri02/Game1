@@ -15,6 +15,13 @@ const LIMB_JOINTS: Record<Limb, [number, number, number]> = {
     armR: [J.shoulderR, J.elbowR, J.handR],
 };
 
+// A freestyle recovery crosses ±π at full extension. Blend across that seam without
+// windmilling through a whole extra revolution on entry to a dive or a wall turn.
+function angleDelta(from: number, to: number): number {
+    const a = to - from;
+    return Math.abs(a) <= Math.PI + 1e-6 ? a : a - Math.sign(a) * 2 * Math.PI;
+}
+
 /**
  * A full-body pose:
  *  - per-joint Euler rotations (x = pitch, y = yaw, z = roll; applied roll -> pitch -> yaw)
@@ -80,27 +87,28 @@ export class Pose {
         return this;
     }
 
+    /** A disappearing contact loses authority over its target as well as over its limb. */
+    private _blendIK(o: Pose, i: number, t: number): void {
+        const a = this.ik[i] * (1 - t);
+        const b = o.ik[i] * t;
+        const sum = a + b;
+        if (b > 0) {
+            const fraction = b / sum;
+            for (let k = i + 1; k < i + IK_STRIDE; k++) this.ik[k] += (o.ik[k] - this.ik[k]) * fraction;
+        }
+        this.ik[i] = sum;
+    }
+
     /** this = lerp(this, o, t) */
     public lerp(o: Pose, t: number): this {
         if (t <= 0) return this;
         if (t >= 1) return this.copyFrom(o);
         const a = this.rot;
         const b = o.rot;
-        for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * t;
+        for (let i = 0; i < a.length; i++) a[i] += angleDelta(a[i], b[i]) * t;
         for (let i = 0; i < 3; i++) this.hips[i] += (o.hips[i] - this.hips[i]) * t;
         // IK targets: blend positions weighted by which side actually uses them
-        for (let l = 0; l < LIMBS.length; l++) {
-            const i = l * IK_STRIDE;
-            const wa = this.ik[i];
-            const wb = o.ik[i];
-            const w = wa + (wb - wa) * t;
-            if (wa <= 0 && wb > 0) {
-                this.ik.set(o.ik.subarray(i + 1, i + IK_STRIDE), i + 1);
-            } else if (wb > 0) {
-                for (let k = 1; k < IK_STRIDE; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * t;
-            }
-            this.ik[i] = w;
-        }
+        for (let i = 0; i < this.ik.length; i += IK_STRIDE) this._blendIK(o, i, t);
         return this;
     }
 
@@ -110,9 +118,7 @@ export class Pose {
             const w = mask[j] * t;
             if (w <= 0) continue;
             const i = j * 3;
-            this.rot[i] += (o.rot[i] - this.rot[i]) * w;
-            this.rot[i + 1] += (o.rot[i + 1] - this.rot[i + 1]) * w;
-            this.rot[i + 2] += (o.rot[i + 2] - this.rot[i + 2]) * w;
+            for (let k = i; k < i + 3; k++) this.rot[k] += angleDelta(this.rot[k], o.rot[k]) * w;
         }
         if (includeHips) {
             for (let i = 0; i < 3; i++) this.hips[i] += (o.hips[i] - this.hips[i]) * t;
@@ -121,10 +127,7 @@ export class Pose {
             for (let l = 0; l < LIMBS.length; l++) {
                 const w = limbMask[l] * t;
                 if (w <= 0) continue;
-                const i = l * IK_STRIDE;
-                if (this.ik[i] <= 0 && o.ik[i] > 0) this.ik.set(o.ik.subarray(i + 1, i + IK_STRIDE), i + 1);
-                else for (let k = 1; k < IK_STRIDE; k++) this.ik[i + k] += (o.ik[i + k] - this.ik[i + k]) * w;
-                this.ik[i] += (o.ik[i] - this.ik[i]) * w;
+                this._blendIK(o, l * IK_STRIDE, w);
             }
         }
         return this;
@@ -172,6 +175,7 @@ const tmpQ = new Quaternion();
 const tmpV1 = new Vector3();
 const tmpV2 = new Vector3();
 const tmpV3 = new Vector3();
+const pole = new Vector3();
 const xAxis = new Vector3();
 const yAxis = new Vector3();
 const zAxis = new Vector3();
@@ -230,7 +234,7 @@ export class PoseSolver {
         for (let j = 0; j < JOINT_COUNT; j++) {
             Quaternion.RotationYawPitchRollToRef(rot[j * 3 + 1], rot[j * 3], rot[j * 3 + 2], this.local[j]);
         }
-        this._forward(0);
+        for (let j = 0; j < JOINT_COUNT; j++) this._forward(j);
         for (let l = 0; l < LIMBS.length; l++) {
             const i = l * IK_STRIDE;
             const w = pose.ik[i];
@@ -240,18 +244,16 @@ export class PoseSolver {
         }
     }
 
-    /** Recomputes root-space transforms from joint `from` onwards (joints are parent-first). */
-    private _forward(from: number): void {
-        for (let j = from; j < JOINT_COUNT; j++) {
-            const p = PARENT_INDEX[j];
-            if (p < 0) {
-                this.world[j].copyFrom(this.local[j]);
-                this.worldPos[j].copyFrom(this.hipsPos);
-            } else {
-                this.world[p].multiplyToRef(this.local[j], this.world[j]);
-                this._rest[j].applyRotationQuaternionToRef(this.world[p], tmpV1);
-                this.worldPos[p].addToRef(tmpV1, this.worldPos[j]);
-            }
+    /** Joints are parent-first. Re-evaluate only the chain that changed after a solve. */
+    private _forward(j: number): void {
+        const p = PARENT_INDEX[j];
+        if (p < 0) {
+            this.world[j].copyFrom(this.local[j]);
+            this.worldPos[j].copyFrom(this.hipsPos);
+        } else {
+            this.world[p].multiplyToRef(this.local[j], this.world[j]);
+            this._rest[j].applyRotationQuaternionToRef(this.world[p], tmpV1);
+            this.worldPos[p].addToRef(tmpV1, this.worldPos[j]);
         }
     }
 
@@ -262,30 +264,40 @@ export class PoseSolver {
         const a = this._rest[j1].length();
         const b = this._rest[j2].length();
         const S = this.worldPos[j0];
-        const T = tmpV2.set(tx, ty, tz);
-        const toT = T.subtract(S);
-        let c = toT.length();
-        c = Math.min(Math.max(c, Math.abs(a - b) + 1e-4), a + b - 1e-4);
-        const u = toT.normalize();
+        const u = tmpV2.set(tx - S.x, ty - S.y, tz - S.z);
+        const length = u.length();
+        const c = Math.min(Math.max(length, Math.abs(a - b) + 1e-4), a + b - 1e-4);
+        if (length > 1e-6) u.scaleInPlace(1 / length);
+        else u.set(0, -1, 0);
         // bend plane: legs bend toward the body's forward (knee forward), arms elbows go back
         const parentQ = this.world[PARENT_INDEX[j0]];
         const fwd = FORWARD.applyRotationQuaternionToRef(parentQ, tmpV3);
-        if (!isLeg) {
+        if (isLeg) {
+            // A deep crouch points the pelvis at the track. Keep the knee pole on
+            // the horizon so that it cannot pass through the shin and flip the leg.
+            fwd.y = 0;
+        } else {
             // arms: blend in some downward hint so elbows hang naturally
             fwd.y -= 0.35;
         }
         fwd.scaleInPlace(poleSign);
-        let p = fwd.subtract(u.scale(Vector3.Dot(fwd, u)));
+        const p = pole.copyFrom(fwd);
+        u.scaleToRef(Vector3.Dot(fwd, u), tmpV1);
+        p.subtractInPlace(tmpV1);
         if (p.lengthSquared() < 1e-8) {
-            p = new Vector3(0, 0, 1);
+            // A limb reaching directly along the hint still needs a perpendicular axis.
+            if (Math.abs(u.y) < 0.9) p.set(0, 1, 0);
+            else p.set(0, 0, 1);
+            u.scaleToRef(Vector3.Dot(p, u), tmpV1);
+            p.subtractInPlace(tmpV1);
         }
         p.normalize();
-        const cosA = (a * a + c * c - b * b) / (2 * a * c);
-        const alpha = Math.acos(Math.min(1, Math.max(-1, cosA)));
+        const cosA = Math.min(1, Math.max(-1, (a * a + c * c - b * b) / (2 * a * c)));
         const sign = isLeg ? 1 : -1;
-        const d1 = u.scale(Math.cos(alpha)).add(p.scale(Math.sin(alpha) * sign)).normalize();
         // upper bone basis: local -Y along the bone, local X = hinge axis
-        yAxis.copyFrom(d1).scaleInPlace(-1);
+        u.scaleToRef(-cosA, yAxis);
+        p.scaleToRef(-Math.sqrt(1 - cosA * cosA) * sign, tmpV1);
+        yAxis.addInPlace(tmpV1);
         Vector3.CrossToRef(yAxis, p, xAxis);
         if (xAxis.lengthSquared() < 1e-8) xAxis.set(1, 0, 0);
         xAxis.normalize();
@@ -301,9 +313,10 @@ export class PoseSolver {
         const bend = Math.PI - Math.acos(Math.min(1, Math.max(-1, cosB)));
         Quaternion.RotationYawPitchRollToRef(0, bend * sign, 0, tmpQ);
         Quaternion.SlerpToRef(this.local[j1], tmpQ, weight, this.local[j1]);
+        this._forward(j0);
+        this._forward(j1);
         if (isLeg) {
             // keep the sole flat (foot world rotation = the hips' yaw), or tipped onto heel / ball
-            this._forward(j0);
             const hipsYaw = this.world[J.hips];
             // extract yaw of the hips
             const yaw = Math.atan2(2 * (hipsYaw.w * hipsYaw.y + hipsYaw.x * hipsYaw.z), 1 - 2 * (hipsYaw.y * hipsYaw.y + hipsYaw.x * hipsYaw.x));
@@ -312,6 +325,6 @@ export class PoseSolver {
             tmpQ.multiplyToRef(this._ikQ, tmpQ);
             Quaternion.SlerpToRef(this.local[j2], tmpQ, weight, this.local[j2]);
         }
-        this._forward(j0);
+        this._forward(j2);
     }
 }

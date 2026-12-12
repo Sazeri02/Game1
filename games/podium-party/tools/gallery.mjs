@@ -6,7 +6,7 @@
 // Every shot is taken at HQ (shadows + ink) unless --low. The script also reports page errors
 // and any HUD element whose box overlaps another one (a cheap automated overlap check), so a
 // gallery run doubles as a smoke test.
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -16,7 +16,7 @@ const opt = (name, def) => {
     return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : def;
 };
 const out = resolve(opt("out", "tools/out/gallery"));
-const base = opt("url", "http://127.0.0.1:5173");
+const base = opt("url", gameURL);
 const only = opt("only", "")
     .split(",")
     .filter(Boolean);
@@ -52,11 +52,7 @@ const EVENTS = {
     archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
 
-const browser = await chromium.launch({
-    executablePath: "/usr/bin/google-chrome",
-    headless: true,
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
-});
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));

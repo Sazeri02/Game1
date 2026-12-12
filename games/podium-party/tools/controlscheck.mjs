@@ -5,14 +5,14 @@
 //   dive    : the Dive Sheet's half twist toggles on S (P1) and ↓ (P2), and from the ½ TWIST touch button.
 //   longJump, javelin, hammer : P2's ←/→ run the run-up and ↑ takes off / throws; P1's keys do not.
 // Needs the dev server (npm run dev) on http://127.0.0.1:5173.
-import { chromium } from "playwright-core";
+import { gameURL, launch } from "./browser.mjs";
 
 const ids = (process.argv[2] ?? "archery,dive,longJump,javelin,hammer").split(",");
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"] });
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-await page.goto("http://127.0.0.1:5173/?manual=1&quality=low");
+await page.goto(`${gameURL}/?manual=1&quality=low`);
 await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
 await page.evaluate(() => window.__game.audio.unlock());
 

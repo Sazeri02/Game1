@@ -1,7 +1,6 @@
-import { Color3, CreateSphere, Mesh, ShaderMaterial, Vector3, type Scene } from "../engine/babylon";
+import { Color3, CreateSphere, DynamicTexture, Mesh, ShaderMaterial, Vector3, type Scene } from "../engine/babylon";
 import { ShaderStore } from "core/Engines/shaderStore";
-import { toonMaterial } from "../engine/toon";
-import { GeoBuilder } from "./geo";
+import { rng } from "../characters/appearance";
 
 ShaderStore.ShadersStore["ppSkyVertexShader"] = `
 precision highp float;
@@ -21,24 +20,47 @@ uniform vec3 horizonColor;
 uniform vec3 bottomColor;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
+uniform sampler2D cloudBank;
+uniform float drift;
 uniform float curve;
+uniform float twilight;
 void main(void) {
     vec3 d = normalize(vDir);
     float h = clamp(d.y, 0.0, 1.0);
-    // poster sky: the gradient is printed in flat bands with a hair of softness between them
+    // A blend of solid and split-fountain inks. At dusk a rose band separates
+    // tangerine at the horizon from the blue-violet overhead.
     float g = pow(h, curve);
-    float bands = 7.0;
+    float bands = 8.0;
     float b = floor(g * bands);
     float f = fract(g * bands);
-    float q = (b + smoothstep(0.9, 1.0, f)) / bands;
+    float q = mix(g, (b + smoothstep(0.76, 1.0, f)) / bands, 0.48);
     vec3 col = mix(horizonColor, topColor, q);
+    col += vec3(0.21, -0.055, 0.09) * (4.0 * q * (1.0 - q)) * twilight;
     col = mix(col, bottomColor, clamp(-d.y * 4.0, 0.0, 1.0));
-    // flat sun disc with two halo rings
-    float s = dot(d, normalize(sunDir));
-    float disc = smoothstep(0.99905, 0.99925, s);
-    float ring1 = smoothstep(0.9955, 0.9958, s) * 0.35;
-    float ring2 = smoothstep(0.986, 0.9864, s) * 0.18;
-    col = mix(col, sunColor, max(disc, max(ring1, ring2)));
+
+    // The sun comes to rest just above the western rim for the flags.
+    vec3 light = normalize(mix(sunDir, vec3(-0.43, 0.41, -1.), twilight));
+    float r = length(d - light);
+    float radius = mix(0.059, 0.102, twilight);
+    float sd = r / radius;
+    float halo = 0.38 * exp(-1.9 * r) + 0.16 * (1. - smoothstep(1.70,1.74,sd))
+               + 0.18 * (1. - smoothstep(1.33,1.37,sd));
+    col = mix(col, sunColor, halo);
+    col = mix(col, sunColor + vec3(0.06), 1. - smoothstep(0.99,1.01,sd));
+
+    // Two layers of drifting, hand-cut cumulus. The atlas stores coverage and
+    // paint values, so all three tones follow the sun through a change of mood.
+    vec2 uv = vec2(atan(d.z, d.x) * 0.159155 + drift, clamp(d.y * 1.26, 0.0, 1.0));
+    vec3 cloud = texture2D(cloudBank, uv).rgb;
+    vec2 high = vec2(uv.x * 2.0 - drift * 3.0 + 0.4, uv.y * 0.82 + 0.06);
+    vec3 cirrus = texture2D(cloudBank, high).rgb;
+    float mask = smoothstep(0., 0.075, h) * (1. - smoothstep(0.62, 0.78, h));
+    col = mix(col, sunColor, mask * cirrus.r * 0.31);
+    vec3 shade = mix(vec3(.75,.82,.96), vec3(.75,.36,.48), twilight);
+    vec3 lit = mix(vec3(1.,.985,.92), vec3(1.,.68,.43), twilight);
+    vec3 bank = mix(shade, lit, cloud.g);
+    bank = mix(bank, sunColor, cloud.b);
+    col = mix(col, bank, mask * cloud.r * (0.66 + 0.34 * smoothstep(0.05,0.32,h)));
     gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -49,44 +71,93 @@ export interface SkyPalette {
 }
 
 export const SKY_DAY: SkyPalette = {
-    top: Color3.FromHexString("#4f93c9"),
-    horizon: Color3.FromHexString("#f4dfb8"),
+    top: Color3.FromHexString("#1677c5"),
+    horizon: Color3.FromHexString("#ffedc0"),
     bottom: Color3.FromHexString("#a7b77c"),
 };
+
+/** One seamless panorama, printed once. R is coverage, G is light and B is the rim. */
+function paintClouds(scene: Scene): DynamicTexture {
+    const w = 4096;
+    const h = 512;
+    const atlas = new DynamicTexture("ppClouds", { width: w, height: h }, scene, true);
+    const c = atlas.getContext() as unknown as CanvasRenderingContext2D;
+    const rand = rng(1976);
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 35; i++) {
+        const x = (i + rand()) * w / 35;
+        const y = 60 + rand() ** 2 * 320;
+        const size = 12 + rand() * 41;
+        const lobes = Array.from({ length: 8 }, (_, j) => {
+            const dx = (j - 3.5) / 3.5;
+            const r = size * (0.32 + rand() * 0.8) * (1 - 0.6 * dx * dx);
+            return { dx: dx * size * 1.9, r };
+        });
+        for (const wrap of [-w, 0, w]) {
+            if (x + wrap < -size * 4 || x + wrap > w + size * 4) continue;
+            c.save();
+            c.translate(x + wrap, y);
+            c.beginPath();
+            c.rect(-4 * size, 0, 8 * size, size * 2.4);
+            c.clip();
+            const bank = new Path2D();
+            for (const lobe of lobes) {
+                bank.moveTo(lobe.dx + lobe.r, lobe.r * 0.18);
+                bank.arc(lobe.dx, lobe.r * 0.18, lobe.r, 0, 2 * Math.PI);
+            }
+            c.fillStyle = "#fff";
+            c.fill(bank);
+            c.clip(bank);
+            c.translate(-size * 0.04, -size * 0.075);
+            c.fillStyle = "#fffa00";
+            c.fill(bank);
+            c.translate(-size * 0.48, -size * 0.32);
+            c.fillStyle = "#ff2000";
+            c.fill(bank);
+            c.restore();
+
+            // Loose, horizontal brush strokes that extend beyond the flat bases.
+            c.fillStyle = "#ff8000";
+            c.fillRect(x + wrap - 2.7 * size, y, 5.3 * size, size * 0.07);
+            c.fillStyle = "#fff";
+            c.fillRect(x + wrap - 0.65 * size, y - size * 0.13, size * 2.7, size * 0.045);
+        }
+    }
+    atlas.update(false);
+    return atlas;
+}
 
 export class Sky {
     public readonly dome: Mesh;
     public readonly material: ShaderMaterial;
-    public readonly clouds: Mesh[] = [];
-    private _t = 0;
+    private _drift = 0;
 
-    constructor(
-        private readonly _scene: Scene,
-        sunDir: Vector3
-    ) {
-        this.dome = CreateSphere("sky", { diameter: 1800, segments: 24, sideOrientation: Mesh.BACKSIDE }, _scene);
+    constructor(scene: Scene, sunDir: Vector3) {
+        this.dome = CreateSphere("sky", { diameter: 1800, segments: 24, sideOrientation: Mesh.BACKSIDE }, scene);
         this.dome.infiniteDistance = true;
         this.dome.isPickable = false;
         this.dome.metadata = { noInk: true };
-        const mat = new ShaderMaterial("skyMat", _scene, "ppSky", {
+        const mat = new ShaderMaterial("skyMat", scene, "ppSky", {
             attributes: ["position"],
-            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor", "curve"],
+            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor", "curve", "twilight", "drift"],
+            samplers: ["cloudBank"],
         });
         mat.backFaceCulling = false;
         mat.disableDepthWrite = true;
         this.material = mat;
         this.dome.material = mat;
-        this.dome.renderingGroupId = 0;
         this.setPalette(SKY_DAY);
         this.setCurve(0.36);
         mat.setVector3("sunDir", sunDir.scale(-1));
         mat.setColor3("sunColor", Color3.FromHexString("#fff6dc"));
-        this._buildClouds();
+        mat.setTexture("cloudBank", paintClouds(scene));
+        mat.setFloat("drift", 0);
     }
 
-    /** How far up the horizon colour climbs (lower = more sky colour, higher = more glow). */
-    public setCurve(c: number): void {
+    public setCurve(c: number, twilight = 0): void {
         this.material.setFloat("curve", c);
+        this.material.setFloat("twilight", twilight);
     }
 
     public setPalette(p: SkyPalette): void {
@@ -95,51 +166,8 @@ export class Sky {
         this.material.setColor3("bottomColor", p.bottom);
     }
 
-    private _buildClouds(): void {
-        const mat = toonMaterial(this._scene, "cloud", { color: Color3.FromHexString("#fbf3e2"), emissive: new Color3(0.3, 0.28, 0.3), rim: 0, threshold: 0.1, halftone: 0.3 });
-        mat.fogEnabled = false;
-        let seed = 7;
-        const rnd = () => {
-            seed = (seed * 16807) % 2147483647;
-            return seed / 2147483647;
-        };
-        for (let i = 0; i < 26; i++) {
-            const g = new GeoBuilder();
-            const puffs = 5 + Math.floor(rnd() * 5);
-            const base = CreateSphere("tmp", { diameter: 2, segments: 8 }, this._scene);
-            const pos = base.getVerticesData("position")!;
-            const idx = base.getIndices()!;
-            for (let p = 0; p < puffs; p++) {
-                const r = 9 + rnd() * 10;
-                const cx = (p - puffs / 2) * 10 + (rnd() - 0.5) * 6;
-                const cy = Math.max(0, r * 0.3 - Math.abs(p - puffs / 2) * 2) + rnd() * 3;
-                const cz = (rnd() - 0.5) * 10;
-                const start = g.vertexCount;
-                for (let v = 0; v < pos.length; v += 3) {
-                    g.vertex(cx + pos[v] * r, cy + Math.max(pos[v + 1] * r, -r * 0.35), cz + pos[v + 2] * r);
-                }
-                // babylon builder winding is clockwise -> reverse into our CCW authoring
-                for (let k = 0; k < idx.length; k += 3) g.tri(start + idx[k], start + idx[k + 2], start + idx[k + 1]);
-            }
-            base.dispose();
-            const m = g.build(`cloud${i}`, this._scene, mat);
-            const ang = (i / 26) * Math.PI * 2 + rnd() * 0.2;
-            const dist = 420 + rnd() * 260;
-            m.position.set(Math.cos(ang) * dist, 70 + rnd() * 110, Math.sin(ang) * dist);
-            m.rotation.y = -ang + Math.PI / 2;
-            m.scaling.setAll(0.8 + rnd() * 0.9);
-            this.clouds.push(m);
-        }
-    }
-
     public update(dt: number): void {
-        this._t += dt;
-        for (let i = 0; i < this.clouds.length; i++) {
-            const c = this.clouds[i];
-            const a = Math.atan2(c.position.z, c.position.x) + dt * 0.002;
-            const r = Math.hypot(c.position.x, c.position.z);
-            c.position.x = Math.cos(a) * r;
-            c.position.z = Math.sin(a) * r;
-        }
+        this._drift = (this._drift + dt * 0.00072) % 1;
+        this.material.setFloat("drift", this._drift);
     }
 }
