@@ -17,7 +17,9 @@ try {
         await step(0.4);
     };
     const boot = async () => {
-        await page.goto(`${gameURL}/?manual=1&bot=1&quality=low`);
+        // The game owns its ready signal below. Page load can include delayed
+        // font and worker requests when several WebGL tests share a CPU.
+        await page.goto(`${gameURL}/?manual=1&bot=1&quality=low`, { waitUntil: "domcontentloaded", timeout: 120000 });
         await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
         await page.keyboard.press("Enter");
         await step(0.4);
