@@ -1,36 +1,26 @@
 # Podium Party — Summer Games (beta 0.4)
 
-A multi-event summer sports game that looks like a 1970s games broadcast printed onto paper:
-sprints, hurdles, long jump, javelin, hammer, swimming, 10 m platform diving and archery, against a
-cast of named rivals,
-in front of a crowd you have to win over.
+![Podium Party on the home straight](../../docs/screenshots/title.jpg)
 
-* **Engine:** the Babylon.js engine **from this repository** (`packages/dev/*/src`), not an npm build.
-* **Characters:** sculpted from signed-distance shapes into one continuous **skinned** body, with
-  heads, hands, shoes, hair and faces authored on a small geometry kit (Babylon math, no scene) and
-  converted into Babylon meshes at runtime.
-* **Look:** screen-print rendering (ink outlines, violet shade with halftone dots, paper-stock
-  grade), one print palette shared by the 3D world and the interface, and the five-band
-  *podium stripe* as the single signature motif.
+Run the 100 m, clear the hurdles and chase your best jump in a summer sports broadcast inspired by
+1970s print. The meet spans eight events, two venues and a cast of twelve rivals. Play solo or
+share the screen with a friend.
 
-> Beta: every mode is complete, stable and playable end to end, and the venues, crowd and athletes
-> are at their intended look. Balance, audio and performance are still being tuned.
+The game uses the Babylon.js source in this repository. Its athletes, venues, animation, crowd
+displays and music are generated in the browser. The printed programme and the broadcast share
+a five-colour stripe, from the lettering on the title screen to the running lights on the HUD.
 
----
-
-## The eight events, as they play (beta 0.4)
+## The eight events
 
 | | |
 | --- | --- |
-| ![100 m: the stride ribbon](../../docs/screenshots/gallery-sprint.jpg) | ![Hurdles: the skim](../../docs/screenshots/gallery-hurdles.jpg) |
-| ![Long jump](../../docs/screenshots/gallery-longjump.jpg) | ![Javelin run-up](../../docs/screenshots/gallery-javelin.jpg) |
-| ![Hammer: the throw lands](../../docs/screenshots/gallery-hammer.jpg) | ![Swimming](../../docs/screenshots/gallery-swim.jpg) |
-| ![10 m platform](../../docs/screenshots/gallery-dive.jpg) | ![Archery](../../docs/screenshots/gallery-archery.jpg) |
+| ![The sprint stride ribbon](../../docs/screenshots/sprint-stride.jpg) | ![Clearing the hurdles](../../docs/screenshots/hurdles.jpg) |
+| ![The long jumper in flight](../../docs/screenshots/longjump-legs-out.jpg) | ![Javelin run-up](../../docs/screenshots/javelin-run-up.jpg) |
+| ![The hammer turn](../../docs/screenshots/hammer.jpg) | ![Front crawl between the lane ropes](../../docs/screenshots/gallery-swim.jpg) |
+| ![Somersault from the ten-metre platform](../../docs/screenshots/diving.jpg) | ![The archery target](../../docs/screenshots/archery.jpg) |
 
-(Captured from the real game with the headless bot at 1920×1080. The title screen, the Summer Games hub and the
-medal ceremony are in the *Modes* section below.)
-
----
+These 1920×1080 screenshots come from the running game. See [Verification](#verification) for
+the capture command.
 
 ## Quick start
 
@@ -48,13 +38,13 @@ npm run typecheck    # type-check the game sources
 
 `npm run dev`/`build` first run `scripts/prepare-engine.mjs`, which uses the repository's own
 `packages/dev/buildTools` to generate Babylon's shader modules (`.fx` → `.ts`, git-ignored).
-Node 20+ is required.
+Use Node.js 20.19+ on the 20.x line or Node.js 22.12+.
 
 ## Controls
 
 | | Keyboard | Gamepad | Touch |
 |---|---|---|---|
-| Stride (run on the beat) / mash (swim) | `←` `→` (or `A` `D`, `J` `K`) alternately | `A` `B` / triggers | on-screen L / R |
+| Alternate feet or swim strokes on the beat | `←` `→` (or `A` `D`, `J` `K`) alternately | `A` `B` / triggers | on-screen L / R |
 | Action (lean, jump, throw, release, dive, breathe) | `Space` | `X` / `Y` | on-screen ACTION |
 | Diving: spring, tuck, open | hold / let go `Space` | hold / let go `X` | hold / let go ACTION |
 | Diving: half twist (when stretched out) | `←` / `→` | `A` / `B` | on-screen L / R |
@@ -93,9 +83,9 @@ programme and the TV broadcast graphics.
 |---|---|
 | **Palette** | Ink `#1f1a2e`, paper `#f6eedc`, and the stripe: vermilion `#e4472f`, tangerine `#f2913a`, butter `#f5c54a`, teal `#2a9d8f`, cobalt `#2f58b8`. Defined once in `engine/look.ts` (`PALETTE`) and mirrored as CSS tokens. |
 | **Rendering** | `PrintPass` draws ink lines from a geometry buffer (depth Laplacian for silhouettes, normal creases, near-side only, fading with distance), prints the frame onto paper (whites become stock, blacks become ink), adds grain and an uneven-press vignette. Before the ink goes down, a paired-sample ambient occlusion pass (6 symmetric depth pairs, so flat walls never self-occlude) darkens creases and contact points towards a violet ink rather than grey. `ToonPlugin` gives a crisp two-tone terminator, a cool violet shade side with 45° halftone dots, and a camera-biased key light for characters so faces stay readable. |
-| **Stadium** | An oval bowl (`world/bowl.ts`) with a lower and an upper tier painted in the five stripe bands, so the bowl reads as one giant stripe: vomitories and aisles, a marathon gate, a cantilevered roof hung from crown fins, nation flags on the rim, floodlight pylons and hand-painted fan banners on the balcony. The infield (`world/infield.ts`) holds the high-jump fan and bed, the shot circle, the pole-vault runway and the steeplechase water jump; photographers kneel past the finish line and fire flashes. Fictional period sponsors on the boards, a lamp-matrix finish clock, a modernist skyline with a broadcast tower, poplar trees and a banded poster sky. |
+| **Stadium** | An oval bowl (`world/bowl.ts`) with a lower and an upper tier painted in the five stripe bands, so the bowl reads as one giant stripe: vomitories and aisles, a marathon gate, a scalloped canopy suspended from crown fins, nation flags on the rim, floodlight pylons and hand-painted fan banners on the balcony. The infield (`world/infield.ts`) holds the high-jump fan and bed, the shot circle, the pole-vault runway and the steeplechase water jump; photographers kneel past the finish line and fire flashes. Fictional period sponsors on the boards, a lamp-matrix finish clock, a modernist skyline with a broadcast tower, trees, palms and cut-paper clouds. |
 | **Sun shade** | `engine/sunShade.ts` renders each venue's architecture once into a sun-space depth map; every toon material samples it, so the roof, the stands and the hall's mullions throw crisp printed shadows (violet, halftoned) over the track, the deck and the athletes. Re-baked when the venue changes. |
-| **Crowd** | `world/crowd.ts`: thin-instanced fans animated on the GPU (bob, clap when warm, jump when it boils over, a travelling wave), with printed dot eyes, sun hats and nation flags. Every seat holds a card: a 2D mosaic texture spans the bowl and fans lower, swap and raise their cards to print *SHOWTIME*, *NEW RECORD*, the winner's flag and nation code, or a turning sunburst on the title screen. Text is laid out per tier in a bold 5×7 pixel face so it reads from the broadcast cameras. |
+| **Crowd** | `world/crowd.ts`: thin-instanced fans animated on the GPU (bob, clap when warm, jump when it boils over, a travelling wave), with animated expressions, sun hats and nation flags. Every seat holds a card: a 2D mosaic texture spans the bowl and fans lower, swap and raise their cards to print *SHOWTIME*, *NEW RECORD*, the winner's flag and nation code, or travelling stripes and a sunburst during the opening run. Text is laid out per tier in a bold 5×7 pixel face so it reads from the broadcast cameras. |
 | **Aquatics hall** | `world/natatorium.ts`: a 1970s natatorium with a folded-plate concrete roof and ridge skylights, clerestory glass between deep fins (the low sun lays mullion stripes across the deck and the water), bucket-seat bleachers with aisles, nation bunting, dish lamps, ticking pace clocks and a sunrise supergraphic behind the diving tower. The water shader (`WaterPlugin` in `world/pool.ts`) prints an animated Voronoi caustic net on the floor and a grazing sheen with sun glints on the surface, only where the sun reaches. |
 | **Type** | Barlow Condensed heavy italic for display (the slant is speed), Barlow Semi Condensed for text, Doto dot-matrix only for clocks and marks. |
 | **Interface** | Menus are the programme: paper cards, slanted bars, hard ink shadows, the stripe tab marking focus, an accreditation pass, event tickets. In-event graphics are broadcast: scorebug, lamp clock, LED segment meters, lower thirds, results board. Screen changes wipe across in the five stripe bands. |
@@ -106,7 +96,15 @@ programme and the TV broadcast graphics.
 | **Athletes** | Chibi athletes sculpted as one continuous skinned body: knees, elbows, hips and shoulders bend as one surface, and builds and heights are real changes to the sculpt. Heads are sculpted too: full cheeks and a soft jaw, a button nose, ears, and blush painted into the skin. The kit is drawn per pixel (`engine/kit.ts`) from signed distances to every garment edge, so hems, armholes, sock tops and the nation's chest pattern print as crisp anti-aliased lines at any distance. Race bibs and ink outlines on top. |
 | **Cameras** | Each event has directed shots: lane intros, a low tracking shot that widens with speed, a finish-line long lens, a rigid side-on tracking shot for javelin and hammer flights (cut to after a beat on the release), a follow cam that tracks a dive down the tower and cuts to a low shot on the water for the entry, landing close-ups, and a staged champion shot with the field applauding behind. After a race the finishers turn to the main stand and a raised telephoto from beyond the line catches the winner (or you, celebrating) from the front. |
 
+![Desmond Clarke flexes for the camera on the start line](../../docs/screenshots/lane-intros.jpg)
+
 ## Game design
+
+* **Rival Tour** lets you pick one rival from the twelve flags. Their two best events open and
+  close the series. Choose the middle one from the other six. Each event has eight competitors,
+  so you can lose the gold medal and still win a point by beating your rival. Equal marks or
+  two missing marks score no points. Two wins in up to three events earn a stamp, and only a
+  higher difficulty replaces it.
 
 * **The Field** — twelve named rivals (The Comet, The Diesel, The Professor, The Mountain, The Showboat,
   The Prodigy, The Veteran, The Fish, The Metronome, The Flyer, The Iceberg, The Smile). Their persona is
@@ -131,7 +129,6 @@ programme and the TV broadcast graphics.
   over the board*, *released 4° wide of the sector*, *front foot 12 cm over the line*), so you know what
   you would be retaking.
 
-![The director's retake slate](../../docs/screenshots/retake-slate.jpg)
 * **The deciding frame** — at the moment that decides your attempt, the picture holds for half a second
   and prints the measure and what to change: centimetres over or short of the board (long jump),
   the block in milliseconds against the beat and the front foot against the line (javelin), the
@@ -191,15 +188,9 @@ per second), so you keep re-finding the groove.
 * **Groove**: eight clean plants in a row light the ribbon and add a little top speed.
 * **Hurdles**: clearing one resets your footfalls, so you land and find the beat again.
 
-![Stride ribbon](../../docs/screenshots/sprint-stride.jpg)
-![Faceplant](../../docs/screenshots/sprint-faceplant.jpg)
-
 The long jump and javelin run-ups use the same stride (`src/events/runup.ts`), and each ends in its own
 plant: the long jump's take-off foot and the javelin's *block* step are graded against the beat, and
 the long jump adds **Legs out!**, a second press in the flight's slow-mo.
-
-![Long jump: legs out](../../docs/screenshots/longjump-legs-out.jpg)
-![Javelin run-up](../../docs/screenshots/javelin-run-up.jpg)
 
 The model lives in `src/events/stride.ts` (pure logic); `npm run simulate:stride` prints how a bot, a
 sloppy tapper and a masher fare over 100 m.
@@ -210,8 +201,6 @@ Hold the jump key through the flight instead of tapping it and you commit to **s
 a take-off inside a tight window (0.22 m) turns into a flat, low clearance that gains real ground (about
 0.04 s a hurdle), pays the crowd and tapes **SKIMMED IT** on the replay; anything worse and the hurdle
 wins (**TOO GREEDY!**, a full crash). `?skim=1` / `?skim=2` make the test bot skim cleanly / greedily.
-
-![Skimmed it, on the replay](../../docs/screenshots/replay-hurdles-skim.jpg)
 
 ## Warm-ups
 
@@ -248,12 +237,16 @@ for clean reps. In a party each player takes their reps in turn.
 | Swimming | *The turn and breakout*: from 7 m out, flip as the ring lights, streamline, come up | the breakout: flip and breakout, each in seconds early or late |
 | Diving | *The opening*: the Dive Sheet, the spring, the tuck and the opening | the hands entering the water: degrees from vertical |
 
-![The warm-up button on the intro card](../../docs/screenshots/warmup-intro.jpg)
-![Build the cadence](../../docs/screenshots/warmup-sprint.jpg)
-![The swing](../../docs/screenshots/warmup-hammer.jpg)
-![Find the board](../../docs/screenshots/warmup-longjump.jpg)
+## Venue sound and the house band
 
-## The house band
+The stadium and pool share a stereo mix. Each space has its own reflections. The audience swells
+at the finish, shutters fire from the press seats, and the pool has a continuous water bed.
+In a two-player event, left and right cues help you pick out your own timing. Pausing or entering
+a replay also changes what you hear.
+
+The sample worker builds reusable sounds off the main thread. If workers are unavailable, the game
+can synthesise them locally. See `src/core/acoustics.ts`, `audience.ts`, `foley.ts` and
+`sampleBank.ts` for the routing and synthesis.
 
 Every event is played live by a synthesised 1970s broadcast band (`src/core/band.ts`): funk bass, drum
 machine, clavinet chops, Leslie organ, brass stabs and a solo line, with a different vamp, tempo and
@@ -275,9 +268,6 @@ synthesised mumble (`audio.mumble`: formant-filtered buzzes with a sentence's pi
 samples). In party games the pair trade party banter half the time ("They share a screen and nothing else
 today, Babs." / "Elbows off the controller, please. We can see you."), and Babs still reacts.
 
-![Ray calls the field](../../docs/screenshots/booth-ray.jpg)
-![Babs on the false start](../../docs/screenshots/booth-babs.jpg)
-
 `node tools/booth.mjs sprint --hq` captures the banter and the reactions.
 
 ### Elsewhere
@@ -285,9 +275,6 @@ today, Babs." / "Elbows off the controller, please. We can see you."), and Babs 
 When a rival the cameras didn't stay on fouls or takes the lead, a small **Elsewhere** card and a
 reaction shot at the bench (`FieldEvent._cutaways`) give them a voice: each of the twelve rivals has a
 line for blowing it. `node tools/cutaway.mjs javelin --hq` captures them.
-
-![Ferrán, waving](../../docs/screenshots/rival-cutaway-ferran.jpg)
-![Quintero, too much sky](../../docs/screenshots/rival-cutaway-quintero.jpg)
 
 ## The broadcast replay
 
@@ -310,13 +297,7 @@ result, and the world is handed back exactly as the attempt left it. Events call
 `game.replay.begin(athletes, props)` when the athlete starts to move and `game.replay.mark(label, opts)`
 at the moments that matter; `tools/shoot.mjs <event> --bot --rshots 1,3,5` captures frames of the replay.
 
-![The telestrator circles the plant and tapes the call on it](../../docs/screenshots/replay-telestrator.jpg)
-![Head-on cut at the line, in slow motion](../../docs/screenshots/replay-finish.jpg)
-![A faceplant replays instead of the finish](../../docs/screenshots/replay-faceplant.jpg)
-![Javelin release, close cut](../../docs/screenshots/replay-javelin.jpg)
-![Dive replay: the tumble, chalked and taped](../../docs/screenshots/replay-dive-tumble.jpg)
-![Dive replay: a head-first entry in slow motion](../../docs/screenshots/replay-dive-entry.jpg)
-![Swim replay: the last stretch into the wall](../../docs/screenshots/replay-swim-finish.jpg)
+![The sprint replay with a giant flag in the stands](../../docs/screenshots/replay-finish.jpg)
 
 ### The highlight reel
 
@@ -328,12 +309,23 @@ stadium and the pool, under the house band's "highlights" theme. ESC skips the r
 *Settings -> Instant replays* off skips it entirely. It only exists in Summer Games (one or two players),
 so quick play stays snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs events with the bot and captures it.
 
-![Highlights: the long jump clip](../../docs/screenshots/highlight-reel-longjump.jpg)
-![Highlights: the swim finish](../../docs/screenshots/highlight-reel-swim.jpg)
-![Highlights: a dive from the board](../../docs/screenshots/highlight-reel-dive.jpg)
+These frames are from a two-event local party game, captured at 1280×720 with
+`node tools/gamescheck.mjs`. The reel picks up the duel on the home straight before the
+final medal table appears.
+
+| Two-player replay | Final standings |
+| --- | --- |
+| ![Two runners share the replay on the straight](../../docs/screenshots/highlight-party.jpg) | ![Player two wins the two-event meet](../../docs/screenshots/party-table.jpg) |
 
 ## Modes
 
+| Rival Tour | Summer Games |
+| --- | --- |
+| ![Picking a rival and an event](../../docs/screenshots/rival-tour.jpg) | ![The championship schedule](../../docs/screenshots/summer-games-hub.jpg) |
+| ![The supporters in the stands](../../docs/screenshots/supporters.jpg) | ![Podium at sunset](../../docs/screenshots/medal-ceremony.jpg) |
+
+* **Rival Tour** — best of three against a rival within the full field. Your best stamp for each
+  rival stays on your profile. Leaving a series ends that challenge and preserves your Summer Games checkpoint.
 * **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 8
   events; top 3 earn medals for their nation's medal table; podium ceremony with medals, rising flags and
   an anthem after each event. Crowd hype carries between events.
@@ -372,22 +364,23 @@ src/
                 athlete.ts  – runtime athlete: pose application, face expressions, blinking, look-at,
                               spring hair, squash & stretch, inertial lean, somersaults and twists
                               about a pivot
-                rig.ts, appearance.ts
+                rig.ts, appearance.ts, portrait.ts (face and body proportions)
   anim/         pose.ts (pose buffers + analytic two-bone IK), clips.ts (procedural + Catmull-Rom keyed
-                clips), animator.ts (crossfade stack + masked overlay layers), spring.ts
-  world/        stadium.ts, bowl.ts (stands, roof, gate, banners), infield.ts (field apparatus,
-                photographers), crowd.ts (GPU-animated spectators and card stunts), natatorium.ts
-                (the hall), pool.ts (water and caustics, the 10 m diving tower), sky.ts (banded poster
-                sky), props.ts, layout.ts, geo.ts,
+                clips), locomotion.ts (foot trajectories), animator.ts (crossfade stack + masked overlay layers), spring.ts
+  world/        stadium.ts, bowl.ts (stands, roof, gate, banners), infield.ts (field apparatus),
+                meetCrew.ts (photographers and marshals), crowd.ts (GPU-animated spectators and card stunts), natatorium.ts
+                (the hall), pool.ts (water and caustics, the 10 m diving tower), sky.ts (layered clouds),
+                palms.ts, props.ts, layout.ts, geo.ts,
                 paint.ts (fonts, stripe, lamp dot-matrix for in-world canvases),
                 broadcast.ts (target lines, pace bands)
   events/       base.ts (coroutine-style event scripts), fieldBase.ts, trackRace.ts, longJump.ts,
                 javelin.ts, hammer.ts, swimming.ts, diving.ts, archery.ts,
-                registry.ts
-  game/         game.ts (loop, slow-motion, hit-stop, fast-forward, venues, flow), attract.ts, ceremony.ts, championship.ts,
+                registry.ts, timing.ts (finish crossings and stroke timing)
+  game/         game.ts (loop, slow-motion, hit-stop, fast-forward, venues, flow), attract.ts, ceremony.ts, championship.ts, tour.ts,
                 rivals.ts (the named cast), hype.ts (crowd hype / SHOWTIME), notes.ts (coach's notes,
                 unlocks), nations.ts, save.ts, types.ts
-  core/         renderer.ts, camera.ts, input.ts, audio.ts (fully synthesised WebAudio sfx + menu songs), band.ts (the house band), fx.ts
+  core/         renderer.ts, camera.ts, input.ts, audio.ts (Web Audio mix), acoustics.ts, foley.ts, audience.ts,
+                sampleBank.ts, samples.worker.ts, samples.ts, band.ts (the house band), master.ts, fx.ts
   ui/           ui.ts (screen manager, spatial navigation, HUD, callout director), screens.ts, styles.css (design system),
                 icons.ts (pictograms + icons), tone.ts (semantic feedback colours)
 ```
@@ -426,10 +419,12 @@ vertex, and the main chunk is about 157 kB smaller without it.
 Poses are float buffers (Euler per joint + hips offset + IK targets) so blending is cheap. Clips are either
 procedural cycles driven by a phase (run, walk, swim — phase advances with distance travelled, so feet don't
 slide) or key-framed sequences interpolated with Catmull-Rom splines (throws, celebrations, landings).
-The run is a key-posed cycle: eight keys per joint for a jog and for a sprint, looped through periodic
-splines and blended by speed, with the hips dropping at mid-stance and the chest and arms countering
-the legs. On top of every clip, the athlete's real acceleration along its heading drives a damped
-lean (spine and chest forward when speeding up, back when braking, shoulders following through).
+A runner’s planted foot stays fixed in track space until the heel rolls off the ground. In flight
+the shoe folds back, swings forward and sweeps into the next strike. The same contact model
+drives the last three steps on a jump approach. Acceleration drives a damped lean, with the chest
+and shoulders following through. The finish judge works out when the chest crosses between frames
+and gives credit for a dip only if it happened in time.
+
 Divers rotate about their centre of mass (`Athlete.pivot`), with the straight and tucked poses blended by
 how far into the tuck they are.
 The animator crossfades states and layers masked overlays (e.g. *carry the javelin* on top of *run*).
@@ -459,27 +454,42 @@ ponytails swing on springs; landings squash & stretch.
 Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?n=6&view=close`),
 `icons.html` shows the pictogram and icon sheet.
 
+## Verification
+
+Run these commands from `games/podium-party`. The motion check bundles the game’s own source
+aliases and exercises the rig, stride, board contact and timing at 24, 30, 60, 120 and 144 Hz.
+
+```bash
+npm run typecheck
+npm run build
+npm run simulate:stride
+npx esbuild tools/motioncheck.ts --bundle --platform=node --outfile=/tmp/pp-motioncheck.cjs
+node /tmp/pp-motioncheck.cjs
+```
+
+Start `npm run dev` in another terminal for the browser checks. They look for Chrome or Chromium on
+Linux. Set `CHROME` to a local executable if needed. For a production build, set `GAME_URL` to its
+server address. Audio checks and the development line-up use source modules and need the dev server.
+
+| Command | Coverage |
+| --- | --- |
+| `node tools/controlscheck.mjs` | Player ownership of inputs and turns |
+| `node tools/partycheck.mjs` | Both players finish all eight events |
+| `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
+| `node tools/gamescheck.mjs` | Two-event Summer Games through the highlight reel and final standings |
+| `node tools/tourcheck.mjs` | Rival selection, series, drawn events, stamps, reload and quitting |
+| `node tools/audio-check.mjs` | Timing, stereo placement, gain, mute and pause |
+| `node tools/readme-shots.mjs --dpr 1` | Regenerate the shared screenshot gallery in `docs/screenshots` |
+
 ## Known beta limitations
 
-The commercial-release upgrade pass (rendering, VFX, kits, world detail and six event upgrades)
-is documented, with its open items and a handoff goal, in
-[`docs/commercial-upgrade.md`](docs/commercial-upgrade.md).
-
-* AI rivals in field events and diving are still partly simulated: one or two per round are shown live, the rest
-  appear as cutaway cards when something happens (a foul, a new lead).
-* Party mode (two players, one keyboard) runs all eight events (`node tools/partycheck.mjs`) and a two-player
-  Summer Games (`node tools/gamescheck.mjs`), with banter, head-to-head replays, the highlight reel, side-by-side
-  warm-ups and a Director's Retake for each player.
-* Nothing in the audio (the house band, the booth mumbles, the heartbeat) has been auditioned by a human ear yet;
-  every tempo, window and gain is a first guess verified only through the headless bot.
-* No online play yet (local 2-player only); audio is synthesised, there is no recorded sound.
-* Balance has been tuned with the automated player, which plays like a skilled human. On Legend it wins every
-  event, the dive with a clean Balanced sheet and no Risky one; the hammer without greed is the closest call: a perfect
-  no-greed throw (87.10 m) won 3 of 10 Legend finals in the latest probe (6 of 8 in the one before) and
-  was second by 0.1–0.6 m in six of the rest, so there one greedy turn is the margin. It still
-  needs human playtesting (the checklist is in [`docs/commercial-upgrade.md`](docs/commercial-upgrade.md)
-  §5.1, the listening checklist in §5.2).
-* Performance target is a mid-range laptop GPU; use *Settings → Resolution / Shadows* on weaker devices.
+* Local multiplayer supports two people on one device. Online matches are unavailable.
+* In field events and diving, the camera follows one or two live rivals per round. Other results
+  are simulated, with cutaways for fouls and lead changes.
+* The automated player and audio renders help tune balance and levels. Timing, readability and sound
+  on real devices still need human playtesting. See the
+  [playtest and listening checklists](docs/commercial-upgrade.md) in sections 5.1 and 5.2.
+* For slower GPUs, lower *Settings → Resolution* or turn off shadows and ink outlines.
 
 ## Originality note
 
