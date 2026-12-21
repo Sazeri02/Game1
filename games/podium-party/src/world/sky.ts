@@ -25,6 +25,7 @@ uniform float drift;
 uniform float curve;
 uniform float twilight;
 uniform float night;
+uniform float storm;
 
 // Put a tiny four-point glint in selected cells of the celestial sphere.
 // World coordinates keep the stars stationary through dolly and pan shots.
@@ -95,6 +96,22 @@ void main(void) {
     vapour = mix(vapour, mix(vec3(1.,.52,.36), vec3(.52,.48,.82), smoothstep(.16,.5,h)), cloud.b);
     bank = mix(bank, vapour, blueHour);
     col = mix(col, bank, mask * cloud.r * (0.66 + 0.34 * smoothstep(0.05,0.32,h)));
+
+    // Rain: one low ceiling of layered wash, darker in the folds, pale where it thins
+    // over the rim. Dusk warms its underside; at night the floodlights stain it violet.
+    if (storm > 0.) {
+        vec3 a = texture2D(cloudBank, vec2(globe.x * 2. + drift * 5., d.y * .8 + .1)).rgb;
+        vec3 b = texture2D(cloudBank, vec2(globe.x * 3. - drift * 3. + .3, d.y * 1.5)).rgb;
+        float fold = .5 + .5 * sin(globe.x * 41. + 7. * h + 2.4 * sin(globe.x * 23. + h * 9.));
+        float ceiling = clamp(.22 + .3 * fold + .34 * a.g * a.r + .24 * b.r, 0., 1.);
+        ceiling = mix(ceiling, floor(ceiling * 6. + .5) / 6., .6);
+        vec3 deep = mix(vec3(.33,.40,.52), vec3(.36,.24,.40), twilight);
+        vec3 thin = mix(vec3(.70,.76,.81), vec3(.88,.60,.55), twilight);
+        deep = mix(deep, vec3(.055,.06,.17), blueHour);
+        thin = mix(thin, vec3(.27,.23,.43), blueHour);
+        vec3 cover = mix(deep, thin, ceiling * (1. - .45 * h) + .3 * (1. - smoothstep(0., .2, h)));
+        col = mix(col, cover, storm * .94);
+    }
     gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -174,7 +191,7 @@ export class Sky {
         this.dome.metadata = { noInk: true };
         const mat = new ShaderMaterial("skyMat", scene, "ppSky", {
             attributes: ["position"],
-            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor", "curve", "twilight", "night", "drift"],
+            uniforms: ["worldViewProjection", "topColor", "horizonColor", "bottomColor", "sunDir", "sunColor", "curve", "twilight", "night", "storm", "drift"],
             samplers: ["cloudBank"],
         });
         mat.backFaceCulling = false;
@@ -187,6 +204,11 @@ export class Sky {
         mat.setColor3("sunColor", Color3.FromHexString("#fff6dc"));
         mat.setTexture("cloudBank", paintClouds(scene));
         mat.setFloat("drift", 0);
+        mat.setFloat("storm", 0);
+    }
+
+    public setStorm(v: number): void {
+        this.material.setFloat("storm", v);
     }
 
     public setCurve(c: number, twilight = 0, night = 0): void {

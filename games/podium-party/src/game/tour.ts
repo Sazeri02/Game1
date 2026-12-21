@@ -45,7 +45,9 @@ async function playLeg(game: Game, index: number, series: Series): Promise<void>
     field[1].tourOpponent = true;
     game.pruneAthletes(new Set(field.map((c) => c.id)));
     game.ui.show(null);
-    const outcome = await game.runEvent(series.events[series.points.length], field, () => rivalTour(game, index));
+    // a decider is always run late and in the rain: that is how anyone remembers them
+    const decider = series.points.length === 2;
+    const outcome = await game.runEvent(series.events[series.points.length], field, () => rivalTour(game, index), decider ? "night" : undefined, decider || undefined);
     if (!outcome) return;
     tallyMedals(game, outcome);
     series.points.push(tourPoint(outcome));
@@ -127,7 +129,7 @@ export function rivalTour(game: Game, index = 0, progress?: Series): void {
             legs,
             h("p", { class: "tour-hint" }, !n ? "Pick the middle event. Finish ahead of your rival twice to earn a stamp." :
                 done ? (won === 2 ? `Stamp earned on ${game.save.data.settings.difficulty}!` : "Try another matchup or change your pick.") :
-                "First to two wins. A tie scores no point. Leaving ends this series."),
+                n === 2 ? "All square: the decider is under the lights, whatever the weather." : "First to two wins. A tie scores no point. Leaving ends this series."),
             !n ? difficultyGroup(game) : null,
             h("div", { class: "tour-actions" }, bar("Back", exit, { icon: ICONS.back, slim: true }), play)
         )

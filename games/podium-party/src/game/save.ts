@@ -33,6 +33,8 @@ export interface GamesCheckpoint {
     field: StoredCompetitor[];
     /** finished events in order: each row names its competitor by id */
     results: { eventId: EventId; newRecord: boolean; personalBest: boolean; rows: { id: string; value: number | null; display: string; note?: string; rank: number }[] }[];
+    /** the events the forecast has rain for (older checkpoints: none) */
+    showers?: EventId[];
     /** bands in each stripe (solo, P1, P2), carried into the next event as momentum */
     hype: number[];
     savedAt: number;
@@ -45,7 +47,7 @@ export interface SaveData {
     profile: { name: string; nation: string; appearance: Appearance };
     /** Second player for party mode. */
     profile2: { name: string; nation: string; appearance: Appearance };
-    settings: { time: MoodName; master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
+    settings: { time: MoodName; /** Quick Play in the rain */ rain: boolean; master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
     /** Player 2's personal bests (their own profile's). */
@@ -96,7 +98,7 @@ function defaults(): SaveData {
         version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
-        settings: { time: "day", master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
+        settings: { time: "day", rain: false, master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
         records: {},
         personalBests: {},
         personalBests2: {},
@@ -128,7 +130,7 @@ export class Save {
                     ...parsed,
                     profile: { ...d.profile, ...parsed.profile, appearance: { ...d.profile.appearance, ...parsed.profile?.appearance } },
                     profile2: { ...d.profile2, ...parsed.profile2, appearance: { ...d.profile2.appearance, ...parsed.profile2?.appearance } },
-                    settings: { ...d.settings, ...parsed.settings, time: parsed.settings?.time === "night" || parsed.settings?.time === "dusk" ? parsed.settings.time : "day" },
+                    settings: { ...d.settings, ...parsed.settings, time: parsed.settings?.time === "night" || parsed.settings?.time === "dusk" ? parsed.settings.time : "day", rain: parsed.settings?.rain === true },
                     medals: { ...d.medals, ...parsed.medals },
                     championships: { ...d.championships, ...parsed.championships },
                     notes: { ...parsed.notes },

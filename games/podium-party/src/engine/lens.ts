@@ -168,9 +168,11 @@ void main(void) {
         vec3 W = (viewToWorld * vec4(P, 1.0)).xyz;
         float wet = lensB.x;
         float pool = puddleAt(W.xz) * wet;
-        vec2 rough = vec2(lNoise(W.xz * 26.0), lNoise(W.xz * 26.0 + 11.0)) - 0.5;
-        vec2 tilt = rough * mix(mix(0.012, 0.05, wet), 0.01, pool) * smoothstep(40.0, 8.0, d);
-        if (lensC.w > 0.0) tilt += dropRings(W.xz, lensB.z) * 0.05 * lensC.w * (0.35 + 0.65 * pool) * smoothstep(26.0, 6.0, d);
+        // the crumb breaks a reflection up close; further off only the slow swell of the lay is left
+        float crumb = smoothstep(9.0, 2.5, d);
+        vec2 rough = (vec2(lNoise(W.xz * 26.0), lNoise(W.xz * 26.0 + 11.0)) - 0.5) * crumb + (vec2(lNoise(W.xz * 3.1), lNoise(W.xz * 3.1 + 5.0)) - 0.5) * 0.7;
+        vec2 tilt = rough * mix(mix(0.01, 0.03, wet), 0.007, pool);
+        if (lensC.w > 0.0) tilt += dropRings(W.xz, lensB.z) * 0.05 * lensC.w * (0.35 + 0.65 * pool) * smoothstep(16.0, 4.0, d);
         vec3 N = normalize(upV + vec3(tilt.x, 0.0, tilt.y) * mat3(viewToWorld));
         vec3 R = reflect(V, N);
         float ndv = clamp(-dot(V, upV), 0.0, 1.0);

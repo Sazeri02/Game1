@@ -1215,7 +1215,7 @@ export class TrackRace extends SportEvent {
             if (step !== r.lastFoot && !r.jumping) {
                 r.lastFoot = step;
                 if (!st) g.audio.step(0.6 + (r.speed / 12) * 0.6);
-                if (r.dist < 12) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
+                if (g.wet || r.dist < 12) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
             }
         }
     }

@@ -3,6 +3,7 @@ import { INK_WEIGHT, PALETTE } from "../engine/look";
 import { ClothWave } from "../engine/wave";
 import { SurfacePlugin } from "../engine/surface";
 import { Turf } from "./turf";
+import { Rainfall } from "./weather";
 import { toonMaterial } from "../engine/toon";
 import { Crowd } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
@@ -70,6 +71,8 @@ export class Stadium {
     public readonly marks: GroundMarks;
     /** Blades of grass around the camera. */
     public readonly turf: Turf;
+    /** Rain over the open bowl, and the front rows' umbrellas. */
+    public readonly rainfall: Rainfall;
     /** White/red flag marshals at the field events. */
     public readonly marshals: Marshals;
 
@@ -103,6 +106,7 @@ export class Stadium {
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats, { seatTop: SEAT_TOP });
         for (const m of this.crowd.meshes) m.parent = this.root;
+        this.rainfall = new Rainfall(_scene, this.root, seats);
         this._buildScreens();
         this.finishClock = this._buildFinishClock();
         this._buildSurroundings();

@@ -74,6 +74,7 @@ export interface ReplayRequest {
 /** A replay kept for the highlight reel: a trimmed copy of the take and how to direct it. */
 export interface Clip {
     time: MoodName;
+    rain: boolean;
     event: EventId;
     score: number;
     take: Take;
@@ -120,6 +121,10 @@ export class Replay {
     private _ending = -1;
     private _mode: ReplayCam | "" = "";
     private _rate = 1;
+    /** How fast the picture is running now (1 = real time). */
+    public get rate(): number {
+        return this._rate;
+    }
     private _marks: ReplayMark[] = [];
     private readonly _qa = new Quaternion();
     private readonly _qb = new Quaternion();
@@ -299,7 +304,7 @@ export class Replay {
             marks: take.marks.filter((m) => m.t >= from - 0.5 && m.t <= to + 0.3),
             isClip: true,
         };
-        return { time: this._game.mood.current, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
+        return { time: this._game.mood.current, rain: this._game.wet, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
     }
 
     /** Plays a kept clip as part of the highlight reel. */

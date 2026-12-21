@@ -277,7 +277,7 @@ export abstract class SportEvent {
         g.hud.hidePrompt();
         g.hud.touch(null);
         players.forEach((c, i) => {
-            g.hype.add(before[i] - g.hype.valueFor(c), c);
+            g.hype.settle(before[i], c);
             if (clean[i]) g.hype.add(Math.min(1.6, 0.4 * clean[i]), c);
         });
         g.hype.use(null);

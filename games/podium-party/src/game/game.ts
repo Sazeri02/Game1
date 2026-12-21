@@ -69,6 +69,25 @@ export class Game {
         this.mood.set(time, 0.7);
     }
 
+    public get sessionRain(): boolean {
+        return this.save.data.settings.rain;
+    }
+
+    public setSessionRain(rain: boolean): void {
+        this.save.data.settings.rain = rain;
+        this.save.write();
+        this.mood.set(this.mood.current, 0.9, rain);
+    }
+
+    /** It is raining on the event being played: the track is slick and the crowd is louder for it. */
+    public wet = false;
+
+    /** Is an event run in the rain? The Games have a forecast; Quick Play asks. The pool has a roof. */
+    public rainOn(id: EventId): boolean {
+        if (EVENT_INFOS[id].venue !== "stadium") return false;
+        return this.championship ? this.championship.showers.includes(id) : this.sessionRain;
+    }
+
     /** Events in the championship advance through a single tournament day. */
     public get eventTime(): MoodName {
         const ch = this.championship;
@@ -294,7 +313,12 @@ export class Game {
             print.floodlights = this.mood.night;
             print.tick(realDt);
         }
-        if (this.venue === "stadium") this.stadium.turf.follow(this.cam.position, this.cam.target, dt);
+        if (this.venue === "stadium") {
+            this.stadium.turf.follow(this.cam.position, this.cam.target, dt, 1 + this.mood.rain * 0.7);
+            this.stadium.rainfall.amount = this.mood.rain;
+            this.stadium.rainfall.update(replaying ? realDt * this.replay.rate : dt, this.renderer.camera, this.cam.target, this.mood.night);
+        }
+        this.audio.setRain(this.mood.rain);
         this.renderer.focus.copyFrom(this.cam.target);
         // the stands watch whatever the camera is watching
         (this.venue === "pool" && this.pool ? this.pool.crowd : this.stadium.crowd).lookAt(this.cam.target);
@@ -509,7 +533,7 @@ export class Game {
 
     public setAttractMode(mode: AttractMode, which: 1 | 2 = 1): void {
         const time = mode === "orbit" || mode === "menu" ? "night" : mode === "editor" ? "day" : this.eventTime;
-        this.mood.set(time, mode === "orbit" ? 0 : 0.65);
+        this.mood.set(time, mode === "orbit" ? 0 : 0.65, mode === "events" && this.sessionRain && !this.championship);
         if (this._attract) this._attract.editorWhich = which;
         this._attract?.setMode(mode);
     }
@@ -519,19 +543,21 @@ export class Game {
         this._attract?.setMode("editor", c);
     }
 
-    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void, time = this.eventTime): Promise<EventOutcome | null> {
+    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void, time = this.eventTime, rain = this.rainOn(id)): Promise<EventOutcome | null> {
         await this.ui.fadeOut();
         this._attract?.exit();
         this._menuActive = false;
         this.ui.show(null);
-        this.mood.set(time, 0);
+        this.wet = rain && EVENT_INFOS[id].venue === "stadium";
+        this.fx.wet = this.wet;
+        this.mood.set(time, 0, this.wet);
         this._syncLights();
         this.audio.playBand(id);
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
         this.stadium.showMarkers(id);
         this.audio.setCrowd(0.45);
-        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
+        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0, this.wet);
         for (const c of field) {
             const a = this.athleteFor(c);
             // the event's kit: swimsuits and bare feet in the pool (caps for the swimmers),
@@ -546,6 +572,7 @@ export class Game {
         }
         this.hud.circuitGoal = field.find((c) => c.isPlayer)?.circuitGoal ?? "";
         this.hud.el.dataset.light = time;
+        this.hud.wet = this.wet;
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);

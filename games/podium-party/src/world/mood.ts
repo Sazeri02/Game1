@@ -1,4 +1,5 @@
 import { Color3, type Scene } from "../engine/babylon";
+import { Ground } from "../engine/surface";
 import { ToonLighting } from "../engine/toon";
 import type { PrintPass } from "../engine/look";
 import { SKY_DAY, type Sky } from "./sky";
@@ -138,6 +139,10 @@ export class MoodDirector {
     private _duration = 1;
     private readonly _cur: Mood = cloneMood(MOODS.day);
     public current: MoodName = "day";
+    /** How overcast (and wet) it is right now, 0..1, blending between moods like the light. */
+    public rain = 0;
+    private _rainFrom = 0;
+    private _rainTo = 0;
 
     public get night(): number {
         return this._cur.night;
@@ -149,9 +154,11 @@ export class MoodDirector {
         private readonly _print: () => PrintPass | null
     ) {}
 
-    /** Blends to a mood over `seconds` (0 = cut). */
-    public set(name: MoodName, seconds = 1.6): void {
+    /** Blends to a mood over `seconds` (0 = cut), dry unless it is asked to rain. */
+    public set(name: MoodName, seconds = 1.6, rain = false): void {
         this.current = name;
+        this._rainFrom = this.rain;
+        this._rainTo = rain ? 1 : 0;
         this._from = cloneMood(this._cur);
         this._to = MOODS[name];
         this._duration = Math.max(0.001, seconds);
@@ -173,16 +180,28 @@ export class MoodDirector {
         c.twilight = this._from.twilight + (this._to.twilight - this._from.twilight) * k;
         c.night = this._from.night + (this._to.night - this._from.night) * k;
         for (const key of LENS_KEYS) c[key] = this._from[key] + (this._to[key] - this._from[key]) * k;
+        const wet = (this.rain = this._rainFrom + (this._rainTo - this._rainFrom) * k);
+        Ground.wet = wet;
         this._sky.setCurve(c.curve, c.twilight, c.night);
-        this._scene.fogDensity = 0.0016 + 0.0013 * c.night;
+        this._sky.setStorm(wet);
+        this._scene.fogDensity = (0.0016 + 0.0013 * c.night) * (1 + 1.5 * wet);
         ToonLighting.night = c.night;
         ToonLighting.sun.copyFrom(c.sun);
         ToonLighting.sky.copyFrom(c.shadeSky);
         ToonLighting.ground.copyFrom(c.shadeGround);
+        if (wet > 0) {
+            // under cloud the sun is only a direction: most of the light comes from the whole sky
+            const dim = 1 - c.night * 0.6;
+            Color3.LerpToRef(ToonLighting.sun, Cloud.sun.multiplyToRef(ToonLighting.sun, Cloud.tmp), wet, ToonLighting.sun);
+            ToonLighting.sky.r += Cloud.fill.r * wet * dim;
+            ToonLighting.sky.g += Cloud.fill.g * wet * dim;
+            ToonLighting.sky.b += Cloud.fill.b * wet * dim;
+        }
         ToonLighting.dot.copyFrom(c.dot);
         this._sky.setPalette({ top: c.skyTop, horizon: c.skyHorizon, bottom: c.skyBottom });
         this._sky.material.setColor3("sunColor", c.sunDisc);
         this._scene.fogColor.copyFrom(c.fog);
+        if (wet > 0) Color3.LerpToRef(c.fog, overcast(c, Cloud.tmp), wet * 0.85, this._scene.fogColor);
         const print = this._print();
         if (print) this.dress(print);
     }
@@ -205,7 +224,31 @@ export class MoodDirector {
         lens.shafts = c.shafts;
         lens.threshold = c.glowFrom;
         lens.polish = c.polish;
+        const wet = this.rain;
+        lens.wetness = wet;
+        lens.rain = wet;
+        if (wet > 0) {
+            // no sun, no shafts; the wet air closes in and the floor mirrors a grey sky
+            lens.shafts *= 1 - wet;
+            overcast(c, Cloud.tmp);
+            Color3.LerpToRef(c.air, Cloud.tmp, wet * 0.8, lens.airTint);
+            Color3.LerpToRef(c.bounce, Cloud.tmp, wet, lens.skyTint);
+            lens.air = Math.min(0.8, c.airAmount + 0.2 * wet);
+        }
     }
+}
+
+/** What cloud does to the light: the share of sun that gets through and the sky's extra fill. */
+const Cloud = { sun: new Color3(0.5, 0.56, 0.66), fill: new Color3(0.1, 0.115, 0.1), tmp: new Color3() };
+
+/** The colour of the cloud over a mood: silver by day, rose-grey at dusk, violet under the lamps. */
+function overcast(m: Mood, out: Color3): Color3 {
+    const { twilight: t, night: n } = m;
+    const day = [0.66, 0.72, 0.78];
+    const dusk = [0.74, 0.52, 0.52];
+    const dark = [0.19, 0.18, 0.36];
+    const at = (i: number) => (day[i] + (dusk[i] - day[i]) * t) * (1 - n) + dark[i] * n;
+    return out.copyFromFloats(at(0), at(1), at(2));
 }
 
 const COLOR_KEYS = ["sun", "shadeSky", "shadeGround", "dot", "skyTop", "skyHorizon", "skyBottom", "sunDisc", "fog", "paper", "air", "bounce", "disc", "shaft", "tone"] as const;

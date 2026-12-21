@@ -416,7 +416,7 @@ export function eventSelect(game: Game): void {
     const hint = h("div", { class: "note" }, "P1 ", keycaps(["A", "D", "W"]), "  P2 ", keycaps(["←", "→", "↑"]), "  or two gamepads. Race together or take turns in field events.");
     const syncHint = () => (hint.style.display = game.party ? "block" : "none");
     const tickets = h("div", { class: "tickets" });
-    const time = h("div", { class: "group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
+    const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
     for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
         const button = chip(label, game.sessionTime === id, () => {
             game.setSessionTime(id);
@@ -429,13 +429,26 @@ export function eventSelect(game: Game): void {
         button.prepend(icon(ICONS[id]));
         time.append(button);
     }
+    // the pool has a roof: rain is for the stadium events
+    const sky = h("div", { class: "group sky-group session-sky", role: "group", "aria-label": "Weather" }, h("span", { class: "label" }, "Sky"));
+    for (const [rain, label] of [[false, "Dry"], [true, "Rain"]] as const) {
+        const button = chip(label, game.sessionRain === rain, () => {
+            game.setSessionRain(rain);
+            for (const c of sky.querySelectorAll(".chip")) {
+                c.classList.toggle("selected", c === button);
+                c.setAttribute("aria-pressed", String(c === button));
+            }
+        });
+        button.prepend(icon(rain ? ICONS.rain : ICONS.day));
+        sky.append(button);
+    }
     const refresh = () => {
         syncHint();
         tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))));
     };
     refresh();
     const heading = pageTitle("Quick play");
-    heading.append(time);
+    heading.append(time, sky);
     const el = h(
         "div",
         { class: "programme quick-play", "data-light": game.sessionTime },

@@ -75,7 +75,7 @@ export class HighlightReel {
                 const clip = clips[i];
                 const venue = EVENT_INFOS[clip.event].venue;
                 g.hideAllAthletes();
-                g.mood.set(clip.time, 0);
+                g.mood.set(clip.time, 0, clip.rain);
                 if (g.venue !== venue || i === 0) await g.setVenue(venue);
                 if (venue === "pool") g.pool?.setRopes(clip.event === "swim");
                 for (const e of clip.take.athletes) {
@@ -85,7 +85,7 @@ export class HighlightReel {
                 g.ui.fadeIn();
                 await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${EVENT_INFOS[clip.event].name}. ${clip.req.sub ?? ""}`.trim());
                 for (const prop of clip.clones) prop.setEnabled(false);
-                if (i < clips.length - 1 && (g.venue !== EVENT_INFOS[clips[i + 1].event].venue || clip.time !== clips[i + 1].time)) await g.ui.fadeOut();
+                if (i < clips.length - 1 && (g.venue !== EVENT_INFOS[clips[i + 1].event].venue || clip.time !== clips[i + 1].time || clip.rain !== clips[i + 1].rain)) await g.ui.fadeOut();
             }
         } finally {
             g.frameHooks.delete(hook);

@@ -38,7 +38,7 @@ const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
 const TIME_SQUEEZE = 2.2; // flight plays faster than real physics (same range)
 /** Wind along the throw for one attempt (m/s, + tail). */
-const windDraw = (): number => (Math.random() * 2 - 1) * 2.4;
+const windDraw = (wet: boolean): number => (Math.random() * 2 - 1) * (wet ? 3.2 : 2.4);
 
 interface Throw {
     c: Competitor;
@@ -127,7 +127,7 @@ export class Javelin extends FieldEvent {
         if (Math.random() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
         // the same wind draw as a live attempt. Fitted from the live rival steer and aero: a
         // headwind lifts the spear a little, a tailwind costs more the faster the thrower
-        const wind = windDraw();
+        const wind = windDraw(this.game.wet);
         return Math.max(55, 71 + 19 * c.skill + difficultyFactor(this.game) * 3 - wind * (0.05 + 0.25 * c.skill) + noise() * 3.5 * (1 - 0.35 * nerve));
     }
 
@@ -179,7 +179,7 @@ export class Javelin extends FieldEvent {
             crossFrom: 0,
             crossSteps: 0,
             botBlock: false,
-            wind: windDraw(),
+            wind: windDraw(this.game.wet),
             gust: Math.random() * 6,
             alpha: 0,
             stalled: false,

@@ -44,6 +44,9 @@ export class Hype {
     public static readonly DD = 0.25;
     /** How much wider the archery inner ten is during SHOWTIME. */
     public static readonly INNER_TEN = 1.8;
+    /** Rain: every timing window is a little tighter, and a crowd that sat through it pays more. */
+    public static readonly SLICK = 0.88;
+    public static readonly DOWNPOUR = 1.35;
     /** Bands a Director's Retake costs. */
     public static readonly RETAKE = 2;
     /** Seat 0 is solo play; seats 1 and 2 are the party players. */
@@ -52,6 +55,7 @@ export class Hype {
     private _seat = 0;
     /** Party, turn-based: only the player who is up may call their SHOWTIME. 0 = both (races). */
     private _turn = 0;
+    private _settling = false;
 
     constructor(private readonly _game: Game) {}
 
@@ -124,7 +128,7 @@ export class Hype {
     }
 
     public windowFor(c: Competitor | null): number {
-        return (this._s(c)?.showtime ?? 0) > 0 ? 1.4 : 1;
+        return ((this._s(c)?.showtime ?? 0) > 0 ? 1.4 : 1) * (this._game.wet ? Hype.SLICK : 1);
     }
 
     /** Running and swimming speed scale for the humans (the SHOWTIME ceiling). */
@@ -160,6 +164,7 @@ export class Hype {
         const s = this._seats[i];
         if (s.showtime > 0 && amount > 0) return; // burning: the stripe only goes down
         const before = s.value;
+        if (amount > 0 && this._game.wet && !this._settling) amount *= Hype.DOWNPOUR;
         s.value = Math.max(0, Math.min(Hype.MAX, s.value + amount));
         s.peak = Math.max(s.peak, s.value);
         if (Math.floor(s.value) > Math.floor(before)) s.flash = 0.5;
@@ -174,6 +179,13 @@ export class Hype {
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
         this._render();
+    }
+
+    /** Puts a stripe at exactly `bands` (practice reps hand back what they stirred up). */
+    public settle(bands: number, c: Competitor): void {
+        this._settling = true;
+        this.add(bands - this.valueFor(c), c);
+        this._settling = false;
     }
 
     /** Spends bands (the Director's Retake) from `c`'s stripe, or the stripe of whoever is up. */

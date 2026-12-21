@@ -9,6 +9,7 @@
 //   --size 960x540: another viewport (a width under 600 is emulated as a touch phone)
 //   --eval "<js>": run in the page once it has booted (window.__game is the game)
 //   --time day|dusk|night: the light the event is held in
+//   --rain: hold it in the rain (stadium events)
 //   --height 0.92: the player's height (the creator's slider runs 0.92-1.08), for short and tall checks
 //
 // Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
@@ -52,14 +53,14 @@ await page.evaluate(() => window.__game.audio.unlock());
 if (opt("eval", "")) await page.evaluate(opt("eval", ""));
 const height = Number(opt("height", "0"));
 const time = opt("time", "day");
-await page.evaluate(async ([ev, height, time]) => {
+await page.evaluate(async ([ev, height, time, rain]) => {
     const g = window.__game;
     g.__outcome = null;
     const me = g.playerCompetitor();
     if (height) me.appearance = { ...me.appearance, height };
     const field = [me, ...g.makeOpponents(7, 1234)];
-    g.runEvent(ev, field, undefined, time).then((o) => (g.__outcome = o ?? "none"));
-}, [event, height, time]);
+    g.runEvent(ev, field, undefined, time, rain).then((o) => (g.__outcome = o ?? "none"));
+}, [event, height, time, args.includes("--rain")]);
 
 for (let i = 0; i < 60 && !(await page.evaluate(() => !!window.__game._event)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
 if (opt("hype", "")) await page.evaluate((h) => window.__game.hype.add(h), Number(opt("hype", "0")));

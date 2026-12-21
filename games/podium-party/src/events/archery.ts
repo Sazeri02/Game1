@@ -294,7 +294,7 @@ export class Archery extends SportEvent {
         bow.bow.rotation.set(0, Math.PI, 0);
         bow.bow.setEnabled(true);
         // the wind wanders between arrows rather than jumping
-        const wind = { x: clamp(this._wind.x * 0.45 + (Math.random() - 0.5) * 5.5, -3.8, 3.8), y: (Math.random() - 0.5) * 2.5 };
+        const wind = { x: clamp(this._wind.x * 0.45 + (Math.random() - 0.5) * (this.game.wet ? 7 : 5.5), -3.8, 3.8), y: (Math.random() - 0.5) * 2.5 };
         this._wind = wind;
         this._setWind(wind);
         // the sight keeps its clicks from the last arrow; the bot dials the crosswind it reads

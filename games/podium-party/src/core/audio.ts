@@ -33,6 +33,7 @@ export class AudioSystem {
     private _noise!: AudioBuffer;
     private _audience?: Audience;
     private _crowdLevel = 0;
+    private _rain = 0;
     private _song: SongName | null = null;
     private _band: Band | null = null;
     private _bandTimer: number | null = null;
@@ -76,6 +77,7 @@ export class AudioSystem {
         this._audience = new Audience(ctx, this._crowdBus, this._noise);
         this._audience.venue(this._venue);
         this._audience.setNight(this._night);
+        this._audience.setRain(this._rain);
         this.setCrowd(this._crowdLevel);
         if (this._song || this._bandWant) this._score();
     }
@@ -308,6 +310,14 @@ export class AudioSystem {
     public setCrowd(level: number, ramp = 0.8): void {
         this._crowdLevel = level;
         this._audience?.set(level, ramp);
+    }
+
+    /** Rain on the track and the roof, 0..1. */
+    public setRain(level: number): void {
+        const rain = Math.round(level * 32) / 32;
+        if (rain === this._rain) return;
+        this._rain = rain;
+        this._audience?.setRain(rain);
     }
 
     public cheer(level = 1, dur = 2.5): void {
