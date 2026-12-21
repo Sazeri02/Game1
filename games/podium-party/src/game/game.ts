@@ -282,12 +282,19 @@ export class Game {
         this.replay.late();
         const print = this.renderer.print;
         if (print) {
-            // During live play, the lines to beat, clocks and targets must stay
-            // sharp at every distance. Reserve shallow focus for portrait shots.
-            print.focusDistance = this._event && !replaying ? 40 : Vector3.Distance(this.cam.position, this.cam.target);
+            const lens = print.lens;
+            if (lens) {
+                const live = !!this._event && !replaying;
+                const range = Vector3.Distance(this.cam.position, this.cam.target);
+                // During live play, the lines to beat, clocks and targets must stay sharp.
+                // Reserve a truly shallow focus for portrait shots; the stands only soften.
+                lens.focusDistance = live ? Math.max(range, 10.5) : range;
+                lens.backdrop = live ? (this._event!.info.id === "archery" ? 0 : 1.6) : 0.9;
+            }
             print.floodlights = this.mood.night;
             print.tick(realDt);
         }
+        if (this.venue === "stadium") this.stadium.turf.follow(this.cam.position, this.cam.target, dt);
         this.renderer.focus.copyFrom(this.cam.target);
         // the stands watch whatever the camera is watching
         (this.venue === "pool" && this.pool ? this.pool.crowd : this.stadium.crowd).lookAt(this.cam.target);
@@ -634,6 +641,7 @@ export class Game {
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.audio.applyVolumes();
         this.renderer.setPostProcessing(s.post);
+        if (this.renderer.print) this.mood.dress(this.renderer.print);
         this.renderer.shadows.getShadowMap()!.refreshRate = s.shadows ? 1 : 0;
         const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolution;
         this.renderer.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));

@@ -25,6 +25,47 @@ export interface SurfaceOval {
     chuteStartX: number;
 }
 
+/** The state of the ground, shared by every surface. */
+export const Ground = {
+    /** Rain on it: 0 dry .. 1 soaked. Wet ground prints darker and richer. */
+    wet: 0,
+};
+
+/**
+ * The colour of the turf at a point of the infield, shared by the ground and by the blades that
+ * grow out of it (world/turf.ts) so the two never part: mown bands that swap light and dark with
+ * the viewing direction, a fainter cross-cut, clumps and drier patches.
+ */
+export const TURF_GLSL = `
+float turfHash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float turfNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(turfHash(i), turfHash(i + vec2(1.0, 0.0)), u.x), mix(turfHash(i + vec2(0.0, 1.0)), turfHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float turfBand(float v, float width, float px) {
+    float t = abs(fract(v / width) - 0.5) * 2.0;
+    float e = clamp(px / width * 2.0, 0.012, 0.5);
+    return smoothstep(0.5 - e, 0.5 + e, t);
+}
+vec3 turfTint(vec2 w, vec2 view, float px, float wet) {
+    float band = turfBand(w.x, 11.0, px) * 2.0 - 1.0;
+    float cross = turfBand(w.y + 2.0, 14.6, px) * 2.0 - 1.0;
+    // blades lean away from the mower: the same band is pale from one end and deep from the other
+    float lean = band * (0.62 + 0.38 * view.x) * 0.5 + cross * 0.17;
+    vec3 col = mix(vec3(0.185, 0.47, 0.255), vec3(0.37, 0.68, 0.29), 0.5 + lean * 0.72);
+    float clump = turfNoise(w * 1.7) * 0.6 + turfNoise(w * 6.3 + 5.0) * 0.4 - 0.5;
+    float patchy = turfNoise(w * 0.13 + 3.0) - 0.5;
+    col *= 1.0 + clump * 0.17 + patchy * 0.12;
+    col = mix(col, col * vec3(1.22, 1.07, 0.72), smoothstep(0.08, 0.42, patchy) * 0.5);
+    return col * mix(vec3(1.0), vec3(0.72, 0.84, 0.86), wet);
+}`;
+
 export class SurfacePlugin extends MaterialPluginBase {
     constructor(
         material: Material,
@@ -63,10 +104,10 @@ export class SurfacePlugin extends MaterialPluginBase {
         const o = this._oval;
         if (o) {
             ubo.updateFloat4("surfOval", o.straight / 2, o.radius, o.laneWidth, o.lanes * o.laneWidth);
-            ubo.updateFloat4("surfOval2", o.chuteStartX, 0, 0, 0);
+            ubo.updateFloat4("surfOval2", o.chuteStartX, Ground.wet, 0, 0);
         } else {
             ubo.updateFloat4("surfOval", 1e5, 1e5, 1, 1);
-            ubo.updateFloat4("surfOval2", -1e5, 0, 0, 0);
+            ubo.updateFloat4("surfOval2", -1e5, Ground.wet, 0, 0);
         }
     }
 
@@ -86,6 +127,9 @@ export class SurfacePlugin extends MaterialPluginBase {
                     vec2 u = f * f * (3.0 - 2.0 * f);
                     return mix(mix(surfHash(i), surfHash(i + vec2(1.0, 0.0)), u.x), mix(surfHash(i + vec2(0.0, 1.0)), surfHash(i + vec2(1.0, 1.0)), u.x), u.y);
                 }
+                #ifdef SURF_GRASS
+                ${TURF_GLSL}
+                #endif
                 float surfPath(float lane) {
                     return pow(0.5 + 0.5 * cos(6.2832 * (lane - 0.5)), 6.0);
                 }
@@ -98,12 +142,12 @@ export class SurfacePlugin extends MaterialPluginBase {
                     #if defined(SURF_TRACK) || defined(SURF_RUBBER) || defined(SURF_PAINT)
                     // rubber crumb: grains, mottling, broad sun-bleached patches
                     float fine = 1.0 - smoothstep(0.004, 0.022, px);
-                    float g1 = (surfHash(floor(w * 70.0)) - 0.5) * fine;
+                    float g1 = (surfNoise(w * 95.0) * 0.55 + surfNoise(w.yx * 173.0 + 9.0) * 0.45 - 0.5) * fine;
                     float g2 = surfNoise(w * 9.0) - 0.5;
                     float g3 = surfNoise(w * 0.35 + 17.0) - 0.5;
                     #endif
                     #if defined(SURF_TRACK) || defined(SURF_RUBBER)
-                    float k = 1.0 + g1 * 0.17 + g2 * 0.07 + g3 * 0.07;
+                    float k = 1.0 + g1 * 0.34 + g2 * 0.05 + g3 * 0.08;
                     #endif
                     #ifdef SURF_TRACK
                     {
@@ -128,25 +172,20 @@ export class SurfacePlugin extends MaterialPluginBase {
                     #ifdef SURF_PAINT
                     {
                         // thin, scuffed paint: the red crumb shows through in specks
-                        float wear = smoothstep(0.55, 0.8, surfNoise(w * 3.0) * 0.6 + surfHash(floor(w * 70.0)) * 0.4 * fine + 0.1);
+                        float wear = smoothstep(0.55, 0.8, surfNoise(w * 3.0) * 0.6 + surfNoise(w * 95.0) * 0.4 * fine + 0.1);
                         baseColor.rgb *= 0.95 + g2 * 0.06;
                         baseColor.rgb = mix(baseColor.rgb, baseColor.rgb * vec3(0.92, 0.62, 0.55), wear * 0.45);
                     }
                     #endif
                     #ifdef SURF_GRASS
                     {
-                        // the mown stripes (7 m bands) swap light and dark with the view
                         vec2 vd = normalize(viewDirectionW.xz + vec2(1e-4, 0.0));
-                        float side = step(0.5, fract(w.x / 14.0)) * 2.0 - 1.0;
-                        float side2 = step(0.5, fract(w.y / 14.0)) * 2.0 - 1.0;
-                        float lean = side * vd.x * 0.085 + side2 * vd.y * 0.035;
-                        float clump = surfNoise(w * 2.2) - 0.5;
-                        float clump2 = surfNoise(w * 7.5 + 5.0) - 0.5;
-                        float patchy = surfNoise(w * 0.16 + 3.0) - 0.5;
-                        float blade = (surfHash(floor(w * 55.0)) - 0.5) * (1.0 - smoothstep(0.005, 0.025, px));
-                        baseColor.rgb *= 1.0 + lean + clump * 0.1 + clump2 * 0.06 * (1.0 - smoothstep(0.02, 0.08, px)) + patchy * 0.08 + blade * 0.16;
-                        // drier, straw-tinted patches
-                        baseColor.rgb = mix(baseColor.rgb, baseColor.rgb * vec3(1.1, 1.05, 0.78), smoothstep(0.12, 0.42, patchy) * 0.55);
+                        baseColor.rgb = turfTint(w, vd, px, surfOval2.y);
+                        // blade-level speckle, until it would shimmer: long dashes of light and dark
+                        float near = 1.0 - smoothstep(0.004, 0.03, px);
+                        float blade = turfHash(floor(w * vec2(46.0, 60.0))) - 0.5;
+                        float tuft = turfNoise(w * vec2(19.0, 27.0)) - 0.5;
+                        baseColor.rgb *= 1.0 + near * (blade * 0.2 + tuft * 0.3);
                     }
                     #endif
                 }

@@ -76,6 +76,8 @@ export const EVENTS_LAYOUT = {
     },
     javelin: { z: 4, lineX: -48, runwayStartX: -76, arcRadius: 8 },
     hammer: { x: -62, z: -14, cageRadius: 4.2, circleRadius: 1.0675 },
+    /** along the back straight, running +x into the box */
+    poleVault: { z: -TRACK.radius + 6.5, runwayStartX: -26, boxX: 14 },
     archery: { x: -40, z: -24, targetX: 30 },
     podium: { x: 32, z: TRACK.radius - 14 },
 };

@@ -7,6 +7,8 @@
 //   (real time; also prints the playhead, camera mode and playback rate)
 //   --hq: 1920x1080 with shadows and ink outlines (for README screenshots); default is fast/low
 //   --size 960x540: another viewport (a width under 600 is emulated as a touch phone)
+//   --eval "<js>": run in the page once it has booted (window.__game is the game)
+//   --time day|dusk|night: the light the event is held in
 //   --height 0.92: the player's height (the creator's slider runs 0.92-1.08), for short and tall checks
 //
 // Boots the game with ?manual=1 (deterministic stepping), starts the event with the player
@@ -47,15 +49,17 @@ await page.waitForFunction(() => window.__game && !document.getElementById("load
 console.log("booted");
 await page.evaluate(() => window.__game.audio.unlock());
 
+if (opt("eval", "")) await page.evaluate(opt("eval", ""));
 const height = Number(opt("height", "0"));
-await page.evaluate(async ([ev, height]) => {
+const time = opt("time", "day");
+await page.evaluate(async ([ev, height, time]) => {
     const g = window.__game;
     g.__outcome = null;
     const me = g.playerCompetitor();
     if (height) me.appearance = { ...me.appearance, height };
     const field = [me, ...g.makeOpponents(7, 1234)];
-    g.runEvent(ev, field).then((o) => (g.__outcome = o ?? "none"));
-}, [event, height]);
+    g.runEvent(ev, field, undefined, time).then((o) => (g.__outcome = o ?? "none"));
+}, [event, height, time]);
 
 for (let i = 0; i < 60 && !(await page.evaluate(() => !!window.__game._event)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
 if (opt("hype", "")) await page.evaluate((h) => window.__game.hype.add(h), Number(opt("hype", "0")));

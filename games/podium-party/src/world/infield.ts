@@ -19,7 +19,7 @@ export interface InfieldBuild {
 }
 
 const C = {
-    track: hex("#dd5038"),
+    track: hex("#c9563f"),
     line: hex(PALETTE.paper),
     mat: hex(PALETTE.cobalt),
     matTop: hex("#3d6ad0"),
@@ -225,6 +225,7 @@ export function buildInfield(scene: Scene): InfieldBuild {
     fm.zOffset = -2;
     const flatMesh = flat.build("infieldMarks", scene, fm);
     flatMesh.receiveShadows = true;
+    flatMesh.metadata = { floor: true };
     meshes.push(flatMesh);
     const pm = props.build("infieldProps", scene, toonMaterial(scene, "propVC", {}), { flat: true });
     pm.receiveShadows = true;

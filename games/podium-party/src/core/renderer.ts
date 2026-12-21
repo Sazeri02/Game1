@@ -5,10 +5,10 @@ import { SunShade } from "../engine/sunShade";
 
 /**
  * The afternoon sun: high enough to light the faces of the far stand and the infield, low
- * enough that the main stand's roof throws its shadow over the outside lanes.
+ * enough to rake across the straight, so runners chase it with their shadows trailing behind them.
  * Azimuth is measured from +Z (the main stand) toward +X, in degrees.
  */
-export const SUN = { azimuth: 38, elevation: 44 };
+export const SUN = { azimuth: 78, elevation: 39 };
 
 export function sunDirection(azDeg: number, elDeg: number): Vector3 {
     const az = (azDeg * Math.PI) / 180;

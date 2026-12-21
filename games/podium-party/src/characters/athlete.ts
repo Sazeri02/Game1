@@ -152,9 +152,12 @@ function getBlobMaterial(scene: Scene): StandardMaterial {
     const tex = new DynamicTexture("blobShadow", { width: 64, height: 64 }, scene, true);
     const c = tex.getContext() as unknown as CanvasRenderingContext2D;
     const g = c.createRadialGradient(32, 32, 4, 32, 32, 31);
-    g.addColorStop(0, "rgba(20,20,50,0.55)");
-    g.addColorStop(0.6, "rgba(20,20,50,0.3)");
-    g.addColorStop(1, "rgba(20,20,50,0)");
+    // dark right under the shoes, gone by the rim: where the stand's shade swallows the cast
+    // shadow this is all that keeps an athlete on the ground
+    g.addColorStop(0, "rgba(30,16,58,0.72)");
+    g.addColorStop(0.35, "rgba(30,16,58,0.5)");
+    g.addColorStop(0.7, "rgba(30,16,58,0.16)");
+    g.addColorStop(1, "rgba(30,16,58,0)");
     c.fillStyle = g;
     c.fillRect(0, 0, 64, 64);
     tex.hasAlpha = true;
@@ -326,7 +329,7 @@ export class Athlete {
             this._faceT[i] = neutral[k];
         });
         this.setExpression("neutral");
-        this._blob = CreateDisc(`${name}-blob`, { radius: 0.42, tessellation: 16 }, scene);
+        this._blob = CreateDisc(`${name}-blob`, { radius: 0.56, tessellation: 24 }, scene);
         this._blob.rotation.x = Math.PI / 2;
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
@@ -1076,12 +1079,16 @@ export class Athlete {
             return;
         }
         b.setEnabled(true);
-        // follow the hips (in world space), shrink & fade as the athlete leaves the ground
-        const hp = hips.getAbsolutePosition();
+        // follow the hips (in world space), shrink & fade as the athlete leaves the ground. The pose
+        // was set a moment ago: a cached matrix would leave the shadow a stride behind.
+        this.root.computeWorldMatrix(true);
+        if (hips.parent && hips.parent !== this.root) (hips.parent as TransformNode).computeWorldMatrix(true);
+        hips.computeWorldMatrix(true);
+        const hp = hips.absolutePosition;
         const air = Math.max(0, this.root.position.y - gy);
         const k = Math.max(0.35, 1 - air * 0.45);
-        b.position.set(hp.x, gy + 0.015, hp.z);
-        b.scaling.set(k, k, 1);
+        b.position.set(hp.x, gy + 0.024, hp.z);
+        b.scaling.set(k, k * 0.72, 1);
         b.visibility = k;
     }
 
