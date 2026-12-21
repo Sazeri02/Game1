@@ -504,7 +504,7 @@ server address. Audio checks and the development line-up use source modules and 
 | Command | Coverage |
 | --- | --- |
 | `node tools/controlscheck.mjs` | Player ownership of inputs and turns |
-| `node tools/partycheck.mjs` | Both players finish all eight events |
+| `node tools/partycheck.mjs` | Both players finish all nine events |
 | `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
 | `node tools/gamescheck.mjs` | Two-player Summer Games through the highlight reel, lighting cuts and final standings |
 | `node --import tsx tools/circuitcheck.mjs` | All 16 routes, marks, bonuses, rollover and one complete run through both venues with a quit and reload |

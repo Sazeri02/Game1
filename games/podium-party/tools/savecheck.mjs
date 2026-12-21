@@ -42,7 +42,7 @@ await adv(2);
 await press(/^Summer Games$/);
 await press(/Two-player party/);
 await press(/Begin the Games/);
-await page.evaluate(() => window.__game.championship.events.splice(0, 8, "sprint", "hurdles"));
+await page.evaluate(() => window.__game.championship.events.splice(0, Infinity, "sprint", "hurdles"));
 let s = await stored();
 check(s.games && s.games.results.length === 0 && s.games.party, "beginning the Games writes a checkpoint");
 // the sprint, played by the bot as player 1 (player 2 stays in the blocks)

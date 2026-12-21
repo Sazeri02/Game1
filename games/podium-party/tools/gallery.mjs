@@ -1,4 +1,4 @@
-// 1920x1080 broadcast gallery: Title, Menu, all eight events at a hero moment, a broadcast
+// 1920x1080 broadcast gallery: Title, Menu, all nine events at a hero moment, a broadcast
 // replay and the medal ceremony, captured from the real game with the test bot playing.
 //
 //   node tools/gallery.mjs [--out tools/out/gallery] [--only title,menu,sprint,...] [--low]
@@ -24,11 +24,11 @@ const want = (k) => !only.length || only.includes(k);
 const low = args.includes("--low");
 mkdirSync(out, { recursive: true });
 
-// The flag marshals (long jump, javelin, hammer) raise their flag after the Retake offer, and the
+// The flag marshals (long jump, javelin, hammer, pole vault) raise their flag after the Retake offer, and the
 // replay comes first, so no live camera holds them with it up. This check raises the white flag
 // and frames the marshal from the event's intro camera (offset from the marshal), to show they
 // face the field and the cameras with the cloth clear of the face.
-const MARSHAL_CAM = { longJump: [8.4, 3.2, 14.5], javelin: [-12.5, 4, 16.6], hammer: [-12.5, 4.5, 13.5] };
+const MARSHAL_CAM = { longJump: [8.4, 3.2, 14.5], javelin: [-12.5, 4, 16.6], hammer: [-12.5, 4.5, 13.5], poleVault: [5, 3, 13] };
 const marshalShot = ([id, off]) => {
     const g = window.__game;
     const m = g.scene.getTransformNodeByName(`marshal-${id}`).position;
@@ -48,6 +48,7 @@ const EVENTS = {
     javelin: [{ phase: "rival", off: 5.6, name: "pip" }, { phase: "run", off: 2.2, name: "run" }, { phase: "run", off: 2.85, name: "cross" }, { phase: "flight", off: 0.9, name: "flight" }, marshal("javelin", "stuck", 1.2)],
     hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release1", off: 0.1, name: "greed" }, { phase: "release2", off: 0.1, name: "greed2" }, { phase: "release3", off: 0, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }, marshal("hammer", "landed", 1.2)],
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
+    poleVault: [{ phase: "name", off: 1, name: "height" }, { phase: "ride", off: 1, name: "bend" }, { phase: "fly", off: 0.75, name: "bar" }, marshal("poleVault", "land", 1.6)],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
     archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
@@ -115,9 +116,10 @@ const probe = () =>
         const e = g._event;
         if (!e) return { phase: "none" };
         if (e.offering) return { phase: "retake" };
+        if (e.naming) return { phase: "name" };
         if (e._runners) return { phase: e._phase };
         if (e._state && e.constructor.name === "Swimming") return { phase: e._state };
-        const cands = [e._jump, e._throw, e._spin, e._dive, e._shot].filter((x) => x && typeof x === "object");
+        const cands = [e._jump, e._throw, e._spin, e._dive, e._shot, e._vault].filter((x) => x && typeof x === "object");
         const j = cands[0];
         if (!j) return { phase: "none" };
         const mine = j.c ? j.c.isPlayer : !!j.p1;

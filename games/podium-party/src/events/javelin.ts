@@ -418,11 +418,11 @@ export class Javelin extends FieldEvent {
             if (t.cross) {
                 const q = Math.min(4, t.crossSteps) / 4;
                 t.speed *= 1 + 0.07 * q - (t.crossFrom > CROSS.from ? 0.03 : 0);
-                g.hud.popup(q >= 0.75 ? `${t.crossSteps} CROSSOVERS!` : `${t.crossSteps} crossover${t.crossSteps === 1 ? "" : "s"}`, 50, 76, q >= 0.75 ? TONE.great : TONE.good);
+                g.hud.popup(q >= 0.75 ? `${t.crossSteps} CROSSOVERS!` : `${t.crossSteps} crossover${t.crossSteps === 1 ? "" : "s"}`, 50, 54, q >= 0.75 ? TONE.great : TONE.good);
                 if (q >= 0.75) this.credit(t.c, 0.4, "crossovers");
             } else {
                 t.speed *= 0.94;
-                g.hud.popup("No crossover", 50, 76, TONE.warn);
+                g.hud.popup("No crossover", 50, 54, TONE.warn);
             }
         }
         if (plant && !t.foul) {

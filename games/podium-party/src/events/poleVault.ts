@@ -703,7 +703,6 @@ export class PoleVault extends FieldEvent {
         v.s = 0;
         v.t = 0;
         g.audio.poleBend(RIDE * INVERT);
-        g.cam.shake(0.05, 0.25);
         if (v.c.isPlayer) g.setTimeScale(0.52);
         this._hang(v);
     }

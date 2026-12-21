@@ -5,16 +5,18 @@ import { AWARDS, TIERS, STAGES, VAULT_DAY, dailyEvents, dailyCard, circuitPoints
 import { gameURL, launch } from "./browser.mjs";
 
 const day = 20799; // archery, swimming, hurdles
-const routes = Array.from({ length: 16 }, (_, i) => dailyEvents(day + i));
+// the last block of sixteen before the pole vault joined, and the first of twenty with it
+const before = VAULT_DAY - 16;
+const routes = Array.from({ length: 16 }, (_, i) => dailyEvents(before + i));
 assert.equal(new Set(routes.map((route) => route.join())).size, 16);
-assert.deepEqual(dailyEvents(day + 16), routes[0]);
+assert.deepEqual(dailyEvents(before - 16), routes[0]);
 assert.equal(new Set(routes.flat()).size, 8);
 const later = Array.from({ length: 20 }, (_, i) => dailyEvents(VAULT_DAY + i));
 assert.equal(new Set(later.map((route) => route.join())).size, 20);
 assert.deepEqual(dailyEvents(VAULT_DAY + 20), later[0]);
 assert.equal(new Set(later.flat()).size, 9);
 for (const [i, route] of [...routes, ...later].entries()) {
-    const card = dailyCard(i < 16 ? day + i : VAULT_DAY + i - 16);
+    const card = dailyCard(before + i);
     for (const id of route) {
         const timed = ["swim", "hurdles", "sprint"].includes(id);
         const worse = timed ? 1 : -1;
@@ -46,6 +48,7 @@ assert.deepEqual(dailyCard(day, { ...card, legs: [null] }).legs, []);
 console.log("16 + 20 daily routes, scoring boundaries, misses, double, rollover and invalid saves passed");
 if (process.argv.includes("--rules-only")) process.exit(0);
 
+const today = dailyEvents(day);
 const browser = await launch();
 try {
     const page = await browser.newPage({ viewport: { width: 1024, height: 576 } });
@@ -90,7 +93,7 @@ try {
     await press("Sunset Circuit");
     const start = async (index) => {
         await press("Start event");
-        await page.waitForFunction((id) => window.__game._event?.info.id === id, routes[0][index]);
+        await page.waitForFunction((id) => window.__game._event?.info.id === id, today[index]);
         assert.equal(await page.evaluate(() => window.__game.mood.current), STAGES[index]);
         assert.ok(await page.evaluate(() => window.__game.hud.circuitGoal));
     };
@@ -110,7 +113,7 @@ try {
     await step(1);
     assert.equal((await stored()).circuit.legs.length, 0);
     console.log("Quick Play time saved, separate tournament preserved, quit refunded the double");
-    for (const [index, id] of routes[0].entries()) {
+    for (const [index, id] of today.entries()) {
         if (!index) {
             await press(/^Bronze/);
             await press("Double points");

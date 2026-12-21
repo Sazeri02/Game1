@@ -83,7 +83,7 @@ function programmeStrip(): HTMLElement {
         h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) =>
             h("span", { style: { color: EVENT_INFOS[id].color } }, pictogram(id))
         )),
-        h("span", {}, "8 Events")
+        h("span", {}, `${EVENT_ORDER.length} Events`)
     );
 }
 

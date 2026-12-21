@@ -1,5 +1,6 @@
-import { CreatePlane, Mesh, Quaternion, TransformNode, Vector3 } from "../engine/babylon";
+import { CreatePlane, DynamicTexture, Mesh, Quaternion, TransformNode, Vector3, type Scene } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
+import { PALETTE } from "../engine/look";
 import { hex } from "../world/geo";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
@@ -67,6 +68,84 @@ interface Shot {
     clock: number;
 }
 
+/**
+ * The painted backstop behind the boards. The print keeps to the edges: at the height of the faces
+ * there is one calm tone, so in the scope a target reads against that and not against the crowd.
+ */
+function buildBackstop(scene: Scene): Mesh {
+    const W = 2048, H = 692;
+    const wide = 16, high = 5.4;
+    const m = W / wide;
+    const tex = new DynamicTexture("backstopPrint", { width: W, height: H }, scene, true);
+    const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+    const y = (up: number) => H - up * m;
+    // the archers look at the back of the plane
+    c.translate(W, 0);
+    c.scale(-1, 1);
+    const tone = c.createLinearGradient(0, 0, 0, H);
+    tone.addColorStop(0, "#2b3f74");
+    tone.addColorStop(0.55, "#2f5a7c");
+    tone.addColorStop(1, "#2c6a78");
+    c.fillStyle = tone;
+    c.fillRect(0, 0, W, H);
+    // a low sun behind the middle butt, in rings a shade apart
+    for (const [r, alpha] of [[4.3, 0.09], [3.5, 0.1], [2.7, 0.1]]) {
+        c.fillStyle = `rgba(255, 214, 140, ${alpha})`;
+        c.beginPath();
+        c.arc(W / 2, y(0.9), r * m, 0, Math.PI * 2);
+        c.fill();
+    }
+    // two ridges of coast along the foot of the wall
+    for (const [base, swell, fill] of [[0.95, 0.42, "#25506d"], [0.55, 0.3, "#1d3c5c"]] as const) {
+        c.fillStyle = fill;
+        c.beginPath();
+        c.moveTo(0, H);
+        for (let x = 0; x <= W; x += 16) c.lineTo(x, y(base + swell * Math.sin(x / 190 + base * 9) + 0.12 * Math.sin(x / 61)));
+        c.lineTo(W, H);
+        c.fill();
+    }
+    // the five-band stripe comes up from one corner, runs along the top and dives into the other
+    c.lineCap = "butt";
+    PALETTE.stripe.forEach((tint, k) => {
+        const off = k * 0.19 * m;
+        c.strokeStyle = tint;
+        c.lineWidth = 0.2 * m;
+        c.beginPath();
+        c.moveTo(-20, y(2.2) + off);
+        c.bezierCurveTo(1.3 * m, y(2.2) + off, 1.1 * m, y(4.75) + off, 3.1 * m, y(4.75) + off);
+        c.lineTo(W - 3.1 * m, y(4.75) + off);
+        c.bezierCurveTo(W - 1.1 * m, y(4.75) + off, W - 1.3 * m, y(2.2) + off, W + 20, y(2.2) + off);
+        c.stroke();
+    });
+    // the numbers of the butts, each over its own board
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = `italic 900 ${1.15 * m}px "Barlow Condensed", sans-serif`;
+    for (let i = -1; i <= 1; i++) {
+        c.fillStyle = "#f6eedc";
+        c.globalAlpha = 0.82;
+        c.fillText(String(i + 2), W / 2 + i * 3.2 * m, y(3.05));
+        c.globalAlpha = 1;
+    }
+    c.font = `italic 900 ${0.86 * m}px "Barlow Condensed", sans-serif`;
+    c.fillStyle = PALETTE.butter;
+    for (const side of [-1, 1]) c.fillText("70 M", W / 2 + side * 6.65 * m, y(1.15));
+    // kick board
+    c.fillStyle = PALETTE.ink;
+    c.fillRect(0, y(0.24), W, 0.24 * m);
+    c.fillStyle = PALETTE.butter;
+    for (let x = 0; x < W; x += m * 0.5) c.fillRect(x, y(0.2), m * 0.25, 0.05 * m);
+    tex.update(true);
+    const back = CreatePlane("archeryBackstop", { width: wide, height: high }, scene);
+    back.position.set(AR.targetX + 2.6, high / 2, AR.z);
+    back.rotation.y = Math.PI / 2;
+    const mat = toonMaterial(scene, "backstop", { rim: 0, emissive: hex("#3a3a4c"), backFaceCulling: false });
+    mat.diffuseTexture = tex;
+    back.material = mat;
+    back.isPickable = false;
+    return back;
+}
+
 export class Archery extends SportEvent {
     private readonly _scores = new Map<string, number[]>();
     private readonly _targets: TransformNode[] = [];
@@ -120,14 +199,7 @@ export class Archery extends SportEvent {
             t.rotation.y = -Math.PI / 2;
             this._targets.push(t);
         }
-        // a plain backstop behind the boards: in the scope the face reads against one calm tone,
-        // not the crowd (the pennants stay in front of it)
-        const back = CreatePlane("archeryBackstop", { width: 16, height: 5.4 }, g.scene);
-        back.position.set(AR.targetX + 2.6, 2.7, AR.z);
-        back.rotation.y = Math.PI / 2;
-        back.material = toonMaterial(g.scene, "backstop", { color: hex("#5c7d77"), rim: 0, backFaceCulling: false });
-        back.isPickable = false;
-        this._targets.push(back);
+        this._targets.push(buildBackstop(g.scene));
         this._bow = buildBow(g.scene);
         // pennants on the target stands (in the scope) and down both sides of the range
         const spots: { x: number; z: number; h: number; scale?: number }[] = [-1, 0, 1].map((i) => ({ x: AR.targetX + 0.4, z: AR.z + i * 3.2 + 0.85, h: 2.75 }));

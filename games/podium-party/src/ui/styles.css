@@ -1569,7 +1569,9 @@ input[type="range"]::-moz-range-thumb {
         0 0 0.35em rgba(228, 71, 47, 0.9);
 }
 
+/* over the runner's head, not across it */
 .callout.cue.go {
+    top: 13%;
     font-size: clamp(48px, 7vw, 100px);
     box-shadow: 0.1em 0.1em 0 var(--teal);
     animation: go-in 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both;
@@ -4563,7 +4565,7 @@ input[type="range"]::-moz-range-thumb {
 .dive-count {
     position: absolute;
     left: 18px;
-    top: 100px;
+    top: 104px;
     display: flex;
     align-items: baseline;
     gap: 10px;
@@ -4687,7 +4689,7 @@ input[type="range"]::-moz-range-thumb {
 .ghost-chip {
     position: absolute;
     left: 18px;
-    top: 100px;
+    top: 104px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -4809,6 +4811,7 @@ input[type="range"]::-moz-range-thumb {
     .hud-hype .seg { width: 36px; height: 14px; }
     .hud-clock { font-size: 51px; }
     .hud .wind-chip { top: 118px; }
+    .hud .ghost-chip, .hud .dive-count { top: 122px; }
     .hud .wind-sight { top: 170px; }
     .hud .shot-clock { top: 212px; }
     .leaderboard { top: 112px; width: 320px; font-size: 19px; }
