@@ -906,7 +906,7 @@ table.ledger .hint {
     margin-top: 1px;
 }
 
-/* records: the holder sits beside the mark, so eight events fit a 720p window */
+/* records: the holder sits beside the mark, so nine events fit a 720p window */
 table.ledger.compact td {
     padding: 3px 10px;
 }

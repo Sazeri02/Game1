@@ -5,6 +5,7 @@ import { TrackRace } from "./trackRace";
 import { LongJump } from "./longJump";
 import { Javelin } from "./javelin";
 import { Hammer } from "./hammer";
+import { PoleVault } from "./poleVault";
 import { Swimming } from "./swimming";
 import { Archery } from "./archery";
 import { Diving } from "./diving";
@@ -22,6 +23,8 @@ export function createEvent(id: EventId, game: Game, field: Competitor[]): Sport
             return new Javelin(game, info, field);
         case "hammer":
             return new Hammer(game, info, field);
+        case "poleVault":
+            return new PoleVault(game, info, field);
         case "swim":
             return new Swimming(game, info, field);
         case "dive":

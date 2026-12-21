@@ -18,9 +18,14 @@ type Series = { events: EventId[]; points: Point[] };
 
 export function tourPoint(outcome: EventOutcome): Point {
     const info = EVENT_INFOS[outcome.eventId];
+    const rival = outcome.rows.find((r) => r.competitor.tourOpponent);
     const us = outcome.playerRow?.value ?? NaN;
-    const them = outcome.rows.find((r) => r.competitor.tourOpponent)?.value ?? NaN;
-    return isBetter(info, us, them) ? "You" : isBetter(info, them, us) ? "Rival" : "Draw";
+    const them = rival?.value ?? NaN;
+    if (isBetter(info, us, them)) return "You";
+    if (isBetter(info, them, us)) return "Rival";
+    // level marks: the vault still splits them on countback
+    const gap = isFinite(us) && isFinite(them) ? (outcome.playerRow?.rank ?? 0) - (rival?.rank ?? 0) : 0;
+    return gap < 0 ? "You" : gap > 0 ? "Rival" : "Draw";
 }
 
 function scoreOf(series: Series) {

@@ -385,6 +385,11 @@ export class AudioSystem {
         if (!this.ok) return;
         if (this._bandWant === "archery") this._foley.play("pulse", vol, at, vol > 0.18 ? 0.9 : 1.3, 0, this._ui);
         else if (this._bandWant === "longJump") this._foley.play("board", vol * 0.89, at);
+        else if (this._bandWant === "poleVault") {
+            // a foam bed: more cloth than thump
+            this._foley.play("turf", vol * 0.5, at, 0.74);
+            this._foley.play("cloth", vol * 0.4, at + 0.02, 0.6);
+        }
         else {
             this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
             if (this._bandWant === "hammer") {
@@ -431,6 +436,23 @@ export class AudioSystem {
         if (!this.ok) return;
         this._foley.play("string", 0.34, this.t, 1, -0.22);
         this._foley.play("flutter", 0.093, this.t + 0.061, 1.36, 0.58);
+    }
+
+    /** Fibreglass taking the load: a creak that climbs for as long as the pole goes on bending. */
+    public poleBend(seconds: number): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, 0.12);
+        this._foley.play("board", 0.34, this.t, 0.72, -0.1);
+        this._tone(74, seconds * 1.5, "triangle", 0.1, out, this.t, 151, 0.05);
+        this._tone(223, seconds * 1.35, "sine", 0.027, out, this.t + 0.05, 466, 0.08);
+    }
+
+    /** ...and giving it all back. */
+    public poleSpring(): void {
+        if (!this.ok) return;
+        this._foley.play("string", 0.2, this.t, 0.55, 0.2);
+        this._foley.play("flutter", 0.12, this.t + 0.03, 0.9, 0.4);
+        this._tone(168, 0.46, "triangle", 0.075, pan(this._ctx!, this._sfx, 0.2), this.t, 71, 0.006);
     }
 
     public thunk(): void {

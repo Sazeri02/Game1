@@ -116,6 +116,22 @@ export const DRILLS: Record<EventId, DrillSpec> = {
             cold: ["DIZZY", "Look at the horizon. It's the one that isn't moving."],
         },
     },
+    poleVault: {
+        mode: "tap",
+        title: "PLANT, INVERT, FLY",
+        coach: "Three taps. The pole does the rest, if you let it.",
+        reps: 6,
+        period: [1.2, 0.85],
+        centers: [0.5, 0.35, 0.7, 0.5, 0.35, 0.7],
+        half: 0.08,
+        keys: ["SPACE"],
+        prompt: "Tap SPACE as the marker crosses the gold",
+        verdict: {
+            tight: ["SPRING LOADED", "The pole and you have an understanding."],
+            ok: ["A BIT BENT", "The pole is meant to be. You, less so."],
+            cold: ["SNAPPED", "That was the practice pole. Don't touch the good one."],
+        },
+    },
     swim: {
         mode: "beat",
         title: "STROKE, STROKE, BREATHE",

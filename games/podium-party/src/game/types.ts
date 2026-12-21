@@ -3,7 +3,7 @@ import type { Nation } from "./nations";
 import type { Rival } from "./rivals";
 import { PALETTE } from "../engine/look";
 
-export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "swim" | "dive" | "archery";
+export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery";
 export type Difficulty = "easy" | "normal" | "hard" | "legend";
 
 export interface Competitor {
@@ -149,6 +149,22 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         record: 86.74,
         color: PALETTE.cobalt,
     },
+    poleVault: {
+        id: "poleVault",
+        name: "Pole Vault",
+        short: "Vault",
+        venue: "stadium",
+        tagline: "Name your height. Then go and get it.",
+        controls: [
+            { keys: ["←", "→"], text: "Set the bar, then tap on the beat down the runway" },
+            { keys: ["SPACE"], text: "Plant at the mark, tap again when the pole is bent double" },
+            { keys: ["SPACE"], text: "Once more as it snaps straight, and fly" },
+        ],
+        better: "high",
+        unit: "distance",
+        record: 6.3,
+        color: PALETTE.olive,
+    },
     swim: {
         id: "swim",
         name: "50m Freestyle",
@@ -198,4 +214,4 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
     },
 };
 
-export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "dive", "archery"];
+export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "poleVault", "dive", "archery"];

@@ -1,11 +1,16 @@
 import type { EventId } from "./types";
 
-/** Three different disciplines every UTC day. Every block of sixteen days
- * covers all 4 × 2 × 2 line-ups. The score depends on the player's mark alone. */
+/** The pole vault joins the rotation on this day; cards from before it keep the events they were played on. */
+export const VAULT_DAY = 20_809;
+
+/** Three different disciplines every UTC day. Every block of twenty days covers all 5 × 2 × 2
+ * line-ups (sixteen before the vault came in). The score depends on the player's mark alone. */
 export function dailyEvents(day: number): EventId[] {
-    const field = ["longJump", "hammer", "javelin", "archery"] as const;
-    const rotation = Math.floor(day / 4);
-    return [field[day % 4], (day + rotation) % 2 ? "dive" : "swim", (day + Math.floor(rotation / 2)) % 2 ? "sprint" : "hurdles"];
+    const field: EventId[] = ["longJump", "hammer", "javelin", "archery"];
+    if (day >= VAULT_DAY) field.push("poleVault");
+    const slot = day % field.length;
+    const rotation = Math.floor(day / field.length);
+    return [field[slot], (slot + rotation) % 2 ? "dive" : "swim", (slot + Math.floor(rotation / 2)) % 2 ? "sprint" : "hurdles"];
 }
 
 export const circuitDay = () => Math.floor(Date.now() / 86_400_000);
@@ -22,6 +27,7 @@ const GOALS: Record<EventId, [number, number, number]> = {
     longJump: [5.5, 7.25, 8.4],
     javelin: [50, 72, 88],
     hammer: [55, 74, 85],
+    poleVault: [5, 5.6, 6.1],
     swim: [29, 23, 21],
     dive: [120, 195, 245],
     archery: [32, 46, 55],

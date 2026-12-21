@@ -216,7 +216,7 @@ interface Marshal {
 }
 
 /**
- * Flag marshals at the long jump board, the javelin arc and the hammer cage. After every mark the
+ * Flag marshals at the long jump board, the javelin arc, the hammer cage and the vault. After every mark the
  * marshal for the event raises the white flag (a fair attempt) or the red (a foul), holds it,
  * then lowers it again. Only the marshal for the event on air is shown.
  */
@@ -290,6 +290,8 @@ export class Marshals {
             javelin: { x: L.javelin.lineX + 6.5, z: L.javelin.z - 4.6, yaw: -0.55 },
             // Leave room for the verdict camera between the official and the front cage pole.
             hammer: { x: L.hammer.x + 7.3, z: L.hammer.z - 5.3, yaw: -0.69 },
+            // between the runway and the bed, clear of the height board
+            poleVault: { x: L.poleVault.boxX - 4.6, z: L.poleVault.z - 4.3, yaw: 0.34 },
         };
         for (const [id, p] of Object.entries(spots)) {
             const root = new TransformNode(`marshal-${id}`, scene);

@@ -82,6 +82,8 @@ export class HighlightReel {
                     e.restoreKit();
                     e.athlete.setVisible(true);
                 }
+                // the vault's clip brings its own bar and pegs
+                g.stadium.vault.setVisible(clip.event !== "poleVault");
                 g.ui.fadeIn();
                 await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${EVENT_INFOS[clip.event].name}. ${clip.req.sub ?? ""}`.trim());
                 for (const prop of clip.clones) prop.setEnabled(false);
@@ -93,6 +95,7 @@ export class HighlightReel {
             g.hideAllAthletes();
             await g.ui.fadeOut();
             g.pool?.setRopes(true);
+            g.stadium.vault.reset();
             await g.setVenue("stadium");
             this.clear();
         }

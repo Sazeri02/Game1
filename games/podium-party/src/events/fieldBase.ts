@@ -50,6 +50,8 @@ export abstract class FieldEvent extends SportEvent {
     private readonly _retaken = new Set<string>();
     /** True while the retake offer is on screen (the test harness waits on it). */
     public offering = false;
+    /** The word on the board and the captions for an attempt that doesn't count. */
+    protected foulWord = "Foul";
     /** What decided the human's last attempt, in the marshal's words (e.g. "3 cm over the board"). Set by the event. */
     protected verdict = "";
     /**
@@ -125,8 +127,13 @@ export abstract class FieldEvent extends SportEvent {
             if (!isFinite(va) && !isFinite(vb)) return 0;
             if (!isFinite(va)) return 1;
             if (!isFinite(vb)) return -1;
-            return vb - va;
+            return vb - va || this.countback(a) - this.countback(b);
         });
+    }
+
+    /** Splits equal marks (lower ranks higher). Distances don't need one: a tie is a tie. */
+    protected countback(_c: Competitor): number {
+        return 0;
     }
 
     protected showBoard(): void {
@@ -154,7 +161,7 @@ export abstract class FieldEvent extends SportEvent {
         }
         const pip = this._pip;
         if (pip?.c === c && pip.tag) {
-            pip.tag.textContent = isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : "Foul";
+            pip.tag.textContent = isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : this.foulWord;
             pip.tag.classList.toggle("foul", !isFinite(v));
             pip.until = this.time + 2;
         }
@@ -514,7 +521,7 @@ export abstract class FieldEvent extends SportEvent {
                 g.cam.shot({ position: spot.add(new Vector3(2.6 * side, 1.5, 5.6)), target: spot.add(new Vector3(0.75 * side, 1.0, 0)), fov: 0.6 }, true);
             }
             g.hud.cutaway(this.flag(c), this.short(c), this.formatMark(v), note, why === "bust" ? TONE.bad : TONE.great);
-            cm.say(why === "bust" ? `${cm.name(c)} has fouled out of that one.` : `${cm.call(c)} goes top with ${this.formatMark(v)}!`, why === "bust" ? 2 : 3, 2.2);
+            cm.say(why === "bust" ? this.bustCall(cm.name(c)) : `${cm.call(c)} goes top with ${this.formatMark(v)}!`, why === "bust" ? 2 : 3, 2.2);
             await this.wait(2.3);
             if (cam) {
                 this.returnToBench(c);
@@ -546,7 +553,7 @@ export abstract class FieldEvent extends SportEvent {
         if (view) {
             g.stadium.marshals.flag(this.info.id, isFinite(v));
             g.cam.shot(view, true);
-            g.hud.stamp(isFinite(v) ? "White flag" : "Red flag", { tone: isFinite(v) ? TONE.paper : TONE.bad, sub: [isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : "Foul", this.verdict].filter(Boolean).join(" · "), ms: 1700 });
+            g.hud.stamp(isFinite(v) ? "White flag" : "Red flag", { tone: isFinite(v) ? TONE.paper : TONE.bad, sub: [isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : this.foulWord, this.verdict].filter(Boolean).join(" · "), ms: 1700 });
             await this.wait(1.5);
         }
         cm.say(cm.pick(party ? [`The director is offering Player ${party} a second take.`, `Player ${party}, two of your bands buys a retake. Worth it?`] : ["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
@@ -663,12 +670,21 @@ export abstract class FieldEvent extends SportEvent {
         this.game.hud.mark(this.formatMark(v), { unit: "m", name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
     }
 
+    /** The booth on a rival's attempt that didn't count, off camera and live. */
+    protected bustCall(name: string): string {
+        return `${name} has fouled out of that one.`;
+    }
+
+    protected foulCalls(name: string): string[] {
+        return [`No mark for ${name}.`, `A foul from ${name}. That'll hurt.`, `Red flag. ${name} has fouled.`];
+    }
+
     /** The commentator's call on a live attempt (before it is added to the board). */
     protected _callMark(c: Competitor, v: number): void {
         const cm = this.game.commentary;
         this.game.stadium.marshals.flag(this.info.id, isFinite(v));
         if (!isFinite(v)) {
-            cm.say(cm.pick([`No mark for ${cm.name(c)}.`, `A foul from ${cm.name(c)}. That'll hurt.`, `Red flag. ${cm.name(c)} has fouled.`]), 3);
+            cm.say(cm.pick(this.foulCalls(cm.name(c))), 3);
             return;
         }
         const lead = Math.max(-Infinity, ...this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)));
@@ -724,7 +740,7 @@ export abstract class FieldEvent extends SportEvent {
         this.finish(
             this.field.map((c) => {
                 const list = this.marks.get(c.id) ?? [];
-                return { competitor: c, value: this.best(c), note: list.map((v) => this.formatMark(v)).join("  ") };
+                return { competitor: c, value: this.best(c), note: list.map((v) => this.formatMark(v)).join("  "), tie: this.countback(c) };
             })
         );
     }

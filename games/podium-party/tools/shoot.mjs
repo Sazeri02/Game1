@@ -133,8 +133,9 @@ async function fieldMode() {
         const st = await page.evaluate(() => {
             const e = window.__game._event;
             // (hammer's _shot is its camera method, not an attempt)
-            const j = [e?._jump, e?._throw, e?._shot, e?._dive, e?._spin].find((x) => x && typeof x === "object");
+            const j = [e?._jump, e?._throw, e?._shot, e?._dive, e?._spin, e?._vault].find((x) => x && typeof x === "object");
             if (e?.offering) return { phase: "retake" };
+            if (e?.naming) return { phase: "name" };
             return j && (j.c?.isPlayer ?? j.p1) ? { phase: j.phase, speed: +(j.speed ?? 0).toFixed(2), x: +(j.x ?? 0).toFixed(1), mark: j.mark } : { phase: "none" };
         });
         if (st.phase !== cur) {

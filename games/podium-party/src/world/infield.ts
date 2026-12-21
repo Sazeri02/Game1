@@ -174,15 +174,11 @@ export function buildInfield(scene: Scene): InfieldBuild {
         props.box(boxX + 3.6, 0.5, z, 6.02, 0.12, 6.02, C.paper);
         props.box(boxX + 0.25, 0.2, z - 2.1, 0.9, 0.4, 1.8, C.mat);
         props.box(boxX + 0.25, 0.2, z + 2.1, 0.9, 0.4, 1.8, C.mat);
-        for (const sz of [-2.7, 2.7]) {
-            props.box(boxX + 1.1, 2.9, z + sz, 0.14, 5.8, 0.14, C.steel);
-            props.box(boxX + 1.1, 0.05, z + sz, 0.9, 0.1, 0.9, C.steel);
-        }
-        for (let i = 0; i < 10; i++) props.box(boxX + 1.1, 5.3, z - 2.43 + i * 0.54, 0.05, 0.05, 0.54, i % 2 ? C.paper : C.butter);
+        // (the uprights, the bar and the height board are the VaultStand's: they move)
         for (const side of [-1, 1]) {
             flat.box((x0 + boxX) / 2, 0.013, z + side * 0.58, boxX - x0, 0.006, 0.05, C.paper);
-            props.box(boxX + 1.1, 0.72, z + side * 2.7, 0.22, 1.35, 0.22, C.butter);
-            props.box(boxX + 1.1, 1.39, z + side * 2.7, 0.22, 0.13, 0.22, C.red);
+            props.box(boxX + 1.1, 0.72, z + side * 2.8, 0.26, 1.35, 0.26, C.butter);
+            props.box(boxX + 1.1, 1.39, z + side * 2.8, 0.26, 0.13, 0.26, C.red);
         }
         const cover = mixColor(C.mat, C.ink, 0.2);
         for (let i = 0; i < 5; i++) props.box(boxX + 1.2 + i * 1.2, 0.2, z + 3, 0.072, 0.39, 0.03, cover);

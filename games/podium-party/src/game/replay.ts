@@ -67,6 +67,8 @@ export interface ReplayRequest {
     tail?: number;
     /** Offer this replay to the end-of-Games highlight reel, with how replayable the moment was. */
     reel?: { event: EventId; score: number };
+    /** The event's own shots, asked every frame after the pose is set (null: the standard one for this mode). */
+    frame?: (mode: ReplayCam) => { position: Vector3; target: Vector3; fov: number } | null;
     /** The corner bug's text (default "Replay"). */
     bug?: string;
 }
@@ -462,12 +464,18 @@ export class Replay {
                 target = f.add(new Vector3(0, 1.0 + fy * 0.5, 0)).addInPlace(dir.scale(2.2));
                 fov = 0.5;
         }
+        const own = req.frame?.(mode);
+        if (own) {
+            pos = own.position;
+            target = own.target;
+            fov = own.fov;
+        }
         if (req.raise) {
             pos.y += req.raise;
             target.y += req.raise * 0.4;
         }
         // a flying prop or a falling diver is tracked rigidly; everything else is smoothed
-        const rigid = mode === "prop" || !!req.air;
+        const rigid = mode === "prop" || !!req.air || !!own;
         g.cam.stiffness = rigid ? 20 : 9;
         g.cam.targetStiffness = rigid ? 26 : 12;
         const cut = mode !== this._mode;

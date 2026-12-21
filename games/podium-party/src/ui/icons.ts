@@ -91,6 +91,16 @@ export const PICTOGRAMS: Record<EventId, string> = {
         line([[45, 60], [62, 72], [69, 90]]) +
         `<path d="M12 60A40 40 0 0 1 77 15" stroke-width="4" stroke-dasharray="1 9"/>`
     ),
+    // rocked back on a pole bent double, feet already looking for the bar
+    poleVault: svg(
+        `<path d="M91 94Q99 24 37 31" stroke-width="5"/>` +
+        line([[74, 9], [97, 9]], 6) +
+        head(16, 63) +
+        line([[30, 58], [52, 55]]) +
+        line([[31, 56], [39, 34]], 10) +
+        line([[52, 55], [59, 33], [55, 12]]) +
+        line([[52, 55], [71, 47], [73, 27]])
+    ),
     // Freestyle recovery with the elbow out of the water.
     swim: svg(
         head(22, 49) +

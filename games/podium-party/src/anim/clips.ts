@@ -925,6 +925,70 @@ export const CLIPS = {
         },
     },
 
+    /** Upper-body overlay on the run: the vaulter carries the pole at the right hip (the hands are held to it). */
+    vaultCarry: {
+        loop: true,
+        fn: (o, _t, p, _d) => {
+            const s = sin(p.phase * TAU);
+            torso(o, 0.03, -0.05, -0.02, -0.04, -0.34 + 0.05 * s, 0.34);
+            arm(o, "L", 1.0, -0.15, 1.35);
+            arm(o, "R", -0.35, 0.3, 1.3);
+        },
+    },
+
+    /**
+     * On the pole, from the take-off to the handstand on top of it. amount = progress: a long hang
+     * with the right knee driven up, the left leg sweeping through, both legs shot at the sky.
+     * The body's own rotation is the event's (it turns about the hips); this is only the shape.
+     */
+    vaultSwing: {
+        loop: true,
+        fn: (o, _t, p, _d) => {
+            const u = clamp01(p.amount);
+            const hang = 1 - smooth(seg(u, 0.14, 0.44));
+            const up = smooth(seg(u, 0.6, 0.93));
+            const pike = max(0, 1 - hang - up);
+            leg(o, "R", 1.34 * hang + 1.8 * pike + 0.05 * up, 1.5 * hang + 0.42 * pike + 0.05 * up, 0.25 + 0.3 * up, 0.03);
+            leg(o, "L", -0.72 * hang + 1.62 * pike + 0.02 * up, 0.16 * hang + 0.26 * pike + 0.04 * up, 0.55, 0.02);
+            hipsRest(o, 0, 0, 0, -0.06 * hang);
+            // chest thrown through under the arms, then curled into the rock back, then long
+            torso(o, -0.2 * hang + 0.36 * pike - 0.04 * up, -0.24 * hang + 0.24 * pike - 0.05 * up, 0.1 * hang - 0.1 * up, -0.16 * hang + 0.2 * pike - 0.12 * up);
+            for (const sd of SIDES) arm(o, sd, 2.95, 0.12, 0.1);
+        },
+    },
+
+    /** Over the bar: amount 0 = upside down at the top of the pole, 0.45 = folded over the bar, 1 = falling on the back. */
+    vaultOver: {
+        loop: true,
+        fn: (o, t, p, _d) => {
+            const v = clamp01(p.amount);
+            const fold = smooth(seg(v, 0.1, 0.42)) * (1 - smooth(seg(v, 0.52, 0.84)));
+            const fall = smooth(seg(v, 0.56, 0.98));
+            const flail = sin(t * 9) * 0.12 * fall;
+            leg(o, "R", 1.12 * fold + 0.72 * fall + flail, 0.12 + 0.62 * fall, 0.5 - 0.3 * fall, 0.03 + 0.14 * fall);
+            leg(o, "L", 1.04 * fold + 0.5 * fall - flail, 0.1 + 0.44 * fall, 0.5 - 0.3 * fall, 0.03 + 0.14 * fall);
+            hipsRest(o, 0, 0, 0, 0.1 * fold);
+            torso(o, 0.42 * fold + 0.1 * fall, 0.34 * fold + 0.08 * fall, -0.1 * fold + 0.12 * fall, -0.18 * fold + 0.16 * fall);
+            // the hands leave the pole, sweep down clear of the bar, and are thrown up as it is passed
+            const away = smooth(seg(v, 0.04, 0.36));
+            for (const sd of SIDES) arm(o, sd, 2.95 - 1.75 * away * (1 - fall) - 1.35 * fall, 0.14 + 0.2 * fold + 1.05 * fall + flail * sideSign(sd), 0.12 + 0.5 * fold + 0.2 * fall);
+        },
+    },
+
+    /** Flat out on the landing bed: the limbs bounce, then settle wide. */
+    matLand: {
+        loop: true,
+        fn: (o, t, _p, _d) => {
+            const b = Math.exp(-t * 3.2);
+            const wob = sin(t * 13) * b;
+            hipsRest(o, 0, 0, 0, 0.12 * b);
+            torso(o, 0.1 * b + 0.05, 0.1 * b, 0.1 + 0.1 * b, 0.12 * wob);
+            leg(o, "R", 0.18 + 0.85 * b + 0.12 * wob, 0.3 + 0.35 * b, 0.2, 0.16);
+            leg(o, "L", 0.12 + 0.7 * b - 0.12 * wob, 0.18 + 0.3 * b, 0.2, 0.18);
+            for (const sd of SIDES) arm(o, sd, 0.5 * b + 0.05, 1.45 - 0.2 * b + 0.08 * wob, 0.3 + 0.2 * b);
+        },
+    },
+
     /** Balance on the same two points throughout the set and loading phases. */
     platformStand: {
         loop: true,
