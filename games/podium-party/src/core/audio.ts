@@ -13,6 +13,9 @@ import { buildMaster, type MasterBus } from "./master";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
+/** See `comic`. */
+export type ComicNoise = "slideDown" | "slideUp" | "boing" | "splat" | "bonk" | "wobble" | "birds" | "clatter";
+
 /** Sounds that tell a player something. Each has a line on screen for whoever cannot hear it. */
 export type SoundCue = "gun" | "horn" | "whistle" | "marker" | "hush" | "drums" | "cheer" | "applause" | "groan" | "chant" | "rattle";
 
@@ -367,6 +370,72 @@ export class AudioSystem {
     public aww(): void {
         this.onCue?.("groan");
         if (this.ok) this._audience?.react("aww", 1.48, 0.8);
+    }
+
+    /** The noises that go with falling over: an effects cupboard of a slide whistle, a spring, and a wet sponge. */
+    public comic(kind: ComicNoise): void {
+        if (!this.ok) return;
+        const t = this.t;
+        const out = pan(this._ctx!, this._sfx, 0.1);
+        const bend = 0.95 + Math.random() * 0.1;
+        switch (kind) {
+            case "slideDown":
+                this._warble(1240 * bend, 250, 0.62, "sine", 0.12, 7, 26, out, t);
+                this._burst(0.55, 0.018, "bandpass", 2400, 700, out, t, 5);
+                break;
+            case "slideUp":
+                this._warble(330 * bend, 1560, 0.5, "sine", 0.115, 7, 24, out, t);
+                this._burst(0.45, 0.016, "bandpass", 800, 2900, out, t, 5);
+                break;
+            case "boing":
+                this._warble(128 * bend, 205, 0.66, "triangle", 0.2, 15, 62, out, t);
+                this._warble(384 * bend, 590, 0.42, "sine", 0.04, 15, 150, out, t);
+                break;
+            case "splat":
+                this._burst(0.15, 0.3, "lowpass", 1500, 170, out, t, 1.1);
+                this._tone(150 * bend, 0.12, "sine", 0.24, out, t, 52);
+                this._burst(0.12, 0.11, "bandpass", 620, 240, out, t + 0.07, 2.4);
+                break;
+            case "bonk":
+                this._foley.play("block", 0.6, t, 0.62 * bend, 0.1);
+                this._tone(560 * bend, 0.13, "triangle", 0.12, out, t, 330, 0.002);
+                break;
+            case "wobble":
+                this._warble(690 * bend, 940, 0.72, "sine", 0.075, 10, 120, out, t);
+                this._warble(1040 * bend, 1400, 0.6, "sine", 0.03, 10, 180, out, t);
+                break;
+            case "birds":
+                for (let i = 0; i < 5; i++) this._tone((2350 + (i % 2) * 520) * bend, 0.07, "sine", 0.045, out, t + i * 0.13, (3050 - (i % 2) * 700) * bend, 0.01);
+                break;
+            case "clatter":
+                this._foley.play("hurdle", 0.34, t, 0.9 * bend);
+                this._foley.play("hurdle", 0.2, t + 0.13, 1.16, 0.3);
+                this._foley.play("block", 0.24, t + 0.24, 0.8, -0.2);
+                break;
+        }
+    }
+
+    /** A gliding note with a vibrato that dies away: slide whistles, springs, wobble boards. */
+    private _warble(from: number, to: number, dur: number, type: OscillatorType, vol: number, rate: number, depth: number, out: AudioNode, t0: number): void {
+        const ctx = this._ctx!;
+        const o = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
+        const swing = ctx.createGain();
+        const g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(from, t0);
+        o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+        lfo.frequency.value = rate;
+        swing.gain.setValueAtTime(depth, t0);
+        swing.gain.linearRampToValueAtTime(depth * 0.15, t0 + dur);
+        lfo.connect(swing).connect(o.frequency);
+        o.connect(g);
+        g.connect(out);
+        this._env(g, t0, 0.012, vol, dur);
+        for (const n of [o, lfo]) {
+            n.start(t0);
+            n.stop(t0 + dur + 0.08);
+        }
     }
 
     /** What each seat has brought to wave about: a rattle, a horn, a cowbell and a kazoo. */

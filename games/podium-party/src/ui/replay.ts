@@ -12,6 +12,8 @@ export interface Chalk {
     cx: number;
     cy: number;
     ry: number;
+    /** Half its width, when the body is not standing up in it. */
+    rx?: number;
     /** Size of the overlay in CSS pixels. */
     w: number;
     h: number;
@@ -125,7 +127,7 @@ export class ReplayOverlay {
                 e = { g, ink, chalk, tag };
                 this._chalks.set(c.id, e);
             }
-            const rx = c.ry * 0.72;
+            const rx = c.rx ?? c.ry * 0.72;
             const d = loopPath(c.cx, c.cy, rx, c.ry, c.id * 1.7);
             const off = String(1 - c.draw * c.draw * (3 - 2 * c.draw));
             for (const p of [e.ink, e.chalk]) {

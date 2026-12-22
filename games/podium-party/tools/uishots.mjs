@@ -40,6 +40,12 @@ export const SCENES = {
         await g.step(0.2);
         await g.press(/^Honours$/);
     },
+    recordsBloopers: async (g) => {
+        await g.page.evaluate(() => { window.__game.save.data.bloopers = ["faceplant", "astride", "ostrich", "teeter", "towed", "sender", "dozed", "smack", "toes"]; });
+        await SCENES.records(g);
+        await g.step(0.2);
+        await g.press(/^Bloopers$/);
+    },
     recordsWorld: async (g) => {
         await g.page.evaluate(() => window.__platform.services.submit({ name: "best_sprint", lowest: true, time: true }, 9910));
         await SCENES.records(g);

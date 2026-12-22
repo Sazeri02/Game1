@@ -5,6 +5,7 @@ import { PALETTE } from "../engine/look";
 import { hex } from "../world/geo";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
+import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { h, lampDigits } from "../ui/ui";
@@ -34,6 +35,9 @@ const FACE_R = 0.61;
 /** Seconds to loose each arrow (the clock shows for the last ten); an arrow not shot scores a miss. */
 const SHOT_CLOCK = 40;
 const TARGET_Y = 1.3;
+/** Half the straw butt, and how far behind its face the painted wall is (m). */
+const BUTT = 0.65;
+const WALL = 2.62;
 
 function ringScore(r: number): number {
     if (r > FACE_R) return 0;
@@ -67,6 +71,10 @@ interface Shot {
     n: number;
     /** seconds since the archer stepped up: the shot clock */
     clock: number;
+    /** how this one is going wrong */
+    oops: BlooperId | null;
+    /** the height the arrow fell from, when it was dropped */
+    drop: number;
 }
 
 /**
@@ -379,7 +387,7 @@ export class Archery extends SportEvent {
         this._setWind(wind);
         // the sight keeps its clicks from the last arrow; the bot dials the crosswind it reads
         const sight = ctl.bot ? clamp(Math.round(wind.x * 2) / 2, -SIGHT_MAX, SIGHT_MAX) : (this._sight.get(c.id) ?? 0);
-        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3(), p1: this.isP1(c), c, beat: 0.2, lull: false, calm: 0, windage: sight, sightRaw: sight, showtime: false, n: ++this._shots, clock: 0 };
+        const shot: Shot = { phase: "ready", t: 0, hold: 0, draw: 0, aim: { x: 0, y: 0 }, wind, impact: { x: 0, y: 0 }, score: 0, arrow: null, from: new Vector3(), to: new Vector3(), p1: this.isP1(c), c, beat: 0.2, lull: false, calm: 0, windage: sight, sightRaw: sight, showtime: false, n: ++this._shots, clock: 0, oops: null, drop: 0 };
         this._shot = shot;
         this._windHud(wind);
         this._sightHud(shot.windage);
@@ -393,12 +401,43 @@ export class Archery extends SportEvent {
         this._portrait(a, 0);
         await this.until(() => shot.phase === "done");
         this._sight.set(c.id, shot.windage);
+        await this._mishapReplay(c, a);
         g.hud.standingsCompact(false);
         g.hud.hideLowerThird();
         g.hud.custom("aim", null);
         g.hud.custom("shotclock", null);
         this._ctl = null;
         return shot.score;
+    }
+
+    /** An arrow only gets a replay if something went wrong with it (and with a sofa waiting, once each). */
+    private readonly _seen = new Set<string>();
+    private async _mishapReplay(c: Competitor, a: Athlete): Promise<void> {
+        const g = this.game;
+        const id = this.blooped.get(c);
+        this.blooped.delete(c);
+        if (!id || (g.players > 2 && this._seen.has(c.id)) || !g.replay.hasTake) return g.replay.cancel();
+        this._seen.add(c.id);
+        g.hud.custom("wind", null);
+        g.hud.custom("sight", null);
+        await g.replay.play({
+            focus: a,
+            reel: { event: this.info.id, score: 2.6 },
+            title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}`,
+            sub: BLOOPERS[id].what,
+            from: this._oopsAt - 1.2,
+            to: this._oopsAt + 2.2,
+            dist: 6.5,
+            only: BLOOPERS[id].name.toUpperCase(),
+        });
+    }
+
+    /** Replay time of the last thing that went wrong. */
+    private _oopsAt = 0;
+    private _blooper(s: Shot, id: BlooperId, shot: Parameters<typeof this.mishap>[2] = {}): void {
+        s.oops = id;
+        this._oopsAt = this.game.replay.time;
+        this.mishap(id, s.c, shot);
     }
 
     /** The last ten seconds of the shot clock, by the scorebug. */
@@ -423,11 +462,30 @@ export class Archery extends SportEvent {
         g.hud.stamp("Time", { sub: "The clock ran out: that arrow scores a miss", tone: TONE.bad, ms: 1800 });
         g.audio.aww();
         if (this._archer) this._archer.anim.params.amount = 0;
-        // the arrow never left the string: put it back in the quiver
-        if (s.arrow) {
-            this._arrows.splice(this._arrows.indexOf(s.arrow), 1);
-            s.arrow.dispose();
-            s.arrow = null;
+        s.drop = s.arrow ? s.arrow.position.y : 0;
+    }
+
+    /** Start taping the archer. */
+    private _roll(s: Shot, a: Athlete): void {
+        const bow = this._bow!;
+        if (s.arrow) this.game.replay.begin([a], [bow.bow, bow.stringTop, bow.stringBottom, s.arrow]);
+    }
+
+    /** Out of time, and out of grip: the arrow comes off the string and lands, point first, on a foot. */
+    private _dropArrow(s: Shot, dt: number): void {
+        const a = this._archer;
+        const arrow = s.arrow;
+        if (!a || !arrow) return;
+        const T = 0.34;
+        const u = Math.min(1, s.t / T);
+        const toe = a.footBounds("L").max;
+        if (s.t < T) arrow.position.set(arrow.position.x + (toe.x - arrow.position.x) * Math.min(1, dt * 9), s.drop + (0.62 - s.drop) * u * u, arrow.position.z + (AR.z + 0.1 - arrow.position.z) * Math.min(1, dt * 9));
+        Quaternion.RotationYawPitchRollToRef(0, 0, -1.42 * u, arrow.rotationQuaternion!);
+        if (s.t >= T && s.t - dt < T) {
+            this.game.cam.shot({ position: new Vector3(AR.x + 0.7, 1.35, AR.z + 5), target: new Vector3(AR.x - 0.75, 1.35, AR.z), fov: 0.62 });
+            a.play("hopFoot", { fade: 0.08 });
+            a.setExpression("wince");
+            this._blooper(s, "toes", { cam: "close" });
         }
     }
 
@@ -500,6 +558,8 @@ export class Archery extends SportEvent {
         if (s.phase === "ready" || s.phase === "draw" || s.phase === "aim") {
             s.clock += dt;
             this._clockHud(s);
+            // whatever happens next, the cameras have it
+            if (s.phase === "ready" && s.clock > SHOT_CLOCK - 1.5 && s.clock - dt <= SHOT_CLOCK - 1.5) this._roll(s, a);
             if (s.clock >= SHOT_CLOCK && s.phase !== "aim") return this._timeOut(s);
         }
         // bow string follows the drawing hand
@@ -520,6 +580,7 @@ export class Archery extends SportEvent {
                 } else s.sightRaw = s.windage;
                 const holding = ctl.held || ctl.bot;
                 if (holding) {
+                    if (s.phase === "ready") this._roll(s, a);
                     s.phase = "draw";
                     s.draw = Math.min(1, s.draw + dt / 0.9);
                 } else s.draw = Math.max(0, s.draw - dt * 2);
@@ -580,13 +641,16 @@ export class Archery extends SportEvent {
                 const look = this._targetPos.add(new Vector3(0, s.aim.y + sw.y, -(s.aim.x + sw.x)));
                 const eye = a.position.add(new Vector3(0.05, 1.5, 0.38));
                 g.cam.shot({ position: eye, target: look, fov: 0.065 }, true);
-                a.anim.params.aux = 0.003 * Math.sin(this.time * 2);
+                // from the fifth second the arms have opinions
+                const tired = clamp((s.hold - 5) / 4, 0, 1);
+                a.anim.params.aux = 0.003 * Math.sin(this.time * 2) + 0.045 * tired * Math.sin(this.time * 41);
+                if (tired > 0.3 && a.expression !== "grit") a.setExpression("grit");
                 const beat = Math.exp(-p * 7) + (p > DUB ? Math.exp(-(p - DUB) * 14) * 0.57 : 0);
                 this._pulse.update(p, beat, s.calm, s.lull, iv);
                 a.effort = 0.61 + 0.2 * beat + 0.19 * clamp(s.hold / 7, 0, 1);
                 const release = ctl.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 : !ctl.held;
                 if (release) this._loose(s, a, sw);
-                else if (s.hold > 9 || s.clock >= SHOT_CLOCK) this._loose(s, a, sw);
+                else if (s.hold > 9 || s.clock >= SHOT_CLOCK) this._loose(s, a, sw, true);
                 break;
             }
             case "flight": {
@@ -604,7 +668,8 @@ export class Archery extends SportEvent {
                 // The broadcast swings out from the shoulder and tightens on the
                 // score. Trigger the slow-motion shot only once, even at 30 fps.
                 const sweep = Math.sin(Math.PI * u);
-                g.cam.shot({
+                if (s.oops === "overWall") g.cam.shot({ position: new Vector3(AR.targetX - 17, 2.1, AR.z + 5.5), target: new Vector3(AR.targetX + 1.5, 3.1 + 1.4 * u, AR.z), fov: 0.62 }, true);
+                else g.cam.shot({
                     position: p.add(new Vector3(-2.36 - 0.65 * u, 0.29 + 0.42 * sweep, 0.56 + 0.36 * u)),
                     target: p.add(new Vector3(2.6 * (1 - u), -0.07, 0)),
                     fov: 0.48 + 0.135 * sweep,
@@ -614,7 +679,12 @@ export class Archery extends SportEvent {
                 break;
             }
             case "hit": {
-                if (s.t > 2.4) s.phase = "done";
+                if (s.drop > 0) this._dropArrow(s, dt);
+                if (s.oops === "scenery" && s.arrow) {
+                    // hums in the paintwork
+                    Quaternion.RotationYawPitchRollToRef(0, 0, 0.16 * Math.sin(s.t * 46) * Math.exp(-s.t * 2.6), s.arrow.rotationQuaternion!);
+                }
+                if (s.t > (s.oops ? 2.8 : 2.4)) s.phase = "done";
                 break;
             }
         }
@@ -662,7 +732,7 @@ export class Archery extends SportEvent {
         }
     }
 
-    private _loose(s: Shot, a: Athlete, sw: { x: number; y: number }): void {
+    private _loose(s: Shot, a: Athlete, sw: { x: number; y: number }, spent = false): void {
         const g = this.game;
         // the nocked shaft, on the string at full draw: it leaves from there
         this._updateString(a);
@@ -683,9 +753,25 @@ export class Archery extends SportEvent {
         }
         s.impact.x = s.aim.x + sw.x + (s.wind.x - s.windage) * DRIFT + noise() * jitter;
         s.impact.y = s.aim.y + sw.y + s.wind.y * DRIFT + noise() * jitter;
+        const human = s.c.isPlayer && !this._ctl?.bot;
+        // let go the moment it was drawn, on the thump: the string finds the nose, and the arrow finds its own way
+        const snatched = human && !spent && s.hold < 0.34 && !s.lull;
+        if (snatched) {
+            s.impact.x += (chance() < 0.5 ? -1 : 1) * (0.14 + 0.1 * chance());
+            s.impact.y -= 0.12 + 0.1 * chance();
+        }
         s.from = s.arrow ? s.arrow.position.clone() : a.worldPos("gripL");
         if (s.arrow) this._loosed.push(s.arrow);
         s.to = this._targetPos.add(new Vector3(-0.12, s.impact.y, -s.impact.x));
+        if (spent && human) {
+            // the arms go, the bow goes up, and so does everything else
+            s.impact.y = 9;
+            s.to = this._targetPos.add(new Vector3(9, 7.2, -s.impact.x));
+        } else if (Math.max(Math.abs(s.impact.x), Math.abs(s.impact.y)) > BUTT) {
+            // past the straw: on to the wall behind it
+            const on = (s.to.x + WALL - s.from.x) / (s.to.x - s.from.x);
+            s.to = s.from.add(s.to.subtract(s.from).scale(on));
+        }
         a.anim.params.amount = 0.2;
         a.squash(0.06);
         a.effort = 0.15;
@@ -695,6 +781,14 @@ export class Archery extends SportEvent {
         g.hud.hidePrompt();
         g.hud.custom("aim", null);
         this._updateString(a);
+        if (spent && human) {
+            a.setExpression("shock");
+            this._blooper(s, "overWall", { cam: "lead", slow: 0.45 });
+        } else if (snatched) {
+            a.play("noseHold", { fade: 0.08 });
+            a.setExpression("wince", 2.6);
+            this._blooper(s, "twanged", { cam: "close", slow: 0.36 });
+        }
     }
 
     private _hit(s: Shot): void {
@@ -707,9 +801,18 @@ export class Archery extends SportEvent {
         const arrow = s.arrow!;
         this._loosed.length = 0;
         arrow.position.copyFrom(s.to.add(new Vector3(-0.65, 0, 0)));
-        g.audio.thunk();
         const tp = this._targetPos;
-        g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
+        const wide = s.score === 0 && !s.oops && s.to.x > tp.x + 1;
+        if (s.oops !== "overWall") g.audio.thunk();
+        else {
+            arrow.setEnabled(false);
+            g.audio.comic("bonk");
+        }
+        if (wide && s.c.isPlayer) this._blooper(s, "scenery", { cam: "lead" });
+        if (s.oops === "overWall") {
+            // nothing to see at the target: hold on the top of the wall
+        } else if (wide) g.cam.shot({ position: s.to.add(new Vector3(-4.4, 0.35, 1.9)), target: s.to.add(new Vector3(-0.3, -0.05, 0)), fov: 0.5 }, true);
+        else g.cam.shot({ position: tp.add(new Vector3(-3.2, 0.25, 1.1)), target: tp.add(new Vector3(0, s.impact.y * 0.5, -s.impact.x * 0.5)), fov: 0.42 }, true);
         // SHOWTIME widens the inner-ten ring
         const x = s.score > 0 && r < (FACE_R / 20) * (s.showtime ? Hype.INNER_TEN : 1);
         if (x) g.audio.bandHit();
@@ -722,7 +825,7 @@ export class Archery extends SportEvent {
         // the archer who is up: their own stripe (hype.use)
         g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         const cm = g.commentary;
-        cm.say(x ? cm.pick(["Dead centre!", "Right through the middle. An inner ten!"]) : s.score >= 10 ? cm.pick(["A ten!", "Perfect. Ten."]) : s.score >= 9 ? "A nine, nicely done." : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? `Only ${s.score} for that one.` : "Oh, it's missed the face altogether!", 2);
+        if (!s.oops) cm.say(x ? cm.pick(["Dead centre!", "Right through the middle. An inner ten!"]) : s.score >= 10 ? cm.pick(["A ten!", "Perfect. Ten."]) : s.score >= 9 ? "A nine, nicely done." : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? `Only ${s.score} for that one.` : "Oh, it's missed the face altogether!", 2);
         if (s.score === 0) {
             g.hud.stamp("Miss", { tone: TONE.bad, ms: 1500 });
             g.audio.aww();

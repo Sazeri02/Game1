@@ -1,3 +1,4 @@
+import type { BlooperId } from "./bloopers";
 import type { Appearance } from "../characters/appearance";
 import type { Nation } from "./nations";
 import type { Rival } from "./rivals";
@@ -46,6 +47,8 @@ export interface EventOutcome {
     stats: Record<string, number>;
     /** How many of the others' attempts each seat called correctly from the sofa, by seat number. */
     calls?: readonly number[];
+    /** The ways it went wrong that nobody here had seen before. */
+    bloopers?: readonly BlooperId[];
 }
 
 export interface EventInfo {

@@ -1,4 +1,5 @@
 import { ACHIEVEMENTS } from "../game/achievements";
+import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { honourMark } from "../game/honours";
 import { flagDataUrl, nationByCode, shortName } from "../game/nations";
@@ -16,7 +17,7 @@ import { h } from "./ui";
 import "./settings.css";
 import "./records.css";
 
-type Page = "marks" | "career" | "honours" | "world";
+type Page = "marks" | "career" | "honours" | "bloopers" | "world";
 type Which = "top" | "around" | "friends";
 
 /** Where the mark to beat came from, before anyone in the game had beaten it. */
@@ -32,9 +33,10 @@ export function records(game: Game, back: () => void): void {
         marks: () => [marks(game)],
         career: () => career(game),
         honours: () => [honours(game)],
+        bloopers: () => [bloopers(game)],
         world: () => world(game, () => body.isConnected && page === "world"),
     };
-    const { tabs, body, show } = tabbed<Page>([["marks", "Marks"], ["career", "Career"], ["honours", "Honours"], ...(platform.services ? ([["world", "World"]] as const) : [])], (to) => pages[(page = to)]());
+    const { tabs, body, show } = tabbed<Page>([["marks", "Marks"], ["career", "Career"], ["honours", "Honours"], ["bloopers", "Bloopers"], ...(platform.services ? ([["world", "World"]] as const) : [])], (to) => pages[(page = to)]());
     if (page === "world" && !platform.services) page = "marks";
     show(page);
     const el = h("div", { class: "programme settings records" }, pageTitle("Records"), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(back))));
@@ -115,6 +117,31 @@ function honours(game: Game): HTMLElement {
             ...ACHIEVEMENTS.map((a) =>
                 // each one takes the focus, so a pad can read down the whole board
                 h("li", { class: game.honours.has(a.id) ? "won" : "", "data-nav": true, tabindex: 0 }, honourMark(a), h("div", {}, h("strong", {}, a.name), h("span", {}, a.what), board[a.id] ? h("small", {}, date(board[a.id])) : null))
+            )
+        )
+    );
+}
+
+/** Everything that has gone wrong so far, and how much is still to come. */
+function bloopers(game: Game): HTMLElement {
+    const seen = new Set(game.save.data.bloopers);
+    return h(
+        "div",
+        { class: "honours bloopers" },
+        h("p", { class: "tally" }, h("b", {}, `${game.save.bloopers} of ${BLOOPER_IDS.length}`), " ways to go wrong, seen in person"),
+        ...EVENT_ORDER.filter((id) => BLOOPER_IDS.some((b) => BLOOPERS[b].event === id)).map((id) =>
+            h(
+                "section",
+                {},
+                h("h3", {}, h("span", { class: "ico", style: { background: EVENT_INFOS[id].color } }, pictogram(id, "picto")), EVENT_INFOS[id].name),
+                h(
+                    "ul",
+                    {},
+                    ...BLOOPER_IDS.filter((b) => BLOOPERS[b].event === id).map((b) => {
+                        const won = seen.has(b);
+                        return h("li", { class: won ? "won" : "", "data-nav": true, tabindex: 0 }, icon(ICONS.blooper), h("div", {}, h("strong", {}, won ? BLOOPERS[b].name : "Not yet"), h("span", {}, won ? BLOOPERS[b].what : "Somebody will manage it.")));
+                    })
+                )
             )
         )
     );

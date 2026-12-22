@@ -8,6 +8,7 @@ import { dailyCard, circuitDay, type CircuitSave } from "./circuitRules";
 import { colour, count, dict, flag, list, number, oneOf, rule, shape, text, whole, type Check } from "./saveRepair";
 import { BrowserStore, type Store } from "./store";
 import type { MoodName } from "../world/mood";
+import { isBlooper, type BlooperId } from "./bloopers";
 import { NOTES, UNLOCKS, type Note, type Unlock } from "./notes";
 
 export interface RecordEntry {
@@ -127,6 +128,8 @@ export interface SaveData {
     games: GamesCheckpoint | null;
     /** One-time hints already shown. */
     hints: string[];
+    /** Every way of going wrong seen so far (see game/bloopers). */
+    bloopers: string[];
     /** The honours board: when each achievement was won (achievements.ts). */
     honours: Record<string, number>;
     career: { events: number };
@@ -203,6 +206,7 @@ function defaults(): SaveData {
         duel: {},
         games: null,
         hints: [],
+        bloopers: [],
         honours: {},
         career: { events: 0 },
     };
@@ -318,6 +322,7 @@ const SOUND = shape<SaveData>({
     duel: dict<{ p1: number; p2: number }>(EVENTS, shape({ p1: count, p2: count }) as Check<any>) as Check<any>,
     games: CHECKPOINT,
     hints: list(text(40) as Check<any>, 100) as Check<any>,
+    bloopers: list(text(24) as Check<any>, 200) as Check<any>,
     honours: dict<number>(/^[A-Z0-9_]{2,40}$/, number(0) as Check<any>) as Check<any>,
     career: shape({ events: count }),
 });
@@ -389,6 +394,7 @@ function describe(bad: string[]): string[] {
         duel: "the party duel",
         games: "the Summer Games in progress",
         hints: "the hints",
+        bloopers: "the bloopers",
     };
     return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? "a detail")));
 }
@@ -550,6 +556,20 @@ export class Save {
         const info = EVENT_INFOS[id];
         if (!isBetter(info, value, this.record(id).value)) return false;
         this.data.records[id] = { value, name, nation, date: Date.now(), assist };
+        this.write();
+        return true;
+    }
+
+    // ---------------------------------------------------------------- bloopers
+    /** How many of the bloopers there are have been seen. */
+    public get bloopers(): number {
+        return this.data.bloopers.filter(isBlooper).length;
+    }
+
+    /** Somebody has gone wrong in this way. True the first time. */
+    public sawBlooper(id: BlooperId): boolean {
+        if (this.data.bloopers.includes(id)) return false;
+        this.data.bloopers.push(id);
         this.write();
         return true;
     }

@@ -3,12 +3,14 @@
  * that is up to 25 ms out, unlike the test bot, which reaches into the event itself. Runs in the page.
  * `window.__player.start(press)` sits it down: `press(button, down, at)` hears of every press, timed from
  * the start; `stop()` gets it up again. (`at` is never less than half a tick ahead.)
+ * `start(press, id)` has it get one thing wrong on purpose: the blooper of that name (src/game/bloopers.ts).
  */
 export function scriptedPlayer() {
     const TICK = 1 / 120;
     const g = window.__game;
     let from = 0;
     let press = null;
+    let wrong = null;
     let seed = 7;
     const rnd = () => (((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) & 0xffff) / 0xffff;
     /** a hand is this far out (seconds) */
@@ -164,22 +166,82 @@ export function scriptedPlayer() {
         },
     };
 
+    /**
+     * The ways to get it wrong. Each gets the event and the attempt, and returns true for as long as it has
+     * the keys; the rest of the time the good player above carries on.
+     */
+    const layout = window.__layout;
+    const runner = (e) => e._runners.find((x) => x.c.isPlayer);
+    const swimmer = (e) => e._swimmers.find((x) => x.c.isPlayer);
+    const racing = (e, r) => e._phase === "race" && r.started && !r.finished;
+    const hands = () => (hold("action", false), true);
+    const WRONG = {
+        faceplant: (e, r = runner(e)) => racing(e, r) && r.dist < 60 && !r.done.has("faceplant") && (run(r.stride), hold("action", true), true),
+        rolled: (e) => e._phase === "set" && !e._falseStarts && (hold("action", true), true),
+        splits: (e, r = runner(e)) => racing(e, r) && r.dist > 45 && !r.done.has("splits") && hands(),
+        dipSlide: (e, r = runner(e)) => racing(e, r) && (e._length - r.dist < 14.5 ? (once("early", () => tap("action")), true) : r.dist > 60 && (run(r.stride), true)),
+        shortcut: (e, r = runner(e)) => racing(e, r) && !r.done.has("shortcut") && (run(r.stride), hold("action", false), true),
+        wearing: (e, r = runner(e)) => racing(e, r) && !r.done.has("wearing") && (run(r.stride), hold("action", false), true),
+        astride: (e, r = runner(e)) => {
+            if (!racing(e, r) || r.done.has("astride")) return false;
+            const next = layout.hurdles.first + r.next * layout.hurdles.spacing;
+            run(r.stride);
+            if (!r.jumping && next - r.dist < 3.35) once(`far${r.next}`, () => tap("action"));
+            return true;
+        },
+        sandSlide: (e, j) => j.phase === "run" && (run(j.runup.stride), hold("action", false), true),
+        pogo: (e, j) => j.phase === "angle" && (hold("action", j.angle < 76), true),
+        flop: (e, j) => j.phase === "angle" && hands(),
+        satDown: (e, j) => j.phase === "air" && (hold("action", false), j.t / j.flightT > 0.3 && once("soon", () => tap("action")), true),
+        ostrich: (e, j) => j.phase === "air" && hands(),
+        teeter: (e, t) => t.phase === "run" && layout.javelin.lineX - t.x < 5 && (run(e._runup.stride), layout.javelin.lineX - t.x < 0.35 && once("late", () => hold("action", true)), true),
+        moonshot: (e, t) => (t.phase === "run" && layout.javelin.lineX - t.x < 5 ? (once("soon", () => hold("action", true)), true) : t.phase === "windup" && (hold("action", t.angle < 72), true)),
+        wormBurner: (e, t) => t.phase === "windup" && hands(),
+        caged: (e, s) => s.phase === "release" && (s.angle >= Math.PI / 2 + (s.turns + s.releaseLoops + 1) * Math.PI * 2 - Math.PI + 1.5 && once("wide", () => tap("action")), true),
+        towed: (e, s) => s.phase === "release",
+        dizzy: (e, s) => s.phase === "spin" && s.turns < 3,
+        tookBar: (e, v) => v.phase === "ride" && (v.s >= 0.415 && isNaN(v.invertAt) && once("invert", () => tap("action")), v.s >= 0.72 && once("soon", () => tap("action")), true),
+        sender: (e, v) => v.phase === "ride",
+        metMat: (e, v) => v.phase === "run" && (run(v.runup.stride), true),
+        earlyBird: (e) => e._state === "marks" && !swimmer(e).falseStarts && (once("early", () => tap("action", 0.6)), true),
+        dozed: (e, s = swimmer(e)) => e._state === "race" && s.phase === "block",
+        bonk: (e, s = swimmer(e)) => e._state === "race" && s.phase === "swim" && !s.turned && -s.x < 3.2 && hands(),
+        gasp: (e, s = swimmer(e)) => {
+            if (e._state !== "race" || s.phase !== "swim" || s.turned || s.o2 > 0.4 || -s.x < 3.2) return false;
+            const since = e.time - s.lastStroke;
+            if (beat?.at !== s.lastStroke) beat = { at: s.lastStroke, off: 0, said: false };
+            if (!beat.said && since >= 0.42) ((beat.said = true), tap(s.lastSide === "left" ? "right" : "left"));
+            return true;
+        },
+        walkedOff: (e, d) => d.phase === "spring" && (hold("action", true), true),
+        cannonball: (e, d) => d.phase === "air" && (hold("action", true), true),
+        smack: (e, d) => d.phase === "air" && (hold("action", d.t > 0.05 && d.flight.opening(d) < d.sheet.dive.halves * Math.PI - 1.35), true),
+        offSheet: (e, d) => d.phase === "air" && (hold("action", d.t > 0.05 && d.flight.opening(d) < (d.sheet.dive.halves - 1) * Math.PI + 0.02), true),
+        scenery: (e, s) => s.phase === "aim" && (hold("left", s.aim.x < 1.15), hold("action", s.aim.x < 1.1 || !s.lull), true),
+        overWall: (e, s) => s.phase === "aim" && (hold("action", true), true),
+        twanged: (e, s) => s.phase === "aim" && hands(),
+        toes: (e, s) => s.phase === "ready" && hands(),
+    };
+
     const act = () => {
         const e = g._event;
         if (!e) return;
+        // whoever got it wrong is made to watch
+        if (wrong && g.replay.playing) return hold("action", false);
         if (document.querySelector(".intro-card")) return nudge("action", 0.7);
         if (e.offering) return nudge("right", 0.6);
         if (e.naming || document.querySelector(".divesheet, .ds-dive")) return nudge("action", 0.8);
-        if (e._runners) return PLAY.race(e);
-        if (e._swimmers) return PLAY.swim(e);
+        if (e._runners) return wrong?.(e) || PLAY.race(e);
+        if (e._swimmers) return wrong?.(e) || PLAY.swim(e);
         const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump, hammer: e._spin, poleVault: e._vault, dive: e._dive, archery: e._shot }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];
         if (!t || t.phase === "done") return void hold("action", false);
         if (t.c ? !t.c.isPlayer : !t.p1) return nudge("action", 1.1);
-        PLAY[kind](e, t);
+        if (!wrong?.(e, t)) PLAY[kind](e, t);
     };
     window.__player = {
-        start(fn) {
+        start(fn, id) {
             press = fn;
+            wrong = id ? WRONG[id] : null;
             from = now();
             seed = 7;
             quiet = 0;

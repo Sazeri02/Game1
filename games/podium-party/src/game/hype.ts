@@ -195,7 +195,7 @@ export class Hype {
             const event = this._game.eventId;
             const hint = this._game.party
                 ? "The crowd liked that. Whoever fills all five bands can call SHOWTIME"
-                : worded({ keyboard: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", gamepad: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", touch: "The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME" });
+                : worded({ keyboard: "The crowd liked that. Five full bands, then {showtime}!", gamepad: "The crowd liked that. Five full bands, then {showtime}!", touch: "The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME" });
             this._game.fx.later(1.7, () => event === this._game.eventId && this._game.ui.toast(hint, 5200));
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);

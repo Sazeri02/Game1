@@ -4,6 +4,7 @@ import { Vector3, type Mesh } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import { GeoBuilder, hex } from "../world/geo";
 import type { Athlete } from "../characters/athlete";
+import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
@@ -57,7 +58,7 @@ interface Swimmer {
     lane: number;
     x: number;
     v: number;
-    phase: "block" | "dive" | "glide" | "swim" | "flip" | "stream" | "done";
+    phase: "block" | "dive" | "topple" | "glide" | "swim" | "bonk" | "flip" | "stream" | "done";
     t: number;
     reaction: number;
     falseStarts: number;
@@ -104,7 +105,7 @@ export class Swimming extends SportEvent {
     private _posT = 0;
     private _lastPlace = 0;
     /** Take times (seconds into the recorded race) of the moments the replay can be built around. */
-    private _gaspAt: number | null = null;
+    private _oops: { at: number; s: Swimmer; id: BlooperId } | null = null;
     private _touchAt: number | null = null;
     private _bulkhead: Mesh | null = null;
     /** The practice swimmer: while set, only they move (a rep of the turn and breakout). */
@@ -353,6 +354,8 @@ export class Swimming extends SportEvent {
         else g.hud.prompt(["action"], "Dive on the horn");
         g.hud.touch(["l", "r", "a"], "DIVE");
         this._state = "marks";
+        // the cameras are already running, for whoever goes in without the others
+        g.replay.begin(this._swimmers.map((s) => s.a));
         g.audio.setCrowd(0.1);
         const hold = 1.6 + chance() * 1.4;
         let early: Swimmer | null = null;
@@ -370,7 +373,9 @@ export class Swimming extends SportEvent {
         if (early) {
             const e = early as Swimmer;
             g.audio.whistle();
-            g.audio.aww();
+            g.hud.clearBanners();
+            g.hud.hidePrompt();
+            await this._goAlone(e);
             if (++e.falseStarts >= 2) {
                 g.hud.stamp("Disqualified", { tone: TONE.bad, sub: `${this._tag(e)}Second false start`, ms: 2200 });
                 e.phase = "done";
@@ -385,12 +390,13 @@ export class Swimming extends SportEvent {
                 }
             } else {
                 g.hud.stamp("False start", { tone: TONE.bad, sub: `${this._tag(e)}One more and you're out`, ms: 2000 });
-                await this.wait(2.2);
+                await this.wait(1.6);
                 return false;
             }
         }
         this._horn = this.time;
         this._state = "race";
+        this._oops = null;
         g.replay.begin(this._swimmers.map((s) => s.a));
         g.audio.horn();
         for (const h of this._humans) g.buzz("gun", h.c);
@@ -402,6 +408,46 @@ export class Swimming extends SportEvent {
         return true;
     }
 
+    /** In before the horn: a lovely dive, all alone, and a long swim back to the steps. */
+    private async _goAlone(s: Swimmer): Promise<void> {
+        const g = this.game;
+        const a = s.a;
+        const at = g.replay.time;
+        const x0 = POOL.startX - 0.45;
+        const z = poolLaneZ(s.lane);
+        const deep = -a.dims.legLength - 0.4;
+        a.groundY = null;
+        a.setExpression("determined");
+        g.audio.whoosh(1, 0.3);
+        const t0 = this.time;
+        const T = 0.75;
+        await this.until(() => {
+            const u = clamp((this.time - t0) / T, 0, 1);
+            a.position.set(x0 + 3.4 * u, 0.78 + (deep - 0.78) * u + Math.sin(u * Math.PI) * 0.8, z);
+            a.anim.params.amount = u;
+            return u >= 1;
+        });
+        const splash = (): void => {
+            g.fx.burst("splash", new Vector3(x0 + 3.4, 0.05, z), 90, 0.45, 1.3);
+            g.fx.rings(new Vector3(x0 + 3.4, 0, z), 1.6, 2, 1.2);
+            g.audio.splash(0.8);
+        };
+        splash();
+        g.audio.aww();
+        a.setVisible(false);
+        this.mishap("earlyBird", s.c, { cam: "tele", slow: 0.45, fx: splash });
+        g.cam.shot({ position: new Vector3(x0 + 7.6, 1.9, z + 4.4), target: new Vector3(x0 + 3.1, 0.2, z), fov: 0.6 });
+        await this.wait(0.8);
+        // up, a look left, a look right. Oh.
+        a.setVisible(true);
+        a.position.set(x0 + 4, POOL.waterY - a.dims.height * 0.7, z);
+        a.play("tread", { fade: 0 });
+        a.setExpression("shock", 1.4, "sad");
+        g.fx.burst("spray", new Vector3(x0 + 4, 0.05, z), 14, 0.2, 0.8);
+        await this.wait(1.7);
+        await g.replay.play({ focus: a, title: "False start", sub: BLOOPERS.earlyBird.what, from: at - 0.8, to: at + 2.6, frame: () => this._oopsShot(a.root.position), only: BLOOPERS.earlyBird.name.toUpperCase() });
+    }
+
     /**
      * The director's replay of your swim: the last stretch into the wall, or, if you ran out of
      * air on the way, the gasp that cost you the race.
@@ -410,7 +456,8 @@ export class Swimming extends SportEvent {
         const g = this.game;
         // a party replays the head-to-head: the camera stays with whoever touched first
         const done = this._swimmers.filter((s) => s.c.isPlayer && isFinite(s.time)).sort((a, b) => a.time - b.time);
-        const mine = g.party ? done[0] : done.find((s) => this.isP1(s.c));
+        const oops = this._oops;
+        const mine = oops && isFinite(oops.s.time) ? oops.s : g.party ? done[0] : done.find((s) => this.isP1(s.c));
         if (!mine || !g.replay.hasTake || this._touchAt === null) {
             g.replay.cancel();
             return;
@@ -419,8 +466,8 @@ export class Swimming extends SportEvent {
         const place = this._finishOrder.indexOf(mine);
         const ahead = this._finishOrder[place === 0 ? 1 : 0];
         const margin = ahead ? Math.abs(ahead.time - mine.time) : 0;
-        const other = g.party ? done[1] : undefined;
-        const gasp = !other && this._gaspAt !== null && this._touchAt - this._gaspAt < 15;
+        const bad = oops && mine === oops.s && this._touchAt - oops.at < 22 ? oops : null;
+        const other = g.party && !bad ? done[1] : undefined;
         const close = margin < 0.1;
         const w = mine.c.playerIndex ?? 1;
         const l = other?.c.playerIndex;
@@ -430,8 +477,8 @@ export class Swimming extends SportEvent {
             ? gap
                 ? [`Player ${w} touches ${gap} clear of Player ${l}.`, `Lane against lane. Here's where Player ${w} pulled away.`, `Two lengths, ${number(g.players)} players, and Player ${w} owns the wall.`]
                 : [`Player ${w} touches with half the pool to spare. Player ${l} is still out there.`, `Player ${w} owns the wall. Player ${l} owns a very relaxed paddle.`, `Not so much a race as a demonstration. Player ${w}, everybody.`]
-            : gasp
-            ? ["Out of air, and the pool knows it. Watch the shoulders go.", "That is the moment the lungs filed a complaint.", "Never breathe late. Here is why."]
+            : bad
+            ? [BLOOPERS[bad.id].what]
             : place === 0
               ? close
                   ? [`By ${margin.toFixed(2)} seconds. That is a fingernail.`, "Touch it and pray. They did both.", "Look at that finish. Nobody breathes in the last five metres."]
@@ -444,16 +491,18 @@ export class Swimming extends SportEvent {
         const touch = this._touchAt;
         await g.replay.play({
             focus: mine.a,
-            reel: { event: this.info.id, score: 1 + (gasp ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
+            reel: { event: this.info.id, score: 1 + (bad ? 2.6 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
             title: `50m freestyle · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
             air: true,
-            raise: 5,
+            raise: bad ? 0 : 5,
+            ...(bad ? { frame: () => this._oopsShot(bad.s.a.root.position) } : {}),
             chalkMid: 0.45,
             chalkScale: 0.55,
-            from: gasp ? this._gaspAt! - 2.2 : touch - 6.5,
-            to: touch + 1.6,
+            only: bad ? BLOOPERS[bad.id].name.toUpperCase() : undefined,
+            from: bad ? bad.at - 2 : touch - 6.5,
+            to: bad ? bad.at + 3.2 : touch + 1.6,
         });
     }
 
@@ -473,6 +522,12 @@ export class Swimming extends SportEvent {
         });
     }
 
+    /** Close to, and looking down past the lane ropes: a swimmer in trouble is mostly under water. */
+    private _oopsShot(at: Vector3): { position: Vector3; target: Vector3; fov: number } {
+        const y = Math.max(POOL.waterY - 0.3, at.y);
+        return { position: new Vector3(at.x + 2.1, y + 2.7, at.z + 4.2), target: new Vector3(at.x + 0.3, y + 0.45, at.z), fov: 0.62 };
+    }
+
     private _shot(): { position: Vector3; target: Vector3; fov: number } {
         const out = this._drill ? [this._drill] : this._humans.filter((h) => h.phase !== "done");
         // whoever is left behind by more than half a length waits for the others to be home
@@ -486,6 +541,9 @@ export class Swimming extends SportEvent {
         const pair = live.length > 1;
         // four abreast take up more of the picture than two
         const wide = pair ? Math.max(0, Math.max(...lanes) - Math.min(...lanes) - POOL.laneWidth) : 0;
+        // whoever has the pool's attention, for the wrong reason
+        const alone = !pair && live[0];
+        if (alone && alone.phase === "topple") return { position: new Vector3(POOL.startX + 4.6, 1.9, z + 3.4), target: new Vector3(POOL.startX + 0.5, 0.75, z), fov: 0.66 };
         if (f.phase === "block" || f.phase === "dive") {
             return { position: new Vector3(f.x + 3, 1.66 + (pair ? 1.15 : 0) + wide * 0.3, z + 5 + wide * 0.8), target: new Vector3(f.x + 1.32, 0.58, z), fov: 0.75 };
         }
@@ -617,11 +675,59 @@ export class Swimming extends SportEvent {
                         else g.hud.hidePrompt();
                     }
                 } else if (isP && raceT > 4) {
-                    // fell asleep on the block: push off automatically
+                    // fell asleep on the block: in they go, like a plank
                     s.reaction = raceT;
-                    s.phase = "dive";
+                    s.phase = this.practicing ? "dive" : "topple";
                     s.t = 0;
+                    if (s.phase === "topple") {
+                        a.play("idle", { fade: 0.15 });
+                        a.setExpression("neutral");
+                        this._blooper(s, "dozed", { cam: "tele", slow: 0.5, hold: 2 });
+                        if (g.party) g.hud.hideSeatPrompt(s.c.playerIndex ?? 1);
+                        else g.hud.hidePrompt();
+                    }
                 }
+                break;
+            }
+            case "topple": {
+                // straight as a board, about the toes
+                a.groundY = null;
+                const u = clamp(s.t / 1.05, 0, 1);
+                a.tumble = 1.62 * u * u * u;
+                const slip = clamp((u - 0.72) / 0.28, 0, 1);
+                a.position.x = POOL.startX - 0.2 + 0.5 * slip;
+                a.position.y = 0.78 - 0.9 * slip * slip;
+                if (u < 1) break;
+                s.x = POOL.startX + 1.5;
+                s.phase = "glide";
+                s.t = 0.3;
+                s.v = 2.4;
+                a.tumble = 0;
+                a.play("dive", { fade: 0.12 });
+                a.anim.params.amount = 1;
+                a.setExpression("shock", 1, "grit");
+                g.fx.burst("splash", new Vector3(POOL.startX + 1, 0.05, poolLaneZ(s.lane)), 120, 0.55, 1.4);
+                g.fx.rings(new Vector3(POOL.startX + 1, 0, poolLaneZ(s.lane)), 1.9, 3, 1.3);
+                g.buzz("splash", s.c, 1.4);
+                g.audio.splash(1);
+                g.audio.comic("splat");
+                g.audio.submerge(true, s.c.playerIndex);
+                if (g.party) g.hud.seatPrompt(s.c.playerIndex ?? 1, ["left", "right"], "Stroke with the ring, {action} to breathe");
+                else g.hud.prompt(["left", "right"], "Stroke in time with the ring, {action} to breathe");
+                g.hud.touch(["l", "r", "a"], "BREATHE");
+                break;
+            }
+            case "bonk": {
+                // backs off the wall a little, upright, seeing stars; then the slow turn
+                const back = TURN_X - 0.62 - s.x;
+                s.x += back * (1 - Math.exp(-dt * 14));
+                a.position.set(worldX(s.x), surfaceY + 0.2, poolLaneZ(s.lane));
+                this._drainAir(s, dt);
+                if (Math.floor(s.t * 7) !== Math.floor((s.t - dt) * 7)) g.fx.burst("sparkle", a.position.add(new Vector3(0, a.dims.height * 0.98, 0)), 3, 0.3, 0.5);
+                if (s.t < 0.9) break;
+                a.play("swim", { fade: 0.1 });
+                a.setExpression("grit");
+                this._flip(s, 0.08, true);
                 break;
             }
             case "dive": {
@@ -691,7 +797,18 @@ export class Swimming extends SportEvent {
                     const dw = TURN_X - s.x;
                     // rivals flip on their own judgement (skill sets how close they get it)
                     if (!isP && dw <= FLIP_AT + (1 - s.c.skill) * 0.35) this._flip(s, clamp(0.5 + 0.45 * s.c.skill + noise() * 0.08, 0.2, 1));
-                    else if (dw <= 0.35) this._flip(s, 0.08, true);
+                    else if (isP && !this.practicing && dw <= 0.6) {
+                        s.phase = "bonk";
+                        s.t = 0;
+                        g.hud.hideRing(this._slot(s).key);
+                        a.play("bonked", { fade: 0.06 });
+                        a.setExpression("shock", 0.9, "grit");
+                        a.squash(-0.3);
+                        g.buzz("crash", s.c);
+                        g.audio.aww();
+                        g.fx.burst("splash", new Vector3(TURN_X - 0.2, 0.05, poolLaneZ(s.lane)), 26, 0.25, 0.8);
+                        this._blooper(s, "bonk", { cam: "tele", slow: 0.4, hold: 1.8 });
+                    } else if (dw <= 0.35) this._flip(s, 0.08, true);
                     if (s.phase !== "swim") break;
                 }
                 a.position.x = worldX(s.x);
@@ -796,6 +913,15 @@ export class Swimming extends SportEvent {
                 break;
             }
         }
+    }
+
+    /** A swimmer's blooper: noted for the replay after the race. */
+    private _blooper(s: Swimmer, id: BlooperId, shot: Parameters<typeof this.mishap>[2] = {}): void {
+        this.mishap(id, s.c, shot);
+        if (!s.c.isPlayer || this.practicing) return;
+        this._oops = { at: this.game.replay.time, s, id };
+        this.game.hud.popup(`${this._tag(s)}${BLOOPERS[id].name}!`, this._slot(s).x, 52, TONE.bad);
+        this.game.hype.add(-0.4, s.c);
     }
 
     private _reach(a: Athlete): number {
@@ -971,12 +1097,9 @@ export class Swimming extends SportEvent {
             s.surge = false;
             if (!s.gasped && s.c.isPlayer) {
                 s.gasped = true;
-                g.hype.add(-0.4, s.c);
-                if (this.isP1(s.c)) {
-                    this.bump("outOfAir");
-                    this._gaspAt = g.replay.time;
-                    g.replay.mark("OUT OF AIR", { cam: "tele", slow: 0.45, hold: 1.2, core: 0.8 });
-                }
+                if (this.isP1(s.c)) this.bump("outOfAir");
+                a.setExpression("gasp");
+                this._blooper(s, "gasp", { cam: "tele", slow: 0.45, hold: 1.4 });
             }
             if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2)) g.hud.popup(`${this._tag(s)}NEED AIR!`, slot.x, 52, TONE.bad);
         }

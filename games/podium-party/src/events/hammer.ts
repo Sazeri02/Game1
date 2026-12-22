@@ -6,6 +6,8 @@ import { Streamer } from "../core/fx";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
+import type { BlooperId } from "../game/bloopers";
+import type { ReplayRequest } from "../game/replay";
 import type { Competitor } from "../game/types";
 import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
@@ -36,6 +38,8 @@ const RELEASE_K = 0.975;
 /** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
 const BOT_GREED = __PP_DEBUG__ ? clamp(Math.floor(Number(query("greed")) || 0), 0, GREED_MAX) : 0;
 const TIME_SQUEEZE = 2.0;
+/** How long somebody who will not let go is taken along for (s). */
+const TOW = 0.95;
 /** The release beam painted on the grass: length (m) and half-width (rad). */
 const CONE_LEN = 30;
 const CONE_HALF = 0.07;
@@ -125,6 +129,12 @@ interface Spin {
     perfects: number;
     /** extra turns the player gambled on after the fourth (each narrows the window, each pays speed and hype) */
     extra: number;
+    /** turns missed or mistimed badly; how it went wrong, and for how long it has been (s) */
+    fluffs: number;
+    oops: BlooperId | null;
+    oopsT: number;
+    /** where the hips are when the hands give up */
+    drop: Vector3;
     /** release-phase loop on which the last greed turn was taken (one per loop) */
     greedLoop: number;
 }
@@ -141,7 +151,7 @@ export class Hammer extends FieldEvent {
     private readonly _ball: Mesh;
     private readonly _wire: Mesh;
     private readonly _handle: Mesh;
-    protected override replayExtra = { base: "lead" as const };
+    protected override replayExtra: Partial<ReplayRequest> = { base: "lead" };
     protected override replayLines = {
         ok: ["Round and round, all of it in the hips. Watch the release.", "Here's the spin again, from the cheap seats.", "Let go at exactly the right moment, and the hammer does the rest.", "The wire never lies. Another look."],
         foul: ["Into the net, or near enough. Again, slower.", "The hammer went where the hammer wanted.", "Let's see where that left the cage.", "Officials, look away. Replay, look closer."],
@@ -241,8 +251,13 @@ export class Hammer extends FieldEvent {
             perfects: 0,
             extra: 0,
             greedLoop: -1,
+            fluffs: 0,
+            oops: null,
+            oopsT: 0,
+            drop: new Vector3(),
         };
         this._spin = s;
+        this.replayExtra = { base: "lead" };
         this._placeHammer(s);
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
         g.cam.follow(() => this._shot(s), true, 3, 5);
@@ -272,6 +287,10 @@ export class Hammer extends FieldEvent {
     }
 
     private _shot(s: Spin): { position: Vector3; target: Vector3; fov: number } {
+        if (s.oops && (s.phase === "flight" || s.phase === "landed")) {
+            const a = s.a.position;
+            if (s.oops !== "dizzy" || (s.phase === "landed" && s.t > 1.1)) return this._oopsShot(s.oops, a);
+        }
         if (s.phase === "flight" || s.phase === "landed") {
             const p = s.pos;
             if (s.phase === "landed") return { position: new Vector3(p.x - 4, 2, p.z + 5), target: new Vector3(p.x, 0.3, p.z), fov: 0.7 };
@@ -279,6 +298,13 @@ export class Hammer extends FieldEvent {
             return fieldTracking(p, s.vel.y);
         }
         return this._cageShot(s);
+    }
+
+    /** In the cage with them, looking in through the mouth of it; or alongside, across the grass. */
+    private _oopsShot(id: BlooperId, a: Vector3): { position: Vector3; target: Vector3; fov: number } {
+        if (id === "towed" && a.x > HM.x + 1.5) return { position: new Vector3(a.x + 3.1, 1.7, a.z + 5.6), target: new Vector3(a.x + 0.5, 1.15 + 0.4 * a.y, a.z), fov: 0.7 };
+        const near = id === "dizzy" ? 1 : 0;
+        return { position: new Vector3(HM.x + 6 - 1.2 * near, 2 - 0.35 * near, HM.z + 1.1 - 0.5 * near), target: new Vector3(HM.x + 0.1, 1.3 - 0.1 * near, HM.z), fov: 0.62 };
     }
 
     private _cageShot(s: Spin): { position: Vector3; target: Vector3; fov: number } {
@@ -357,6 +383,7 @@ export class Hammer extends FieldEvent {
         const g = this.game;
         const isP = s.c.isPlayer;
         s.t += dt;
+        if (s.oops) this._comeuppance(s, dt);
         switch (s.phase) {
             case "wait": {
                 // Leave most of the first lap for the player to see the rhythm.
@@ -379,6 +406,16 @@ export class Hammer extends FieldEvent {
                 break;
             }
             case "flight": {
+                if (s.oops === "towed" && s.oopsT < TOW) {
+                    // it has a passenger: low, straight and in no hurry
+                    s.pos.x += s.vel.x * dt;
+                    s.pos.y += s.vel.y * dt;
+                    s.pos.z += s.vel.z * dt;
+                    this._ball.position.copyFrom(s.pos);
+                    this._handle.position.copyFrom(s.pos.add(s.vel.normalizeToNew().scale(-1.2)));
+                    this._orientWire(this._handle.position, s.pos);
+                    break;
+                }
                 // Measure the first break in the turf. A whole extra display frame
                 // of travel used to add more than a metre on slower devices.
                 const gravity = 9.81;
@@ -389,6 +426,13 @@ export class Hammer extends FieldEvent {
                 s.pos.z += s.vel.z * h;
                 s.vel.y -= gravity * h;
                 this._ball.position.copyFrom(s.pos);
+                const out = { x: s.pos.x - HM.x, z: s.pos.z - HM.z };
+                if (s.oops === "caged" && s.vel.x * out.x + s.vel.z * out.z > 0 && Math.hypot(out.x, out.z) > HM.cageRadius - 0.35) {
+                    // the net gives, thinks about it, and hands it back
+                    s.vel.set(-0.12 * s.vel.x, 0.4, -0.12 * s.vel.z);
+                    g.audio.clank();
+                    g.fx.burst("chalk", s.pos.clone(), 12, 0.3, 0.8);
+                }
                 this._handle.position.copyFrom(s.pos.add(s.vel.normalizeToNew().scale(-1.2)));
                 this._orientWire(this._handle.position, s.pos);
                 if (!this._slow && s.pos.y < 5 && s.vel.y < 0) {
@@ -400,7 +444,7 @@ export class Hammer extends FieldEvent {
                 break;
             }
             case "landed": {
-                if (s.t > 2.6) s.phase = "done";
+                if (s.t > (s.oops === "dizzy" ? 3.6 : 2.6) && (!s.oops || s.oopsT > 3.4)) s.phase = "done";
                 break;
             }
         }
@@ -440,6 +484,7 @@ export class Hammer extends FieldEvent {
                             g.hud.popup(`GOOD · ${delta}`, 50, 26, TONE.good);
                             g.audio.blip(1.4);
                         } else {
+                            s.fluffs++;
                             s.omega = Math.max(4, s.omega - 0.6);
                             s.a.setExpression("wince", 0.25, "determined");
                             g.hud.popup(hit.ms < 0 ? "EARLY" : "LATE", 50, 26, TONE.warn);
@@ -454,6 +499,7 @@ export class Hammer extends FieldEvent {
         else if (ctl.bot) s.omega += 3.2;
         else if (!s.pressedThisTurn) {
             s.streak = 0;
+            s.fluffs++;
             s.omega += 0.6;
             g.hud.popup("MISSED", 50, 26, TONE.warn);
         }
@@ -523,7 +569,11 @@ export class Hammer extends FieldEvent {
             s.releaseLoops++;
             g.audio.swish(1);
             if (ctl && s.extra > 0 && g.save.data.settings.cameraShake) g.cam.shake(0.03 * s.extra, 0.2);
-            if (s.releaseLoops >= 3 + s.extra && release === null) release = Math.PI;
+            if (s.releaseLoops >= 3 + s.extra && release === null) {
+                // round and round with no intention of letting go: next time past the front, it goes and so do they
+                release = 0.1;
+                if (ctl && !this.practicing) s.oops = "towed";
+            }
         }
         if (release !== null) {
             s.angle = top + release;
@@ -574,10 +624,11 @@ export class Hammer extends FieldEvent {
         const dir = new Vector3(-Math.sin(s.angle), 0, Math.cos(s.angle));
         s.pos.copyFrom(this._ball.position);
         s.vel.set(dir.x * v * Math.cos(elev), v * Math.sin(elev), dir.z * v * Math.cos(elev));
-        s.foul = Math.abs(dev) > SECTOR_HALF;
+        s.foul = Math.abs(dev) > SECTOR_HALF || s.oops === "towed";
+        if (s.c.isPlayer && !this.practicing && !s.oops) s.oops = s.foul ? "caged" : s.fluffs >= 3 ? "dizzy" : null;
         if (s.c.isPlayer) {
             const deg = Math.round(((Math.abs(dev) - SECTOR_HALF) * 180) / Math.PI);
-            this.verdict = s.foul ? `released ${Math.max(1, deg)}° wide of the sector` : `released ${Math.round((Math.abs(dev) * 180) / Math.PI)}° off the centre line`;
+            this.verdict = s.oops === "towed" ? "left the circle with the hammer" : s.foul ? `released ${Math.max(1, deg)}° wide of the sector` : `released ${Math.round((Math.abs(dev) * 180) / Math.PI)}° off the centre line`;
         }
         s.a.play("hammerRelease", { fade: 0.1, restart: true });
         s.a.heading = Math.PI / 2 - s.angle;
@@ -593,6 +644,16 @@ export class Hammer extends FieldEvent {
         g.hud.hideRing();
         g.hud.hidePrompt();
         g.hud.touch(null);
+        if (s.oops) this._replayOops(s.oops, s.a);
+        if (s.oops === "towed") {
+            s.vel.set(dir.x * 9.2, 0.55, dir.z * 9.2);
+            s.pos.y = Math.max(1.15, s.pos.y);
+            g.buzz("crash", s.c);
+            this.credit(s.c, -0.6, "fouls");
+            this.mishap("towed", s.c, { cam: "tele", slow: 0.42, hold: 2.6, core: 1.8 });
+            g.hud.stamp("Foul", { tone: TONE.bad, sub: this.verdict, ms: 1800 });
+            return;
+        }
         if (s.c.isPlayer) {
             const q = Math.abs(dev);
             // the deciding frame: where the release pointed, in degrees off the sector's centre line
@@ -600,7 +661,7 @@ export class Hammer extends FieldEvent {
             this.decider(s.c, q < 0.06 ? `PERFECT RELEASE · ${deg}°` : q < SECTOR_HALF ? `IN · ${deg}° off centre` : `WIDE · ${deg}° off centre`, q < SECTOR_HALF ? "Released with the ball pointing down the sector" : `Out of the sector: let go ${dev > 0 ? "earlier" : "later"} in the turn`, q < 0.06 ? TONE.great : q < SECTOR_HALF ? TONE.good : TONE.bad);
             g.impact(q < 0.06 ? "medium" : "light");
             g.replay.mark(q < 0.06 ? "PERFECT RELEASE" : q < SECTOR_HALF ? "RELEASE" : "WIDE!", { cam: "lead", slow: 0.25 });
-            g.replay.mark("", { cam: "prop", slow: 0.55, at: 0.35 });
+            if (s.oops !== "caged") g.replay.mark("", { cam: "prop", slow: 0.55, at: 0.35 });
             if (q >= SECTOR_HALF) this.credit(s.c, -0.6, "fouls");
             else if (q < 0.06) this.credit(s.c, 1, "perfectReleases");
         }
@@ -608,9 +669,88 @@ export class Hammer extends FieldEvent {
             // into the cage netting
             g.buzz("crash", s.c);
             s.vel.scaleInPlace(0.35);
-            g.audio.clank();
+            if (s.oops === "caged") s.vel.y *= 0.6;
+            else g.audio.clank();
             g.hud.stamp("Foul", { tone: TONE.bad, sub: s.c.isPlayer && this.verdict ? this.verdict : "Out of the sector", ms: 1800 });
         }
+    }
+
+    /** The replay looks from where the live cameras did: not through the net. */
+    private _replayOops(id: BlooperId, a: Athlete): void {
+        this.replayExtra = { base: "lead", frame: () => this._oopsShot(id, a.root.position) };
+    }
+
+    /** The thrower's side of it: ducking, being taken along, or waiting for the ground to hold still. */
+    private _comeuppance(s: Spin, dt: number): void {
+        if (s.phase !== "flight" && s.phase !== "landed") return;
+        const g = this.game;
+        const a = s.a;
+        const was = s.oopsT;
+        s.oopsT += dt;
+        const at = (when: number) => was < when && s.oopsT >= when;
+        if (s.oops === "caged") {
+            if (at(0.16)) {
+                a.play("duck", { fade: 0.1 });
+                a.setExpression("shock");
+                this.mishap("caged", s.c, { cam: "tele", slow: 0.45, hold: 2, core: 1.2 });
+            }
+            return;
+        }
+        if (s.oops === "dizzy") {
+            if (at(0.55)) {
+                a.play("dizzy", { fade: 0.25 });
+                a.setExpression("surprised");
+            }
+            if (at(1.5)) this.mishap("dizzy", s.c, { cam: "lead", slow: 0.5, hold: 2.2, core: 1.4 });
+            if (at(2.5)) {
+                a.play("sitDown", { fade: 0.14, restart: true });
+                g.audio.comic("splat");
+            }
+            return;
+        }
+        // along behind the handle like washing, until the hands give up
+        if (s.oopsT < TOW) {
+            if (a.anim.current !== "towed") {
+                a.play("towed", { fade: 0.08 });
+                a.setExpression("shock");
+                a.groundY = 0;
+            }
+            const along = s.vel.normalizeToNew();
+            const reach = a.dims.shoulderY + a.dims.armLength;
+            const grip = this._handle.position;
+            a.heading = Math.atan2(along.x, along.z);
+            a.tumble = Math.acos(clamp(along.y, -1, 1));
+            a.pivotHeight = reach;
+            a.pivot = new Vector3(grip.x, Math.max(0.35, grip.y), grip.z);
+            s.drop.copyFrom(a.pivot).subtractInPlace(along.scale(reach - a.dims.legLength));
+            return;
+        }
+        if (at(TOW)) {
+            // the hands have given up: down on the front, and a few metres more
+            const along = Math.atan2(s.vel.x, s.vel.z);
+            // rid of them at last, off it goes
+            s.vel.scaleInPlace(1.3);
+            s.vel.y = 9;
+            a.pivot = null;
+            a.tumble = 0;
+            a.heading = along;
+            s.drop.y = Math.max(0, s.drop.y - a.dims.legLength);
+            a.position.copyFrom(s.drop);
+            a.play("bellySlide", { fade: 0.1, restart: true });
+            a.setExpression("wince");
+        }
+        const since = s.oopsT - TOW;
+        const v = 7 * Math.exp(-since * 2.4);
+        a.position.x += Math.sin(a.heading) * v * dt;
+        a.position.z += Math.cos(a.heading) * v * dt;
+        const falling = a.position.y > 0;
+        a.position.y = Math.max(0, a.position.y - (1.5 + 9.8 * since) * dt);
+        if (falling && a.position.y === 0) {
+            g.audio.comic("splat");
+            g.impact("medium", { stop: false });
+            g.replay.mark("AND THE GRASS", { more: true, cam: "close", slow: 0.4, fx: () => g.audio.comic("splat") });
+        }
+        if (a.position.y === 0 && v > 0.8 && Math.floor(since * 16) !== Math.floor((since - dt) * 16)) g.fx.burst("grass", a.position.add(new Vector3(0.6, 0.05, 0)), 6, 0.3, 0.8);
     }
 
     private _land(s: Spin): void {
@@ -638,8 +778,10 @@ export class Hammer extends FieldEvent {
         g.impact(s.foul ? "light" : s.mark >= 78 ? "heavy" : "medium", { stop: false });
         if (s.foul || !isFinite(s.mark)) {
             g.audio.aww();
-            s.a.setExpression("sad", 2.5);
-            s.a.play("sadHands", { fade: 0.4 });
+            if (!s.oops) {
+                s.a.setExpression("sad", 2.5);
+                s.a.play("sadHands", { fade: 0.4 });
+            }
             s.mark = NaN;
             return;
         }
@@ -648,8 +790,10 @@ export class Hammer extends FieldEvent {
         g.audio.cheer(great ? 1.1 : 0.6, 2.5);
         g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
         if (great) g.audio.applause(3, 1);
-        s.a.setExpression(great ? "joy" : "happy", 2.6);
-        s.a.play(great ? "roar" : "watch", { fade: 0.3 });
+        if (!s.oops) {
+            s.a.setExpression(great ? "joy" : "happy", 2.6);
+            s.a.play(great ? "roar" : "watch", { fade: 0.3 });
+        }
         const pin = CreateCylinder("hpin", { diameter: 0.05, height: 0.8, tessellation: 5 }, g.scene);
         pin.position.set(s.pos.x, 0.4, s.pos.z);
         pin.material = toonMaterial(g.scene, s.c.isPlayer ? "pinPlayer" : "pinAI", { color: hex(s.c.isPlayer ? TONE.great : TONE.bad) });

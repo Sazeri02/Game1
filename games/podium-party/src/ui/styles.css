@@ -736,6 +736,15 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     transform: skewX(var(--unslant));
 }
 
+.unlock.blooper {
+    background: var(--paper);
+}
+
+.unlock small {
+    margin-left: auto;
+    font-size: 13px;
+}
+
 .unlock .star {
     width: 16px;
     height: 16px;

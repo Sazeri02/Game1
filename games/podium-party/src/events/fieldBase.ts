@@ -1,6 +1,7 @@
 import { chance } from "../core/chance";
 import { query } from "../debug";
 import { Color3, CreatePlane, CreateSphere, DynamicTexture, Matrix, Mesh, StandardMaterial, Vector3, type Observer, type Scene } from "../engine/babylon";
+import { BLOOPERS } from "../game/bloopers";
 import type { ClipName } from "../anim/clips";
 import { PALETTE } from "../engine/look";
 import { FieldLines, type TargetSpec } from "../world/broadcast";
@@ -660,7 +661,9 @@ export abstract class FieldEvent extends SportEvent {
     protected async replayAttempt(c: Competitor, v: number, extra: Partial<ReplayRequest> = {}): Promise<void> {
         const g = this.game;
         // with three or four of them, only what they will want to see again: a disaster, or a new leader
-        const seen = g.players < 3 || !isFinite(v) || this.standings()[0] === c;
+        const blooper = this.blooped.get(c);
+        this.blooped.delete(c);
+        const seen = g.players < 3 || !isFinite(v) || !!blooper || this.standings()[0] === c;
         if (!c.isPlayer || !seen || !g.replay.hasTake) {
             g.replay.cancel();
             return;
@@ -669,6 +672,7 @@ export abstract class FieldEvent extends SportEvent {
         // how replayable was it? a win, a record, or a proper disaster all make the reel
         const rec = g.save.record(this.info.id).value;
         let score = 1 + Math.min(1, g.hype.valueFor(c) * 0.15);
+        if (blooper) score += 1.9;
         if (!isFinite(v)) score += 1.6;
         else {
             if (this.standings()[0] === c) score += 1.5;
@@ -678,8 +682,9 @@ export abstract class FieldEvent extends SportEvent {
             focus: this.ath(c),
             reel: { event: this.info.id, score },
             title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
-            sub: cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
+            sub: blooper ? BLOOPERS[blooper].what : cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
             last: g.players > 2 ? 5 : 8,
+            only: blooper && BLOOPERS[blooper].name.toUpperCase(),
             ...this.replayExtra,
             ...extra,
         });

@@ -37,7 +37,7 @@ export class VaultStand {
     private _shown = "";
     private _height = 5.3;
     private _target = 5.3;
-    private _state: "rest" | "rattle" | "fall" = "rest";
+    private _state: "rest" | "rattle" | "fall" | "held" = "rest";
     private _t = 0;
     private _rattle = 0;
     private _side = 1;
@@ -109,13 +109,13 @@ export class VaultStand {
 
     /** True once the bar has been knocked from its pegs. */
     public get down(): boolean {
-        return this._state === "fall";
+        return this._state === "fall" || this._state === "held";
     }
 
     /** Puts the bar back on its pegs and slides it to a height (`now`: without the travel). */
     public raise(h: number, now = false): void {
         this._target = h;
-        if (now || this._state === "fall") this._height = now ? h : Math.min(this._height, h);
+        if (now || this.down) this._height = now ? h : Math.min(this._height, h);
         this._state = "rest";
         this._rot.setAll(0);
         this._place();
@@ -134,7 +134,7 @@ export class VaultStand {
 
     /** A brush: the bar shivers on its pegs and stays up. */
     public rattle(strength = 1): void {
-        if (this._state === "fall") return;
+        if (this.down) return;
         this._state = "rattle";
         this._rattle = strength;
         this._t = 0;
@@ -142,7 +142,7 @@ export class VaultStand {
 
     /** Hit: the bar comes away with this velocity, one end first. */
     public knock(vx: number, vy: number, side: 1 | -1 = 1): void {
-        if (this._state === "fall") return;
+        if (this.down) return;
         this._state = "fall";
         this._t = 0;
         this._side = side;
@@ -150,9 +150,17 @@ export class VaultStand {
         this._spin.set(0.55 * side, 0.7 * side, 4.4);
     }
 
+    /** Somebody has hold of it: across them at this point, tipped by `roll`. */
+    public carry(at: Vector3, roll = 0): void {
+        this._state = "held";
+        this.bar.position.copyFrom(at);
+        this._rot.set(roll, 0, 0);
+        Quaternion.RotationYawPitchRollToRef(0, roll, 0, this.bar.rotationQuaternion!);
+    }
+
     /** Advance (event time): travel, rattle or fall. */
     public update(dt: number): void {
-        if (dt <= 0) return;
+        if (dt <= 0 || this._state === "held") return;
         this._t += dt;
         if (this._state === "fall") {
             const p = this.bar.position;

@@ -3,7 +3,9 @@ import { SEATS, type Seat } from "../core/input";
 import { query } from "../debug";
 import { Vector3, type TransformNode } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
+import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
+import type { ReplayCam } from "../game/replay";
 import { flagDataUrl, shortName } from "../game/nations";
 import { NOTES } from "../game/notes";
 import { Sofa } from "../game/sofa";
@@ -153,6 +155,29 @@ export abstract class SportEvent {
     /** A human's deciding measure goes to the playtest log (`?playtest=1`), with the input used last. */
     protected logDecision(c: Competitor, measure: string, what: string): void {
         playtest({ kind: "decide", event: this.info.id, player: c.playerIndex ?? 1, device: this.game.input.lastDevice, rep: this.practiceRep, measure, what });
+    }
+
+    /** How each player's last attempt went wrong, if it did: the replay is built round it. */
+    protected readonly blooped = new Map<Competitor, BlooperId>();
+    /** The ones nobody here had seen before, for the results. */
+    private readonly _newBloopers: BlooperId[] = [];
+
+    /**
+     * Something has gone wrong in a way worth watching twice (the athlete is already falling over: the event
+     * sees to that). The noise and the booth now, the replay in a minute, and a place in the collection.
+     */
+    protected mishap(id: BlooperId, c: Competitor, shot: { at?: number; cam?: ReplayCam; slow?: number; hold?: number; core?: number; fx?: () => void } = {}): void {
+        const g = this.game;
+        const { name, lines, noise } = BLOOPERS[id];
+        g.audio.comic(noise);
+        if (!c.isPlayer || this.practicing) return;
+        this.blooped.set(c, id);
+        g.replay.mark(name.toUpperCase(), { cam: "close", slow: 0.34, hold: 1.5, core: 0.9, ...shot, fx: () => (g.audio.comic(noise), shot.fx?.()) });
+        const cm = g.commentary;
+        cm.say(cm.pick([...lines]).replaceAll("{name}", cm.name(c)), 4, 3.2);
+        this.logDecision(c, `Blooper: ${name}`, "");
+        if (this.isP1(c)) this.bump("bloopers");
+        if (g.save.sawBlooper(id)) this._newBloopers.push(id);
     }
 
     /** The prompt strip, in the buttons of whoever is up. `cues` and {cue}s in the text: see ui/glyphs. */
@@ -487,7 +512,7 @@ export abstract class SportEvent {
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1), better: personalBest && before !== undefined ? 1 : 0 };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
         this._finished = true;
-        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right });
+        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right, bloopers: this._newBloopers });
     }
 }
 

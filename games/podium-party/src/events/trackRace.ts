@@ -2,6 +2,7 @@ import { chance } from "../core/chance";
 import { query } from "../debug";
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
+import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import { CELEBRATIONS, DISAPPOINTMENTS, faceplantPitch, type ClipName } from "../anim/clips";
 import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
@@ -25,6 +26,15 @@ const MARGIN_CAP = 2;
 
 /** Test harness: the bot holds its jumps (`?skim=1` clean take-offs, `?skim=2` greedy ones, `?skim=3` held past the bar). */
 const BOT_SKIM = __PP_DEBUG__ ? Number(query("skim") ?? 0) : 0;
+
+/** On the way down, or sat on something: the legs are out of the player's hands until it is over. */
+interface Fall {
+    clip: ClipName;
+    t: number;
+    dur: number;
+    /** How fast the ground takes the speed off (1/s). */
+    drag: number;
+}
 
 interface Runner {
     c: Competitor;
@@ -52,6 +62,8 @@ interface Runner {
     /** a clipped barrier falls when the lead heel or trail knee reaches it: the distance that happens at */
     clipAt: number;
     clipHard: boolean;
+    /** ...astride it */
+    sit: boolean;
     /** hurdles risk play: 1 = still holding the jump key, 2 = skimming, 0 = off */
     skim: number;
     skimErr: number;
@@ -85,6 +97,14 @@ interface Runner {
     /** the dip at the line: used once, and how far out it began (m) */
     dipUsed: boolean;
     dipFrom: number;
+    fall: Fall | null;
+    /** beats missed on the trot, and hurdles hit so far */
+    scuffs: number;
+    knocks: number;
+    /** a race has room for one of each */
+    done: Set<BlooperId>;
+    /** the hurdle that came along (hurdles, humans) */
+    worn: Mesh | null;
 }
 
 /** Block coil: fill rate (per second), the sweet band, and how long you can sit at full. */
@@ -195,6 +215,7 @@ export class TrackRace extends SportEvent {
                 jumpLift: CLEAR_LIFT,
                 clipAt: -1,
                 clipHard: false,
+                sit: false,
                 skim: 0,
                 skimErr: 9,
                 stumble: 0,
@@ -214,6 +235,11 @@ export class TrackRace extends SportEvent {
                 landStep: 0,
                 dipUsed: false,
                 dipFrom: 0,
+                fall: null,
+                scuffs: 0,
+                knocks: 0,
+                done: new Set(),
+                worn: null,
             });
         });
         // starting blocks
@@ -237,6 +263,16 @@ export class TrackRace extends SportEvent {
                     row.push(inst);
                 }
                 this._hurdleMeshes[l] = row;
+            }
+            // one each, in case it comes to that: round the neck like a yoke
+            for (const r of this._humans) {
+                const m = buildHurdle(game.scene, 0.62, 0.86);
+                m.parent = r.a.node("chest");
+                m.position.set(0, -0.5, 0.14);
+                m.rotation.set(0, Math.PI / 2, 0.12);
+                m.setEnabled(false);
+                r.worn = m;
+                this._props.push(m);
             }
         }
         // broadcast pace lines: the game record, and your best, sweeping down the lanes
@@ -280,6 +316,11 @@ export class TrackRace extends SportEvent {
             r.coilHeld = 0;
             r.coiled = false;
             r.showing = false;
+            r.fall = null;
+            r.scuffs = 0;
+            r.knocks = 0;
+            r.done.clear();
+            r.worn?.setEnabled(false);
             r.a.position.y = 0;
             if (r.c.isPlayer) r.stride = this._newStride(r.c);
         }
@@ -475,8 +516,8 @@ export class TrackRace extends SportEvent {
 
     /** Somebody's first race: only the beat to think about. */
     private readonly _debut = this.game.debut;
-    /** Marks the taped runner's faceplant (take time), so the replay can lead with the funny failure. */
-    private _plantAt: number | null = null;
+    /** The last thing that went wrong, and when (take time): the replay leads with the funny failure. */
+    private _oops: { at: number; r: Runner; id: BlooperId } | null = null;
     /** Replay time the replayed human crossed the line (a party waits on the slower player, so the take runs on). */
     private _lineAt: number | null = null;
     /** a human who started inside MIN_REACTION of the gun (handled by the start procedure) */
@@ -484,21 +525,21 @@ export class TrackRace extends SportEvent {
 
     /**
      * The director's replay of your race: the finish if it went to plan, or the pratfall if it
-     * didn't (a faceplant out of the blocks is the more replayable moment).
+     * didn't (somebody falling over is always the more replayable moment).
      */
     private async _raceReplay(): Promise<void> {
         const g = this.game;
         // a party replays the head-to-head: the camera stays with whoever got there first
         const done = this._humans.filter((h) => !h.dq && h.finished).sort((a, b) => this._finishOrder.indexOf(a) - this._finishOrder.indexOf(b));
-        const mine = g.party ? done[0] : done.find((h) => this.isP1(h.c));
+        const oops = this._oops;
+        const mine = oops ? oops.r : g.party ? done[0] : done.find((h) => this.isP1(h.c));
         if (!mine || !g.replay.hasTake) {
             g.replay.cancel();
             return;
         }
         const place = this._finishOrder.indexOf(mine);
         const cm = g.commentary;
-        const planted = this._plantAt !== null;
-        const other = g.party ? done[1] : undefined;
+        const other = g.party && !oops ? done[1] : undefined;
         const w = mine.c.playerIndex ?? 1;
         const l = other?.c.playerIndex;
         const lanes = ["", "", "Two", "Three", "Four"][g.players];
@@ -509,8 +550,8 @@ export class TrackRace extends SportEvent {
             ? gap
                 ? [`Player ${w} by ${gap}. Watch the lean.`, `Here's where Player ${w} got the better of Player ${l}.`, `${lanes} lanes, one sofa. Player ${w} has the bragging rights.`]
                 : [`Player ${w} by a distance. Player ${l} is still looking for the beat.`, `Player ${w} wins it going away. That was not a close one, Babs.`, `Player ${w} had time to wave. Watch the lean anyway.`]
-            : planted
-            ? ["Too much lean, too soon. Gravity wins the first round.", "Out of the blocks and straight into the lane. We'll go again, slowly.", "That's the drive phase, and that is the drive phase going wrong."]
+            : oops
+            ? [BLOOPERS[oops.id].what]
             : place === 0
               ? ["Stride for stride, then the lean. That is how you win a race.", "First to the line. Watch the last three strides.", "And that's the gold. Here's the lean at the line."]
               : place < 3
@@ -518,19 +559,25 @@ export class TrackRace extends SportEvent {
                 : ["Another look at the finish.", "The wind-down is the best part. Here it is again.", "Not your day, but a lovely stride. Replay."];
         await g.replay.play({
             focus: mine.a,
-            reel: { event: this.info.id, score: 1 + (planted ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
-            title: `${this.info.name} · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
+            reel: { event: this.info.id, score: 1 + (oops ? 2.6 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
+            title: `${this.info.name} · ${g.party ? `P${w} ` : ""}${mine.finished && !mine.dq ? mine.time.toFixed(2) : "no time"}`,
             sub: cm.pick(lines),
             dist: 9,
             // the cameras stay on the inside of the officials' tents and the photo-finish tower
             frame: (mode) => {
                 const p = mine.a.position;
                 const z = laneZ(8) + 2.7;
+                if (oops) {
+                    // whoever is down is down among seven other pairs of legs: look over the top of them
+                    if (mode === "lead") return { position: new Vector3(p.x + 5.4, 2.5, p.z + 1.7), target: new Vector3(p.x + 0.2, 0.85, p.z), fov: 0.52 };
+                    if (mode === "close") return { position: new Vector3(p.x + 2.5, 3, p.z + 3.5), target: new Vector3(p.x + 0.35, 0.72, p.z), fov: 0.62 };
+                    return { position: new Vector3(p.x + 3, 3.2, p.z + 5.6), target: new Vector3(p.x + 1, 0.95, p.z), fov: 0.6 };
+                }
                 if (mode !== "tele" || p.z + 9 <= z) return null;
                 return { position: new Vector3(p.x + 3.2, 1.7, z), target: new Vector3(p.x + 1.6, 1, p.z), fov: 2 * Math.atan((Math.tan(0.25) * 9) / (z - p.z)) };
             },
-            ...(planted
-                ? { from: this._plantAt! - 1.4, to: this._plantAt! + 3.6 }
+            ...(oops
+                ? { from: oops.at - 1.6, to: oops.at + 3, only: BLOOPERS[oops.id].name.toUpperCase() }
                 : g.party && this._lineAt !== null
                   ? { from: this._lineAt - 5.8, to: this._lineAt + 0.7 }
                   : { last: 6.5, tail: 0.7 }),
@@ -560,6 +607,8 @@ export class TrackRace extends SportEvent {
         g.input.resetMash();
         await this.wait(this._debut ? 1.3 : 2.0);
         this._phase = "set";
+        // the cameras are already running: a false start can be the best thing in the race
+        g.replay.begin(this._runners.map((r) => r.a));
         hud.cue("Set", 2, 0);
         g.audio.beep(false);
         if (this._debut) hud.prompt(["left", "right"], "Wait for the gun, then find the beat");
@@ -673,11 +722,10 @@ export class TrackRace extends SportEvent {
         hud.touch(this._debut ? ["l", "r"] : ["l", "r", "a"], this._hurdles ? "JUMP" : "LEAN");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);
-        // the broadcast tapes the whole field, plus your lane's hurdles (they get knocked about)
-        const taped = this._me;
-        this._plantAt = null;
+        // the broadcast tapes the whole field, plus the humans' hurdles (they get knocked about)
+        this._oops = null;
         this._lineAt = null;
-        g.replay.begin(this._runners.map((r) => r.a), taped ? (this._hurdleMeshes[taped.lane] ?? []) : []);
+        g.replay.begin(this._runners.map((r) => r.a), this._humans.flatMap((h) => [...(this._hurdleMeshes[h.lane] ?? []), ...(h.worn ? [h.worn] : [])]));
         // anticipation: a start inside a tenth of a second of the gun is a guess, and it is recalled
         await this.until(() => !!this._recall || this.time - this._gun > MIN_REACTION + 0.02);
         if (this._recall) {
@@ -706,10 +754,15 @@ export class TrackRace extends SportEvent {
         g.audio.whistle();
         g.audio.aww();
         this._resetForRestart();
-        fs.a.play("run", { fade: 0.15 });
-        fs.a.anim.params.speed = 0.5;
         for (const r of this._runners) r.ribbon?.hideGauge("coil");
-        await this.wait(0.35);
+        hud.clearBanners();
+        hud.hidePrompt();
+        if (why === "rolled") await this._rollOut(fs);
+        else {
+            fs.a.play("run", { fade: 0.15 });
+            fs.a.anim.params.speed = 0.5;
+            await this.wait(0.35);
+        }
         fs.a.play("sadHands", { fade: 0.3 });
         fs.a.setExpression("shock");
         const isMe = fs.c.isPlayer;
@@ -729,6 +782,94 @@ export class TrackRace extends SportEvent {
         }
         await this.wait(2.4);
         hud.hidePrompt();
+    }
+
+    /** Out of the blocks and over: a forward roll into lane whatever it is, and the cameras had it. */
+    private async _rollOut(r: Runner): Promise<void> {
+        const g = this.game;
+        const a = r.a;
+        const at = g.replay.time;
+        const x0 = this._startX - 0.05;
+        a.play("roll", { fade: 0.08, restart: true });
+        a.setExpression("surprised", 1);
+        this.mishap("rolled", r.c, { cam: "tele", slow: 0.4 });
+        const t0 = this.time;
+        await this.until(() => {
+            const u = clamp((this.time - t0) / 1.05, 0, 1);
+            a.position.x = x0 + 2.1 * u * (2 - u);
+            return u >= 1;
+        });
+        if (!r.c.isPlayer) return;
+        g.audio.applause(1.6, 0.7);
+        a.play("wave", { fade: 0.2 });
+        a.setExpression("happy");
+        await this.wait(0.9);
+        await g.replay.play({ focus: a, title: "False start", sub: BLOOPERS.rolled.what, from: at - 0.7, to: at + 1.6, dist: 6, only: BLOOPERS.rolled.name.toUpperCase() });
+    }
+
+    // ------------------------------------------------------------------ falling over
+
+    /** Goes down (or stops for a sit): the player gets the legs back when it is over. */
+    private _tumble(r: Runner, id: BlooperId, fall: Omit<Fall, "t">, shot: Parameters<typeof this.mishap>[2] = {}): void {
+        const g = this.game;
+        r.fall = { ...fall, t: 0 };
+        r.done.add(id);
+        r.showing = false;
+        r.scuffs = 0;
+        r.ribbon?.showLean(false);
+        r.ribbon?.hideGauge("dip");
+        r.a.tumble = 0;
+        r.a.position.y = 0;
+        r.a.anim.overlay("dip", null, { fade: 0.08 });
+        r.a.anim.overlay("show", null, { fade: 0.08 });
+        r.a.play(fall.clip, { fade: 0.07, restart: true });
+        r.a.setExpression("wince", 1.4, "effort");
+        g.buzz("crash", r.c);
+        g.audio.aww();
+        this._blooper(r, id, shot);
+    }
+
+    /** A player's blooper: noted for the replay after the race. */
+    private _blooper(r: Runner, id: BlooperId, shot: Parameters<typeof this.mishap>[2] = {}): void {
+        const g = this.game;
+        this.mishap(id, r.c, shot);
+        if (!r.c.isPlayer || this.practicing) return;
+        this._oops = { at: g.replay.time, r, id };
+        g.hud.popup(`${this._tag(r)}${BLOOPERS[id].name}!`, g.shoutX(r.c), 55, TONE.bad);
+        g.hype.add(-0.5, r.c);
+    }
+
+    private _falling(r: Runner, dt: number): void {
+        const f = r.fall!;
+        const g = this.game;
+        f.t += dt;
+        r.speed *= Math.exp(-f.drag * dt);
+        if (r.speed > 1.5 && f.clip === "bellySlide" && Math.floor(f.t * 14) !== Math.floor((f.t - dt) * 14)) g.fx.burst("dust", new Vector3(r.a.position.x + 0.5, 0.05, r.a.position.z), 4, 0.25, 0.8);
+        if (f.t < f.dur) return;
+        r.fall = null;
+        if (r.finished || !r.stride) return;
+        r.stride.speed = r.speed = Math.max(3, r.speed);
+        r.stride.rattle(true);
+        if (this._hurdles) this._backOnBeat(r);
+        r.a.play("run", { fade: 0.22 });
+    }
+
+    /** The feet are down after a hurdle: count the strides to the next from here. */
+    private _backOnBeat(r: Runner): void {
+        const a = r.a;
+        const H = EVENTS_LAYOUT.hurdles;
+        const more = this._hurdles && r.next < H.count;
+        a.anim.params.aux = 0;
+        // the third foot down a little before the best place to take off from
+        r.stride?.land(more ? H.first + r.next * H.spacing - JUMP_IDEAL - 0.45 - r.dist : undefined);
+        const leadPhase = a.anim.params.side > 0 ? 0 : 0.5;
+        a.anim.params.phase = leadPhase;
+        if (!this._hurdles || !r.c.isPlayer) return;
+        r.cadence = 0;
+        r.landStep = Math.floor(r.stride!.steps);
+        r.phase0 = leadPhase + (1 - r.landStep) / 2;
+        r.ribbon?.hideGauge("skim");
+        if (more) r.ribbon?.pips(0, r.rhythm);
     }
 
     // ------------------------------------------------------------------ commentary
@@ -1024,7 +1165,8 @@ export class TrackRace extends SportEvent {
             a.heading += dh * (1 - Math.exp(-dt * 3.2));
         }
         // ----- speed
-        if (!r.finished && this._phase === "race") {
+        if (r.fall) this._falling(r, dt);
+        else if (!r.finished && this._phase === "race") {
             if (r.c.isPlayer) {
                 const ctl = g.controls(r.c);
                 const stride = r.stride!;
@@ -1230,11 +1372,12 @@ export class TrackRace extends SportEvent {
                 if (r.clipAt >= 0) {
                     if (r.dist >= r.clipAt) {
                         r.clipAt = -1;
-                        this._knock(r, r.clipHard);
+                        if (r.sit) this._sitOn(r);
+                        else this._knock(r, r.clipHard);
                         r.next++;
                     }
                 } else if (!r.jumping && r.dist >= hd - 0.25) {
-                    this._knock(r, true);
+                    this._knock(r, true, true);
                     r.next++;
                 } else if (r.jumping && r.dist > hd + 0.3) {
                     r.next++;
@@ -1256,13 +1399,15 @@ export class TrackRace extends SportEvent {
         } else if (r.dip > 0 && r.dip <= dt && !r.finished && r.c.isPlayer) {
             g.hud.popup(`${this._tag(r)}Dipped too early!`, this.game.shoutX(r.c), 48, TONE.warn);
             r.ribbon?.hideGauge("dip");
+            // nowhere near it: the chest goes all the way down, and the line can come to them
+            if (r.dipFrom > Math.max(8, r.speed * DIP_LEN * 1.45)) this._tumble(r, "dipSlide", { clip: "bellySlide", dur: 1.7, drag: 1.05 }, { cam: "close", slow: 0.36, hold: 1.8, core: 1.1 });
         }
         r.dip = Math.max(0, r.dip - dt);
         a.position.x = this._startX + r.dist;
         a.position.z = laneZ(r.lane);
 
         // ----- animation
-        if (!r.started) return;
+        if (!r.started || r.fall) return;
         const st = r.stride;
         if (st && !r.finished && !r.jumping && st.tumbling <= 0) {
             // humans: the feet land on the beat, so the animation is driven by the stride itself
@@ -1288,18 +1433,7 @@ export class TrackRace extends SportEvent {
             if (p >= 1) {
                 r.jumping = false;
                 a.position.y = 0;
-                a.anim.params.aux = 0;
-                // the third foot down a little before the best place to take off from
-                r.stride?.land(this._hurdles && r.next < EVENTS_LAYOUT.hurdles.count ? EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing - JUMP_IDEAL - 0.45 - r.dist : undefined);
-                const leadPhase = a.anim.params.side > 0 ? 0 : 0.5;
-                a.anim.params.phase = leadPhase;
-                if (this._hurdles && r.c.isPlayer) {
-                    r.cadence = 0;
-                    r.landStep = Math.floor(r.stride!.steps);
-                    r.phase0 = leadPhase + (1 - r.landStep) / 2;
-                    r.ribbon?.hideGauge("skim");
-                    if (r.next < EVENTS_LAYOUT.hurdles.count) r.ribbon?.pips(0, r.rhythm);
-                }
+                this._backOnBeat(r);
                 a.play("run", { fade: 0.12 });
                 a.squash(-0.08);
                 if (r.c.isPlayer) g.audio.step(1.2);
@@ -1373,6 +1507,9 @@ export class TrackRace extends SportEvent {
                 g.buzz(e.grade === "perfect" || e.grade === "good" ? "step" : "scuff", r.c);
                 if (e.grade === "perfect" && p1) this.bump("perfectSteps");
                 if (e.grade === "miss" || e.grade === "double") g.audio.step(0.18);
+                // beat after beat with nothing under it, at speed: the legs stop agreeing with each other
+                r.scuffs = e.grade === "miss" || e.grade === "double" ? r.scuffs + 1 : e.grade === "perfect" || e.grade === "good" ? 0 : r.scuffs;
+                if (!this._debut && !this._hurdles && r.scuffs >= 3 && r.speed > 6 && r.stride!.tumbling <= 0 && !r.done.has("splits") && this._length - r.dist > 12) this._tumble(r, "splits", { clip: "splits", dur: 1.3, drag: 0.9 });
                 break;
             case "groove":
                 if (e.on) {
@@ -1404,20 +1541,14 @@ export class TrackRace extends SportEvent {
                 r.ribbon?.showLean(false);
                 if (!g.party) this._racePrompt("Find the beat again");
                 r.stumble = Math.max(r.stumble, 1.0);
-                g.hud.popup(`${this._tag(r)}Faceplant!`, px, 55, TONE.bad);
                 g.buzz("crash", r.c);
                 g.audio.clank();
                 g.audio.aww();
                 g.impact("medium");
-                if (p1) {
-                    this._plantAt = g.replay.time;
-                    g.replay.mark("FACEPLANT", { cam: "close", slow: 0.3, at: 0.15 });
-                }
+                this._blooper(r, "faceplant", { slow: 0.3, at: 0.15 });
                 g.fx.burst("dust", new Vector3(r.a.position.x + 0.8, 0.2, r.a.position.z), 14, 0.25);
                 r.a.setExpression("wince", 1.0, "effort");
-                const cm = g.commentary;
-                cm.say(cm.pick([`${cm.name(r.c)} pitches straight onto the track!`, "Too much lean! Down on the hands.", "Over-balanced out of the blocks!"]), 3);
-                g.hype.add(-0.8, r.c);
+                g.hype.add(-0.3, r.c);
                 if (p1) this.bump("tumbles");
                 break;
             }
@@ -1460,6 +1591,7 @@ export class TrackRace extends SportEvent {
         r.jumpApex = 0.5;
         r.clipAt = -1;
         r.clipHard = false;
+        r.sit = false;
         r.skim = r.c.isPlayer && this._hurdles ? 1 : 0;
         r.jumpLift = r.skim ? SKIM_LIFT : CLEAR_LIFT;
         r.skimErr = 9;
@@ -1517,7 +1649,13 @@ export class TrackRace extends SportEvent {
         } else if (!clean) {
             // the barrier is inside the take-off/landing zone: it goes down when the lead heel (too close)
             // or the trail knee (too early) reaches it
-            if (hd >= r.dist - 0.25 && hd <= r.dist + 3.6) {
+            if (r.c.isPlayer && !this.practicing && hd > r.dist + 2.9 && hd <= r.dist + 3.6 && !r.done.has("astride")) {
+                // comes down on top of it
+                r.clipAt = hd - 0.02;
+                r.sit = true;
+                r.skim = 0;
+                r.ribbon?.hideGauge("skim");
+            } else if (hd >= r.dist - 0.25 && hd <= r.dist + 3.6) {
                 r.clipAt = hd < r.dist + 1.5 ? Math.max(r.dist, hd - HEEL_REACH) : Math.min(hd + KNEE_TRAIL, r.dist + r.jumpLen);
                 if (r.skim) {
                     r.skim = 0;
@@ -1567,7 +1705,23 @@ export class TrackRace extends SportEvent {
         }
     }
 
-    private _knock(r: Runner, crash: boolean): void {
+    /** Came down on the bar: a moment to reflect, and then it goes over with them. */
+    private _sitOn(r: Runner): void {
+        const g = this.game;
+        const H = EVENTS_LAYOUT.hurdles;
+        const h = this._hurdleMeshes[r.lane]?.[r.next];
+        if (h && !this._knocked.has(h) && h.rotation.z === 0) this._knocked.set(h, this.time + 0.95);
+        r.jumping = false;
+        r.sit = false;
+        r.dist = H.first + r.next * H.spacing - 0.02;
+        r.speed = Math.min(r.speed, 0.5);
+        r.knocks++;
+        if (this.isP1(r.c)) this.bump("knocks");
+        g.impact("medium");
+        this._tumble(r, "astride", { clip: "astride", dur: 1.3, drag: 0.2 }, { cam: "lead", slow: 0.4, hold: 1.4 });
+    }
+
+    private _knock(r: Runner, crash: boolean, through = false): void {
         const g = this.game;
         const h = this._hurdleMeshes[r.lane]?.[r.next];
         if (h && !this._knocked.has(h) && h.rotation.z === 0) this._knocked.set(h, this.time);
@@ -1575,14 +1729,27 @@ export class TrackRace extends SportEvent {
         r.speed *= crash ? 0.55 : 0.8;
         if (this.isP1(r.c)) this.bump("knocks");
         g.hype.add(crash ? -1 : -0.5, r.c);
-        if (this.isP1(r.c)) g.replay.mark(crash ? "CLATTERED IT" : "CLIPPED IT", { cam: "close", slow: 0.32 });
+        r.knocks++;
+        const show = r.c.isPlayer && !this.practicing;
+        const wear = show && r.knocks >= 3 && !!r.worn && !r.worn.isEnabled();
+        const cut = show && through && !wear && !r.done.has("shortcut");
+        if (wear) {
+            // the third one has had enough of being run into
+            r.worn!.setEnabled(true);
+            h?.setEnabled(false);
+            r.done.add("wearing");
+            this._blooper(r, "wearing", { cam: "lead" });
+        } else if (cut) {
+            r.done.add("shortcut");
+            this._blooper(r, "shortcut");
+        } else if (this.isP1(r.c)) g.replay.mark(crash ? "CLATTERED IT" : "CLIPPED IT", { cam: "close", slow: 0.32 });
         if (r.c.isPlayer) {
             r.stride!.speed = r.speed;
             r.stride!.rattle(crash);
             g.buzz("crash", r.c, crash ? 1 : 0.6);
             g.audio.clank();
-            g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
-            g.hud.popup(`${this._tag(r)}${crash ? "OUCH!" : "CLIPPED!"}`, this.game.shoutX(r.c), 55, TONE.bad);
+            if (!wear && !cut) g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
+            if (!wear && !cut) g.hud.popup(`${this._tag(r)}${crash ? "OUCH!" : "CLIPPED!"}`, this.game.shoutX(r.c), 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
             g.impact(crash ? "medium" : "light");
         }

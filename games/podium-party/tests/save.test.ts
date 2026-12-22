@@ -39,6 +39,32 @@ test("progress survives a reload", () => {
     assert.equal(s.data.settings.master, 0.3);
 });
 
+test("bloopers are collected once each, and names this version does not know are kept but not counted", () => {
+    saved((s) => {
+        assert.equal(s.sawBlooper("faceplant"), true);
+        assert.equal(s.sawBlooper("faceplant"), false);
+        assert.equal(s.sawBlooper("towed"), true);
+        s.data.bloopers.push("fromTheFuture");
+    });
+    const s = new Save();
+    assert.equal(s.bloopers, 2);
+    assert.deepEqual(s.data.bloopers, ["faceplant", "towed", "fromTheFuture"]);
+});
+
+test("each seat keeps its own name, look and bests, and the old two-player ones stay where they were", () => {
+    saved((s) => {
+        for (const seat of [1, 2, 3, 4] as const) {
+            s.profile(seat).name = `Seat ${seat}`;
+            s.submitPB("longJump", 7 + seat / 10, seat);
+        }
+    });
+    const s = new Save();
+    for (const seat of [1, 2, 3, 4] as const) {
+        assert.equal(s.profile(seat).name, `Seat ${seat}`);
+        assert.equal(s.pbs(seat).longJump, 7 + seat / 10);
+    }
+});
+
 test("a version 1 save: the old long-course swim seed goes, a player's swim record stays", () => {
     const old = saved((s) => {
         s.data.records.swim = { value: 20.91, name: "World Record", nation: "", date: 0 };

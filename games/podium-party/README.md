@@ -585,7 +585,9 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/desktopcheck.mjs` | The packaged game: starts sandboxed, plays an event with a stand-in for Steam, saves, closes and reopens with everything there; refuses scripts, sites, files and the network; recovers a save torn in half |
 | `node tools/steamfiles.mjs --check` | What Steam is told is what the game does |
 | `node tools/firsthour.mjs` | Which honours turn up in a first hour of play |
-| `node tools/partycheck.mjs` | Both players finish all nine events |
+| `node tools/partycheck.mjs` | One, two, three and four players finish every event |
+| `node tools/firstlaunch.mjs` | A newcomer's first evening: title to running in under 30 seconds, and a respectable finish |
+| `node tools/bloopercheck.mjs [name or event] [--shots folder]` | Every way of going wrong happens, makes its noise, gets its line from the booth, goes in the collection and is replayed |
 | `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
 | `node tools/gamescheck.mjs` | Two-player Summer Games through the highlight reel, lighting cuts and final standings |
 | `node --import tsx tools/circuitcheck.mjs` | All 20 routes (and the 16 from before the pole vault), marks, bonuses, rollover and one complete run through both venues with a quit and reload |

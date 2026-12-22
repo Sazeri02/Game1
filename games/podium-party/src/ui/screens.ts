@@ -3,6 +3,7 @@ import { ACCESSORIES, GOLD_SPIKES, HAIR_COLORS, HAIR_STYLES, LOCKED_ACCESSORIES,
 import { platform } from "../platform";
 import { NOTES, TOTAL_STARS, UNLOCKS, type Unlock } from "../game/notes";
 import type { Game } from "../game/game";
+import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
 import { Championship } from "../game/championship";
 import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, isBetter, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
@@ -594,6 +595,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             const done = game.save.hasNote(o.eventId, n.id);
             return h("div", { class: `note-row${done ? " done" : ""}${fresh ? " fresh" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text), fresh ? h("span", { class: "stamp pb" }, "New") : null);
         }),
+        ...(o.bloopers ?? []).map((id) => h("div", { class: "unlock blooper" }, icon(ICONS.blooper, "ico star"), h("span", {}, `New blooper: ${BLOOPERS[id].name}`), h("small", {}, `${game.save.data.bloopers.indexOf(id) + 1} of ${BLOOPER_IDS.length}`))),
         ...earned.unlocks.map((u) => h("div", { class: "unlock" }, icon(ICONS.star, "ico star"), h("span", {}, `${u.name} unlocked (${u.what})`)))
     );
     if (earned.notes.length) game.audio.perfect();

@@ -127,6 +127,8 @@ interface Dive {
     twistSide: number;
     /** Declaration and spring use separate presses. */
     ready: boolean;
+    /** Seconds of arms going round left, off the end of the board. */
+    flail: number;
     looking: boolean;
     flight: DiveFlight;
     halfTwists: number;
@@ -291,6 +293,7 @@ export class Diving extends FieldEvent {
             twistTarget: 0,
             twistSide: 1,
             ready: false,
+            flail: 0,
             looking: false,
             flight: new DiveFlight(a.dims.legLength * 1.05, a.dims.shoulderY - a.dims.legLength * 1.05 + a.dims.armLength, POOL.waterY),
             halfTwists: 0,
@@ -480,8 +483,10 @@ export class Diving extends FieldEvent {
             if (d.human) g.hud.ring(d.ring, SWEET_LO - w, SWEET_HI + w, "SPRING", inWin);
             const release = d.human ? !ctl!.held : d.ring >= d.springAt;
             if (release || d.ring >= 1) {
-                d.power = inWin ? 1 : clamp(1 - Math.abs(seen - (SWEET_LO + SWEET_HI) / 2) * 2.4, 0.25, 0.92);
-                this._takeOff(d, inWin);
+                // sat in it until the board gave up: off the end, with nothing under the legs
+                const off = d.human && !ctl!.bot && !this.practicing && !release;
+                d.power = off ? 0.12 : inWin ? 1 : clamp(1 - Math.abs(seen - (SWEET_LO + SWEET_HI) / 2) * 2.4, 0.25, 0.92);
+                this._takeOff(d, inWin && !off, off);
             }
             return;
         }
@@ -506,7 +511,7 @@ export class Diving extends FieldEvent {
         }
     }
 
-    private _takeOff(d: Dive, perfect: boolean): void {
+    private _takeOff(d: Dive, perfect: boolean, off = false): void {
         const g = this.game;
         const a = d.a;
         // SHOWTIME at the take-off is worth a quarter of a degree of difficulty
@@ -536,7 +541,12 @@ export class Diving extends FieldEvent {
         g.audio.whoosh(1.1, 0.4);
         if (d.c.isPlayer) {
             d.takeAt = g.replay.time;
-            g.replay.mark(perfect ? "BIG SPRING" : d.power > 0.6 ? "TAKE-OFF" : "LOST THE SPRING", { cam: "close", slow: 0.4, hold: 1.0, core: 0.5 });
+            if (off) {
+                a.anim.overlay("flail", "windmill", { mask: "upper", fade: 0.06 });
+                a.setExpression("shock", 1, "determined");
+                d.flail = 0.75;
+                this.mishap("walkedOff", d.c, { cam: "lead", slow: 0.4, hold: 1.4 });
+            } else g.replay.mark(perfect ? "BIG SPRING" : d.power > 0.6 ? "TAKE-OFF" : "LOST THE SPRING", { cam: "close", slow: 0.4, hold: 1.0, core: 0.5 });
             this.stats.bestSpring = Math.max(this.stats.bestSpring ?? 0, d.power);
             if (perfect) {
                 g.hud.popup("Big spring!", 50, 72, TONE.great);
@@ -630,6 +640,7 @@ export class Diving extends FieldEvent {
                 d.halfTwists++;
             }
         }
+        if (d.flail > 0 && (d.flail -= dt) <= 0) a.anim.overlay("flail", null, { fade: 0.15 });
         const h = d.flight.step(d, dt, d.tuckOn);
         d.com.x += d.vel.x * h;
         if (d.twist < d.twistTarget) {
@@ -734,7 +745,9 @@ export class Diving extends FieldEvent {
         if (e.flat || e.cannonball) g.impact(e.flat ? "heavy" : "medium", { stop: true });
         if (d.c.isPlayer) {
             const offSheet = !e.cannonball && !e.flat && e.somersaults * 2 !== d.sheet.dive.halves;
-            g.replay.mark(offSheet ? "OFF THE SHEET" : e.rip ? "RIP ENTRY" : e.flat ? "SMACK!" : e.cannonball ? "CANNONBALL" : e.err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
+            const oops = this.practicing ? null : offSheet ? "offSheet" : e.flat ? "smack" : e.cannonball ? "cannonball" : null;
+            if (oops) this.mishap(oops, d.c, { slow: 0.22, fx: splash });
+            else g.replay.mark(e.rip ? "RIP ENTRY" : e.err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
         }
     }
 
@@ -797,7 +810,7 @@ export class Diving extends FieldEvent {
         if (wrongDive) {
             g.hud.stamp("Off the sheet", { tone: TONE.bad, sub: `Declared ${sheet.code}, turned ${soms(turned) || "none"}`, size: "lg" });
             g.audio.aww();
-            cm.say(cm.pick([`That's not the dive on the sheet! The judges mark ${cm.name(c)} right down.`, `${sheet.code} was declared. That was something else. Oh dear.`]), 3);
+            if (!c.isPlayer) cm.say(cm.pick([`That's not the dive on the sheet! The judges mark ${cm.name(c)} right down.`, `${sheet.code} was declared. That was something else. Oh dear.`]), 3);
             if (c.isPlayer) {
                 g.hype.add(-0.3);
                 this.bump("offSheet");

@@ -60,6 +60,7 @@ const STEPS = [
     { name: "shadercheck", what: "nothing left to compile once an event has begun", needs: "built", run: [node, "tools/shadercheck.mjs"], minutes: 40 },
     { name: "firstlaunch", what: "a first evening: title to running in under 30 seconds", needs: "built", run: [node, "tools/firstlaunch.mjs"], minutes: 10 },
     { name: "partycheck", what: "every event with a party", needs: "built", run: [node, "tools/partycheck.mjs"], minutes: 20 },
+    { name: "bloopercheck", what: "every way of going wrong: seen, heard, commented on and replayed", needs: "built", run: [node, "tools/bloopercheck.mjs"], minutes: 25 },
     { name: "memorycheck", what: "36 events and 27 quits without a leak", needs: "built", run: [node, "tools/memorycheck.mjs"], minutes: 45 },
     { name: "audio-check", what: "the mix", needs: "dev", run: [node, "tools/audio-check.mjs"] },
 ];

@@ -1,0 +1,201 @@
+import type { ComicNoise } from "../core/audio";
+import type { EventId } from "./types";
+
+/**
+ * The bloopers: every way there is to go wrong with style. An event shows one (animation, noise, a line from
+ * the booth and a replay built round it) with `SportEvent.mishap`; the first time each is seen it goes on the
+ * collection in the record book.
+ */
+export interface Blooper {
+    event: EventId;
+    /** The caption on the replay, and the title in the collection. */
+    name: string;
+    /** What happened, for the collection. */
+    what: string;
+    /** The booth. {name} is whoever did it. */
+    lines: readonly string[];
+    noise: ComicNoise;
+}
+
+export const BLOOPERS = {
+    // ------------------------------------------------------------------ 100 metres
+    faceplant: {
+        event: "sprint", name: "Faceplant", noise: "splat",
+        what: "Leaned out of the drive until the track arrived.",
+        lines: ["{name} pitches straight onto the track!", "Too much lean! {name} has gone to inspect the surface.", "Over-balanced! The track is fine, everybody."],
+    },
+    rolled: {
+        event: "sprint", name: "Forward roll", noise: "slideUp",
+        what: "Held the coil too long and left the blocks sideways up.",
+        lines: ["{name} has rolled out of the blocks! Tidy, mind you.", "Wrong sport, {name}. Lovely technique.", "Too much spring in the spring. {name} is already leaving."],
+    },
+    dipSlide: {
+        event: "sprint", name: "The belly slide", noise: "slideDown",
+        what: "Dipped for a line that was still ten metres off.",
+        lines: ["{name} dips for the line! It is over there, {name}.", "Down goes {name}, and still travelling!", "That is one way to arrive. Mind the carpet burns."],
+    },
+    splits: {
+        event: "sprint", name: "The splits", noise: "boing",
+        what: "Lost count of the legs at full speed.",
+        lines: ["One leg went left. The other did not get the message.", "{name} has done the splits at twenty miles an hour!", "Ooh. I felt that one up here."],
+    },
+    // ------------------------------------------------------------------ 110 m hurdles
+    shortcut: {
+        event: "hurdles", name: "The shortcut", noise: "clatter",
+        what: "Forgot to jump. The hurdle remembered.",
+        lines: ["You are supposed to go over it, {name}!", "Straight through! {name} has saved nobody any time.", "Down goes the hurdle. It never stood a chance."],
+    },
+    astride: {
+        event: "hurdles", name: "Side-saddle", noise: "boing",
+        what: "Took off early and came down on the bar.",
+        lines: ["{name} has stopped for a sit down!", "Took off a week early, and landed on it. Oh dear.", "That is not what the bar is for, {name}."],
+    },
+    wearing: {
+        event: "hurdles", name: "Wearing it", noise: "bonk",
+        what: "Hit so many hurdles that one came along.",
+        lines: ["{name} is wearing that one! Do we count it as cleared?", "Three down, and the last one is coming with us.", "I believe that is club property, {name}."],
+    },
+    // ------------------------------------------------------------------ long jump
+    sandSlide: {
+        event: "longJump", name: "Through the pit", noise: "slideDown",
+        what: "Ran out of runway and carried on regardless.",
+        lines: ["{name} forgot the jump! Straight in, on the tummy!", "That is a run, technically. A long run.", "No jump, plenty of beach."],
+    },
+    satDown: {
+        event: "longJump", name: "Sat down early", noise: "splat",
+        what: "Legs out far too soon. The sand took it from there.",
+        lines: ["Sat down in mid-air! The sand is not impressed.", "{name} has taken a seat. We will wait.", "Legs out far too soon, and bottom first."],
+    },
+    ostrich: {
+        event: "longJump", name: "The ostrich", noise: "bonk",
+        what: "No kick, no reach. Head first.",
+        lines: ["{name} has gone in head first! Legs are fine!", "Kick in the air next time, {name}. The sand tastes of sand.", "If you cannot see us, {name}, we can still see you."],
+    },
+    pogo: {
+        event: "longJump", name: "Straight up", noise: "boing",
+        what: "All height, no length.",
+        lines: ["Up goes {name}! And down goes {name}. In the same place.", "A magnificent high jump. Wrong queue.", "Straight up! I make that a personal best for altitude."],
+    },
+    flop: {
+        event: "longJump", name: "The superman", noise: "slideDown",
+        what: "Let go before the jump had any up in it.",
+        lines: ["{name} skims in like a flat stone!", "No height at all! That was a very short flight.", "All of the pose, none of the flying. The cape is on order."],
+    },
+    // ------------------------------------------------------------------ javelin
+    teeter: {
+        event: "javelin", name: "The windmill", noise: "wobble",
+        what: "Stopped at the line. Most of them did.",
+        lines: ["{name} is over! No, holding on! No, over.", "Arms going like a windmill, and the line is right there.", "The feet stopped. The rest of {name} has plans."],
+    },
+    moonshot: {
+        event: "javelin", name: "What goes up", noise: "slideUp",
+        what: "Threw it straight up and had to share a field with it.",
+        lines: ["Straight up! {name}, I would move if I were you.", "It has got to come down somewhere. Oh. There.", "Heads! Everybody, heads!"],
+    },
+    wormBurner: {
+        event: "javelin", name: "The lawnmower", noise: "slideDown",
+        what: "Let go so flat it cut the grass.",
+        lines: ["That has trimmed the outfield, {name}.", "Low. Very low. The worms have complained.", "{name} has mown a stripe. The groundsman is delighted."],
+    },
+    // ------------------------------------------------------------------ hammer
+    caged: {
+        event: "hammer", name: "Caught in the net", noise: "wobble",
+        what: "The cage did its job. Everybody ducked.",
+        lines: ["Into the net! Get down, {name}!", "That is what the cage is for. Thank you, cage.", "{name} has scored! Wrong sort of net."],
+    },
+    towed: {
+        event: "hammer", name: "Attached", noise: "slideUp",
+        what: "Would not let go. Neither would the hammer.",
+        lines: ["Let go, {name}! Let GO!", "The hammer has thrown {name}!", "And there they both go. Measure from the shoes?"],
+    },
+    dizzy: {
+        event: "hammer", name: "Still turning", noise: "birds",
+        what: "The turns stopped. The stadium did not.",
+        lines: ["{name} has stopped. The world has not.", "Somebody fetch {name} a chair. Oh, found one. The floor.", "That is four turns and a sit down."],
+    },
+    // ------------------------------------------------------------------ pole vault
+    tookBar: {
+        event: "poleVault", name: "Took it home", noise: "clatter",
+        what: "Did not clear the bar. Kept it, though.",
+        lines: ["{name} has brought the bar down for a closer look.", "You were meant to leave that up there, {name}.", "That is one way to carry it back."],
+    },
+    sender: {
+        event: "poleVault", name: "Return to sender", noise: "slideDown",
+        what: "Hung on, stopped, and came back the way it all began.",
+        lines: ["Up goes {name}... and stops... and back we come!", "Return to sender! {name} is home already.", "Swing up, {name}! It is a pole, not a bus."],
+    },
+    metMat: {
+        event: "poleVault", name: "Met the mat", noise: "boing",
+        what: "Ran at a very large cushion. The cushion won.",
+        lines: ["{name} has run into the furniture!", "No plant, no vault, one very soft landing.", "The mat did not see that coming either."],
+    },
+    // ------------------------------------------------------------------ 50 m freestyle
+    earlyBird: {
+        event: "swim", name: "Early bird", noise: "splat",
+        what: "Went in before the horn, all alone.",
+        lines: ["{name} is in! Nobody else is. Come back, {name}.", "Lovely and early. A bit too early.", "One splash. There should be eight."],
+    },
+    dozed: {
+        event: "swim", name: "Nodded off", noise: "slideDown",
+        what: "Missed the horn and toppled in.",
+        lines: ["The horn has gone, {name}. {name}? Oh, there we go.", "Asleep on the blocks! And in.", "Seven have left. {name} is following, eventually."],
+    },
+    bonk: {
+        event: "swim", name: "Found the wall", noise: "bonk",
+        what: "No flip, just a wall.",
+        lines: ["{name} has found the wall. With the head.", "You turn BEFORE it, {name}.", "That is why we put a wall there. So you know when to stop."],
+    },
+    gasp: {
+        event: "swim", name: "Out of puff", noise: "wobble",
+        what: "Forgot to breathe. Remembered suddenly.",
+        lines: ["{name} has run out of air! It is all around, {name}, just up a bit.", "That is a swimmer running on fumes.", "Breathe, {name}! It is allowed!"],
+    },
+    // ------------------------------------------------------------------ platform dive
+    smack: {
+        event: "dive", name: "Smack", noise: "splat",
+        what: "Ten metres, flat out, on the front.",
+        lines: ["Ooh! Flat as a letter through a door.", "I heard that in the car park.", "{name} and the water have had words."],
+    },
+    cannonball: {
+        event: "dive", name: "Cannonball", noise: "boing",
+        what: "Never came out of the tuck. The front row got wet.",
+        lines: ["Cannonball! The judges want a towel.", "{name} has emptied half the pool!", "Full marks from the under-tens. Nobody else."],
+    },
+    offSheet: {
+        event: "dive", name: "Off the sheet", noise: "wobble",
+        what: "Filled in one dive and did another.",
+        lines: ["That is not the dive on the sheet!", "{name} improvises. The judges do not care for jazz.", "Something was declared. That was something else."],
+    },
+    walkedOff: {
+        event: "dive", name: "Off the end", noise: "slideDown",
+        what: "Crouched for so long the board gave up waiting.",
+        lines: ["{name} has fallen off! It is a long way down!", "No spring at all. Just arms.", "That was less a dive than a departure."],
+    },
+    // ------------------------------------------------------------------ archery
+    scenery: {
+        event: "archery", name: "Hit the scenery", noise: "wobble",
+        what: "Missed the target, the straw and the stand.",
+        lines: ["{name} has shot the sunset!", "Not the target. A very good hit on the wall, though.", "We will need to touch up the paint after that one."],
+    },
+    twanged: {
+        event: "archery", name: "Snatched it", noise: "boing",
+        what: "Let go the instant it was drawn. The string had a say.",
+        lines: ["Ow! The string got {name} on the nose.", "Snatched it! Wait for the quiet, {name}.", "In a hurry, {name}? The target is not going anywhere."],
+    },
+    overWall: {
+        event: "archery", name: "Over the wall", noise: "slideUp",
+        what: "Held until the arms gave out. Somebody's picnic is ruined.",
+        lines: ["That has gone over the wall! Is there anyone back there?", "Held it, held it, and lost it. Goodbye, arrow.", "Somebody out there has a sandwich on a stick."],
+    },
+    toes: {
+        event: "archery", name: "Mind your toes", noise: "bonk",
+        what: "The clock ran out, and so did the grip.",
+        lines: ["Time! And {name} has dropped it. On the foot.", "The clock beat {name}. So did gravity.", "That is the closest arrow of the day. To {name}."],
+    },
+} as const satisfies Record<string, Blooper>;
+
+export type BlooperId = keyof typeof BLOOPERS;
+
+export const BLOOPER_IDS = Object.keys(BLOOPERS) as BlooperId[];
+
+export const isBlooper = (id: string): id is BlooperId => Object.prototype.hasOwnProperty.call(BLOOPERS, id);

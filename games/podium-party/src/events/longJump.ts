@@ -3,6 +3,8 @@ import { CreateCylinder, CreatePlane, Mesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
+import type { BlooperId } from "../game/bloopers";
+import type { ClipName } from "../anim/clips";
 import type { Competitor } from "../game/types";
 import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
@@ -57,6 +59,11 @@ interface Jump {
     strike: number;
     /** the heels have broken the sand: the mark is where they did */
     touched: boolean;
+    /** how this one is going wrong, and how fast they are still going along the sand (m/s) */
+    oops: BlooperId | null;
+    skid: number;
+    /** seconds until the board comes up */
+    late: number;
 }
 
 /** Run-up length (m): short and sharp, the whole approach fits a broadcast shot. */
@@ -175,6 +182,9 @@ export class LongJump extends FieldEvent {
             toeX: 0,
             strike: NaN,
             touched: false,
+            oops: null,
+            skid: 0,
+            late: 0,
         };
         this._jump = j;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
@@ -299,7 +309,11 @@ export class LongJump extends FieldEvent {
                     j.touched = true;
                     j.t = 0;
                     if (isP) this.verdict = "ran through without taking off";
-                    a.play("stumble", { fade: 0.1, restart: true });
+                    // off the end of the runway at full tilt, and down
+                    a.play("bellySlide", { fade: 0.1, restart: true });
+                    j.skid = Math.max(4, j.speed);
+                    g.audio.sand();
+                    this.mishap("sandSlide", j.c, { cam: "close", hold: 1.8, core: 1 });
                     this._result(j);
                 }
                 break;
@@ -343,19 +357,41 @@ export class LongJump extends FieldEvent {
                     a.position.y = 0;
                     j.phase = "land";
                     j.t = 0;
-                    a.play("sandLand", { fade: 0.08, restart: true });
-                    g.replay.mark("", { cam: "close", slow: 0.35 });
+                    // nothing done in the air at all: the body has gone right over by the time it lands
+                    if (isP && !j.foul && !j.oops && !j.reached && j.hitch < 0.34 && !this.practicing) j.oops = "ostrich";
+                    const oops = j.oops;
+                    if (oops) {
+                        a.play(({ ostrich: "ostrich", flop: "bellySlide", satDown: "sitDown" } as Partial<Record<BlooperId, ClipName>>)[oops] ?? "windmill", { fade: 0.06, restart: true });
+                        a.anim.params.amount = 0.4;
+                        if (oops === "flop") j.skid = 3.4;
+                        this.mishap(oops, j.c, { cam: oops === "pogo" ? "lead" : "close" });
+                        this._touch(j, j.landX);
+                    } else {
+                        a.play("sandLand", { fade: 0.08, restart: true });
+                        g.replay.mark("", { cam: "close", slow: 0.35 });
+                    }
                 }
                 break;
             }
             case "land": {
+                if (j.skid > 0) {
+                    // sliding, with a bow wave
+                    j.skid *= Math.exp(-dt * 2.6);
+                    if (j.skid < 0.3) j.skid = 0;
+                    j.x += j.skid * dt;
+                    a.position.x = j.x;
+                    if (j.x > LJ.pitStartX && Math.floor(j.t * 16) !== Math.floor((j.t - dt) * 16)) g.fx.burst("sand", new Vector3(j.x + 0.75, 0.08, LJ.z), Math.round(4 + 5 * j.skid), 0.35, 0.35 + 0.1 * j.skid);
+                }
+                // up to the knees, and in no position to argue
+                if (j.oops === "pogo") a.position.y = -0.24 * Math.min(1, j.t / 0.08);
                 if (!j.touched) {
                     // the mark is the nearest break in the sand: where the heels come down
                     const L = a.footBounds("L");
                     const R = a.footBounds("R");
                     if (Math.min(L.min.y, R.min.y) < 0.03 || j.t > 0.3) this._touch(j, Math.min(L.min.x, R.min.x));
                 }
-                if (j.t > 2.6) {
+                if (j.late > 0 && (j.late -= dt) <= 0) this.showMark(j.c, j.mark);
+                if (j.t > (j.oops ? 3.7 : 2.6)) {
                     j.phase = "done";
                     a.position.y = 0;
                 }
@@ -382,13 +418,12 @@ export class LongJump extends FieldEvent {
         j.reached = true;
         g.hud.hidePrompt();
         j.reachU = u;
-        g.replay.mark(u < GOOD ? "SAT DOWN EARLY" : u < PERFECT ? "LEGS OUT" : u <= 0.97 ? "LEGS OUT!" : "", { cam: "lead", slow: 0.3 });
+        if (u >= GOOD) g.replay.mark(u < PERFECT ? "LEGS OUT" : u <= 0.97 ? "LEGS OUT!" : "", { cam: "lead", slow: 0.3 });
         if (u < GOOD) {
             j.reachBonus = -0.28;
             g.hud.popup("Sat down early!", 50, 17, TONE.bad);
-            g.audio.aww();
             j.a.setExpression("wince", 1.2);
-            g.commentary.say(g.commentary.pick(["Sat down in mid-air! The sand is not impressed.", "Legs out far too soon.", "That was a very early landing."]), 3);
+            if (!j.oops && !this.practicing) j.oops = "satDown";
         } else if (u < PERFECT) {
             j.reachBonus = 0.1 * (0.55 + 0.45 * j.hitch);
             g.hud.popup("Legs out", 50, 17, TONE.good);
@@ -572,6 +607,14 @@ export class LongJump extends FieldEvent {
         j.mark = j.foul ? NaN : Math.max(0.3, j.landX - LJ.boardX); // a leap from the car park is still a (tiny) mark
         j.flightT = 0.5 + d * 0.065;
         j.height = clamp(d * Math.tan(th) * 0.12, 0.3, 1.3);
+        // held for ever: straight up, and a long time to think about it. Barely held at all: straight along
+        if (j.c.isPlayer && !j.foul && !this.practicing && j.angle >= 70) {
+            j.oops = "pogo";
+            j.landX = Math.max(j.landX, LJ.pitStartX + 0.9);
+            j.height = 2.3;
+            j.flightT = 1.25;
+            g.audio.comic("slideUp");
+        } else if (j.c.isPlayer && !j.foul && !this.practicing && j.angle <= 17) j.oops = "flop";
         j.phase = "air";
         j.t = 0;
         j.a.play("jumpAir", { fade: 0.08 });
@@ -614,6 +657,14 @@ export class LongJump extends FieldEvent {
     private _result(j: Jump): void {
         const g = this.game;
         const isP = j.c.isPlayer;
+        if (j.oops) {
+            // a mark is a mark, but nobody is cheering it (and it comes up once they have been seen)
+            j.late = 1.3;
+            g.audio.aww();
+            g.audio.applause(1.8, 0.5);
+            j.a.setExpression("wince", 2.4);
+            return;
+        }
         if (j.foul || !isFinite(j.mark)) {
             g.hud.stamp("Foul", { tone: TONE.bad, sub: isP && this.verdict ? this.verdict : "Red flag", ms: 1800 });
             g.audio.aww();

@@ -32,6 +32,8 @@ export interface ReplayMark {
     hold: number;
     /** How long the slow-motion lasts after the moment, seconds. */
     core: number;
+    /** Belongs with the moment before it (see ReplayRequest.only). */
+    more?: boolean;
     /** Fired when the playhead reaches the moment (particles and sounds are not recorded, so the replay re-creates them). */
     fx?: () => void;
 }
@@ -67,6 +69,8 @@ export interface ReplayRequest {
     tail?: number;
     /** Offer this replay to the end-of-Games highlight reel, with how replayable the moment was. */
     reel?: { event: EventId; score: number };
+    /** The one moment this is about (its label): nothing else is flagged but what follows from it, and the take starts just ahead of it. */
+    only?: string;
     /** The event's own shots, asked every frame after the pose is set (null: the standard one for this mode). */
     frame?: (mode: ReplayCam) => { position: Vector3; target: Vector3; fov: number } | null;
     /** The corner bug's text (default "Replay"). */
@@ -137,7 +141,10 @@ export class Replay {
     private readonly _qb = new Quaternion();
     private readonly _side = new Vector3(0, 0, 1);
     private readonly _dir = new Vector3(1, 0, 0);
+    private readonly _tmpC = new Vector3();
     private readonly _f = new Vector3();
+    /** How fast the subject is moving, 0..1 of a run: a runner is led, somebody going nowhere is centred. */
+    private _pace = 0;
     private readonly _tmpA = new Vector3();
     private readonly _tmpB = new Vector3();
 
@@ -189,11 +196,11 @@ export class Replay {
     }
 
     /** Flags a moment in the live take: the replay slows down here, cuts in and (with a label) draws on it. */
-    public mark(label = "", opts: { cam?: ReplayCam; slow?: number; at?: number; hold?: number; core?: number; fx?: () => void } = {}): void {
+    public mark(label = "", opts: { cam?: ReplayCam; slow?: number; at?: number; hold?: number; core?: number; more?: boolean; fx?: () => void } = {}): void {
         if (!this.recording || !this._take) return;
         const cam = opts.cam ?? "close";
         // a shot that follows a flying prop needs to stay on it for the whole flight
-        this._take.marks.push({ t: this._take.t + (opts.at ?? 0), label, cam, slow: opts.slow ?? 0.28, hold: opts.hold ?? (cam === "prop" ? 2.6 : 1.0), core: opts.core ?? (cam === "prop" ? 1.3 : 0.55), fx: opts.fx });
+        this._take.marks.push({ t: this._take.t + (opts.at ?? 0), label, cam, slow: opts.slow ?? 0.28, hold: opts.hold ?? (cam === "prop" ? 2.6 : 1.0), core: opts.core ?? (cam === "prop" ? 1.3 : 0.55), more: opts.more, fx: opts.fx });
     }
 
     /** Called by the game after every simulation step with the step's duration. */
@@ -248,7 +255,8 @@ export class Replay {
 
         const end = take.times[take.times.length - 1];
         const start = take.times[0];
-        let from = req.from ?? (req.last !== undefined ? end - req.last : start);
+        const about = req.only ? take.marks.filter((m) => m.label === req.only).pop() : undefined;
+        let from = req.from ?? (about ? about.t - 2.1 : undefined) ?? (req.last !== undefined ? end - req.last : start);
         let to = req.to ?? end - (req.tail ?? 0);
         from = Math.max(start, Math.min(from, end - 0.5));
         to = Math.max(from + 0.5, Math.min(to, end));
@@ -262,7 +270,7 @@ export class Replay {
         this._ending = -1;
         this._mode = "";
         this._rate = 1;
-        this._marks = take.marks.filter((m) => m.t >= from - 0.4 && m.t <= to + 0.2);
+        this._marks = take.marks.filter((m) => (about ? m === about || (m.more && m.t >= about.t) : m.t >= from - 0.4) && m.t <= to + 0.2);
         this._side.copyFrom(req.side ?? new Vector3(0, 0, 1)).normalize();
         this._dir.copyFrom(req.dir ?? new Vector3(1, 0, 0)).normalize();
 
@@ -305,7 +313,8 @@ export class Replay {
         const nodes = take.nodes.map((n, i) => {
             if (i < take.propFrom) return n;
             let c: TransformNode | null = null;
-            if (!(n instanceof InstancedMesh)) c = n.clone(`${n.name}-hl`, null);
+            // (something they were wearing stays on them)
+            if (!(n instanceof InstancedMesh)) c = n.clone(`${n.name}-hl`, n.parent instanceof TransformNode && take.nodes.includes(n.parent) ? n.parent : null);
             const stand = c ?? new TransformNode(`${n.name}-hl`, this._game.scene);
             stand.setEnabled(false);
             clones.push(stand);
@@ -404,6 +413,12 @@ export class Replay {
         this._pose(take, take.frames[i0], take.frames[i1], k);
         const focus = this._req!.focus;
         this._f.copyFrom(focus.root.position);
+        const root = take.nodes.indexOf(focus.root) * FLOATS;
+        if (root >= 0 && span > 1e-6) {
+            const [a, b] = [take.frames[i0], take.frames[i1]];
+            const pace = Math.min(1, Math.hypot(b[root] - a[root], b[root + 2] - a[root + 2]) / span / 6);
+            this._pace += (pace - this._pace) * (this._mode === "" ? 1 : 0.05);
+        }
         this._directCamera();
     }
 
@@ -473,8 +488,8 @@ export class Replay {
                     fov = 0.5;
                     break;
                 }
-                pos = f.add(side.scale(dist)).addInPlace(dir.scale(3.2)).addInPlace(new Vector3(0, 1.7 + lift, 0));
-                target = f.add(new Vector3(0, 1.0 + fy * 0.5, 0)).addInPlace(dir.scale(2.2));
+                pos = f.add(side.scale(dist)).addInPlace(dir.scale(0.8 + 2.4 * this._pace)).addInPlace(new Vector3(0, 1.7 + lift, 0));
+                target = f.add(new Vector3(0, 1.0 + fy * 0.5, 0)).addInPlace(dir.scale(2.2 * this._pace));
                 fov = 0.5;
         }
         const own = req.frame?.(mode);
@@ -535,16 +550,35 @@ export class Replay {
             const ph = Vector3.Project(head, Matrix.IdentityReadOnly, matrix, vp);
             const pf = Vector3.Project(feet, Matrix.IdentityReadOnly, matrix, vp);
             const hpx = Math.hypot(pf.x - ph.x, pf.y - ph.y) * Math.max(sx, sy);
+            // somebody in a heap is not standing up in their own circle: draw it round what there is of them
+            const heap = req.only ? this._around(req.focus, matrix, vp, sx, sy, hpx) : null;
+            // one tag at a time: the next moment rubs out the last
+            const newest = this._marks.reduce((k, m, i) => (m.label && this._tp > m.t - 0.15 ? i : k), 0);
             for (let i = 0; i < this._marks.length; i++) {
                 const m = this._marks[i];
                 if (!m.label) continue;
                 const p = (this._tp - (m.t - 0.15)) / 0.38;
-                const out = (m.t + 1.9 - this._tp) / 0.3;
+                const out = i < newest ? 0 : (m.t + 1.9 - this._tp) / 0.3;
                 if (p <= 0 || out <= 0) continue;
-                chalks.push({ id: i, label: m.label, draw: Math.min(1, p), alpha: Math.min(1, out), cx: pm.x * sx, cy: pm.y * sy, ry: Math.max(46, hpx * 0.62 * (req.chalkScale ?? 1)), w: hud.width, h: hud.height });
+                chalks.push({ id: i, label: m.label, draw: Math.min(1, p), alpha: Math.min(1, out), cx: pm.x * sx, cy: pm.y * sy, ry: Math.max(46, hpx * 0.62 * (req.chalkScale ?? 1)), ...heap, w: hud.width, h: hud.height });
             }
         }
         overlay.setChalks(chalks);
+    }
+
+    /** The oval round a body in any position, in the overlay's pixels. */
+    private _around(a: Athlete, matrix: Matrix, vp: Viewport, sx: number, sy: number, tall: number): { cx: number; cy: number; rx: number; ry: number } {
+        const box = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+        for (const n of ["head", "hips", "footL", "footR"]) {
+            const p = Vector3.Project(a.worldPos(n, this._tmpC), Matrix.IdentityReadOnly, matrix, vp);
+            // (the head is a third of anybody here)
+            const pad = tall * (n === "head" ? 0.24 : 0.12);
+            box.l = Math.min(box.l, p.x * sx - pad);
+            box.r = Math.max(box.r, p.x * sx + pad);
+            box.t = Math.min(box.t, p.y * sy - pad * (n === "head" ? 1.5 : 1));
+            box.b = Math.max(box.b, p.y * sy + pad);
+        }
+        return { cx: (box.l + box.r) / 2, cy: (box.t + box.b) / 2, rx: Math.max(40, (box.r - box.l) * 0.62), ry: Math.max(40, (box.b - box.t) * 0.6) };
     }
 
     private _finish(restore: boolean): void {

@@ -80,7 +80,7 @@ type Grade = PlantQuality | "missed";
 interface Vaulter {
     c: Competitor;
     a: Athlete;
-    phase: "wait" | "run" | "plant" | "ride" | "fly" | "land" | "balk" | "done";
+    phase: "wait" | "run" | "plant" | "ride" | "back" | "fly" | "land" | "balk" | "done";
     t: number;
     /** The height asked for. */
     bar: number;
@@ -118,6 +118,10 @@ interface Vaulter {
     touched: boolean;
     /** What it all adds up to: the height that would have been cleared (m). */
     worth: number;
+    /** The bar came down with them; how fast the pole is coming back the way it went (rad/s), and how fast they bounced off the bed (m/s). */
+    tookBar: boolean;
+    back: number;
+    bounce: number;
     /** What each part cost against a clean one (m), for the coach. */
     cost: { what: string; m: number }[];
     /** rivals: top speed, height in the legs today, timing slop */
@@ -404,7 +408,7 @@ export class PoleVault extends FieldEvent {
         const v: Vaulter = {
             c, a, phase: "wait", t: 0, bar, x: startX, speed: 0, runup: null, hip, stretch, toe, pole, spot, lift: 0,
             s: 0, turn0: 0, chord0: 1, bend: 0.28, invertAt: NaN, invert: "missed", flyAt: NaN, fly: "missed", swing: 0, swing0: 0,
-            hips: new Vector3(startX, hip, VAULT.z), from: new Vector3(), peakT: 0.4, peak: 0, pull: 9.81, crossed: false, touched: false,
+            hips: new Vector3(startX, hip, VAULT.z), from: new Vector3(), peakT: 0.4, peak: 0, pull: 9.81, crossed: false, touched: false, tookBar: false, back: 0, bounce: 0,
             worth: 0, cost: [], vmax: 9.0 + 0.95 * c.skill, power: human ? 0 : this._rivalWorth(c), slop: [noise() * 0.05, noise() * 0.04], botBeat: 0, botSet: false, lastFoot: 0, cleared: false,
         };
         this._vault = v;
@@ -461,6 +465,16 @@ export class PoleVault extends FieldEvent {
             want.position.set(h.x + 2.4, 2.35, z + 6.4);
             want.target.set(h.x - 0.75, 2.05, z);
             want.fov = 0.6;
+        } else if (v.phase === "back") {
+            // the whole of it in one picture, from the top of the swing to the runway
+            want.position.set(VAULT.boxX - 1.4, 2.1, z + 8.8);
+            want.target.set(VAULT.boxX - 1.7, 0.45 + 0.62 * h.y, z);
+            want.fov = 0.72;
+        } else if (v.phase === "balk" && v.bounce) {
+            const s = this._matShot(v.x);
+            want.position.copyFrom(s.position);
+            want.target.copyFrom(s.target);
+            want.fov = s.fov;
         } else if (v.phase === "ride") {
             const k = clamp(v.s, 0, 1);
             want.position.set(VAULT.boxX - 5.2 + 0.9 * k, 1.5 + 1.7 * k, z + 8.2 - 0.6 * k);
@@ -479,6 +493,11 @@ export class PoleVault extends FieldEvent {
         return want;
     }
 
+    /** From behind the runner's shoulder, with the front of the bed filling the far side. */
+    private _matShot(x: number): { position: Vector3; target: Vector3; fov: number } {
+        return { position: new Vector3(x - 3.2, 1.9, VAULT.z + 3.3), target: new Vector3(x + 0.35, 1.05, VAULT.z), fov: 0.66 };
+    }
+
     /** The replay's own angles: beside the pole, under the bar, and from behind the bed. */
     private _replayFrame(v: Vaulter): (mode: ReplayCam) => { position: Vector3; target: Vector3; fov: number } | null {
         const root = v.a.root;
@@ -486,6 +505,8 @@ export class PoleVault extends FieldEvent {
         return (mode) => {
             const p = root.position.add(new Vector3(0, hip, 0).applyRotationQuaternion(root.rotationQuaternion!));
             if (p.x < VAULT.boxX - 6.4) return null;
+            if (v.bounce) return this._matShot(p.x);
+            if (v.back) return { position: new Vector3(VAULT.boxX - 1.4, 2.1, VAULT.z + 8.8), target: new Vector3(VAULT.boxX - 1.7, 0.45 + 0.62 * p.y, VAULT.z), fov: 0.72 };
             if (mode === "lead") return { position: new Vector3(VAULT.barX + 8.6, 4.4, VAULT.z + 3.4), target: new Vector3(lerp(p.x, VAULT.barX, 0.5), clamp(p.y, 2.2, 7.5) - 0.3, VAULT.z), fov: 0.6 };
             if (mode === "close") return { position: new Vector3(p.x - 2.3, Math.max(0.9, p.y - 0.5), VAULT.z + 5.4), target: new Vector3(p.x + 0.35, p.y + 0.05, VAULT.z), fov: 0.62 };
             const k = clamp((p.y - 1) / 4.5, 0, 1);
@@ -527,11 +548,25 @@ export class PoleVault extends FieldEvent {
             case "land":
                 this._bed(v);
                 break;
+            case "back":
+                this._backDown(v, dt);
+                break;
             case "balk": {
-                v.speed *= Math.exp(-dt * 3.2);
-                v.x = Math.min(VAULT.boxX - 0.2, v.x + v.speed * dt);
+                if (v.bounce) {
+                    // into the front of the bed at a sprint: it gives, and gives back
+                    if (v.bounce > 0) {
+                        v.x += v.bounce * dt;
+                        if (v.x >= VAULT.bedFrom - 0.2) this._meetMat(v);
+                    } else {
+                        v.x += v.bounce * dt;
+                        v.bounce *= Math.exp(-dt * 4.2);
+                    }
+                } else {
+                    v.speed *= Math.exp(-dt * 3.2);
+                    v.x = Math.min(VAULT.boxX - 0.2, v.x + v.speed * dt);
+                }
                 v.a.position.x = v.x;
-                if (v.t > 2.2) v.phase = "done";
+                if (v.t > (v.bounce ? 3 : 2.2)) v.phase = "done";
                 break;
             }
         }
@@ -773,8 +808,87 @@ export class PoleVault extends FieldEvent {
         }
         this._strip?.update(s / LAST, isNaN(v.invertAt) ? 0 : 1);
         this._hang(v);
+        // neither swung nor let go: a passenger. It runs out of go before the top, and comes home
+        if (v.c.isPlayer && !this.practicing && v.invert === "missed" && !isNaN(v.invertAt) && isNaN(v.flyAt) && s >= 0.9) return this._comeBack(v);
         // off the top: when they let go, but never before the pole has done its work
         if (!isNaN(v.flyAt) && s >= Math.max(v.flyAt, 0.84)) this._letGo(v);
+    }
+
+    /** Stalled short of the top with somebody still on it. */
+    private _comeBack(v: Vaulter): void {
+        const g = this.game;
+        v.phase = "back";
+        this.sofa?.lock();
+        v.t = 0;
+        v.back = 0;
+        v.cleared = false;
+        g.hud.hidePrompt();
+        g.hud.custom("vault", null);
+        this._strip = null;
+        g.setTimeScale(1);
+        v.a.play("cling", { fade: 0.2 });
+        v.a.setExpression("shock");
+        this.verdict = "never let go of the pole";
+        this.credit(v.c, -0.4, "fouls");
+        this.mishap("sender", v.c, { cam: "tele", slow: 0.6, hold: 2.6, core: 1.6 });
+    }
+
+    /** The pole tips back towards the runway with them wrapped round it, faster and faster. */
+    private _backDown(v: Vaulter, dt: number): void {
+        const g = this.game;
+        const a = v.a;
+        const len = v.pole + 0.1;
+        const foot = new Vector3(VAULT.boxX, 0.03, VAULT.z);
+        const hand = this._pole.point(1);
+        let turn = Math.atan2(hand.y - foot.y, foot.x - hand.x);
+        // a long look over the top first, and then it goes
+        v.back += (v.t < 0.35 ? 0.4 : 2.4 * Math.cos(turn) + 0.7) * dt;
+        turn = Math.max(0.16, turn - v.back * dt);
+        const top = new Vector3(foot.x - Math.cos(turn) * len, foot.y + Math.sin(turn) * len, VAULT.z);
+        this._pole.shape(foot, top);
+        const at = this._pole.point(1 - 0.75 / len);
+        v.hips.set(at.x, at.y, VAULT.z + 0.16);
+        a.hold = null;
+        a.pivot = v.hips;
+        a.pivotHeight = v.hip;
+        a.twist = 0;
+        a.tumble = -(Math.PI / 2 - turn);
+        if (v.hips.y > 0.62) return;
+        // down on the runway, about where it all began
+        v.phase = "balk";
+        v.t = 0;
+        v.speed = 0;
+        v.x = v.hips.x;
+        a.pivot = null;
+        a.tumble = 0;
+        a.position.set(v.x, 0, VAULT.z);
+        a.play("sitDown", { fade: 0.08, restart: true });
+        a.setExpression("wince", 2.6);
+        this._loose = { foot, top, w: 0, pinned: false, down: false };
+        g.audio.comic("splat");
+        g.audio.aww();
+        g.buzz("land", v.c);
+        g.impact("medium", { stop: false });
+        g.fx.burst("dust", new Vector3(v.x, 0.05, VAULT.z), 10, 0.3);
+        g.replay.mark("HOME AGAIN", { more: true, cam: "close", slow: 0.4, fx: () => g.audio.comic("splat") });
+        g.hud.stamp("No vault", { tone: TONE.bad, sub: this.verdict, ms: 1800 });
+    }
+
+    /** Flat out into the front of a very large cushion. */
+    private _meetMat(v: Vaulter): void {
+        const g = this.game;
+        const a = v.a;
+        v.bounce = -3.6;
+        v.x = VAULT.bedFrom - 0.2;
+        v.t = 0;
+        a.squash(-0.5);
+        a.play("sitDown", { fade: 0.12, restart: true });
+        a.setExpression("shock", 1.2, "wince");
+        g.audio.thud(0.8);
+        g.buzz("land", v.c);
+        g.impact("medium", { stop: false });
+        g.fx.burst("dust", new Vector3(v.x + 0.3, 0.7, VAULT.z), 12, 0.35);
+        this.mishap("metMat", v.c, { cam: "tele", slow: 0.36, hold: 1.8, core: 1.1 });
     }
 
     private _grade(err: number, w: number): Grade {
@@ -886,6 +1000,7 @@ export class PoleVault extends FieldEvent {
         if (!v.crossed && !v.cleared && u > 0.86 && v.worth > v.bar - 0.5 && !this._stand.down) {
             this._stand.knock(1.25 + chance() * 0.5, 0.5 + 2.2 * clamp(v.worth - v.bar + 0.5, 0, 0.5), chance() < 0.5 ? 1 : -1);
             g.audio.clank();
+            v.tookBar = v.c.isPlayer && !this.practicing;
         }
         if (!v.crossed && u >= 1) {
             v.crossed = true;
@@ -927,6 +1042,8 @@ export class PoleVault extends FieldEvent {
         }
     }
 
+    private readonly _barAt = new Vector3();
+
     private _touchdown(v: Vaulter): void {
         const g = this.game;
         const a = v.a;
@@ -946,6 +1063,7 @@ export class PoleVault extends FieldEvent {
         this._bed(v);
         // the near upright is in the way of a pan: cut to the far side of it
         g.cam.follow((dt) => this._shot(v, dt), true, 5, 7);
+        if (v.tookBar) this.mishap("tookBar", v.c, { cam: "lead", slow: 0.45, hold: 1.8 });
         this._result(v);
     }
 
@@ -962,9 +1080,19 @@ export class PoleVault extends FieldEvent {
             v.touched = true;
             const best = this.best(v.c);
             const joy = v.cleared && (!isFinite(best) || v.bar > best);
-            a.play(joy ? "celebrateJump" : "sadHands", { fade: 0.35 });
+            // (nobody sulks properly holding a five-metre bar)
+            a.play(v.tookBar ? "idle" : joy ? "celebrateJump" : "sadHands", { fade: 0.35 });
+        }
+        if (v.tookBar) {
+            // it lands across them, and gets up with them, held like a tray
+            const lay = v.hips.add(new Vector3(-0.12, 0.2, 0));
+            const held = new Vector3(v.hips.x - 0.36, v.hips.y + 0.24, v.hips.z);
+            Vector3.LerpToRef(this._stand.bar.position, up > 0 ? Vector3.Lerp(lay, held, up) : lay, clamp(t * 6, 0, 1), this._barAt);
+            this._stand.carry(this._barAt, 0.05 * Math.sin(t * 5) * up);
+            if (up > 0) a.hold = { L: this._barAt.add(new Vector3(0, 0, 0.3)), R: this._barAt.add(new Vector3(0, 0, -0.3)), weight: up };
         }
         if (t > 2.7) {
+            a.hold = null;
             a.pivot = null;
             a.position.y = VAULT.bedTop;
             v.phase = "done";
@@ -986,6 +1114,12 @@ export class PoleVault extends FieldEvent {
         a.hold = null;
         a.anim.overlay("carry", null, { fade: 0.1 });
         a.play("stumble", { fade: 0.1, restart: true });
+        // never even tried to plant: there is only the bed left to stop them
+        if (v.c.isPlayer && !this.practicing && v.x > v.spot + 0.8) {
+            v.bounce = Math.max(5, v.speed);
+            a.play("run", { fade: 0.1 });
+            a.setExpression("shock");
+        }
         const top = this._pole.point(1);
         this._loose = { foot: this._pole.point(0), top: top.clone(), w: 0, pinned: false, down: false };
         this.credit(v.c, -0.6, "fouls");
