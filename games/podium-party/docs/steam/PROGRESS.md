@@ -10,7 +10,7 @@ or **needs a person**.
 - [x] **M1 Repair.** D1–D14 closed; saves, event errors, pause menu, forecast.
 - [x] **M2 Controller, settings and accessibility.** The whole game on a pad or a keyboard alone, buttons shown as they are printed on the pad, and the settings a Steam game is expected to have.
 - [x] **M3 Desktop build and Steam.** A Windows build made by one command, saves as files, thirty honours, leaderboards and rich presence through one small layer, credits and licences. The Steam half waits for a real client.
-- [ ] **M4 Performance and load.**
+- [x] **M4 Performance and load.** A fifth fewer bytes to download, a quarter to three fifths fewer triangles, nothing compiled during play, four picture presets and a benchmark in Settings. Real frame rates wait for real machines.
 - [ ] **M5 Store page kit.**
 - [ ] **M6 First ten minutes, and four players.**
 - [ ] **M7 The demo.**
@@ -93,10 +93,67 @@ Found while doing it, and fixed:
 4. **Chromium asked Google for a spelling dictionary** at every start. It is off, and the shell now has no way to the network at all.
 5. **`npm run build` left the engine's own third-party notices out.** Babylon carries TinyEXR and OpenEXR code whose licences have to travel with it; the notices are now collected from the files that ship.
 
+## M4: how each "done when" is known
+
+| Done when | How it is known |
+|---|---|
+| Improvements that can be measured here, with before and after | **ran it:** the tables below |
+| The same recorded inputs give the same result at 30, 60, 120 and 144 frames a second | **ran it:** `timingcheck`, 55 checks: every event, the same presses, the same marks to the last digit. The rules run on a fixed clock of 120 ticks a second; the picture runs on whatever the screen does |
+| Nothing hitches the first time it appears | **ran it:** `shadercheck` plays the title, all nine events and the ceremony, and a night race in the rain, and fails if one shader is compiled after the curtain lifts |
+| A preset picked at first launch | **ran it** in a clean browser: it measured, chose Low for this software renderer, and kept it at the next start. Whether it chooses well on real cards: **needs a person** |
+| The benchmark | **ran it:** started from Settings the way a player would, through all six scenes, to the file at the end; the career is untouched by it. [What to run it on](benchmark.md) |
+| The frame-rate targets | *waiting for the benchmark files* (next table) |
+
+| Machine | Target | State |
+|---|---|---|
+| Steam Deck, 1280×800 | 60 typical, never below 40 | *waiting for my benchmark files* |
+| Recent integrated graphics, 1080p, Low | 60 | *waiting for my benchmark files* |
+| GTX 1050 class, 1080p, Medium | 60 | *waiting for my benchmark files* |
+| RTX 3060 class, 1440p, Ultra | 120 | *waiting for my benchmark files* |
+| First playable screen from an SSD | under 5 s | *waiting for my benchmark files* |
+| Hitches during play | none over 50 ms | shader hitches are gone (**ran it**); the rest is *waiting for my benchmark files* |
+
+What there is to download and start:
+
+| | Before | After |
+|---|---|---|
+| Files in the build | 203 | 50 |
+| Whole build | 4,383,518 bytes (1,825,414 gzipped) | 3,430,175 (1,273,977) |
+| JavaScript | 3,297,169 bytes in 136 files | 2,761,448 in 12 |
+| The first script | 2,448,118 bytes | 853,718, and the engine beside it (1,525,744), which only changes when Babylon does |
+| Loaded when first needed | nothing of note | the pool, the ceremony, the credits, calibration, the benchmark |
+
+What one frame costs, at 1280×720 on High (draw calls / thousands of triangles):
+
+| | Before | After |
+|---|---|---|
+| Title | 211 / 3,647 | 177 / 2,692 |
+| 100 m, introduction | 366 / 3,956 | 296 / 1,852 |
+| 100 m, racing | 381 / 5,408 | 298 / 3,075 |
+| Hurdles, racing | 376 / 5,202 | 312 / 3,095 |
+| Long jump, introduction and run-up | 382 / 4,639 and 273 / 3,587 | 320 / 2,200 and 197 / 1,724 |
+| Javelin, introduction and run-up | 284 / 4,204 and 239 / 2,849 | 185 / 2,016 and 107 / 1,128 |
+| Hammer, introduction and turning | 382 / 5,996 and 266 / 3,058 | 320 / 3,339 and 168 / 1,171 |
+| Pole vault, introduction and run-up | 283 / 3,709 and 307 / 3,062 | 208 / 1,542 and 218 / 1,306 |
+| Shader programs after a whole evening | 142, with 1 to 17 new ones during each event | 72 for the stadium events, none of them during play |
+
+Found while doing it, and fixed:
+
+1. **A hurdle, a pole or a hammer wire compiled a second copy of its shader**, because it was stretched along one side. Every such mesh now says which kind it is once.
+2. **The list of what casts a shadow was filled again on every frame**, and each time the engine took it for a change in the lighting and looked at every material again.
+3. **Every event was built after the curtain had gone up.** Building and starting are now two steps, and one picture is drawn behind the curtain between them.
+4. **Ink outlines and motion blur in a split picture came from the first camera only.** Each view now has its own.
+5. **The replay of a race you had won was labelled "Second, by this much"**, and a second place "The line". Found on a contact sheet for the store page.
+
 ## Decisions
 
 | When | Decision | Why |
 |---|---|---|
+| M4 | The rules run at 120 ticks a second, whatever the screen does | The same on every machine, and one tick is only 8 ms |
+| M4 | Luck that counts comes from the event's own seed; decoration may use any | Recorded inputs can only give the same result if the wind does |
+| M4 | Four presets, picked at first launch by drawing the title a few times and timing it | A guess from the name of the graphics card is wrong too often. Settings says which was picked and lets it be changed |
+| M4 | The benchmark is in the shipped game, and its file stays on the player's computer | Nothing is sent anywhere. It asks where to save |
+| M4 | The four-player split view is one camera used four times | Four cameras would mean four sets of post-processing in memory |
 | M3 | The Steam library is `steamworks-ffi-node` | The other has no leaderboards and has been still for two years: [steam-library.md](steam-library.md) |
 | M3 | Marks set with an assist are not sent to the leaderboards, and say so | A slower clock is there so more people can play, not so they can top a table |
 | M3 | Windows opens full screen by default; borderless is not offered as a third choice | Electron's full screen is already a borderless window |
@@ -113,8 +170,8 @@ Found while doing it, and fixed:
 
 | What | At the audit | Now |
 |---|---|---|
-| Main script | 2,385 kB (663 kB gzipped) | see `npm run build` |
-| Whole build | 4.6 MB | 4.6 MB |
+| Main script | 2,385 kB (663 kB gzipped) | 854 kB, and 1,526 kB of engine |
+| Whole build | 4.6 MB | 3.4 MB |
 | Scene callbacks after 36 events | 8 more for every throwing event | 3, and no growth |
 | JavaScript memory over 36 events | 98 → 99 MB (measured differently) | 212 → 222 MB in the test build with precise counting; growth slows each lap |
 | 100 m, on the beat against 12 Hz mashing | 9.90 s / 16.18 s | unchanged (`npm run simulate:stride`) |
@@ -129,7 +186,7 @@ Frame rates measured by the harnesses use a software renderer and say nothing ab
 - [ ] Submit the store page, and register for Next Fest.
 - [ ] Playtests: at least five newcomers and two groups of four before the demo, and again before release.
 - [ ] Listen on laptop speakers, desktop speakers and headphones.
-- [ ] Run the benchmark on at least three PCs and a Steam Deck. *Waits for M4.*
+- [ ] Run the benchmark on at least three PCs and a Steam Deck, and send the files back: [which, and how](benchmark.md). *Ready now.*
 - [ ] Upload builds and confirm the Steam features with [the one-page script](confirm-on-your-pc.md). Steps 1 to 8 need no app ID. *Ready now.*
 - [ ] Decide what name the game is published under, for the credits and the program's properties.
 - [ ] Hold real pads (Xbox, PlayStation, Switch, Deck): are the buttons right, and does the rumble feel right? *Ready now.*

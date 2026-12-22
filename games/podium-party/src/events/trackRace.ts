@@ -1476,7 +1476,7 @@ export class TrackRace extends SportEvent {
         }
         if (g.party ? r.c.isPlayer && this._lineAt === null : this.isP1(r.c)) {
             this._lineAt = g.replay.time;
-            g.replay.mark(place === 0 ? "FIRST OVER THE LINE" : place === 1 ? "SECOND, BY THIS MUCH" : "THE LINE", { cam: "lead", slow: 0.3, at: -0.1 });
+            g.replay.mark(place === 1 ? "FIRST OVER THE LINE" : place === 2 ? "SECOND, BY THIS MUCH" : "THE LINE", { cam: "lead", slow: 0.3, at: -0.1 });
         }
         if (r.c.isPlayer) {
             const humansLeft = this._humans.some((h) => !h.finished && !h.dq);

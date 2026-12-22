@@ -578,6 +578,8 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/mousecheck.mjs` | The menus with a mouse alone |
 | `node tools/glyphshots.mjs` | The prompts for a keyboard and four kinds of pad, checked and photographed |
 | `node tools/textcheck.mjs` | No text under 12 px at 1280×800 and nothing printed over anything at five window sizes, through every menu and event |
+| `node tools/timingcheck.mjs` | The same recorded presses give the same marks at 30, 60, 120 and 144 frames a second, in every event |
+| `node tools/shadercheck.mjs` | No shader is compiled once the curtain is up, in any event, the ceremony or the title |
 | `node tools/flashcheck.mjs` | Flashes per second in the brightest moments, counted as WCAG 2.3.1 counts them |
 | `node tools/accessshots.mjs`, `node tools/eyeshots.mjs` | Pictures: each accessibility option before and after; each gauge through colour-blind eyes |
 | `node tools/desktopcheck.mjs` | The packaged game: starts sandboxed, plays an event with a stand-in for Steam, saves, closes and reopens with everything there; refuses scripts, sites, files and the network; recovers a save torn in half |
@@ -601,10 +603,11 @@ server address. Audio checks and the development line-up use source modules and 
 * The automated player and audio renders help tune balance and levels. Timing, readability and sound
   on real devices still need human playtesting. See the
   [playtest and listening checklists](docs/commercial-upgrade.md) in sections 5.1 and 5.2.
-* The picture costs roughly half as much again to draw as it did in 0.4 (measured with a software renderer,
-  not on a range of real GPUs). If frames run slow for a few seconds, the game lowers its own resolution in up to three
-  steps and thins the grass (`core/pace.ts`), and undoes it if that made no difference. For slower GPUs, also
-  lower *Settings → Resolution* or turn off shadows and ink outlines.
+* Frame rates have not been measured on a range of real machines yet. *Settings → How does it run here?*
+  runs a two-minute benchmark and writes one file ([how to use it](docs/steam/benchmark.md)). Low, Medium,
+  High and Ultra are picked by a short measurement at first launch. If frames still run slow for a few seconds,
+  the game lowers its own resolution in up to three steps and thins the grass (`core/pace.ts`), and undoes it
+  if that made no difference.
 
 ## Originality note
 
