@@ -1,0 +1,95 @@
+/* ---------------------------------------------------------------- weightlifting: a line things come to, a spirit level, three lamps */
+.lift-panel {
+    position: absolute;
+    left: 50%;
+    bottom: var(--timing-b);
+    width: 460px;
+    transform: translateX(-50%);
+    color: var(--paper);
+    background: var(--ink);
+    border: 3px solid var(--paper);
+    pointer-events: none;
+}
+
+.lp-top { display: flex; align-items: center; gap: 14px; height: 38px; padding: 0 10px; }
+.lp-top > b { color: #ffb534; font: 900 25px/1 var(--font-lamp); white-space: nowrap; }
+.lp-lamps { display: flex; gap: 7px; margin-left: auto; }
+.lp-lamps i {
+    --k: 0;
+    width: 24px;
+    height: 24px;
+    border: 3px solid #ffffff55;
+    border-radius: 50%;
+    background: conic-gradient(#fffdf2 calc(var(--k) * 360deg), #ffffff1c 0);
+}
+.lp-lamps i.on { border-color: var(--paper); box-shadow: 0 0 0 3px #fffdf255; }
+
+.lp-legs { display: flex; flex: 1; align-items: center; gap: 8px; visibility: hidden; }
+.lp-legs span { font: italic 800 16px/1 var(--font-display); text-transform: uppercase; }
+.lp-legs div { flex: 1; height: 12px; border: 2px solid var(--paper); background: linear-gradient(90deg, #e8432f66 29.5%, #ffffff18 0); }
+.lp-legs i { display: block; height: 100%; width: 0; background: #2acdbb; }
+.lp-legs.low i { background: var(--vermilion); }
+.lift-panel:not([data-stage="grip"]) .lp-legs { visibility: visible; }
+
+.lp-lane { position: relative; height: 54px; overflow: hidden; background: #ffffff12; border-top: 3px solid var(--paper); }
+.lp-lane > i { position: absolute; top: 0; bottom: 0; }
+.lp-lane .good { background: #2acdbb55; }
+.lp-lane .gold { background: var(--butter); opacity: 0.85; }
+.lp-lane .line { left: calc(var(--line) - 2px); width: 4px; background: var(--paper); }
+.lp-lane .hold { top: 19px; bottom: 19px; background: repeating-linear-gradient(110deg, #ffffff44 0 9px, #ffffff22 9px 18px); }
+.lp-lane .hold.on { background: repeating-linear-gradient(110deg, var(--tangerine, #f2913a) 0 9px, var(--butter) 9px 18px); }
+.lp-lane .mark { position: absolute; top: 7px; left: 0; width: 0; height: 40px; will-change: transform; }
+.lp-lane .mark span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 9px;
+    transform: translateX(-50%);
+    place-items: center;
+    color: var(--ink);
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 20px;
+    font: italic 900 17px/1 var(--font-display);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.lp-lane .mark.release span { color: var(--paper); background: var(--ink); border-color: var(--paper); }
+.lp-lane .mark.near span { background: var(--butter); border-color: var(--ink); color: var(--ink); }
+.lp-lane .said {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    padding: 4px 10px 5px;
+    transform: translateY(-50%) skewX(-8deg);
+    color: var(--ink);
+    background: var(--butter);
+    font: italic 900 19px/1 var(--font-display);
+    white-space: nowrap;
+    opacity: 0;
+}
+.lp-lane .said:is(.perfect, .good, .ok, .miss) { opacity: 1; animation: lp-said 0.14s ease-out; }
+.lp-lane .said.good { background: #2acdbb; }
+.lp-lane .said.ok { background: var(--tangerine, #f2913a); }
+.lp-lane .said.miss { color: var(--paper); background: var(--vermilion); }
+@keyframes lp-said { from { transform: translateY(-50%) skewX(-8deg) scale(1.3); } }
+
+.lp-level { display: none; align-items: center; gap: 8px; padding: 6px 8px; border-top: 3px solid var(--paper); }
+.lift-panel:is([data-stage="stand"], [data-stage="hold"]) .lp-level { display: flex; }
+.lift-panel[data-stage="hold"] .lp-lane { height: 0; border-top-width: 0; }
+.lp-level .glass { --ok: 36%; position: relative; flex: 1; height: 26px; border: 3px solid var(--paper); border-radius: 13px; background: #2f8f5f; overflow: hidden; }
+.lp-level .glass::before,
+.lp-level .glass::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--ink); }
+.lp-level .glass::before { left: calc(50% - var(--ok) / 2 * 0.92 - 12px); }
+.lp-level .glass::after { right: calc(50% - var(--ok) / 2 * 0.92 - 12px); }
+.lp-level .glass b { position: absolute; top: 2px; bottom: 2px; left: 50%; width: 30px; margin-left: -15px; border-radius: 10px; background: #d8ffe2; }
+.lp-level.off .glass { background: #b8752c; }
+.lp-level.bad .glass { background: var(--vermilion); }
+.lp-level .end { display: grid; min-width: 34px; height: 30px; place-items: center; opacity: 0.55; }
+.lp-level .end.want { opacity: 1; animation: lp-want 0.3s steps(2) infinite; }
+.lp-level .end.lit { opacity: 1; transform: scale(0.92); }
+@keyframes lp-want { 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .lp-level .end.want { animation: none; } }

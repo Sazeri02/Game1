@@ -171,6 +171,27 @@ export const BLOOPERS = {
         what: "Ran out of trampoline. Used somebody else's.",
         lines: ["{name} has gone next door!", "{name} is popping round. They were not expecting company.", "That is not your trampoline, {name}!"],
     },
+    // ------------------------------------------------------------------ weightlifting
+    emptyHanded: {
+        event: "weightlifting", name: "Empty-handed", noise: "slideDown",
+        what: "Stood up beautifully. Left the weight where it was.",
+        lines: ["Magnificent, {name}! Now try it with the bar.", "{name} has lifted nothing, perfectly.", "Lovely shape. It is still on the floor, {name}."],
+    },
+    takenAlong: {
+        event: "weightlifting", name: "Taken along", noise: "slideUp",
+        what: "Would not let go of it. It would not stop.",
+        lines: ["{name} is leaving! The bar is driving!", "Let GO of it, {name}!", "Off they go together. We will send the coat on."],
+    },
+    pinned: {
+        event: "weightlifting", name: "Tea tray", noise: "splat",
+        what: "Sat down under it. Stayed there. Somewhere to put the elbows, at least.",
+        lines: ["{name} has sat down, and I do not think they will be getting up.", "That is a lap tray, {name}. A very heavy lap tray.", "Has anybody got a jack? {name} would like to stand up."],
+    },
+    seesaw: {
+        event: "weightlifting", name: "Seesaw", noise: "clatter",
+        what: "All the weights went off one end. So the other end went off with the lifter.",
+        lines: ["And over the top goes {name}! You have to take them off evenly!", "One end first, {name}. That is the one thing they tell you.", "{name} has been weighed, and found lighter than the other side."],
+    },
     // ------------------------------------------------------------------ 50 m freestyle
     earlyBird: {
         event: "swim", name: "Early bird", noise: "splat",

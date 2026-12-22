@@ -8,7 +8,7 @@ import { parseAst } from "vite";
 export const DEMO_EVENTS = ["sprint", "longJump", "archery"];
 export const DEMO_ROUNDS = ["mascotDash"];
 /** What it has not. (tests/demo.test.ts holds these two lists to the game's own.) */
-export const FULL_ONLY = ["hurdles", "javelin", "hammer", "poleVault", "highJump", "trampoline", "swim", "dive", "relay", "tugOfWar", "sackRace"];
+export const FULL_ONLY = ["hurdles", "javelin", "hammer", "poleVault", "highJump", "trampoline", "weightlifting", "swim", "dive", "relay", "tugOfWar", "sackRace"];
 
 const gone = new Set(FULL_ONLY);
 const known = new Set([...DEMO_EVENTS, ...DEMO_ROUNDS, ...FULL_ONLY]);

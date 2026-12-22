@@ -29,7 +29,7 @@ const { EVENT_INFOS, NOTES, BLOOPERS } = await gamedata("game/types", "game/note
 /** Sentences in a source file, as its author wrote them. */
 const sentences = (file) => [...readFileSync(resolve(root, file), "utf8").matchAll(/"((?:[^"\\\n]|\\.){14,})"/g)].map((m) => m[1].replace(/\\(['"`])/g, "$1")).filter((s) => / /.test(s) && !/^\.\.?\//.test(s));
 const CODE = {
-    javelin: ["src/events/javelin.ts"], hammer: ["src/events/hammer.ts"], poleVault: ["src/events/poleVault.ts"], highJump: ["src/events/highJump.ts", "src/ui/flop.ts"], trampoline: ["src/events/trampoline.ts", "src/events/bounce.ts", "src/ui/bounce.ts"], swim: ["src/events/swimming.ts"], dive: ["src/events/diving.ts"],
+    javelin: ["src/events/javelin.ts"], hammer: ["src/events/hammer.ts"], poleVault: ["src/events/poleVault.ts"], highJump: ["src/events/highJump.ts", "src/ui/flop.ts"], weightlifting: ["src/events/weightlifting.ts", "src/events/lift.ts", "src/ui/lift.ts", "src/world/lifting.ts"], trampoline: ["src/events/trampoline.ts", "src/events/bounce.ts", "src/ui/bounce.ts"], swim: ["src/events/swimming.ts"], dive: ["src/events/diving.ts"],
     relay: ["src/events/relay.ts", "src/events/exchange.ts"], tugOfWar: ["src/events/halftime/tugOfWar.ts"], sackRace: ["src/events/halftime/sackRace.ts"], hurdles: [],
 };
 /** The same words in a file that both builds have do not count. */

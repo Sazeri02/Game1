@@ -61,6 +61,11 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "three", text: "Three times round, and down on your feet", check: (o) => stat(o, "triples") + stat(o, "quads") >= 1 },
         { id: "clean", text: "Go round on all ten bounces without falling over", check: (o) => stat(o, "cleanRoutine") >= 1 },
     ],
+    weightlifting: [
+        { id: "weight", text: "Lift 170 kg", check: (o) => mark(o) >= 170 },
+        { id: "pull", text: "Let go of the pull right on the line", check: (o) => stat(o, "perfectPulls") >= 1 },
+        { id: "steady", text: "Three lamps, and never 10° off level", check: (o) => stat(o, "steadyLifts") >= 1 },
+    ],
     dive: [
         { id: "score", text: "Score 240 over three dives", check: (o) => mark(o) >= 240 },
         { id: "rip", text: "Rip an entry: no splash at all", check: (o) => stat(o, "rips") >= 1 },
@@ -134,9 +139,14 @@ export const LIST: Record<EventId, [Note, Note, Note]> = {
         { id: "flying", text: "Clear 2.40 m off the quickest claps", check: (o) => stat(o, "flyingClears") >= 1 },
     ],
     trampoline: [
-        { id: "score", text: "Score 70 in one routine", check: (o) => mark(o) >= 70 },
+        { id: "score", text: "Score 76 in one routine", check: (o) => mark(o) >= 76 },
         { id: "gold", text: "Eight landings in the gold in one routine", check: (o) => stat(o, "golds") >= 8 },
         { id: "four", text: "Four times round. You will need the crowd", check: (o) => stat(o, "quads") + stat(o, "quints") >= 1 },
+    ],
+    weightlifting: [
+        { id: "weight", text: "Lift 220 kg", check: (o) => mark(o) >= 220 },
+        { id: "whole", text: "Every push dead on the shout, in one lift", check: (o) => stat(o, "cleanLifts") >= 1 },
+        { id: "three", text: "Put more on each time, and lift all three", check: (o) => stat(o, "lifts") >= 3 },
     ],
     dive: [
         { id: "score", text: "Score 280 over three dives", check: (o) => mark(o) >= 280 },

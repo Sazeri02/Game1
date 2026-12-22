@@ -182,6 +182,22 @@ export const DRILLS: Record<EventId, DrillSpec> = {
             cold: ["SPIN CYCLE", "Forty degrees, no pre-wash."],
         },
     },
+    weightlifting: {
+        mode: "beat",
+        title: "HUP, HUP, HUP",
+        coach: "They shout. You push. It works for pianos as well.",
+        reps: 7,
+        period: [0.72, 0.6],
+        centers: [1],
+        half: 0.11,
+        keys: ["action"],
+        prompt: "Tap {action} on every shout",
+        verdict: {
+            tight: ["ALL TOGETHER", "Eight thousand people and one pair of legs."],
+            ok: ["MOSTLY TOGETHER", "The legs heard it. They were thinking it over."],
+            cold: ["ON YOUR OWN", "It is much lighter when everybody pushes at once."],
+        },
+    },
     dive: {
         mode: "hold",
         title: "HOLD THE TUCK",

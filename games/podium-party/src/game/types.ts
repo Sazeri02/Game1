@@ -5,7 +5,7 @@ import type { Rival } from "./rivals";
 import type { Seat } from "../core/input";
 import { PALETTE } from "../engine/look";
 
-export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay" | "highJump" | "trampoline";
+export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay" | "highJump" | "trampoline" | "weightlifting";
 /** Whatever can take the stadium over: a sport, or the silly bit in the middle. */
 export type StageId = EventId | "halfTime";
 /** The three rounds of the Half-time Show, in the order they are run. */
@@ -88,7 +88,7 @@ export interface EventInfo {
     idea: string;
     controls: { keys: string[]; text: string }[];
     better: "low" | "high";
-    unit: "time" | "distance" | "points";
+    unit: "time" | "distance" | "points" | "weight";
     /** Decimals shown for points (diving totals keep their hundredths). */
     decimals?: number;
     /** The mark to beat until someone in the game beats it. */
@@ -102,6 +102,7 @@ export function formatValue(info: EventInfo, v: number): string {
     if (!isFinite(v)) return info.unit === "points" ? "0" : info.unit === "time" ? "DNF" : "NM";
     if (info.unit === "time") return v.toFixed(2);
     if (info.unit === "distance") return `${v.toFixed(2)} m`;
+    if (info.unit === "weight") return `${Math.round(v)} kg`;
     return info.decimals ? v.toFixed(info.decimals) : `${Math.round(v)}`;
 }
 
@@ -310,6 +311,24 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         seed: "house",
         color: PALETTE.rose,
     },
+    weightlifting: {
+        id: "weightlifting",
+        name: "Weightlifting",
+        short: "Lifting",
+        venue: "stadium",
+        tagline: "Name your weight. Everybody else will tell you when to push.",
+        idea: "Press as each thing gets to the line, and keep the bar level while you stand up.",
+        controls: [
+            { keys: ["hold action"], text: "Press as your hands reach the marks. Hold to pull, and let go at the line" },
+            { keys: ["action"], text: "Push each time the crowd shouts, until you are standing up" },
+            { keys: ["left", "right"], text: "Keep the bar level. Hold it still for three lamps" },
+        ],
+        better: "high",
+        unit: "weight",
+        record: 225,
+        seed: "world",
+        color: PALETTE.cocoa,
+    },
     archery: {
         id: "archery",
         name: "Archery",
@@ -358,4 +377,4 @@ export const HALF_TIME = {
 /** What a stage is called, and where it is. */
 export const stageInfo = (id: StageId): Pick<EventInfo, "name" | "color"> & { venue: EventInfo["venue"] } => (id === "halfTime" ? HALF_TIME : EVENT_INFOS[id]);
 
-export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "highJump", "swim", "hammer", "trampoline", "poleVault", "dive", "archery", "relay"];
+export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "highJump", "swim", "hammer", "trampoline", "poleVault", "dive", "weightlifting", "archery", "relay"];

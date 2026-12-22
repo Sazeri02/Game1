@@ -14,7 +14,7 @@
     background: var(--ink);
     color: var(--paper);
     border: 4px solid var(--paper);
-    box-shadow: 8px 8px 0 var(--olive, #7fa047);
+    box-shadow: 8px 8px 0 var(--event, #7fa047);
     pointer-events: auto;
     animation: rt-in 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }

@@ -65,6 +65,8 @@ export interface ReplayRequest {
     chalkMid?: number;
     /** Scales the telestrator circle (a swimmer is long and low, not tall). */
     chalkScale?: number;
+    /** How much quicker than life the stretches between flagged moments go (default 1), when there is a lot of holding still. */
+    brisk?: number;
     /** Seconds to trim off the end of the take (the athlete standing around after the result). */
     tail?: number;
     /** Offer this replay to the end-of-Games highlight reel, with how replayable the moment was. */
@@ -418,12 +420,13 @@ export class Replay {
 
     /** Playback speed: real time between the key moments, a crawl across them. */
     private _rateAt(tp: number): number {
-        let rate = 1;
+        const plain = this._req?.brisk ?? 1;
+        let rate = plain;
         for (const m of this._marks) {
             const before = tp < m.t - 0.2 ? m.t - 0.2 - tp : 0;
             const after = tp > m.t + m.core ? tp - (m.t + m.core) : 0;
             const ramp = smooth(Math.max(before, after) / 0.45);
-            rate = Math.min(rate, m.slow + (1 - m.slow) * ramp);
+            rate = Math.min(rate, m.slow + (plain - m.slow) * ramp);
         }
         return rate;
     }

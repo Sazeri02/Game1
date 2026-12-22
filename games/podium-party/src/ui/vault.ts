@@ -2,7 +2,12 @@ import { TONE } from "./tone";
 import type { Seat } from "../core/input";
 import { cap } from "./glyphs";
 import { h, lampDigits } from "./ui";
+import { t, tr } from "../text/t";
 import "./vault.css";
+
+/** What the card says, for a bar that goes up. An event that asks for something else brings its own words. */
+export const HEIGHT_WORDS = { ask: tr("Name your height"), less: tr("Lower"), more: tr("Raise"), set: tr("Set the bar"), fails: tr("Knocks it"), does: tr("Clears it"), done: tr("Cleared"), miss: tr("Missed"), unit: "m", digits: 2, tick: 0.1 };
+export type BarWords = typeof HEIGHT_WORDS;
 
 export interface HeightFlag {
     label: string;
@@ -33,14 +38,15 @@ export class BarCard {
         private readonly _to: number,
         flags: HeightFlag[],
         on: { less: () => void; more: () => void; set: () => void },
-        opts: { player?: Seat } = {}
+        opts: { player?: Seat } = {},
+        private readonly _words: BarWords = HEIGHT_WORDS
     ) {
         const ch = opts.player ?? 0;
-        this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, "m"));
-        this._less = h("button", { type: "button", onPointerDown: on.less }, cap("left", ch), "Lower") as HTMLButtonElement;
-        this._more = h("button", { type: "button", onPointerDown: on.more }, "Raise", cap("right", ch)) as HTMLButtonElement;
+        this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, _words.unit));
+        this._less = h("button", { type: "button", onPointerDown: on.less }, cap("left", ch), t(_words.less)) as HTMLButtonElement;
+        this._more = h("button", { type: "button", onPointerDown: on.more }, t(_words.more), cap("right", ch)) as HTMLButtonElement;
         const rule = h("div", { class: "bar-rule" });
-        rule.style.setProperty("--tick", `${(0.1 / (_to - _from)) * 100}%`);
+        rule.style.setProperty("--tick", `${(_words.tick / (_to - _from)) * 100}%`);
         let last = -Infinity;
         for (const f of flags.filter((f) => f.at >= _from && f.at <= _to).sort((a, b) => a.at - b.at)) {
             const p = this._pct(f.at);
@@ -57,7 +63,7 @@ export class BarCard {
                 h("div", { class: "bar-head" }, h("span", {}, title), h("span", {}, round)),
                 h("div", { class: "bar-pick" }, this._less, this._big, this._more),
                 rule,
-                h("div", { class: "bar-foot" }, h("button", { type: "button", onPointerDown: on.set }, cap("action", ch), "Set the bar"), this._tag),
+                h("div", { class: "bar-foot" }, h("button", { type: "button", onPointerDown: on.set }, cap("action", ch), t(_words.set)), this._tag),
                 h("div", { class: "bar-time" }, this._fill)));
     }
 
@@ -74,7 +80,7 @@ export class BarCard {
             if (isFinite(this._at)) this._big.classList.add("bump");
             this._at = v;
         }
-        this._num.replaceChildren(lampDigits(v.toFixed(2)));
+        this._num.replaceChildren(lampDigits(v.toFixed(this._words.digits)));
         this._caret.style.left = `${this._pct(v)}%`;
         this._tag.textContent = tag;
         this._tag.style.setProperty("--tone", tone);

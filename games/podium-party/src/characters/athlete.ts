@@ -220,6 +220,9 @@ export class Athlete {
     public hold: { L: Vector3 | null; R: Vector3 | null; weight: number } | null = null;
 
     private readonly _solver: PoseSolver;
+    private readonly _rest: readonly Vector3[];
+    /** The arms were longer than they should be a moment ago. */
+    private _long = false;
     private readonly _nodes: Map<string, TransformNode>;
     private _expression: Expression = "neutral";
     private _expressionTimer = 0;
@@ -301,6 +304,7 @@ export class Athlete {
             return new Vector3(p.x, p.y, p.z);
         });
         this._solver = new PoseSolver(rest);
+        this._rest = rest;
         const shoulderY = rest[J.hips].y + rest[J.spine].y + rest[J.chest].y + rest[J.shoulderL].y;
         this.dims = {
             legLength: built.dims.legLength,
@@ -832,6 +836,11 @@ export class Athlete {
         this._squash.kick(amount * 14);
     }
 
+    /** Arms that give a bit: up to so many times their length, when that is what it takes to reach (1: no). */
+    public set elastic(times: number) {
+        this._solver.elastic = times;
+    }
+
     public lookAt(target: Vector3 | null): void {
         this._lookTarget = target ? target.clone() : null;
     }
@@ -1106,6 +1115,10 @@ export class Athlete {
             this.joints[j].rotationQuaternion!.copyFrom(this._solver.local[j]);
         }
         this.joints[J.hips].position.copyFrom(this._solver.hipsPos);
+        if (this._long || this._solver.elastic > 1) {
+            for (const j of [J.elbowL, J.handL, J.elbowR, J.handR]) this._rest[j].scaleToRef(this._solver.stretch[j], this.joints[j].position);
+            this._long = this._solver.elastic > 1;
+        }
 
         // squash & stretch around the feet
         const s = this._squash.update(dt);

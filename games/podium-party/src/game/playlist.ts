@@ -18,6 +18,7 @@ export const LENGTH: Readonly<Record<StageId, readonly [number, number, number]>
     hammer: [198, 136, 169],
     poleVault: [229, 179, 218],
     dive: [187, 191, 211],
+    weightlifting: [198, 181, 216],
     archery: [111, 150, 196],
     relay: [64, 62, 62],
     // (three rounds; the demo has the first)

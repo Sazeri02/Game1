@@ -111,6 +111,8 @@ export const EVENTS_LAYOUT = {
     highJump: { barX: TRACK.straight / 2 + 22.9, z: 9, fan: 14, tongue: { from: -18.4, to: -11.5, z0: 3.2, z1: 5.6 } },
     /** four beds in a row, long side to the grandstand (they are only there while somebody is on them) */
     trampoline: { x: -2, z: 11 },
+    /** the platform, long side to the grandstand, with the far stand to lift in front of (there when it is needed) */
+    weightlifting: { x: -12, z: -4 },
     archery: { x: -40, z: -24, targetX: 30 },
     podium: { x: 32, z: TRACK.radius - 14 },
     /** the Half-time Show has the middle of the grass to itself */

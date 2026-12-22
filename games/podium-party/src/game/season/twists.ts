@@ -23,7 +23,7 @@ export interface Twist {
 }
 
 /** Events where everybody gets three goes. */
-export const THREE_GOES: readonly EventId[] = ["longJump", "javelin", "hammer", "poleVault", "highJump", "dive"];
+export const THREE_GOES: readonly EventId[] = ["longJump", "javelin", "hammer", "poleVault", "highJump", "weightlifting", "dive"];
 const outdoors = (id: EventId) => EVENT_INFOS[id].venue === "stadium";
 
 export const TWISTS = {

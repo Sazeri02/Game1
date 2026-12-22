@@ -4,7 +4,7 @@ import { EVENT_INFOS, EVENT_ORDER, HALF_TIME } from "./types";
 // tests/demo.test.ts counts the events and reads the names.
 
 /** The events that are not in the demo, in the order of the programme. */
-export const REST = ["the hurdles", "the javelin", "the high jump", "the 50m freestyle", "the hammer", "the trampoline", "the pole vault", "the 10m platform", "the 4×100m relay"];
+export const REST = ["the hurdles", "the javelin", "the high jump", "the 50m freestyle", "the hammer", "the trampoline", "the pole vault", "the 10m platform", "the weightlifting", "the 4×100m relay"];
 
 /** The form at the end, for whoever opens it. */
 export const QUESTIONS: readonly (readonly [string, readonly string[]])[] = [

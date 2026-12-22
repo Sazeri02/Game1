@@ -741,7 +741,7 @@ export abstract class FieldEvent extends SportEvent {
             behind: undefined,
         }[at];
         const tone = at === "record" || at === "leads" || at === "extends" ? TONE.great : tag ? TONE.good : TONE.paper;
-        this.game.hud.mark(this.formatMark(v), { unit: "m", name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
+        this.game.hud.mark(this.formatMark(v), { unit: this.unitSuffix.trim(), name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
     }
 
     /** What a mark does for someone, before it goes on the board. */

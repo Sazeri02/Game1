@@ -4,9 +4,9 @@ import type { Vector3 } from "../engine/babylon";
 import { trait } from "../game/rivals";
 import type { Competitor } from "../game/types";
 import { PALETTE } from "../engine/look";
+import { t } from "../text/t";
 import { TONE } from "../ui/tone";
-import { BarCard, type HeightFlag } from "../ui/vault";
-import type { BarStand } from "../world/barStand";
+import { BarCard, HEIGHT_WORDS, type BarWords, type HeightFlag } from "../ui/vault";
 import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
 
@@ -29,6 +29,8 @@ export interface BarRules {
     botCare: number;
     /** Babs, while they think about it. */
     lines: string[];
+    /** What is being named, if it is not a height in metres. */
+    words?: BarWords;
 }
 
 /** Seconds to name a height. */
@@ -43,7 +45,8 @@ export abstract class BarEvent extends FieldEvent {
     /** True while a player is naming a height (the test harness waits on it). */
     public naming = false;
     protected abstract readonly rules: BarRules;
-    protected abstract readonly stand: BarStand;
+    /** Whatever outside shows what has been asked for. */
+    protected abstract readonly stand: { raise(v: number, now?: boolean): void };
     protected readonly asked = new Map<string, number>();
     /** The sofa is asked once the height is known (see `putToSofa`). */
     protected override sofaAsks = false;
@@ -51,6 +54,20 @@ export abstract class BarEvent extends FieldEvent {
 
     /** Where the camera stands while a height is being named. */
     protected abstract pickShot(): { position: Vector3; target: Vector3; fov: number };
+
+    protected get words(): BarWords {
+        return this.rules.words ?? HEIGHT_WORDS;
+    }
+
+    /** 5.80, or 145. */
+    private _n(v: number): string {
+        return v.toFixed(this.words.digits);
+    }
+
+    /** 5.80 m, or 145 kg. */
+    protected say(v: number): string {
+        return `${this._n(v)} ${this.words.unit}`;
+    }
 
     /** To the nearest step. */
     protected snap(v: number): number {
@@ -117,10 +134,10 @@ export abstract class BarEvent extends FieldEvent {
         const lead = this.lead(c);
         const mine = this.best(c);
         const pb = this.game.party ? undefined : this.game.save.data.personalBests[this.info.id];
-        if (isFinite(rec)) flags.push({ label: `Record ${rec.toFixed(2)}`, at: rec, tone: PALETTE.butter });
-        if (isFinite(lead)) flags.push({ label: `Leader ${lead.toFixed(2)}`, at: lead, tone: "#ff8a6e" });
-        if (isFinite(mine)) flags.push({ label: `Cleared ${mine.toFixed(2)}`, at: mine, tone: "#49c2b4" });
-        else if (pb !== undefined && isFinite(pb)) flags.push({ label: `Your best ${pb.toFixed(2)}`, at: pb, tone: "#49c2b4" });
+        if (isFinite(rec)) flags.push({ label: `Record ${this._n(rec)}`, at: rec, tone: PALETTE.butter });
+        if (isFinite(lead)) flags.push({ label: `Leader ${this._n(lead)}`, at: lead, tone: "#ff8a6e" });
+        if (isFinite(mine)) flags.push({ label: `${t(this.words.done)} ${this._n(mine)}`, at: mine, tone: "#49c2b4" });
+        else if (pb !== undefined && isFinite(pb)) flags.push({ label: `Your best ${this._n(pb)}`, at: pb, tone: "#49c2b4" });
         return flags;
     }
 
@@ -159,7 +176,7 @@ export abstract class BarEvent extends FieldEvent {
             show();
         };
         const party = g.party ? (c.playerIndex ?? 1) : undefined;
-        const card = new BarCard(`${party ? `P${party} · ` : ""}Name your height`, `Attempt ${this.round} of ${this.rounds}`, low, high, this._flags(c), { less: () => move(-1), more: () => move(1), set: () => (set = true) }, party ? { player: party } : {});
+        const card = new BarCard(`${party ? `P${party} · ` : ""}${t(this.words.ask)}`, `Attempt ${this.round} of ${this.rounds}`, low, high, this._flags(c), { less: () => move(-1), more: () => move(1), set: () => (set = true) }, party ? { player: party } : {}, this.words);
         const show = () => {
             card.set(v, ...this._stake(c, v), min, high);
             this.stand.raise(v);
@@ -172,11 +189,11 @@ export abstract class BarEvent extends FieldEvent {
         g.hud.hidePrompt();
         g.hud.touch(["l", "r", "a"], "SET");
         g.commentary.say(g.commentary.pick(lines), 2, 2.4, "babs");
-        const t0 = this.time;
+        const since = this.time;
         let held = 0;
         const plan = (bot[this.round - 1] ?? bot[bot.length - 1]) - botCare * hands.slop;
         await this.until(() => {
-            const age = this.time - t0;
+            const age = this.time - since;
             card.setTime(1 - age / PICK_TIME);
             if (ctl.bot) {
                 const to = clamp(this.snap(plan), min, high);
@@ -206,7 +223,7 @@ export abstract class BarEvent extends FieldEvent {
     /** The height is named: now the sofa can say what it thinks of it. */
     protected putToSofa(c: Competitor, bar: number): void {
         if (this.practicing) return;
-        this.sofa?.ask(c, { title: `${c.isPlayer ? `Player ${c.playerIndex}` : this.short(c)} · ${bar.toFixed(2)} m`, low: "Knocks it", high: "Clears it" }, () => true, c.isPlayer);
+        this.sofa?.ask(c, { title: `${c.isPlayer ? `Player ${c.playerIndex}` : this.short(c)} · ${this.say(bar)}`, low: t(this.words.fails), high: t(this.words.does) }, () => true, c.isPlayer);
     }
 
     /** How it went, once they are down: the plate, or the bar on the floor. `great` is a height worth a roar by itself. */
@@ -214,7 +231,7 @@ export abstract class BarEvent extends FieldEvent {
         const g = this.game;
         const a = this.ath(c);
         if (!cleared) {
-            g.hud.stamp("Missed", { tone: TONE.bad, sub: [`${bar.toFixed(2)} m`, this.verdict].filter(Boolean).join(" · "), ms: 1800 });
+            g.hud.stamp(t(this.words.miss), { tone: TONE.bad, sub: [this.say(bar), this.verdict].filter(Boolean).join(" · "), ms: 1800 });
             g.audio.aww();
             a.setExpression("sad", 2.5);
             return;

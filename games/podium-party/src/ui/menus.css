@@ -214,6 +214,7 @@
 .field.poleVault { --origin: 88% 8%; }
 .field.highJump { --origin: 62% 108%; }
 .field.trampoline { --origin: 50% 96%; }
+.field.weightlifting { --origin: 50% 40%; }
 .field.dive { --origin: 0% 70%; }
 .field.lucky { --origin: 50% 50%; }
 .field.ceremony { --origin: 50% 20%; }

@@ -4,6 +4,7 @@ import { IK_STRIDE, Pose, type Limb } from "./pose";
 import { BATON } from "./baton";
 import { HALF_TIME } from "./halftime";
 import { HIGH_JUMP } from "./highJump";
+import { LIFTING } from "./lifting";
 import { TRAMPOLINE } from "./trampoline";
 import { PARTY_PIECES, type PartyPiece } from "./partyPieces";
 import { PRATFALLS } from "./pratfalls";
@@ -928,6 +929,7 @@ export const CLIPS = {
     ...HALF_TIME,
     ...HIGH_JUMP,
     ...TRAMPOLINE,
+    ...LIFTING,
     ...PARTY_PIECES,
 } satisfies Record<string, Clip>;
 

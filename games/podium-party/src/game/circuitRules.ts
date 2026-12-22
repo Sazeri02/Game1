@@ -40,7 +40,7 @@ export interface DailyRule {
     fits?: (events: readonly EventId[]) => boolean;
 }
 
-const THREE_GOES: readonly EventId[] = ["longJump", "javelin", "hammer", "poleVault", "highJump", "dive"];
+const THREE_GOES: readonly EventId[] = ["longJump", "javelin", "hammer", "poleVault", "highJump", "weightlifting", "dive"];
 const outdoors = (id: EventId) => EVENT_INFOS[id].venue === "stadium";
 
 export const RULES = {
@@ -92,7 +92,7 @@ function shuffled<T>(r: () => number, from: readonly T[]): T[] {
 }
 
 /** What sort of thing an event is: a day should not be three of the same. */
-const SORT: Record<EventId, "run" | "throw" | "jump" | "water" | "aim"> = { sprint: "run", hurdles: "run", relay: "run", longJump: "jump", poleVault: "jump", highJump: "jump", trampoline: "jump", javelin: "throw", hammer: "throw", swim: "water", dive: "water", archery: "aim" };
+const SORT: Record<EventId, "run" | "throw" | "jump" | "water" | "aim"> = { sprint: "run", hurdles: "run", relay: "run", longJump: "jump", poleVault: "jump", highJump: "jump", trampoline: "jump", javelin: "throw", hammer: "throw", weightlifting: "throw", swim: "water", dive: "water", archery: "aim" };
 
 interface Page {
     events: readonly EventId[];
@@ -173,7 +173,7 @@ export const ruleOf = (day: number): DailyRule => RULES[routeOf(day).rule];
 
 const LOW = (id: EventId) => EVENT_INFOS[id].better === "low";
 /** What a target is rounded to, so that it can be read out. */
-const STEP: Record<EventId, number> = { sprint: 0.05, hurdles: 0.1, longJump: 0.05, javelin: 0.5, hammer: 0.5, poleVault: 0.05, highJump: 0.02, trampoline: 1, swim: 0.1, dive: 5, archery: 1, relay: 0.1 };
+const STEP: Record<EventId, number> = { sprint: 0.05, hurdles: 0.1, longJump: 0.05, javelin: 0.5, hammer: 0.5, poleVault: 0.05, highJump: 0.02, trampoline: 1, weightlifting: 5, swim: 0.1, dive: 5, archery: 1, relay: 0.1 };
 
 /** How much further or faster people go in these conditions than on an ordinary dry day. */
 function stretch(id: EventId, leg: number, route: Route): number {

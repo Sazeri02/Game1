@@ -194,6 +194,20 @@ export function scriptedPlayer() {
             } else if (j.phase === "fly") hold("action", j.u >= 0.36 && j.u < 0.665);
             else hold("action", false);
         },
+        weightlifting(e, j) {
+            const l = j.l;
+            const steer = (n) => (hold("left", n < 0), hold("right", n > 0));
+            if (j.phase === "wait") return void (done.clear(), steer(0), hold("action", false), j.t > 0.5 && nudge("action", 0.7));
+            if (j.phase !== "lift") return void (steer(0), hold("action", false));
+            if (l.phase === "grip") return void (l.next <= TICK ? hold("action", true) : hold("action", false));
+            if (l.phase === "pull") return hold("action", l.next > TICK);
+            if (l.phase === "stand") {
+                const n = l.shouts.length;
+                if (l.next <= TICK) once(`shout${n}`, () => tap("action"));
+            }
+            const lean = l.tilt + l.turn * 0.45;
+            steer((Math.abs(lean) > 2 ? Math.sign(lean) : 0) * (g.house.mirror ? -1 : 1));
+        },
         trampoline(e) {
             if (e._phase !== "go") return void (done.clear(), hold("action", false), hold("left", false), hold("right", false), e._phase === "post" && nudge("action", 1.1));
             bounce(e._mine[0]);
@@ -288,6 +302,14 @@ export function scriptedPlayer() {
             e._phase === "race" && t.started && t.leg < 3 && t.swap.stage === "wait" && !e._done.has(`ran${t.i}`) && (run(t.pilots[0].legs), handover(t).gap < 22.5 && once(`ran${t.leg}`, () => tap("action")), true),
     };
 
+    const pulling = (j) => j.phase === "lift" && j.l.phase === "pull";
+    Object.assign(WRONG, {
+        emptyHanded: (e, j) => pulling(j) && j.l.t > 0.3 && hands(),
+        takenAlong: (e, j) => pulling(j) && (hold("action", true), true),
+        pinned: (e, j) => j.phase === "lift" && j.l.phase === "stand" && j.l.shouts.length > 0 && hands(),
+        seesaw: (e, j) => j.phase === "lift" && j.l.phase === "stand" && (hold("right", j.l.tilt < 0), hold("left", j.l.tilt >= 0), true),
+    });
+
     const midAir = (e, r = e._mine?.[0]) => e._phase === "go" && r.home < 0 && !r.b.landings.some((l) => l.fall);
     Object.assign(WRONG, {
         tumbleDryer: (e, r = e._mine?.[0]) => midAir(e) && r.b.n > 1 && (bounce(r, { turns: 1, extra: 1.7 }), true),
@@ -309,7 +331,7 @@ export function scriptedPlayer() {
         if (e._teams) return wrong?.(e) || PLAY.relay(e);
         if (e._runners) return wrong?.(e) || PLAY.race(e);
         if (e._swimmers) return wrong?.(e) || PLAY.swim(e);
-        const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump?.runup ? e._jump : null, hammer: e._spin, poleVault: e._vault, dive: e._dive, highJump: e._jump?.run ? e._jump : null, archery: e._shot }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];
+        const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump?.runup ? e._jump : null, hammer: e._spin, poleVault: e._vault, dive: e._dive, highJump: e._jump?.run ? e._jump : null, archery: e._shot, weightlifting: e._lifter }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];
         if (!t || t.phase === "done") return void hold("action", false);
         if (t.c ? !t.c.isPlayer : !t.p1) return nudge("action", 1.1);
         if (!wrong?.(e, t)) PLAY[kind](e, t);

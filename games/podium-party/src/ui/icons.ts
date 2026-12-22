@@ -114,6 +114,19 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
         line([[33, 42], [55, 33], [40, 17]]) +
         line([[60, 55], [64, 38], [50, 22]])
     ),
+    // underneath it, all the way down, with everything still to do
+    weightlifting: svg(
+        line([[6, 13], [94, 13]], 5) +
+        line([[13, 2], [13, 24]], 9) +
+        line([[87, 2], [87, 24]], 9) +
+        line([[2, 6], [2, 20]], 5) +
+        line([[98, 6], [98, 20]], 5) +
+        head(50, 30, 9) +
+        line([[30, 14], [37, 33], [50, 46], [63, 33], [70, 14]], 9) +
+        line([[50, 48], [50, 67]], 13) +
+        line([[50, 70], [23, 59], [27, 90], [16, 91]]) +
+        line([[50, 70], [77, 59], [73, 90], [84, 91]])
+    ),
     // backwards over it: head down on the far side, heels still to come
     highJump: svg(
         line([[4, 62], [96, 62]], 6) +

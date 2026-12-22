@@ -379,6 +379,49 @@ export class AudioSystem {
         this._burst(0.16, 0.05 * level, "bandpass", 1500, 700, pan(this._ctx!, this._sfx, 0.2), at + 0.03, 0.7, 0.004);
     }
 
+    /** Several thousand people saying "hup" at once: a few voices each side, up a bit and off again. */
+    public shout(level: number, at = this.t): void {
+        if (!this.ok || level <= 0) return;
+        const ctx = this._ctx!;
+        for (let i = 0; i < 6; i++) {
+            const start = at + (i % 3) * 0.011;
+            const out = pan(ctx, this._sfx, (i / 5) * 1.7 - 0.85);
+            const f0 = [104, 131, 157, 118, 196, 146][i];
+            const src = ctx.createOscillator();
+            src.type = "sawtooth";
+            src.frequency.setValueAtTime(f0 * 0.92, start);
+            src.frequency.linearRampToValueAtTime(f0 * 1.16, start + 0.06);
+            src.frequency.linearRampToValueAtTime(f0 * 0.84, start + 0.24);
+            const env = ctx.createGain();
+            this._env(env, start, 0.018, 0.12 * level, 0.2);
+            // the two resonances of an open "u"
+            for (const [f, q, v] of [[640, 5, 1], [1190, 7, 0.62], [2500, 6, 0.2]]) {
+                const band = ctx.createBiquadFilter();
+                band.type = "bandpass";
+                band.frequency.value = f * (0.94 + 0.03 * (i % 5));
+                band.Q.value = q;
+                const amp = ctx.createGain();
+                amp.gain.value = v;
+                src.connect(band).connect(amp).connect(env);
+            }
+            env.connect(out);
+            src.start(start);
+            src.stop(start + 0.4);
+        }
+        this._burst(0.07, 0.05 * level, "bandpass", 1500, 1100, pan(ctx, this._sfx, 0), at, 0.8, 0.004);
+    }
+
+    /** A plate meeting a floor, or another plate. */
+    public plate(kg: number, vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, Math.random() * 0.6 - 0.3);
+        const f = 1500 - 28 * Math.min(25, kg);
+        this._tone(f, 0.42, "triangle", 0.05 * vol, out, at, f * 0.985, 0.002);
+        this._tone(f * 1.51, 0.3, "sine", 0.035 * vol, out, at, f * 1.49, 0.002);
+        this._tone(f * 2.37, 0.16, "sine", 0.02 * vol, out, at, f * 2.3, 0.002);
+        this._burst(0.09, 0.3 * vol, "lowpass", 420, 120, out, at, 0.8, 0.002);
+    }
+
     public aww(): void {
         this.onCue?.("groan");
         if (this.ok) this._audience?.react("aww", 1.48, 0.8);
@@ -538,6 +581,10 @@ export class AudioSystem {
             // tight canvas, with a floor a good way under it
             this._foley.play("cloth", vol * 0.62, at, 0.7);
             this._foley.play("impact", vol * 0.22, at + 0.01, 0.6);
+        } else if (this._bandWant === "weightlifting") {
+            // boards, with a hollow under them
+            this._foley.play("impact", vol * 0.8, at, 0.58);
+            this._foley.play("board", vol * 0.5, at + 0.008, 0.62);
         } else {
             this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
             if (this._bandWant === "hammer") {
