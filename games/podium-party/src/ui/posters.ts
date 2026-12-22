@@ -31,7 +31,7 @@ function head(x: number, y: number, tilt = 0, pony = false): string {
     </g>`;
 }
 
-const cuts: Record<EventId, string> = {
+const cuts: Record<PosterId, string> = {
     sprint: `
         <path d="M155 57Q146 50 127 44L95 54L86 52L81 58L91 64L126 57L148 74ZM142 99Q125 113 106 121L68 108L65 116L109 137Q131 134 158 113Z"/>
         <path d="M130 100Q135 74 164 44L176 33L186 43Q179 69 159 89L155 96Q176 93 195 96Q203 98 201 108L187 149L198 157L178 158L178 147L182 113Q155 121 138 115Q130 113 130 100Z"/>
@@ -78,6 +78,20 @@ const cuts: Record<EventId, string> = {
         <path fill="${cream}" d="M118 165L131 156L139 164L141 169L117 169ZM175 150L184 156L184 165H160V162Z"/>
         <path fill="none" stroke="${cream}" stroke-width="3" d="M63 86Q80 136 237 118M46 89Q77 157 262 112"/>
     `,
+    poleVault: `
+        <g transform="translate(12 41) scale(.82)">
+        <path fill="none" stroke="${cream}" stroke-width="5" d="M168 57Q257 25 272 230"/>
+        <path fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="16 60" stroke-dashoffset="-8" d="M168 57Q257 25 272 230"/>
+        <path d="M181 74L190 41L196 12L208 13L208 43L203 78ZM189 76L215 46L231 17L242 23L231 55L206 92Z"/>
+        <path d="M171 69L198 63L209 79L196 97L170 97Z"/>
+        ${head(112, 91, -58)}
+        ${shirt("M122 78L146 73L180 68L185 82L178 98L139 107Q124 103 122 78Z", "M146 73L157 71L162 102L150 105Z")}
+        <path d="M130 83L150 61L166 48L173 55L160 70L143 92ZM137 91L170 74L186 57L193 64L177 84L146 103Z"/>
+        <path fill="${cream}" d="M194 15L198-1L206-6L217 1L209 16ZM230 19L238 5L247 3L254 13L242 27Z"/>
+        <path fill="${cream}" d="M228 27H340V34H228Z"/><path d="M246 27H264V34H246ZM282 27H300V34H282ZM318 27H336V34H318Z"/>
+        <path d="M303 14H311V230H303Z"/>
+        </g>
+    `,
     swim: `
         <path d="M70 112Q130 80 184 90Q199 94 209 109L234 110L274 102L296 108L286 113L266 111L241 128L126 149Z"/>
         <path fill="var(--vest)" d="M67 112L136 91L154 136L110 157L54 140Z"/>
@@ -113,21 +127,43 @@ const cuts: Record<EventId, string> = {
         <path fill="none" stroke="currentColor" stroke-width="2" d="M195 12L149 63L195 123M145 62H241"/>
         <path fill="${cream}" d="M109 159L121 159L136 167L107 168ZM189 162L202 159L217 167H191Z"/>
     `,
+    // three tickets out of the drum, and nobody can see what is on them
+    lucky: `
+        <g transform="translate(112 105) rotate(-24)"><path fill="${navy}" d="M-31-46H31V-9Q24-9 24 0T31 9V46H-31V9Q-24 9-24 0T-31-9Z"/><path fill="#49c2b4" d="M-26-41H26V-12Q18-8 18 0T26 12V41H-26V12Q-18 8-18 0T-26-12Z"/><path d="M-17-31H17V-23H-17ZM-17 24H10V31H-17Z"/></g>
+        <g transform="translate(209 104) rotate(21)"><path fill="${navy}" d="M-31-46H31V-9Q24-9 24 0T31 9V46H-31V9Q-24 9-24 0T-31-9Z"/><path fill="var(--vest)" d="M-26-41H26V-12Q18-8 18 0T26 12V41H-26V12Q-18 8-18 0T-26-12Z"/><path d="M-17-31H17V-23H-17ZM-17 24H10V31H-17Z"/></g>
+        <g transform="translate(160 91) rotate(-4)"><path fill="${navy}" d="M-43-65H43V-13Q33-12 33 0T43 13V65H-43V13Q-33 12-33 0T-43-13Z"/><path fill="${cream}" d="M-37-59H37V-18Q26-13 26 0T37 18V59H-37V18Q-26 13-26 0T-37-18Z"/>
+            <path d="M-20-17Q-21-43 3-43Q25-42 25-21Q25-8 13-1Q7 3 7 13H-9Q-10-4 1-10Q9-15 9-22Q8-29 2-29Q-5-28-5-17ZM-10 20H8V37H-10Z"/></g>
+        <g fill="${cream}">${sparkle(83, 42, .8)}${sparkle(240, 38, 1)}${sparkle(224, 21, .5)}</g>
+    `,
+    ceremony: `
+        <path d="M134 95H186V190H134ZM84 119H132V190H84ZM188 131H236V190H188Z"/>
+        <path fill="${cream}" d="M134 95H186V101H134ZM84 119H132V125H84ZM188 131H236V137H188ZM156 118L163 113H168V145H160V123L156 126Z"/>
+        <path fill="var(--vest)" d="M139 18H181V24H193Q194 49 176 53Q171 63 164 65V77H174V88H146V77H156V65Q149 63 144 53Q126 49 127 24H139ZM139 31H134Q134 42 141 45Q139 39 139 31ZM181 31Q181 39 179 45Q186 42 186 31Z"/>
+        <path fill="${cream}" d="M147 25H152Q152 43 158 53Q148 46 147 25Z"/>
+        <g fill="${cream}">${sparkle(108, 48, .9)}${sparkle(216, 57, .7)}${sparkle(204, 21, .5)}${sparkle(98, 88, .45)}</g>
+    `,
 };
 
+/** Every event has a print; so do the lucky dip and the closing ceremony. */
+export type PosterId = EventId | "lucky" | "ceremony";
+
 // Sky, horizon, terrain, foreground, singlet, sun's horizontal position.
-const inks: Record<EventId, [string, string, string, string, string, number]> = {
+const inks: Record<PosterId, [string, string, string, string, string, number]> = {
     sprint:  ["#ed3f40", "#ffab4c", "#d53943", "#982e4d", "#ff4439", 199],
     hurdles: ["#fa6a2e", "#ffce61", "#f25b33", "#bf3745", "#ff7737", 109],
     longJump:["#ee9e23", "#ffe881", "#de7947", "#a83b39", "#fbc639", 135],
     javelin: ["#129a9e", "#a0efbd", "#328979", "#195575", "#18be95", 205],
     swim:    ["#1c92d9", "#8af2ed", "#4475c9", "#214695", "#e24c51", 198],
+    poleVault:["#5f8f3a", "#ffe58a", "#3f8263", "#1f5560", "#a4c93f", 118],
     hammer:  ["#3d62c9", "#ffa8ba", "#715eb3", "#3b407f", "#629dff", 158],
     dive:    ["#d53c83", "#ffbb8b", "#cf4678", "#823a6f", "#fd5d83", 145],
     archery: ["#8147a1", "#ff9f94", "#874792", "#463879", "#ba6de0", 209],
+    lucky:   ["#24737f", "#ffdc72", "#3a7b73", "#28425f", "#ee5c3d", 160],
+    ceremony:["#c23f5c", "#ffc56b", "#a34566", "#5e2f66", "#f5c54a", 160],
 };
 
-function venue(id: EventId): string {
+function venue(id: PosterId): string {
+    if (id === "ceremony") return `<path fill="var(--land)" d="M-650 137H950V540H-650Z"/><path d="M-650 149H950M-650 167H950" stroke="${cream}" stroke-width="2" stroke-opacity=".5"/>`;
     if (id === "sprint" || id === "hurdles") {
         return `<path fill="var(--land)" d="M-650 113H950V540H-650Z"/>
             <path d="M-650 120H950M-650 136H950M-650 151H950M-650 174H950M-650 202H950M-650 237H950M-650 284H950" stroke="${cream}" stroke-width="2" stroke-opacity=".85"/>
@@ -147,7 +183,7 @@ function stars(): string {
 }
 
 /** The selection cards and pre-event cards use the same print. */
-export function poster(id: EventId): HTMLElement {
+export function poster(id: PosterId): HTMLElement {
     const [sky, light, land, shore, vest, x] = inks[id];
     const art = icon(`<svg viewBox="59 0 202 180" aria-hidden="true" focusable="false">
         <g class="poster-sky">

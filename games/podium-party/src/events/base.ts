@@ -277,7 +277,7 @@ export abstract class SportEvent {
         g.hud.hidePrompt();
         g.hud.touch(null);
         players.forEach((c, i) => {
-            g.hype.add(before[i] - g.hype.valueFor(c), c);
+            g.hype.settle(before[i], c);
             if (clean[i]) g.hype.add(Math.min(1.6, 0.4 * clean[i]), c);
         });
         g.hype.use(null);
@@ -431,17 +431,17 @@ export abstract class SportEvent {
     }
 
     /** Ranks the rows, checks records/PBs and completes the event. */
-    protected finish(rows: { competitor: Competitor; value: number; note?: string }[]): void {
+    protected finish(rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number }[]): void {
         const info = this.info;
         const sorted = rows.slice().sort((a, b) => {
             if (!isFinite(a.value) && !isFinite(b.value)) return 0;
             if (!isFinite(a.value)) return 1;
             if (!isFinite(b.value)) return -1;
-            return info.better === "low" ? a.value - b.value : b.value - a.value;
+            return (info.better === "low" ? a.value - b.value : b.value - a.value) || (a.tie ?? 0) - (b.tie ?? 0);
         });
         const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1 }));
         // shared ranks for ties
-        for (let i = 1; i < out.length; i++) if (out[i].value === out[i - 1].value && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
+        for (let i = 1; i < out.length; i++) if (out[i].value === out[i - 1].value && (sorted[i].tie ?? 0) === (sorted[i - 1].tie ?? 0) && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
         // records/PBs belong to player 1's profile
         const playerRow = out.find((r) => r.competitor.isPlayer && (r.competitor.playerIndex ?? 1) === 1);
         let newRecord = false;

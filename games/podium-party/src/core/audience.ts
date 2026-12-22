@@ -13,6 +13,7 @@ export class Audience {
     private readonly _shore: GainNode;
     private readonly _day: GainNode;
     private readonly _night: GainNode;
+    private _rain: GainNode | null = null;
     private _lapping = false;
     private _hype = 0;
     private _level = 0;
@@ -21,7 +22,7 @@ export class Audience {
     private _lastChant = -1;
     private _call = false;
 
-    constructor(private readonly _ctx: BaseAudioContext, private readonly _out: AudioNode, noise: AudioBuffer) {
+    constructor(private readonly _ctx: BaseAudioContext, private readonly _out: AudioNode, private readonly _noise: AudioBuffer) {
         this._audience = gain(_ctx, _out, 0);
         this._tone = _ctx.createBiquadFilter();
         this._tone.frequency.value = 1500;
@@ -62,11 +63,11 @@ export class Audience {
                 band.Q.value = q;
                 band.connect(gain(_ctx, distant, v));
                 const src = _ctx.createBufferSource();
-                src.buffer = noise;
+                src.buffer = _noise;
                 src.loop = true;
                 src.playbackRate.value = 0.83 + Math.random() * 0.25;
                 src.connect(band);
-                src.start(0, Math.random() * noise.duration);
+                src.start(0, Math.random() * _noise.duration);
             }
         }
     }
@@ -75,6 +76,35 @@ export class Audience {
         const t = this._ctx.currentTime;
         this._day.gain.setTargetAtTime(0.42 * Math.cos(value * Math.PI / 2), t, 0.19);
         this._night.gain.setTargetAtTime(0.95 * Math.sin(value * Math.PI / 2), t, 0.21);
+    }
+
+    /**
+     * Rain: a hiss close to the microphones and a low drumming off the roof, one of each per side.
+     * The loops are only built the first time it rains, and sit beside the crowd's own fader.
+     */
+    public setRain(level: number): void {
+        const ctx = this._ctx;
+        if (!this._rain) {
+            if (level <= 0) return;
+            this._rain = gain(ctx, this._out, 0);
+            for (const side of [-1, 1]) {
+                const mic = pan(ctx, this._rain, side * 0.7);
+                for (const [type, hz, q, v, rate] of [["highpass", 4200, 0.4, 0.34, 1.13], ["bandpass", 1450, 0.5, 0.42, 0.9], ["lowpass", 260, 0.7, 0.62, 0.71]] as const) {
+                    const tone = ctx.createBiquadFilter();
+                    tone.type = type;
+                    tone.frequency.value = hz * (1 + side * 0.05);
+                    tone.Q.value = q;
+                    tone.connect(gain(ctx, mic, v));
+                    const src = ctx.createBufferSource();
+                    src.buffer = this._noise;
+                    src.loop = true;
+                    src.playbackRate.value = rate + side * 0.03;
+                    src.connect(tone);
+                    src.start(0, Math.random() * this._noise.duration);
+                }
+            }
+        }
+        this._rain.gain.setTargetAtTime(level * 0.062, ctx.currentTime, 0.3);
     }
 
     public venue(venue: Venue): void {

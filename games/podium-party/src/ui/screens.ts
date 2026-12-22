@@ -7,6 +7,7 @@ import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine } from "../game/rivals";
 import { rivalTour, tourPoint } from "../game/tour";
+import type { MoodName } from "../world/mood";
 import { sunsetCircuit } from "../game/circuit";
 import { PLAYTEST, playtestRows, savePlaytestLog } from "../game/playtest";
 import { ICONS, icon, pictogram } from "./icons";
@@ -73,7 +74,7 @@ function quickControls(game: Game): HTMLElement {
     return controls;
 }
 
-/** Eight event stamps and the local player count printed along the lower margin. */
+/** The event stamps and the local player count printed along the lower margin. */
 function programmeStrip(): HTMLElement {
     return h(
         "div",
@@ -82,7 +83,7 @@ function programmeStrip(): HTMLElement {
         h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) =>
             h("span", { style: { color: EVENT_INFOS[id].color } }, pictogram(id))
         )),
-        h("span", {}, "8 Events")
+        h("span", {}, `${EVENT_ORDER.length} Events`)
     );
 }
 
@@ -163,7 +164,7 @@ export function mainMenu(game: Game): void {
     };
     const first = saved
         ? mode(`Resume the Games · ${saved.results.length}/${saved.events?.length ?? 8}`, "Continue your championship", "podium", () => resumeChampionship(game))
-        : mode("Summer Games", "Eight-event championship", "podium", () => championshipStart(game));
+        : mode("Summer Games", "Nine-event championship", "podium", () => championshipStart(game));
     const el = h(
         "div",
         { class: "main-menu" },
@@ -371,6 +372,23 @@ function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTM
     );
 }
 
+/** A ticket with no event on it: the lucky dip, or the ceremony the schedule is heading for. */
+function wildTicket(id: "lucky" | "ceremony", name: string, meta: string, onPick?: () => void): HTMLElement {
+    const inner = [h("div", { class: `field ${id}` }, poster(id)), h("div", { class: "name" }, name), h("div", { class: "meta" }, meta)];
+    return onPick
+        ? h("div", { class: "ticket wild", "data-nav": true, role: "button", tabindex: 0, "aria-label": name, onclick: onPick }, ...inner)
+        : h("div", { class: "ticket wild still" }, ...inner);
+}
+
+/** Event, hour and weather all out of the drum. The last one drawn is left out of the next draw. */
+let lastDip: EventId | null = null;
+function luckyDip(game: Game): void {
+    const draw = <T>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)];
+    lastDip = draw(EVENT_ORDER.filter((id) => id !== lastDip));
+    const sky = { time: draw(["day", "dusk", "night"] as const), rain: Math.random() < 0.35 };
+    void playQuick(game, lastDip, undefined, sky);
+}
+
 function playersGroup(game: Game, onChange: () => void): HTMLElement {
     const row = h("div", { class: "group" });
     const render = () => {
@@ -416,7 +434,7 @@ export function eventSelect(game: Game): void {
     const hint = h("div", { class: "note" }, "P1 ", keycaps(["A", "D", "W"]), "  P2 ", keycaps(["←", "→", "↑"]), "  or two gamepads. Race together or take turns in field events.");
     const syncHint = () => (hint.style.display = game.party ? "block" : "none");
     const tickets = h("div", { class: "tickets" });
-    const time = h("div", { class: "group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
+    const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
     for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
         const button = chip(label, game.sessionTime === id, () => {
             game.setSessionTime(id);
@@ -429,13 +447,26 @@ export function eventSelect(game: Game): void {
         button.prepend(icon(ICONS[id]));
         time.append(button);
     }
+    // the pool has a roof: rain is for the stadium events
+    const sky = h("div", { class: "group sky-group session-sky", role: "group", "aria-label": "Weather" }, h("span", { class: "label" }, "Sky"));
+    for (const [rain, label] of [[false, "Dry"], [true, "Rain"]] as const) {
+        const button = chip(label, game.sessionRain === rain, () => {
+            game.setSessionRain(rain);
+            for (const c of sky.querySelectorAll(".chip")) {
+                c.classList.toggle("selected", c === button);
+                c.setAttribute("aria-pressed", String(c === button));
+            }
+        });
+        button.prepend(icon(rain ? ICONS.rain : ICONS.day));
+        sky.append(button);
+    }
     const refresh = () => {
         syncHint();
-        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))));
+        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))), wildTicket("lucky", "Lucky dip", "Any event, any hour, any weather.", () => luckyDip(game)));
     };
     refresh();
     const heading = pageTitle("Quick play");
-    heading.append(time);
+    heading.append(time, sky);
     const el = h(
         "div",
         { class: "programme quick-play", "data-light": game.sessionTime },
@@ -447,10 +478,10 @@ export function eventSelect(game: Game): void {
     game.ui.show(el, { onBack: () => mainMenu(game), focus: tickets.firstElementChild as HTMLElement });
 }
 
-async function playQuick(game: Game, id: EventId, field?: Competitor[]): Promise<void> {
+async function playQuick(game: Game, id: EventId, field?: Competitor[], sky?: { time: MoodName; rain: boolean }): Promise<void> {
     const f = field ?? (game.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)]);
     game.pruneAthletes(new Set([...f.map((c) => c.id), "player", "player2", "demo-1", "demo-2"]));
-    const outcome = await game.runEvent(id, f);
+    const outcome = await game.runEvent(id, f, undefined, sky?.time, sky && sky.rain);
     if (!outcome) return;
     tallyMedals(game, outcome);
     results(game, outcome, {
@@ -464,7 +495,7 @@ async function playQuick(game: Game, id: EventId, field?: Competitor[]): Promise
         },
         onRetry: async () => {
             game.endEvent();
-            void playQuick(game, id, f);
+            void playQuick(game, id, f, sky);
         },
     });
 }
@@ -651,7 +682,7 @@ export function championshipStart(game: Game): void {
     const el = h(
         "div",
         { class: "programme championship" },
-        pageTitle("Summer Games", "Eight events, one medal table"),
+        pageTitle("Summer Games", "Nine events, one medal table"),
         h(
             "div",
             { class: "panel" },
@@ -659,7 +690,7 @@ export function championshipStart(game: Game): void {
                 "p",
                 { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } },
                 ch.party
-                    ? "Face six rivals and each other across eight events. You each have a place on the medal table. Finish on top to win the Games."
+                    ? "Face six rivals and each other across nine events. You each have a place on the medal table. Finish on top to win the Games."
                     : `Represent ${game.save.nation.name} against seven rivals. The top three in each event earn medals. Finish on top of the table to win the Games.`
             ),
             field,
@@ -741,7 +772,7 @@ export function championshipHub(game: Game): void {
         "div",
         { class: "programme schedule" },
         pageTitle("Summer Games", `Event ${ch.index + 1} of ${ch.events.length}`),
-        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...cards), h("div", { class: "panel" }, h("h3", {}, "Medal table"), medalTableEl(ch))),
+        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...cards, wildTicket("ceremony", "The ceremony", "Medals and highlights")), h("div", { class: "panel" }, h("h3", {}, "Medal table"), medalTableEl(ch))),
         h("div", { class: "row actions" }, bar("Leave the Games", () => confirmQuit(game), { slim: true }), play)
     );
     game.ui.show(el, { onBack: () => confirmQuit(game), focus: play });

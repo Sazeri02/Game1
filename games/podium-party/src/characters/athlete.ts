@@ -8,7 +8,7 @@ import { hairMaterial, type HairPlugin } from "../engine/hair";
 import { FONT_DISPLAY } from "../world/paint";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
-import { PoseSolver } from "../anim/pose";
+import { PoseSolver, type Pose } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
 import { faceLook } from "./portrait";
@@ -124,6 +124,10 @@ const HANDS_FOR: Partial<Record<ClipName, [HandPose, HandPose]>> = {
     javelinThrow: ["open", "grip"],
     hammerSpin: ["grip", "grip"],
     hammerRelease: ["grip", "grip"],
+    vaultCarry: ["grip", "grip"],
+    vaultSwing: ["grip", "grip"],
+    vaultOver: ["open", "open"],
+    matLand: ["open", "open"],
     swim: ["open", "open"],
     flipTurn: ["open", "open"],
     wallPush: ["open", "open"],
@@ -152,9 +156,12 @@ function getBlobMaterial(scene: Scene): StandardMaterial {
     const tex = new DynamicTexture("blobShadow", { width: 64, height: 64 }, scene, true);
     const c = tex.getContext() as unknown as CanvasRenderingContext2D;
     const g = c.createRadialGradient(32, 32, 4, 32, 32, 31);
-    g.addColorStop(0, "rgba(20,20,50,0.55)");
-    g.addColorStop(0.6, "rgba(20,20,50,0.3)");
-    g.addColorStop(1, "rgba(20,20,50,0)");
+    // dark right under the shoes, gone by the rim: where the stand's shade swallows the cast
+    // shadow this is all that keeps an athlete on the ground
+    g.addColorStop(0, "rgba(30,16,58,0.72)");
+    g.addColorStop(0.35, "rgba(30,16,58,0.5)");
+    g.addColorStop(0.7, "rgba(30,16,58,0.16)");
+    g.addColorStop(1, "rgba(30,16,58,0)");
     c.fillStyle = g;
     c.fillRect(0, 0, 64, 64);
     tex.hasAlpha = true;
@@ -201,6 +208,11 @@ export class Athlete {
      */
     public pivot: Vector3 | null = null;
     public pivotHeight = 0.6;
+    /**
+     * World points the hands are holding (a vaulting pole): solved after the clip, whatever the
+     * body is doing, so the grip never slides. `weight` lets go.
+     */
+    public hold: { L: Vector3 | null; R: Vector3 | null; weight: number } | null = null;
 
     private readonly _solver: PoseSolver;
     private readonly _nodes: Map<string, TransformNode>;
@@ -326,7 +338,7 @@ export class Athlete {
             this._faceT[i] = neutral[k];
         });
         this.setExpression("neutral");
-        this._blob = CreateDisc(`${name}-blob`, { radius: 0.42, tessellation: 16 }, scene);
+        this._blob = CreateDisc(`${name}-blob`, { radius: 0.56, tessellation: 24 }, scene);
         this._blob.rotation.x = Math.PI / 2;
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
@@ -914,6 +926,7 @@ export class Athlete {
         this.tumble = 0;
         this.twist = 0;
         this.pivot = null;
+        this.hold = null;
         this._rootFrames = 0;
         this._accel = 0;
         this._inertia.snap(0);
@@ -993,6 +1006,7 @@ export class Athlete {
             }
         }
 
+        if (this.hold && this.hold.weight > 0.001) this._grip(pose, q, this.hold);
         this._solver.solve(pose);
         for (let j = 0; j < JOINT_COUNT; j++) {
             this.joints[j].rotationQuaternion!.copyFrom(this._solver.local[j]);
@@ -1007,6 +1021,24 @@ export class Athlete {
         this._updateHands();
         this._updateHair(dt, pose.rot);
         this._updateBlob();
+    }
+
+    /** Turns the held world points into arm targets for the wrists (a palm short of the point). */
+    private _grip(pose: Pose, q: Quaternion, hold: NonNullable<Athlete["hold"]>): void {
+        const inv = Quaternion.Inverse(q);
+        const d = this.dims;
+        const p = new Vector3();
+        const reach = new Vector3();
+        for (const side of ["L", "R"] as const) {
+            const at = hold[side];
+            if (!at) continue;
+            at.subtractToRef(this.root.position, p);
+            p.rotateByQuaternionToRef(inv, p);
+            reach.set(p.x - (side === "L" ? d.shoulderX : -d.shoulderX), p.y - d.shoulderY, p.z);
+            const len = Math.max(1e-3, reach.length());
+            p.subtractInPlace(reach.scaleInPlace(Math.min(0.055, len * 0.3) / len));
+            pose.setIK(side === "L" ? "armL" : "armR", hold.weight, p.x, p.y, p.z);
+        }
     }
 
     /**
@@ -1076,12 +1108,16 @@ export class Athlete {
             return;
         }
         b.setEnabled(true);
-        // follow the hips (in world space), shrink & fade as the athlete leaves the ground
-        const hp = hips.getAbsolutePosition();
+        // follow the hips (in world space), shrink & fade as the athlete leaves the ground. The pose
+        // was set a moment ago: a cached matrix would leave the shadow a stride behind.
+        this.root.computeWorldMatrix(true);
+        if (hips.parent && hips.parent !== this.root) (hips.parent as TransformNode).computeWorldMatrix(true);
+        hips.computeWorldMatrix(true);
+        const hp = hips.absolutePosition;
         const air = Math.max(0, this.root.position.y - gy);
         const k = Math.max(0.35, 1 - air * 0.45);
-        b.position.set(hp.x, gy + 0.015, hp.z);
-        b.scaling.set(k, k, 1);
+        b.position.set(hp.x, gy + 0.024, hp.z);
+        b.scaling.set(k, k * 0.72, 1);
         b.visibility = k;
     }
 

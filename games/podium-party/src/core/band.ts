@@ -15,7 +15,7 @@ import { SUNSET_BPM, SUNSET_BASS, SUNSET_CHORDS, SUNSET_MELODY, type SunsetNote 
 import { sample } from "./sampleBank";
 
 export type SongName = "menu" | "results" | "ceremony" | "finale";
-export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "dive" | "archery" | "highlights";
+export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "dive" | "archery" | "highlights";
 
 type Score = SongName | ThemeName;
 type Melody = SunsetNote[][];
@@ -209,6 +209,22 @@ const THEMES: Record<Score, Theme> = {
         clav: [2, 6, 10, 14],
         brass: [0, 3, 8],
         seed: 67,
+    },
+    // coiled: a held breath over a pedal, then the chord opens like the pole
+    poleVault: {
+        bpm: 112,
+        swing: 0.1,
+        root: 52,
+        prog: [[0, "sus"], [0, "m9"], [5, "9"], [10, "maj7"]],
+        scale: [0, 2, 3, 7, 9, 10, 14],
+        base: 0.38,
+        lift: 0.55,
+        kick: [0, 6, 11],
+        snare: [4, 12],
+        bass: [[0, 6, 11], [0, 3, 6, 10, 14], [0, 6, 8, 11, 14]],
+        clav: [3, 7, 10, 13],
+        brass: [0, 6, 11],
+        seed: 73,
     },
     // suspense on the tower: suspended chords, space
     dive: {

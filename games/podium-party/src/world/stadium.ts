@@ -2,11 +2,14 @@ import { Color3, CreateCylinder, CreatePlane, DynamicTexture, Mesh, StandardMate
 import { INK_WEIGHT, PALETTE } from "../engine/look";
 import { ClothWave } from "../engine/wave";
 import { SurfacePlugin } from "../engine/surface";
+import { Turf } from "./turf";
+import { Rainfall } from "./weather";
 import { toonMaterial } from "../engine/toon";
 import { Crowd } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { SEAT_TOP, STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
+import { VaultStand } from "./vaultStand";
 import { VenueLights, type NightControl } from "./venueLights";
 import { harbour } from "./harbour";
 import { GroundMarks } from "./marks";
@@ -16,11 +19,9 @@ import { FONT_BODY, FONT_DISPLAY, dotMatrix, gamesSun, paperFill, stripe } from 
 
 /** World palette - derived from the print palette in engine/look.ts. */
 const COLORS = {
-    track: hex("#ee5042"),
-    lane: ["#aa2856", "#ca3450", "#e34445", "#f1533b", "#fb6736", "#e94a42", "#d73b52", "#b32b59"].map(hex),
+    track: hex("#cf5a49"),
+    lane: ["#a63d55", "#b84a53", "#c7544f", "#d25e4b", "#d96849", "#cd5b4b", "#bd4e52", "#a84158"].map(hex),
     line: hex(PALETTE.paper),
-    grassA: "#22855e",
-    grassB: "#51b962",
     apron: hex("#118d9e"),
     concrete: hex("#d9cfbd"),
     sand: hex("#ecd197"),
@@ -69,8 +70,14 @@ export class Stadium {
     public readonly photoLenses: Vector3[] = [];
     /** Craters, footprints, divots and pocks left by the field events. */
     public readonly marks: GroundMarks;
+    /** Blades of grass around the camera. */
+    public readonly turf: Turf;
+    /** Rain over the open bowl, and the front rows' umbrellas. */
+    public readonly rainfall: Rainfall;
     /** White/red flag marshals at the field events. */
     public readonly marshals: Marshals;
+    /** The pole vault's uprights, bar and height board. */
+    public readonly vault: VaultStand;
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("stadium", _scene);
@@ -80,11 +87,16 @@ export class Stadium {
         this._buildGround();
         this._buildTrack(lights);
         this._buildInfield();
+        this.turf = new Turf(_scene);
+        this._add(this.turf.mesh, true);
         this._buildFieldEvents();
         const infield = buildInfield(_scene);
         for (const m of infield.meshes) this._add(m);
         this.shadeCasters.push(...infield.shadeCasters);
         this.photoLenses.push(...infield.lenses);
+        this.vault = new VaultStand(_scene);
+        for (const m of this.vault.meshes) this._add(m);
+        this.shadowCasters.push(...this.vault.casters);
         this.bowl = buildBowl(_scene, lights);
         for (const m of this.bowl.meshes) this._add(m);
         this.shadeCasters.push(...this.bowl.shadeCasters);
@@ -100,6 +112,7 @@ export class Stadium {
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats, { seatTop: SEAT_TOP });
         for (const m of this.crowd.meshes) m.parent = this.root;
+        this.rainfall = new Rainfall(_scene, this.root, seats);
         this._buildScreens();
         this.finishClock = this._buildFinishClock();
         this._buildSurroundings();
@@ -189,7 +202,7 @@ export class Stadium {
         const trackMat = toonMaterial(s, "track", { rim: 0.05 });
         // rubber crumb, lane wear and sheen, worked out per pixel (see engine/surface.ts)
         new SurfacePlugin(trackMat, "track", TRACK);
-        this._add(surf.build("track", s, trackMat), true);
+        this._add(surf.build("track", s, trackMat), true).metadata = { floor: true };
 
         // inner curb
         const curb = new GeoBuilder();
@@ -248,7 +261,7 @@ export class Stadium {
         const lineMat = toonMaterial(s, "lines", { color: new Color3(1, 1, 1), rim: 0 });
         lineMat.zOffset = -2;
         new SurfacePlugin(lineMat, "paint");
-        this._add(lines.build("laneLines", s, lineMat), true);
+        this._add(lines.build("laneLines", s, lineMat), true).metadata = { floor: true };
 
         // Print all three sets of lane numerals in a single draw. The leading
         // edge of each figure faces the direction of travel.
@@ -358,28 +371,7 @@ export class Stadium {
         const n = samples.length;
         for (let i = 0; i < n; i++) g.tri(center, center + 1 + i, center + 1 + ((i + 1) % n));
         g.orient(() => [0, 1, 0]);
-        for (let i = 0; i < g.vertexCount; i++) {
-            const x = g.positions[i * 3], z = g.positions[i * 3 + 2];
-            g.uvs[i * 2] = (x + z) / 26;
-            g.uvs[i * 2 + 1] = (x - z) / 26;
-        }
         const mat = toonMaterial(s, "grass", { rim: 0.04 });
-        const tex = canvasTexture(s, "grassTex", 256, 256, (ctx, w, h) => {
-            // Cross-mown squares and scattered highlights from the grass tips.
-            ctx.fillStyle = COLORS.grassA;
-            ctx.fillRect(0, 0, w, h);
-            ctx.fillStyle = COLORS.grassB;
-            ctx.fillRect(w / 2, 0, w / 2, h);
-            ctx.fillStyle = "rgba(17,90,63,0.31)";
-            ctx.fillRect(0, 0, w, h / 2);
-            for (let i = 0; i < 2600; i++) {
-                const x = Math.random() * w;
-                ctx.fillStyle = Math.random() < 0.5 ? "rgba(246,238,220,0.07)" : "rgba(31,26,46,0.06)";
-                ctx.fillRect(x, Math.random() * h, 1, 2);
-            }
-        });
-        tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
-        mat.diffuseTexture = tex;
         new SurfacePlugin(mat, "grass");
         this._add(g.build("infield", s, mat), true);
 
@@ -393,7 +385,7 @@ export class Stadium {
         apron.orient(() => [0, 1, 0]);
         const apronMat = toonMaterial(s, "apron", {});
         new SurfacePlugin(apronMat, "rubber");
-        this._add(apron.build("apron", s, apronMat), true);
+        this._add(apron.build("apron", s, apronMat), true).metadata = { floor: true };
 
         // pitch-side boards: a run of fictional 1970s sponsors, printed flat
         const boards = new GeoBuilder();
@@ -510,7 +502,7 @@ export class Stadium {
         const mat = toonMaterial(s, "fieldMarks", { color: new Color3(1, 1, 1), rim: 0 });
         mat.zOffset = -2;
         new SurfacePlugin(mat, "paint");
-        this._add(g.build("fieldMarks", s, mat), true);
+        this._add(g.build("fieldMarks", s, mat), true).metadata = { floor: true };
 
         // sector lines + distance arcs
         const sector = (ox: number, oz: number, degrees: number, from: number, to: number, origin = 0) => {
@@ -651,7 +643,7 @@ export class Stadium {
         // unlit: the cord keeps its pale print from inside the cage and from across the field
         netMat.disableLighting = true;
         netMat.diffuseColor = new Color3(1, 1, 1);
-        netMat.emissiveColor = new Color3(0.08, 0.08, 0.08);
+        netMat.emissiveColor = new Color3(0.78, 0.76, 0.74);
         const cage = new GeoBuilder();
         const open = (34.92 / 2 + 8) * (Math.PI / 180);
         const segs = 18;
@@ -738,6 +730,7 @@ export class Stadium {
     public showMarkers(eventId: string | null): void {
         for (const [id, list] of Object.entries(this._markers)) for (const m of list) m.setEnabled(id === eventId);
         this.marshals.show(eventId);
+        this.turf.setEvent(eventId);
     }
 
     private _buildScreens(): void {

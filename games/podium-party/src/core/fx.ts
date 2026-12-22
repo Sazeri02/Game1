@@ -214,6 +214,8 @@ export class FX {
     private readonly _rings: Ring[] = [];
     private _ringMat: StandardMaterial | null = null;
     private _timeScale = 1;
+    /** Rain: feet and landings throw water where they would have raised dust. */
+    public wet = false;
 
     constructor(private readonly _scene: Scene) {}
 
@@ -269,6 +271,11 @@ export class FX {
     }
 
     public burst(kind: Kind, pos: Vector3, count: number, spread = 0.2, power = 1, aim?: BurstAim): void {
+        if (this.wet && kind === "dust") {
+            kind = "spray";
+            count = Math.round(count * 1.6);
+            power *= 1.35;
+        }
         const ps = this._get(kind);
         const pr = PRESETS[kind];
         (ps.emitter as Vector3).copyFrom(pos);

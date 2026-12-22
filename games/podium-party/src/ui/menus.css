@@ -160,7 +160,7 @@
 .programme.schedule { --sheet: min(94vw, 153vh, 1520px); }
 .tickets {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: clamp(12px, 1.7vh, 24px);
 }
 
@@ -221,7 +221,10 @@
 .field.javelin { --origin: -25% 0%; }
 .field.swim { --origin: 85% 0%; }
 .field.hammer { --origin: 74% 25%; }
+.field.poleVault { --origin: 88% 8%; }
 .field.dive { --origin: 0% 70%; }
+.field.lucky { --origin: 50% 50%; }
+.field.ceremony { --origin: 50% 20%; }
 .field.archery { --origin: 100% 50%; }
 
 .ticket .field .picto {
@@ -281,6 +284,7 @@
 .ticket.focus .field .picto { transform: scale(1.1); }
 .ticket.focus .name, .ticket.current .name { color: #b83823; }
 .ticket.done .field { filter: saturate(.65); }
+.ticket.still { cursor: default; }
 
 .ticket .medal-badge {
     position: absolute;
@@ -469,7 +473,7 @@
     .editor .editor-head, .editor .editor-foot { position: static; }
 }
 
-/* Short phones still get all eight choices and a visible player switch. */
+/* Short phones still get every ticket and a visible player switch. */
 @media (max-width: 640px) and (min-height: 520px) and (max-height: 710px) {
     .screen.quick-play { --gap: 10px; padding-block: 10px; }
     .quick-play .page-title { font-size: min(9.1vw, 32px); }

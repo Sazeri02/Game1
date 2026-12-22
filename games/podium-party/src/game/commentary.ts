@@ -23,6 +23,7 @@ const BABS_EVENT: Record<EventId, { great: string; bad: string }> = {
     longJump: { great: "The sand's going to need a minute.", bad: "The board is not a suggestion." },
     javelin: { great: "That one is still travelling.", bad: "Pointy end forward. That's the whole sport, Ray." },
     hammer: { great: "Somebody check the car park.", bad: "Physics: undefeated." },
+    poleVault: { great: "Upside down, six metres up, on a stick. Marvellous.", bad: "The bar had other plans. So did the ground." },
     swim: { great: "That's a lot of water moved.", bad: "Breathing. Optional, until it isn't." },
     dive: { great: "Barely a ripple. Disgusting.", bad: "Gravity ten, judges nil." },
     archery: { great: "Straight through the heart of it.", bad: "Wind. Always the wind. Never the archer." },
@@ -34,10 +35,18 @@ const BANTER: Record<EventId, [string, string][]> = {
     longJump: [["The runway, the board, and the sand beyond it.", "Two of those are friendly."], ["Hit the board, hold the angle, land deep!", "Or hit the board, hold the angle, land in the stands."]],
     javelin: [["Carry it fast and let it go high!", "And keep it pointing away from me."], ["A javelin leaves the hand at nearly ninety kilometres an hour.", "Which is why I sit behind the glass."]],
     hammer: [["Four turns, then send it down the sector.", "Hammer throwers are the only people who spin on purpose."], ["Seven and a quarter kilos of steel on a wire.", "I've got a handbag that heavy. Different sport."]],
+    poleVault: [["You name the height, you clear the height. That's the bargain today, Babs!", "I named mine once. The bar disagreed."], ["Plant it, bend it, fly over it.", "Then fall six metres and call it a good day at work."]],
     swim: [["One length, flat out, no place to hide.", "Fifty metres of other people's feet."], ["Stroke in time, breathe on cue, Babs!", "Same as the rest of life, Ray. Badly."]],
     dive: [["Ten metres up. Nothing between them and the water but nerve.", "And a very small towel."], ["Spin hard, open late, slip in clean.", "Or spin soft, open early, slap in loud."]],
     archery: [["Seventy metres, six arrows, and a flag that won't sit still.", "The flag's got the best seat in the house."], ["Total silence, please, for the archers.", "We'll try. Ray's contractually unable."]],
 };
+/** When it rains on the stadium: the booth would like it noted that they are also outdoors. */
+const RAIN_BANTER: [string, string][] = [
+    ["The heavens have opened, Babs, and nobody has moved from their seat!", "They're stuck to them, Ray."],
+    ["It is absolutely hammering down out there. That surface will be like glass.", "Lovely. I brought the good shoes."],
+    ["A wet track, a gusting wind, and a crowd in full voice!", "And one umbrella between us."],
+    ["The timing has to be spot on in conditions like these.", "In the dry you get away with it. In this, you go home with it."],
+];
 /** Party games: the booth calls a head-to-head between two people on one sofa. */
 const PARTY_BANTER: [string, string][] = [
     ["Two players, one sofa, and only one of them gets the remote afterwards.", "I've seen friendships end over less, Ray."],
@@ -95,7 +104,7 @@ export class Commentary {
 
     /** Pre-event two-hander; in a party game, half the time the booth talks about the two of you. */
     public banter(id: EventId): void {
-        const pair = this.pick(this._game.party && Math.random() < 0.5 ? PARTY_BANTER : BANTER[id]);
+        const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : this._game.party && Math.random() < 0.5 ? PARTY_BANTER : BANTER[id]);
         this._queue.length = 0;
         this.say(pair[0], 1, 3.6, "ray");
         this._queue.push({ at: this._clock + 3.4, text: pair[1], voice: "babs", priority: 1 });

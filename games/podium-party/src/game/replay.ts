@@ -67,6 +67,8 @@ export interface ReplayRequest {
     tail?: number;
     /** Offer this replay to the end-of-Games highlight reel, with how replayable the moment was. */
     reel?: { event: EventId; score: number };
+    /** The event's own shots, asked every frame after the pose is set (null: the standard one for this mode). */
+    frame?: (mode: ReplayCam) => { position: Vector3; target: Vector3; fov: number } | null;
     /** The corner bug's text (default "Replay"). */
     bug?: string;
 }
@@ -74,6 +76,7 @@ export interface ReplayRequest {
 /** A replay kept for the highlight reel: a trimmed copy of the take and how to direct it. */
 export interface Clip {
     time: MoodName;
+    rain: boolean;
     event: EventId;
     score: number;
     take: Take;
@@ -120,6 +123,10 @@ export class Replay {
     private _ending = -1;
     private _mode: ReplayCam | "" = "";
     private _rate = 1;
+    /** How fast the picture is running now (1 = real time). */
+    public get rate(): number {
+        return this._rate;
+    }
     private _marks: ReplayMark[] = [];
     private readonly _qa = new Quaternion();
     private readonly _qb = new Quaternion();
@@ -299,7 +306,7 @@ export class Replay {
             marks: take.marks.filter((m) => m.t >= from - 0.5 && m.t <= to + 0.3),
             isClip: true,
         };
-        return { time: this._game.mood.current, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
+        return { time: this._game.mood.current, rain: this._game.wet, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
     }
 
     /** Plays a kept clip as part of the highlight reel. */
@@ -457,12 +464,18 @@ export class Replay {
                 target = f.add(new Vector3(0, 1.0 + fy * 0.5, 0)).addInPlace(dir.scale(2.2));
                 fov = 0.5;
         }
+        const own = req.frame?.(mode);
+        if (own) {
+            pos = own.position;
+            target = own.target;
+            fov = own.fov;
+        }
         if (req.raise) {
             pos.y += req.raise;
             target.y += req.raise * 0.4;
         }
         // a flying prop or a falling diver is tracked rigidly; everything else is smoothed
-        const rigid = mode === "prop" || !!req.air;
+        const rigid = mode === "prop" || !!req.air || !!own;
         g.cam.stiffness = rigid ? 20 : 9;
         g.cam.targetStiffness = rigid ? 26 : 12;
         const cut = mode !== this._mode;

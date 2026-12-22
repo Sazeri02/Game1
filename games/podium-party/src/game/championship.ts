@@ -2,7 +2,7 @@ import type { Game } from "./game";
 import { nationByCode, type Nation } from "./nations";
 import { rivalById } from "./rivals";
 import type { GamesCheckpoint } from "./save";
-import { EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
+import { EVENT_INFOS, EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export interface MedalRow {
     nation: Nation;
@@ -18,6 +18,14 @@ export interface MedalRow {
     points: number;
 }
 
+/** Two showers, never on the opening event and never back to back: a front, then a second one. */
+function forecast(events: EventId[]): EventId[] {
+    const open = events.filter((id, i) => i > 0 && EVENT_INFOS[id].venue === "stadium");
+    const first = open[Math.floor(Math.random() * open.length)];
+    const apart = open.filter((id) => Math.abs(events.indexOf(id) - events.indexOf(first)) > 1);
+    return apart.length ? [first, apart[Math.floor(Math.random() * apart.length)]] : [first];
+}
+
 /**
  * "Summer Games" mode: the same 8 athletes compete across every event for a medal table. In a
  * two-player Games both humans are in the field and each gets their own row on the table.
@@ -28,6 +36,8 @@ export class Championship {
     public readonly events: EventId[] = EVENT_ORDER.slice();
     public readonly results = new Map<EventId, EventOutcome>();
     public index = 0;
+    /** The forecast: two of the stadium events are run in the rain. */
+    public readonly showers: EventId[] = [];
     /** The closing highlight reel has run. */
     public reelShown = false;
 
@@ -44,7 +54,11 @@ export class Championship {
                 this.results.set(r.eventId, { eventId: r.eventId, rows, playerRow, newRecord: r.newRecord, personalBest: r.personalBest, stats: {} });
             }
             this.index = Math.min(this.events.length, from.results.length);
-        } else this.field = this.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)];
+            this.showers.push(...(from.showers ?? []).filter((id) => this.events.includes(id)));
+        } else {
+            this.showers.push(...forecast(this.events));
+            this.field = this.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)];
+        }
     }
 
     /** The Games as it stands, for the save: written after every result. */
@@ -60,6 +74,7 @@ export class Championship {
                     const o = this.results.get(id)!;
                     return { eventId: id, newRecord: o.newRecord, personalBest: o.personalBest, rows: o.rows.map((r) => ({ id: r.competitor.id, value: isFinite(r.value) ? r.value : null, display: r.display, note: r.note, rank: r.rank })) };
                 }),
+            showers: this.showers.slice(),
             hype: game.hype.snapshot(),
             savedAt: Date.now(),
         };

@@ -3,7 +3,7 @@
 // errors and whether the event completes.
 //   node tools/partycheck.mjs [eventId,...]
 import { gameURL, launch } from "./browser.mjs";
-const ids = (process.argv[2] ?? "sprint,hurdles,longJump,javelin,hammer,swim,dive,archery").split(",");
+const ids = (process.argv[2] ?? "sprint,hurdles,longJump,javelin,hammer,swim,poleVault,dive,archery").split(",");
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];

@@ -63,8 +63,8 @@
 }
 .quick-play .page-title > * { transform: none; }
 .quick-play .page-title > img { filter: drop-shadow(.03em .04em 0 var(--ink)); }
-.quick-play .session-time {
-    margin-left: auto;
+.quick-play .session-time { margin-left: auto; }
+.quick-play .sky-group {
     display: flex;
     align-items: center;
     gap: 3px;
@@ -74,13 +74,13 @@
     box-shadow: var(--shadow-sm);
     transform: skewX(var(--slant));
 }
-.quick-play .session-time .label {
+.quick-play .sky-group .label {
     text-transform: uppercase;
     padding: 0 .7em 0 .4em;
     letter-spacing: .045em;
     transform: skewX(var(--unslant));
 }
-.quick-play .session-time .chip {
+.quick-play .sky-group .chip {
     font-size: inherit;
     color: var(--paper);
     background: transparent;
@@ -89,10 +89,10 @@
     transform: none;
     gap: .4em;
 }
-.quick-play .session-time .chip .ico { width: 1.3em; height: 1.3em; }
-.quick-play .session-time .chip.selected { background: var(--butter); color: var(--ink); }
-.quick-play .session-time .chip.focus { box-shadow: 0 0 0 2px var(--paper); }
-.quick-play .session-time .chip:not(.selected):hover { background: #544673; }
+.quick-play .sky-group .chip .ico { width: 1.3em; height: 1.3em; }
+.quick-play .sky-group .chip.selected { background: var(--butter); color: var(--ink); }
+.quick-play .sky-group .chip.focus { box-shadow: 0 0 0 2px var(--paper); }
+.quick-play .sky-group .chip:not(.selected):hover { background: #544673; }
 .quick-play .ticket {
     background: linear-gradient(125deg, #252343, #15142e);
     color: var(--paper);
@@ -119,27 +119,33 @@
 .quick-play .options-bar .group .chip:not(.selected) { background: #39365a; color: var(--paper); }
 .quick-play .note { text-align: center; }
 
+@media (max-width: 1160px) {
+    .quick-play .sky-group .label { display: none; }
+}
 @media (max-width: 960px) {
     .quick-play .options-bar { gap: 12px; padding: 8px 12px; }
     .quick-play .options-bar .group { gap: 4px; }
     .quick-play .options-bar .group .chip { padding-inline: 6px; }
     .quick-play .page-title { font-size: min(6.1vw, 8.3vh); }
-    .quick-play .session-time { font-size: 16px; }
-    .quick-play .session-time .chip { padding: 8px; }
+    .quick-play .sky-group { font-size: 16px; }
+    .quick-play .sky-group .chip { padding: 8px; }
 }
 @media (max-width: 760px) {
     .screen.programme.quick-play { --sheet: 93vw; --gap: 14px; }
-    .quick-play .session-time .label { display: none; }
+    .quick-play .sky-group .label { display: none; }
     .quick-play .options-bar .group .chip { font-size: 15px; }
     .quick-play .ticket .name { padding-block: .38em; }
 }
 @media (max-width: 640px) and (min-height: 520px) {
     .screen.programme.quick-play { padding-block: 12px; }
     .quick-play .page-title { flex-wrap: wrap; justify-content: center; font-size: clamp(26px, 4.7vh, 46px); }
-    .quick-play .session-time { margin: 0 auto; width: 96%; justify-content: space-around; }
-    .quick-play .session-time .chip { padding: .4em .7em; justify-content: center; flex: 1; }
-    .quick-play .session-time .label { display: block; }
-    .quick-play .ticket .field { height: min(24vw, 9.85vh); }
+    /* hour and weather share one row under the title: five words, no icons */
+    .quick-play .sky-group { margin: 0; flex: 3 1 0; justify-content: space-around; }
+    .quick-play .session-sky { flex-grow: 2; }
+    .quick-play .sky-group .chip { padding: .4em .3em; justify-content: center; flex: 1; }
+    .quick-play .sky-group .chip .ico { display: none; }
+    .quick-play .tickets { gap: 9px 12px; }
+    .quick-play .ticket .field { height: min(22vw, 7.2vh); }
     .quick-play .options-bar { gap: 7px; }
     .quick-play .ticket .field .stars .star { width: 11px; }
     .quick-play .options-bar .bar { min-height: 38px; padding-block: 4px; font-size: 18px; }
@@ -147,18 +153,18 @@
 @media (max-width: 640px) and (min-height: 520px) and (max-height: 770px) {
     .screen.programme.quick-play { --gap: 10px; }
     .quick-play .page-title { flex-wrap: nowrap; font-size: clamp(20px, 6.7vw, 32px); }
-    .quick-play .session-time { width: auto; font-size: clamp(13px, 3.85vw, 16px); margin-right: 0; }
-    .quick-play .session-time .chip { padding: 6px; }
-    .quick-play .session-time .label, .quick-play .session-time .chip .ico { display: none; }
+    .quick-play .sky-group { flex: none; font-size: clamp(12px, 3.6vw, 15px); margin-right: 0; padding-inline: 3px; }
+    .quick-play .session-time { margin-left: auto; }
+    .quick-play .sky-group .chip { padding: 6px 5px; }
     .quick-play .tickets { gap: 9px; }
-    .quick-play .ticket .field { min-height: 40px; height: min(20vw, 9vh); }
+    .quick-play .ticket .field { min-height: 40px; height: min(20vw, 8.1vh); }
     .quick-play .ticket .name { font-size: 17px; padding: .21em .35em; }
     .quick-play .options-bar { gap: 3px; padding-block: 5px; }
 }
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
     .screen.programme.quick-play { --gap: 10px; --sheet: min(93vw, 217vh); padding-block: 8px; }
-    .quick-play .session-time { font-size: 14px; padding: 2px 4px; }
-    .quick-play .session-time .chip { padding: 6px; }
+    .quick-play .sky-group { font-size: 14px; padding: 2px 4px; }
+    .quick-play .sky-group .chip { padding: 6px; }
     .quick-play .ticket .field { height: 17vh; min-height: 46px; }
     .quick-play .ticket .name { padding-block: .26em; }
     .quick-play .ticket .field .stars .star { width: 10px; }
@@ -172,6 +178,19 @@
 .intro-card .field .poster {
     background: linear-gradient(var(--sky) 18%, var(--light) 51%, var(--shore) 61%, var(--shore));
 }
+.intro-card .field .wet {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    gap: .6em;
+    padding: .55em .8em .8em;
+    color: var(--paper);
+    background: linear-gradient(to right, #1f4f9e, #2b77b8);
+    font: 600 clamp(12px, 1.7vh, 17px)/1.15 var(--font-body);
+}
+.intro-card .field .wet .ico { width: 1.7em; height: 1.7em; flex: none; }
+.intro-card .field .wet b { display: block; font: italic 800 1.25em/1.1 var(--font-display); text-transform: uppercase; }
 [data-light="night"] .intro-card .poster { background: linear-gradient(#0b1035 20%, color-mix(in srgb, var(--sky), #182063 44%) 48%, var(--light) 65%); }
 [data-light="dusk"] .intro-card .poster { background: linear-gradient(#502567 12%, var(--sky) 44%, #ff914f 61%, var(--land)); }
 .intro-card .field .poster > svg {

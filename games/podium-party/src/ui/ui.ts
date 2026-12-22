@@ -391,11 +391,15 @@ export class Hud {
         this.touch(null);
     }
 
+    /** The event is being run in the rain: the scorebug and the intro card say so. */
+    public wet = false;
+
     public badge(info: EventInfo, sub = ""): void {
         if (this.circuitGoal) sub = this.circuitGoal;
         // Long subtitles can run into the central lane reserved for hints.
         if (sub === "Final, two ends of three arrows") sub = "Final · 2 × 3 arrows";
         if (sub.startsWith("Final, three ")) sub = sub.replace("Final, three ", "Final · 3 ");
+        if (this.wet && sub) sub = `${sub} · Rain`;
         const b = this._part("badge", () => h("div", { class: "hud-badge" }));
         b.classList.toggle("circuit", !!this.circuitGoal);
         b.innerHTML = "";
@@ -850,7 +854,8 @@ export class Hud {
             { class: "intro-card panel", role: "dialog", "aria-label": info.name },
             h("div", { class: `field ${info.id}`, style: { background: info.color } },
                 poster(info.id),
-                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? "Aquatics" : "Stadium")
+                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? "Aquatics" : "Stadium"),
+                this.wet ? h("div", { class: "wet" }, icon(ICONS.rain), h("span", {}, h("b", {}, "Wet track"), "Tighter timing, louder crowd")) : null
             ),
             h(
                 "div",

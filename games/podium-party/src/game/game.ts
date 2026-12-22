@@ -6,6 +6,7 @@ import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
 import { Controls, Input } from "../core/input";
 import { Renderer, SUN } from "../core/renderer";
+import { Pace } from "../core/pace";
 import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import type { SportEvent } from "../events/base";
@@ -69,6 +70,25 @@ export class Game {
         this.mood.set(time, 0.7);
     }
 
+    public get sessionRain(): boolean {
+        return this.save.data.settings.rain;
+    }
+
+    public setSessionRain(rain: boolean): void {
+        this.save.data.settings.rain = rain;
+        this.save.write();
+        this.mood.set(this.mood.current, 0.9, rain);
+    }
+
+    /** It is raining on the event being played: the track is slick and the crowd is louder for it. */
+    public wet = false;
+
+    /** Is an event run in the rain? The Games have a forecast; Quick Play asks. The pool has a roof. */
+    public rainOn(id: EventId): boolean {
+        if (EVENT_INFOS[id].venue !== "stadium") return false;
+        return this.championship ? this.championship.showers.includes(id) : this.sessionRain;
+    }
+
     /** Events in the championship advance through a single tournament day. */
     public get eventTime(): MoodName {
         const ch = this.championship;
@@ -110,6 +130,8 @@ export class Game {
     private _clock = 0;
     /** Callbacks run every frame inside the loop (before input flags are cleared). */
     public readonly frameHooks = new Set<(dt: number) => void>();
+
+    public readonly pace = new Pace();
 
     /** Debug/testing overrides from the URL (?quality=low&maxdt=0.25&crowd=0). */
     public readonly debug = new URLSearchParams(location.search);
@@ -181,9 +203,11 @@ export class Game {
     // ------------------------------------------------------------------ main loop
     private _frame(): void {
         const now = performance.now();
-        const realDt = Math.min(this._maxDt, (now - this._last) / 1000);
+        const took = now - this._last;
+        const realDt = Math.min(this._maxDt, took / 1000);
         this._last = now;
         if (this.manualTime) return;
+        if (this.pace.frame(took)) this._applyPace();
         this._simulate(realDt);
         this.scene.render();
         this.input.endFrame();
@@ -282,12 +306,24 @@ export class Game {
         this.replay.late();
         const print = this.renderer.print;
         if (print) {
-            // During live play, the lines to beat, clocks and targets must stay
-            // sharp at every distance. Reserve shallow focus for portrait shots.
-            print.focusDistance = this._event && !replaying ? 40 : Vector3.Distance(this.cam.position, this.cam.target);
+            const lens = print.lens;
+            if (lens) {
+                const live = !!this._event && !replaying;
+                const range = Vector3.Distance(this.cam.position, this.cam.target);
+                // During live play, the lines to beat, clocks and targets must stay sharp.
+                // Reserve a truly shallow focus for portrait shots; the stands only soften.
+                lens.focusDistance = live ? Math.max(range, 10.5) : range;
+                lens.backdrop = live ? (this._event!.info.id === "archery" ? 0 : 1.6) : 0.9;
+            }
             print.floodlights = this.mood.night;
             print.tick(realDt);
         }
+        if (this.venue === "stadium") {
+            this.stadium.turf.follow(this.cam.position, this.cam.target, dt, 1 + this.mood.rain * 0.7);
+            this.stadium.rainfall.amount = this.mood.rain;
+            this.stadium.rainfall.update(replaying ? realDt * this.replay.rate : dt, this.renderer.camera, this.cam.target, this.mood.night);
+        }
+        this.audio.setRain(this.mood.rain);
         this.renderer.focus.copyFrom(this.cam.target);
         // the stands watch whatever the camera is watching
         (this.venue === "pool" && this.pool ? this.pool.crowd : this.stadium.crowd).lookAt(this.cam.target);
@@ -502,7 +538,7 @@ export class Game {
 
     public setAttractMode(mode: AttractMode, which: 1 | 2 = 1): void {
         const time = mode === "orbit" || mode === "menu" ? "night" : mode === "editor" ? "day" : this.eventTime;
-        this.mood.set(time, mode === "orbit" ? 0 : 0.65);
+        this.mood.set(time, mode === "orbit" ? 0 : 0.65, mode === "events" && this.sessionRain && !this.championship);
         if (this._attract) this._attract.editorWhich = which;
         this._attract?.setMode(mode);
     }
@@ -512,19 +548,21 @@ export class Game {
         this._attract?.setMode("editor", c);
     }
 
-    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void, time = this.eventTime): Promise<EventOutcome | null> {
+    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void, time = this.eventTime, rain = this.rainOn(id)): Promise<EventOutcome | null> {
         await this.ui.fadeOut();
         this._attract?.exit();
         this._menuActive = false;
         this.ui.show(null);
-        this.mood.set(time, 0);
+        this.wet = rain && EVENT_INFOS[id].venue === "stadium";
+        this.fx.wet = this.wet;
+        this.mood.set(time, 0, this.wet);
         this._syncLights();
         this.audio.playBand(id);
         this.hideAllAthletes();
         await this.setVenue(EVENT_INFOS[id].venue);
         this.stadium.showMarkers(id);
         this.audio.setCrowd(0.45);
-        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0);
+        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0, this.wet);
         for (const c of field) {
             const a = this.athleteFor(c);
             // the event's kit: swimsuits and bare feet in the pool (caps for the swimmers),
@@ -532,13 +570,14 @@ export class Game {
             // the hammer thrower wears a glove on the left hand
             if (id === "swim" || id === "dive") a.setKit("aquatic", { cap: id === "swim" });
             else if (id === "archery") a.setKit("archery");
-            else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" });
+            else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" || id === "poleVault" });
             // party players wear their seat mark (P1 disc, P2 triangle) on the bib and the cap
             a.setSeat(this.party && c.playerIndex ? c.playerIndex : 0);
             a.setBib(bibNumber(c));
         }
         this.hud.circuitGoal = field.find((c) => c.isPlayer)?.circuitGoal ?? "";
         this.hud.el.dataset.light = time;
+        this.hud.wet = this.wet;
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);
@@ -634,10 +673,17 @@ export class Game {
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.audio.applyVolumes();
         this.renderer.setPostProcessing(s.post);
+        if (this.renderer.print) this.mood.dress(this.renderer.print);
         this.renderer.shadows.getShadowMap()!.refreshRate = s.shadows ? 1 : 0;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolution;
-        this.renderer.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
+        this.pace.reset();
+        this._applyPace();
         this.save.write();
+    }
+
+    /** Draws at the player's resolution, or as much of it as the machine turned out to manage. */
+    private _applyPace(): void {
+        this.renderer.setResolution(this.save.data.settings.resolution * this.pace.scale);
+        this.stadium.turf.thin(this.pace.level);
     }
 
     /** Small helper for screen-space popups at a world position. */

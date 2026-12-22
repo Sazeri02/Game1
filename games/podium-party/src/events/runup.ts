@@ -97,7 +97,7 @@ export class FieldRunup {
         const foot = Math.floor(a.anim.params.phase * 2);
         if (foot !== this._lastFoot) {
             this._lastFoot = foot;
-            if (st.speed < 7) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
+            if (g.wet || st.speed < 7) g.fx.burst("dust", new Vector3(a.position.x - 0.2, 0.05, a.position.z), 3, 0.1, 0.6);
         }
         // SHOWTIME carries you down the runway: +3 %
         return st.speed * g.hype.speed;
