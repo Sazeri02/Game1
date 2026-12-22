@@ -10,7 +10,7 @@ export class PulseMeter {
     });
     private readonly face = h("div", {
         style: {
-            position: "absolute", left: "50%", top: "50%", width: "clamp(125px,26vmin,205px)",
+            position: "absolute", left: "50%", top: "50%", width: "clamp(125px,calc(26 * var(--vmin)),205px)",
             aspectRatio: "1", transform: "translate(-50%, -50%)",
         },
     });

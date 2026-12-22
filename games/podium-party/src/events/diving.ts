@@ -1,3 +1,4 @@
+import { hands, slip } from "../game/hands";
 import { chance } from "../core/chance";
 import { cap, type Cue } from "../ui/glyphs";
 import { query } from "../debug";
@@ -271,7 +272,7 @@ export class Diving extends FieldEvent {
         const human = c.isPlayer;
         const ctl = human ? this.take(c) : null;
         const bot = !!ctl?.bot;
-        const skill = human ? 0.95 : c.skill;
+        const skill = human ? 0.95 - 4 * hands.slop : c.skill;
         // what an AI (or the test bot) is going for
         const k = clamp(skill + 0.05 * difficultyFactor(g), 0, 1.1);
         const botSheet = bot ? SHEET.find((x) => x.id === BOT_SHEET) : undefined;
@@ -301,8 +302,9 @@ export class Diving extends FieldEvent {
             entry: null,
             planHalves,
             planTwists,
-            openErr: bot ? 0 : noise() * (0.08 + 0.45 * (1 - k) + (!human && planHalves === 7 ? RIVAL_RISKY.spread : 0)) * (1 - 0.4 * trait(c, "nerve")),
-            springAt: bot ? 0.84 : 0.84 + noise() * 0.16 * (1 - k),
+            // (11 rad/s of it, but the picture is slowed for the opening)
+            openErr: bot ? slip() * 5 : noise() * (0.08 + 0.45 * (1 - k) + (!human && planHalves === 7 ? RIVAL_RISKY.spread : 0)) * (1 - 0.4 * trait(c, "nerve")),
+            springAt: bot ? 0.84 + slip() / RING_TIME : 0.84 + noise() * 0.16 * (1 - k),
             human: human && !bot,
             takeAt: 0,
             entryAt: 0,

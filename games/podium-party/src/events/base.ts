@@ -9,6 +9,7 @@ import type { ReplayCam } from "../game/replay";
 import { shortName } from "../game/nations";
 import { callName } from "../game/team";
 import { NOTES } from "../game/notes";
+import { freshHands } from "../game/hands";
 import { Sofa } from "../game/sofa";
 import { Drill, DRILLS } from "../game/warmup";
 import { Stage } from "./stage";
@@ -42,6 +43,7 @@ export abstract class SportEvent extends Stage<EventOutcome> {
         field: Competitor[]
     ) {
         super(game, info.name, field);
+        if (__PP_DEBUG__) freshHands();
     }
 
     public override get eventId(): EventId {

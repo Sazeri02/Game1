@@ -74,6 +74,46 @@ const season = (weeks, then = () => {}) => async (g) => {
     }, [weeks, `(${then})(S, s, run, w)`]);
 };
 
+/** The daily circuit on a given rule's day, `legs` of it run, with a week and a streak behind it. */
+const circuit = (rule, legs = 0) => async (g) => {
+    const day = await g.page.evaluate(([rule, legs]) => {
+        const w = window.__game;
+        const C = window.__daily;
+        // (a Friday or later, so that there is a week to look at)
+        let day = 20_900;
+        while (day < 22_000 && (C.routeOf(day).rule !== rule || C.weekday(day) < 4)) day++;
+        const card = C.dailyCard(day);
+        card.streak = { n: 11, longest: 23, last: day - 2, spared: true };
+        card.record = 2140;
+        card.completed = 37;
+        card.week.days = [1180, 0, 640, 1905, 1320, 0, 0].map((n, i) => (i < C.weekday(day) ? n : 0));
+        for (let i = 0; i < legs; i++) {
+            const tier = ["Gold", "Silver", "Bronze"][i];
+            C.bankLeg(card, { tier, boost: i === 0 && !C.RULES[rule].noDouble, mark: i === 1 && legs < 3 ? null : C.targetMark(day, i, tier) });
+        }
+        w.save.data.circuit = card;
+        w.save.data.have = [];
+        return day;
+    }, [rule, legs]);
+    await g.page.clock.setFixedTime(new Date((day + 0.5) * 86_400_000));
+    await menu("mainMenu")(g);
+    await g.step(0.3);
+    await g.press(/^Sunset Circuit/);
+};
+const boards = (tab) => async (g) => {
+    await circuit("fast", 3)(g);
+    await g.page.evaluate(async () => {
+        const w = window.__game, C = window.__daily, c = w.save.data.circuit, s = window.__platform.services;
+        if (!s) return;
+        await s.submit({ name: `daily_${C.ROUTES}_${c.day}`, lowest: false, time: false }, C.circuitTotal(c), C.packCard(c));
+        await s.submit({ name: `daily_${C.ROUTES}_week_${c.week.id}`, lowest: false, time: false }, C.weekScore(c.week.days), c.week.days);
+    });
+    await g.step(0.3);
+    await g.press(/^Scores$/);
+    await g.step(0.3);
+    if (tab) await g.press(tab);
+};
+
 /** Each scene gets the page at the title, does what it needs, and is photographed at the end. */
 const menu = (name, ...rest) => (g) => g.page.evaluate(([n, r]) => window.__screens[n](window.__game, ...r), [name, rest]);
 const event = (id, seconds = 1) => async (g) => {
@@ -117,6 +157,13 @@ export const SCENES = {
         });
         await g.step(1);
     },
+    circuit: circuit("storm"),
+    circuitHalf: circuit("finale", 2),
+    circuitNoDouble: circuit("noDouble"),
+    circuitDone: circuit("mirror", 3),
+    circuitScores: async (g) => (await boards()(g), await g.press(/^Everybody$/)),
+    circuitWeek: boards(/^This week$/),
+    circuitMine: boards(/^Yours$/),
     records: async (g) => {
         await g.page.evaluate(() => { const d = window.__game.save.data; d.rivalry = { vance: { w: 4, l: 2 }, okafor: { w: 1, l: 5 }, lund: { w: 3, l: 3 } }; d.personalBests.sprint = 9.91; });
         await menu("records")(g);
@@ -227,7 +274,7 @@ if (process.argv[1]?.endsWith("uishots.mjs")) {
             await g.page.waitForTimeout(500);
             await g.step(0.8, true);
             await g.page.screenshot({ path: `${out}/${name}-${size}.png` });
-            const over = await g.page.evaluate(() => [...document.querySelectorAll("#ui > .screen:not(.leaving) .board, #ui > .screen:not(.leaving).programme, #ui > .screen:not(.leaving) .row.actions")].map((e) => [e.className, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < -1).map(([c, r]) => `.${c.split(" ").join(".")} runs from ${Math.round(r.top)} to ${Math.round(r.bottom)}`));
+            const over = await g.page.evaluate(() => [...document.querySelectorAll("#ui > .screen:not(.leaving) .board, #ui > .screen:not(.leaving).programme, #ui > .screen:not(.leaving) .row.actions, .sc-ticket, .tour-card")].map((e) => [e.className, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < -1).map(([c, r]) => `.${c.split(" ").join(".")} runs from ${Math.round(r.top)} to ${Math.round(r.bottom)}`));
             if (over.length) console.log(`  OFF THE PAGE: ${over.join("; ")}`);
             if (g.errors.length) console.log(`${name} at ${width}: ${g.errors[0]}`);
             await g.context.close();

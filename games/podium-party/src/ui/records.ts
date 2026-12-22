@@ -1,5 +1,6 @@
 import { HONOURS } from "../game/achievements";
 import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
+import { possible } from "../game/circuitRules";
 import type { Game } from "../game/game";
 import { honourMark } from "../game/honours";
 import { flagDataUrl, nationByCode, shortName } from "../game/nations";
@@ -160,9 +161,11 @@ function world(game: Game, still: () => boolean): (HTMLElement | null)[] {
         sheet.replaceChildren(h("p", { class: "quiet" }, "Ringing round for the results…"));
         const got = await service.scores(eventBoard(event, info.better === "low"), which, 10);
         if (turn !== asked || !still()) return;
+        const sound = got?.filter((r) => possible(info.id, toMark(r.score))) ?? [];
         if (!got) sheet.replaceChildren(h("p", { class: "quiet" }, "No answer from Steam. Your own marks are safe on the first page."));
-        else if (!got.length) sheet.replaceChildren(h("p", { class: "quiet" }, which === "around" ? "Set a mark here and we will tell you where it stands." : "Nobody has set a mark here yet. It could be you."));
-        else sheet.replaceChildren(h("table", { class: "ledger compact" }, ...got.map((r) => place(r, info))));
+        // (nobody runs the hundred in four seconds: what cannot be done is not printed)
+        else if (!sound.length) sheet.replaceChildren(h("p", { class: "quiet" }, which === "around" ? "Set a mark here and we will tell you where it stands." : "Nobody has set a mark here yet. It could be you."));
+        else sheet.replaceChildren(h("table", { class: "ledger compact" }, ...sound.map((r) => place(r, info))));
     };
     const turn = (by: number) => {
         event = EVENT_ORDER[(EVENT_ORDER.indexOf(event) + by + EVENT_ORDER.length) % EVENT_ORDER.length];

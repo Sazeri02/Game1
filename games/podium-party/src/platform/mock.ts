@@ -1,3 +1,4 @@
+import { TIERS, circuitTotal, packCard, ruleOf, targetMark, weekScore } from "../game/circuitRules";
 import type { Board, Placing, Services } from "./services";
 
 const NAMES = ["Marmalade", "Tin Whistle", "Aunt Doreen", "Left Sock", "The Vicar", "Pip"];
@@ -34,12 +35,33 @@ export class MockServices implements Services {
 
     private _list(b: Board): Placing[] {
         const mine = this.marks[b.name];
+        const card = /^(?:daily|demo)_\d+_(week_)?(\d+)$/.exec(b.name);
+        if (card) return this._circuit(Number(card[2]), !!card[1], mine);
         if (!mine) return [];
         const step = Math.max(1, Math.abs(mine.score) * 0.013);
         const all = NAMES.map((name, i) => ({ rank: 0, name, score: Math.round(mine.score + (i - 2.5) * step), me: false, details: [] as number[] }));
         all.push({ rank: 0, name: this.player, score: mine.score, me: true, details: mine.details });
         all.sort((x, y) => (b.lowest ? x.score - y.score : y.score - x.score));
         return all.map((e, i) => ({ ...e, rank: i + 1 }));
+    }
+
+    /** A day's circuit, or a week's, as the others got on: one of them with a score nobody could have. */
+    private _circuit(n: number, week: boolean, mine?: { score: number; details: number[] }): Placing[] {
+        const all = NAMES.map((name, i) => {
+            if (week) {
+                const days = Array.from({ length: 7 }, (_, d) => ((d * 5 + i * 3) % 4 ? 480 + ((d * 137 + i * 211) % 900) : 0));
+                return { rank: 0, name, score: i === 4 ? 99_999 : weekScore(days), me: false, details: days };
+            }
+            const double = ruleOf(n).noDouble ? -1 : i % 3;
+            const legs = [0, 1, 2].map((leg) => {
+                const tier = TIERS[(i + leg) % 3];
+                const met = (i * 2 + leg) % 5 !== 0;
+                return { tier, boost: leg === double, mark: met ? targetMark(n, leg, tier) : null };
+            });
+            return { rank: 0, name, score: i === 4 ? 99_999 : circuitTotal({ day: n, legs }), me: false, details: packCard({ legs }) };
+        });
+        if (mine) all.push({ rank: 0, name: this.player, score: mine.score, me: true, details: mine.details });
+        return all.sort((x, y) => y.score - x.score).map((e, i) => ({ ...e, rank: i + 1 }));
     }
 
     public async submit(b: Board, score: number, details: number[] = []): Promise<{ rank: number; before: number; improved: boolean } | null> {

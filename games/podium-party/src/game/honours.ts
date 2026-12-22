@@ -5,7 +5,7 @@ import { h } from "../ui/ui";
 import "../ui/honours.css";
 import { HONOURS, earnedBy, type Achievement, type AchievementId, type StatId } from "./achievements";
 import type { Game } from "./game";
-import { circuitTotal } from "./circuitRules";
+import { CIRCUIT_MEDALS, circuitTotal, possible } from "./circuitRules";
 import { RIVALS } from "./rivals";
 import { EVENT_INFOS, EVENT_ORDER, type EventOutcome } from "./types";
 
@@ -79,7 +79,7 @@ export class Honours {
     /** The mark goes up on the world's board, if there is one and nothing was helping. */
     public async post(o: EventOutcome): Promise<{ rank: number; before: number; improved: boolean } | null> {
         const me = o.playerRow;
-        if (!platform.services || !me || !isFinite(me.value) || me.assist) return null;
+        if (!platform.services || !me || !isFinite(me.value) || me.assist || !possible(o.eventId, me.value)) return null;
         return platform.services.submit(eventBoard(o.eventId, EVENT_INFOS[o.eventId].better === "low"), toScore(me.value), [["easy", "normal", "hard", "legend"].indexOf(this._game.difficulty), this._game.wet ? 1 : 0]);
     }
 
@@ -100,7 +100,7 @@ export class Honours {
             ["GAMES_DONE", d.championships.won > 0],
             ["TOUR_WIN", Object.keys(d.tour).length > 0],
             ["CIRCUIT_DONE", d.circuit.completed > 0],
-            ["CIRCUIT_GOLD", d.circuit.record >= 1200],
+            ["CIRCUIT_GOLD", d.circuit.record >= CIRCUIT_MEDALS[2]],
         ];
         let news = false;
         for (const [id, yes] of past) if (yes && byId.has(id) && !this.has(id)) ((this._board[id] = Date.now()), (news = true));

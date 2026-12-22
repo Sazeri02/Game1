@@ -13,6 +13,7 @@
  *
  * This file is pure logic (no engine, no DOM) so it can be unit-tested and bot-played.
  */
+import { slip } from "../game/hands";
 import { chance } from "../core/chance";
 
 export type PlantGrade = "perfect" | "good" | "early" | "late" | "miss" | "double";
@@ -334,7 +335,7 @@ class BotPlayer {
         // like the javelin block, about +-10 ms)
         if (this._forBeat !== next) {
             this._forBeat = next;
-            this._offset = (chance() + chance() + chance() - 1.5) * (r.focus ? 0.015 : 0.045);
+            this._offset = (chance() + chance() + chance() - 1.5) * (r.focus ? 0.015 : 0.045) + slip(r.focus ? 0.7 : 1);
         }
         // the tap is judged after this frame's turnover: press on the first frame that reaches the
         // chosen moment, as a key press lands on the next frame (deciding on the steps before the

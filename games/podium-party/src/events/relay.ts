@@ -1,3 +1,4 @@
+import { slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { SEATS, type Seat } from "../core/input";
 import { Quaternion, Vector3, type Mesh } from "../engine/babylon";
@@ -887,7 +888,7 @@ export class Relay extends SportEvent {
                 g.hud.litKey("right", ctl.down("right"), ctl.channel);
             }
             if (t.leg === 3 && ctl.pressed("action") && !t.dipUsed && LENGTH - b.s < 15 && !ctl.bot) this._dip(t, b, p);
-            if (t.leg === 3 && ctl.bot && !t.dipUsed && LENGTH - b.s < b.v * 0.27) this._dip(t, b, p);
+            if (t.leg === 3 && ctl.bot && !t.dipUsed && LENGTH - b.s < b.v * (0.27 - slipAt("dip"))) this._dip(t, b, p);
         } else {
             if (!t.started) {
                 if (raceT < t.reaction) return;
@@ -1048,7 +1049,7 @@ export class Relay extends SportEvent {
             let go = false;
             if (po) {
                 const ctl = g.controls(po.c);
-                if (ctl.bot) go = gap <= sw.plan.go;
+                if (ctl.bot) go = gap <= sw.plan.go - 9 * slipAt(`go:${t.leg}`);
                 else {
                     go = gap < GO.show && ctl.pressed("action");
                     // on Easy a friend in the crowd gives them a shove
@@ -1170,7 +1171,8 @@ export class Relay extends SportEvent {
         const press = (p: Pilot | null): number | null => {
             if (!p) return age >= STICK + Math.max(0, sw.plan.err) ? sw.plan.err : null;
             const ctl = g.controls(p.c);
-            if (ctl.bot) return age >= STICK + sw.plan.err * 0.45 ? sw.plan.err * 0.45 : null;
+            const off = sw.plan.err * 0.45 + slipAt(`hand:${t.leg}:${p === pi ? "in" : "out"}`);
+            if (ctl.bot) return age >= STICK + off ? off : null;
             const err = age - g.lag - STICK;
             // (a hand that is out far too soon is not a hand at all: it can still come back)
             return ctl.pressed("action") && err > -0.4 ? err : null;

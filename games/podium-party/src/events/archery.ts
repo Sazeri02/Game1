@@ -1,3 +1,4 @@
+import { hands, slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { CreatePlane, DynamicTexture, Mesh, Quaternion, TransformNode, Vector3, type Scene } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
@@ -634,8 +635,8 @@ export class Archery extends SportEvent {
                 s.aim.y = clamp(s.aim.y, -1.5, 1.5);
                 if (ctl.bot) {
                     // aim off for what the sight does not cancel
-                    s.aim.x += (-(s.wind.x - s.windage) * DRIFT - s.aim.x) * dt * 3;
-                    s.aim.y += (-s.wind.y * DRIFT - s.aim.y) * dt * 3;
+                    s.aim.x += (-(s.wind.x - s.windage) * DRIFT + slipAt(`x${s.n}`) - s.aim.x) * dt * 3;
+                    s.aim.y += (-s.wind.y * DRIFT + slipAt(`y${s.n}`) - s.aim.y) * dt * 3;
                 }
                 const sw = this._sway(s);
                 const look = this._targetPos.add(new Vector3(0, s.aim.y + sw.y, -(s.aim.x + sw.x)));
@@ -648,7 +649,7 @@ export class Archery extends SportEvent {
                 const beat = Math.exp(-p * 7) + (p > DUB ? Math.exp(-(p - DUB) * 14) * 0.57 : 0);
                 this._pulse.update(p, beat, s.calm, s.lull, iv);
                 a.effort = 0.61 + 0.2 * beat + 0.19 * clamp(s.hold / 7, 0, 1);
-                const release = ctl.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 : !ctl.held;
+                const release = ctl.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 + hands.slop : !ctl.held;
                 if (release) this._loose(s, a, sw);
                 else if (s.hold > 9 || s.clock >= SHOT_CLOCK) this._loose(s, a, sw, true);
                 break;

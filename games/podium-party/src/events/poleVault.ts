@@ -1,3 +1,4 @@
+import { hands, slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { CreateBox, Mesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
@@ -324,7 +325,7 @@ export class PoleVault extends FieldEvent {
         cm.say(cm.pick(["How high? It's their call.", "Name the height, then go and get it.", "A little chat with the officials. How brave are we feeling?"]), 2, 2.4, "babs");
         const t0 = this.time;
         let held = 0;
-        const plan = this.botPlan[this.round - 1] ?? 6.1;
+        const plan = (this.botPlan[this.round - 1] ?? 6.1) - 9 * hands.slop;
         await this.until(() => {
             const age = this.time - t0;
             card.setTime(1 - age / PICK_TIME);
@@ -677,7 +678,7 @@ export class PoleVault extends FieldEvent {
             // the next strike is the one: committed (its own tap would otherwise move the target on)
             v.botSet = k === 0;
         }
-        return (v.botBeat > 0 && st.steps >= v.botBeat - (st.cadence * dt) / 2) || left < -0.5;
+        return (v.botBeat > 0 && st.steps >= v.botBeat - (st.cadence * dt) / 2 + slipAt(`plant:${this.round}`, 0.7) * st.cadence) || left < -0.5;
     }
 
     private _plant(v: Vaulter, left: number): void {
@@ -787,7 +788,7 @@ export class PoleVault extends FieldEvent {
         const s = v.s;
         const pressed = ctl
             ? ctl.bot
-                ? isNaN(v.invertAt) ? s >= INVERT - 0.005 : isNaN(v.flyAt) && s >= FLY - 0.005
+                ? isNaN(v.invertAt) ? s >= INVERT - 0.005 + slipAt(`swing:${this.round}`) / RIDE : isNaN(v.flyAt) && s >= FLY - 0.005 + slipAt(`fly:${this.round}`) / RIDE
                 : ctl.pressed("action")
             : isNaN(v.invertAt) ? s >= INVERT + v.slop[0] : isNaN(v.flyAt) && s >= FLY + v.slop[1];
         if (isNaN(v.invertAt)) {

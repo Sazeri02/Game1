@@ -1,3 +1,4 @@
+import { slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { CreateCylinder, CreatePlane, Mesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
@@ -328,7 +329,7 @@ export class LongJump extends FieldEvent {
                 // knee drives as the angle builds
                 a.anim.params.amount = clamp((j.angle - 8) / 40, 0, 1);
                 a.anim.params.aux += (j.toeX - a.footBounds(a.anim.params.side >= 0 ? "L" : "R").max.x) * 0.5;
-                if (ctl?.bot && j.angle >= 44) this._launch(j);
+                if (ctl?.bot && j.angle >= 44 + 100 * slipAt(`angle:${this.round}`, 1, 1)) this._launch(j);
                 else if (!holding || j.angle >= 80) this._launch(j);
                 break;
             }
@@ -413,7 +414,7 @@ export class LongJump extends FieldEvent {
         const ctl = g.controls(j.c);
         const bot = ctl.bot;
         if (u >= GOOD) this.promptFor(j.c, ["action"], "Legs out!");
-        const press = bot ? u >= 0.88 : ctl.pressed("action");
+        const press = bot ? u >= 0.88 + slipAt(`legs:${this.round}`) : ctl.pressed("action");
         if (!press) return;
         j.reached = true;
         g.hud.hidePrompt();
@@ -503,7 +504,7 @@ export class LongJump extends FieldEvent {
             st.botAim = k > 0 ? clamp((off - aim) / j.speed / (0.9 * k), -0.06, 0.06) : 0;
             st.focus = true;
         }
-        const onBeat = j.botBeat > 0 && st.steps >= j.botBeat - (st.cadence * dt) / 2;
+        const onBeat = j.botBeat > 0 && st.steps >= j.botBeat - (st.cadence * dt) / 2 + slipAt(`board:${this.round}`, 0.7) * st.cadence;
         if (onBeat || j.x + j.toe + j.speed * dt > LJ.boardX) this._takeoff(j);
     }
 

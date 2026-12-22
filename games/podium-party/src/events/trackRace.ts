@@ -1,3 +1,4 @@
+import { slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { query } from "../debug";
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
@@ -1179,7 +1180,7 @@ export class TrackRace extends SportEvent {
                 if (!r.started && r.coiled && ctl.held) r.coil = Math.max(0, r.coil - dt * 1.6);
                 const released = r.coiled && !ctl.held;
                 // (a newcomer told to wait for the key to reach the line would wait for ever: their legs start themselves)
-                if (!r.started && (ctl.bot ? raceT >= r.reaction : tapL || tapR || released || (this._debut && raceT > 0.4))) {
+                if (!r.started && (ctl.bot ? raceT >= r.reaction + Math.abs(slipAt("gun")) : tapL || tapR || released || (this._debut && raceT > 0.4))) {
                     r.started = true;
                     r.reaction = raceT;
                     if (raceT < MIN_REACTION && !ctl.bot && !this._recall && !this._debut) {
@@ -1268,8 +1269,9 @@ export class TrackRace extends SportEvent {
                 // test bot: jump at the ideal spot
                 if (ctl.bot && this._hurdles && !r.jumping && r.started && r.next < EVENTS_LAYOUT.hurdles.count) {
                     const hd = EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing;
-                    if (r.dist + r.speed * dt >= hd - JUMP_IDEAL) {
-                        r.dist = hd - JUMP_IDEAL;
+                    const late = slipAt(`bar:${r.next}`) * r.speed;
+                    if (r.dist + r.speed * dt >= hd - JUMP_IDEAL + late) {
+                        r.dist = hd - JUMP_IDEAL + late;
                         this._jump(r);
                     }
                 }
@@ -1313,7 +1315,7 @@ export class TrackRace extends SportEvent {
                         r.ribbon?.setGauge("dip", 1 - remain / 15, "go");
                     }
                 }
-                if (ctl.bot && !this._hurdles && !r.dipUsed && remain < r.speed * 0.27) {
+                if (ctl.bot && !this._hurdles && !r.dipUsed && remain < r.speed * (0.27 - slipAt("dip"))) {
                     r.dip = DIP_LEN;
                     r.dipUsed = true;
                     r.dipFrom = remain;

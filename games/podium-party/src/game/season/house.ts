@@ -1,3 +1,4 @@
+import type { Broadcast } from "../../engine/look";
 import type { Difficulty } from "../types";
 
 /** What is different about the rules tonight. The events ask; anything left out is as usual. */
@@ -13,8 +14,11 @@ export interface House {
     window?: number;
     /** how fast the tape is running (1 as usual) */
     pace?: number;
-    /** the rivals have been made to wear the foam heads */
-    heads?: boolean;
+    /** the rivals have been made to wear the foam heads, or everybody has */
+    heads?: true | "all";
+    /** the picture is the wrong way round, or comes out some other way (engine/look.ts) */
+    mirror?: true;
+    look?: Broadcast;
     /** how strong the field is, whatever the setting says */
     level?: Difficulty;
     /** rivals who are better or worse than usual tonight, by id ("*" for all of them) */

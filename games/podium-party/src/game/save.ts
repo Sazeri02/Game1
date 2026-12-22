@@ -535,7 +535,7 @@ export class Save {
         const got = text === null ? null : readSave(text);
         if (!got || "newer" in got || !got.data.career.events) return null;
         const fresh = defaults();
-        return { ...got.data, games: null, championships: fresh.championships, circuit: fresh.circuit };
+        return { ...got.data, games: null, championships: fresh.championships, circuit: { ...fresh.circuit, streak: got.data.circuit.streak } };
     }
 
     /** A career nobody has started. The settings are about the person and the room, so they stay. */

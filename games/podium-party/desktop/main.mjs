@@ -160,7 +160,7 @@ async function run({ steam, config }) {
         unlock: (id) => word(id) && steam.unlock(id),
         stat: (id, value) => word(id) && number(value) && steam.stat(id, value),
         presence: (status, tokens) => steam.presence(word(status) ? status : null, Object.fromEntries(Object.entries(tokens ?? {}).filter(([k, v]) => word(k) && word(v, 200)))),
-        submit: (b, score, details) => board(b) && number(score) ? steam.submit(board(b), score, (Array.isArray(details) ? details : []).filter(number).slice(0, 8)) : null,
+        submit: (b, score, details) => board(b) && number(score) ? steam.submit(board(b), score, (Array.isArray(details) ? details : []).filter(number).slice(0, 64)) : null,
         scores: (b, which, count) => board(b) && ["top", "around", "friends"].includes(which) ? steam.scores(board(b), which, Math.min(50, Math.max(1, count | 0))) : null,
         keyboard: (r) => [r?.x, r?.y, r?.width, r?.height].every(number) && steam.keyboard(r),
         invite: () => steam.invite(),

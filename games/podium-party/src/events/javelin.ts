@@ -1,3 +1,4 @@
+import { slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { CreateCylinder, CreatePlane, Mesh, Quaternion, Vector3 } from "../engine/babylon";
 import { Streamer } from "../core/fx";
@@ -338,7 +339,7 @@ export class Javelin extends FieldEvent {
             case "windup": {
                 // crossover steps decelerating; hold to raise the angle
                 const ctl = isP ? g.controls(t.c) : null;
-                const holding = ctl ? ctl.held || (ctl.bot && t.angle < 39) : t.angle < t.targetAngle;
+                const holding = ctl ? ctl.held || (ctl.bot && t.angle < 39 + 80 * slipAt(`angle:${this.round}`, 1, 1)) : t.angle < t.targetAngle;
                 // the needle runs in real time (slow motion doesn't slow it) but holds while the
                 // world is frozen on the deciding frame, so the run-up can't keep its speed through it
                 if (holding && dt > 0) t.angle = Math.min(75, t.angle + g.realDt * 80);

@@ -1,3 +1,4 @@
+import { hands, slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { query } from "../debug";
 import { Color3, CreateCylinder, DynamicTexture, Mesh, Quaternion, StandardMaterial, Vector3, VertexData, type Scene, type TransformNode } from "../engine/babylon";
@@ -496,7 +497,11 @@ export class Hammer extends FieldEvent {
         }
         if (s.angle - goal < turnWindow(speed, scale).good) return;
         if (!ctl) s.omega += chance() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
-        else if (ctl.bot) s.omega += 3.2;
+        else if (ctl.bot) {
+            const off = Math.abs(slipAt(`turn:${this.round}:${s.turns}`)) * speed;
+            const { perfect, good } = turnWindow(speed, scale);
+            s.omega += off < perfect ? 3.2 : off < good ? 2.4 : 0.6;
+        }
         else if (!s.pressedThisTurn) {
             s.streak = 0;
             s.fluffs++;
@@ -511,7 +516,7 @@ export class Hammer extends FieldEvent {
         s.phase = "release";
         s.a.setExpression("grit");
         if (ctl) {
-            if (!ctl.bot) g.slowMo(0.39, 1.3);
+            if (!ctl.bot || (__PP_DEBUG__ && hands.slop)) g.slowMo(0.39, 1.3);
             this.promptFor(s.c, ["action"], "Tap at the top to release · Bottom for an extra turn");
             g.hud.touch(["a"], "RELEASE");
         }
@@ -560,7 +565,7 @@ export class Hammer extends FieldEvent {
                 if (s.extra === GREED_MAX) this.promptFor(s.c, ["action"], "All turns banked · Tap at the top to release");
             } else release = wrap(sample - top);
         } else if (!ctl || ctl.bot) {
-            const aim = ctl ? 0 : s.releaseErr;
+            const aim = ctl ? slipAt(`go:${this.round}:${s.releaseLoops}`) * s.omega : s.releaseErr;
             if (ctl && s.extra < BOT_GREED && s.greedLoop !== s.releaseLoops) {
                 if (s.angle >= low) this._greed(s, 0);
             } else if (prev < top + aim && s.angle >= top + aim) release = aim;

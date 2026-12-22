@@ -1,3 +1,4 @@
+import { slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { short } from "../ui/glyphs";
 import { Vector3, type Mesh } from "../engine/babylon";
@@ -662,7 +663,7 @@ export class Swimming extends SportEvent {
             case "block": {
                 if (this._state !== "race") return;
                 const ctl = isP ? g.controls(s.c) : null;
-                const go = ctl ? ctl.pressed("action") || ctl.bot : raceT >= s.reaction;
+                const go = ctl ? ctl.pressed("action") || (ctl.bot && raceT >= Math.abs(slipAt("gun", 2))) : raceT >= s.reaction;
                 if (go) {
                     s.reaction = raceT;
                     s.phase = "dive";
@@ -1068,7 +1069,7 @@ export class Swimming extends SportEvent {
         // in the turn zone the action button is the flip, not a breath
         const turnZone = !s.turned && dw < FLIP_RING;
         if (turnZone) {
-            if (ctl.pressed("action") || (ctl.bot && dw <= FLIP_AT + s.v * dt)) {
+            if (ctl.pressed("action") || (ctl.bot && dw <= FLIP_AT + s.v * (dt - slipAt("flip", 2)))) {
                 const err = dw - FLIP_AT;
                 this._flip(s, clamp(1 - Math.abs(err) / 0.9, 0, 1));
                 return;
@@ -1105,7 +1106,7 @@ export class Swimming extends SportEvent {
         }
         g.hud.oxygen(s.o2, s.o2 < 0.4 && Math.floor(this.time * 6) % 2 === 0, slot.key);
         // strokes
-        const mash = ctl.bot ? (since >= IDEAL ? { side: "x" } : null) : ctl.pressed("left") ? { side: "left" } : ctl.pressed("right") ? { side: "right" } : null;
+        const mash = ctl.bot ? (since >= IDEAL + slipAt(`stroke:${s.lastStroke.toFixed(3)}`) ? { side: "x" } : null) : ctl.pressed("left") ? { side: "left" } : ctl.pressed("right") ? { side: "right" } : null;
         const w = g.hype.windowFor(s.c);
         if (mash) {
             const ratio = since / IDEAL;

@@ -1,3 +1,4 @@
+import { hands } from "./hands";
 import { query } from "../debug";
 import { Matrix, Vector3 } from "../engine/babylon";
 import { Athlete } from "../characters/athlete";
@@ -450,6 +451,7 @@ export class Game {
             this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
             if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
         }
+        if (__PP_DEBUG__) hands.rate = this.timeScale * this.speed;
         let dt = this._still ? 0 : live * this.timeScale;
         if (held) {
             this._hitStop -= realDt;
@@ -613,7 +615,7 @@ export class Game {
     private _noteAssists(event: Stage<unknown>): void {
         if (this.save.data.settings.timing > 0) event.assists.add("Kinder timing");
         if (this.save.data.settings.speed < 1 && !this.party) event.assists.add("Slower time");
-        if ((this.house.window ?? 1) > 1 || (this.house.gain ?? 1) > 1) event.assists.add("House rules");
+        if ((this.house.window ?? 1) > 1 || (this.house.gain ?? 1) > 1 || (this.house.pace ?? 1) < 1) event.assists.add("House rules");
     }
 
     /** A pulse to this competitor's pad, if a person with a pad is behind them. */
@@ -688,7 +690,9 @@ export class Game {
         const { save } = this;
         const s = save.data.studio;
         const mine = <T extends string>(all: readonly T[], id: string) => ((all as readonly string[]).includes(id) && save.unlocked(id) ? (id as T) : null);
-        const look = mine(BROADCASTS, s.look);
+        // (an event that is broadcast some other way has the last word)
+        const look = this.house.look ?? mine(BROADCASTS, s.look);
+        this.renderer.engine.getRenderingCanvas()!.style.transform = this.house.mirror ? "scaleX(-1)" : "";
         this.renderer.broadcast = look ? BROADCASTS.indexOf(look) + 1 : 0;
         const crowd = mine(HANDOUTS, s.crowd);
         this.stadium.crowd.handOut(crowd);
@@ -976,9 +980,10 @@ export class Game {
         // (from here on it is ours to clear away, whatever happens to it)
         this._staged = ev;
         ev.build();
+        if (this.house.look || this.house.mirror) this.applyStudio();
         if (this.house.heads) {
             const { fancyDress } = await import("../world/fancyDress");
-            this._heads = fancyDress(this.scene, field.filter((c) => !c.isPlayer).map((c) => this.athleteFor(c)));
+            this._heads = fancyDress(this.scene, field.filter((c) => !c.isPlayer || this.house.heads === "all").map((c) => this.athleteFor(c)));
         }
         await this.renderer.ready();
         this._staged = null;
@@ -1084,7 +1089,9 @@ export class Game {
     public endEvent(): void {
         if (this._paused) this.resume();
         if (this._primer) this._primer = null;
+        const { look, mirror } = this.house;
         this._options = {};
+        if (look || mirror) this.applyStudio();
         this._heads?.();
         this._heads = null;
         this.hud.circuitGoal = "";
@@ -1344,6 +1351,7 @@ export class Game {
         const w = engine.getRenderWidth();
         const hh = engine.getRenderHeight();
         const v = Vector3.Project(p, Matrix.Identity(), this.scene.getTransformMatrix(), this.renderer.camera.viewport.toGlobal(w, hh));
-        return { x: (v.x / engine.getRenderWidth()) * 100, y: (v.y / engine.getRenderHeight()) * 100 };
+        const x = (v.x / engine.getRenderWidth()) * 100;
+        return { x: this.house.mirror ? 100 - x : x, y: (v.y / engine.getRenderHeight()) * 100 };
     }
 }
