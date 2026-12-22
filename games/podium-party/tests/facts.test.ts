@@ -15,7 +15,8 @@ test("only marks people have really set are called real", () => {
     assert.equal(seeds.archery, "perfect");
     assert.equal(EVENT_INFOS.archery.record, 6 * 10, "six arrows, ten each");
     assert.equal(seeds.trampoline, "house", "the judges here have never been anywhere else");
-    for (const id of EVENT_ORDER.filter((id) => !["dive", "archery", "trampoline"].includes(id))) assert.equal(seeds[id], "world", id);
+    assert.equal(seeds.clays, "house", "and nobody else throws them quite like this");
+    for (const id of EVENT_ORDER.filter((id) => !["dive", "archery", "trampoline", "clays"].includes(id))) assert.equal(seeds[id], "world", id);
     assert.deepEqual(Object.fromEntries(EVENT_ORDER.filter((id) => seeds[id] === "world").map((id) => [id, EVENT_INFOS[id].record])), { sprint: 9.58, hurdles: 12.8, longJump: 8.95, javelin: 98.48, hammer: 86.74, poleVault: 6.31, highJump: 2.45, weightlifting: 225, swim: 19.9, relay: 36.84 });
 });
 

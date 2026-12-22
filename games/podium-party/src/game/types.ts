@@ -5,7 +5,7 @@ import type { Rival } from "./rivals";
 import type { Seat } from "../core/input";
 import { PALETTE } from "../engine/look";
 
-export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay" | "highJump" | "trampoline" | "weightlifting";
+export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay" | "highJump" | "trampoline" | "weightlifting" | "clays";
 /** Whatever can take the stadium over: a sport, or the silly bit in the middle. */
 export type StageId = EventId | "halfTime";
 /** The three rounds of the Half-time Show, in the order they are run. */
@@ -311,6 +311,24 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         seed: "house",
         color: PALETTE.rose,
     },
+    clays: {
+        id: "clays",
+        name: "Clay shooting",
+        short: "Clays",
+        venue: "stadium",
+        tagline: "Say when, and something round leaves in a hurry.",
+        idea: "Swing your ring in front of the clay, and press once as it flies in.",
+        controls: [
+            { keys: ["left", "right"], text: "Swing your ring along the sky, and get in front of the clay" },
+            { keys: ["action"], text: "One press as it flies in. The sooner, the more it is worth" },
+            { keys: ["action"], text: "Pairs cross in the middle: one shot can have both" },
+        ],
+        better: "high",
+        unit: "points",
+        record: 88,
+        seed: "house",
+        color: PALETTE.claret,
+    },
     weightlifting: {
         id: "weightlifting",
         name: "Weightlifting",
@@ -377,4 +395,4 @@ export const HALF_TIME = {
 /** What a stage is called, and where it is. */
 export const stageInfo = (id: StageId): Pick<EventInfo, "name" | "color"> & { venue: EventInfo["venue"] } => (id === "halfTime" ? HALF_TIME : EVENT_INFOS[id]);
 
-export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "highJump", "swim", "hammer", "trampoline", "poleVault", "dive", "weightlifting", "archery", "relay"];
+export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "highJump", "swim", "hammer", "trampoline", "clays", "poleVault", "dive", "weightlifting", "archery", "relay"];

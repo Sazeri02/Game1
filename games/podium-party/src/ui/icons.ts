@@ -114,6 +114,19 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
         line([[33, 42], [55, 33], [40, 17]]) +
         line([[60, 55], [64, 38], [50, 22]])
     ),
+    // up it comes, and something that was a saucer a moment ago
+    clays: svg(
+        head(24, 38) +
+        line([[23, 54], [27, 78]], 13) +
+        line([[27, 77], [16, 95]]) +
+        line([[28, 77], [41, 95]]) +
+        line([[23, 57], [40, 60], [52, 45]]) +
+        line([[17, 56], [66, 32]], 6) +
+        line([[78, 25], [84, 15]], 6) +
+        line([[90, 26], [97, 21]], 6) +
+        line([[83, 34], [93, 39]], 6) +
+        line([[72, 13], [71, 5]], 6)
+    ),
     // underneath it, all the way down, with everything still to do
     weightlifting: svg(
         line([[6, 13], [94, 13]], 5) +

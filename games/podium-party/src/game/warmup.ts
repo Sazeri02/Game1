@@ -182,6 +182,22 @@ export const DRILLS: Record<EventId, DrillSpec> = {
             cold: ["SPIN CYCLE", "Forty degrees, no pre-wash."],
         },
     },
+    clays: {
+        mode: "tap",
+        title: "ONE PRESS",
+        coach: "Look where it is going. Not where it is. It has left.",
+        reps: 5,
+        period: [1.25, 0.8],
+        centers: [0.55, 0.8, 0.42, 0.68, 0.9],
+        half: 0.055,
+        keys: ["action"],
+        prompt: "Tap {action} as it goes through",
+        verdict: {
+            tight: ["CLEAN BREAKS", "Somebody will be sweeping that up for a week."],
+            ok: ["CHIPPED A FEW", "They will remember you."],
+            cold: ["ALL STILL FLYING", "There is a lot of sky. You have found most of it."],
+        },
+    },
     weightlifting: {
         mode: "beat",
         title: "HUP, HUP, HUP",

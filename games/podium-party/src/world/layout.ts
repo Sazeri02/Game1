@@ -113,6 +113,8 @@ export const EVENTS_LAYOUT = {
     trampoline: { x: -2, z: 11 },
     /** the platform, long side to the grandstand, with the far stand to lift in front of (there when it is needed) */
     weightlifting: { x: -12, z: -4 },
+    /** four stands and the two huts, facing the open end, where there is sky to shoot at (there when they are needed) */
+    clays: { x: -6, z: -3, turn: -Math.PI / 2 - 0.17 },
     archery: { x: -40, z: -24, targetX: 30 },
     podium: { x: 32, z: TRACK.radius - 14 },
     /** the Half-time Show has the middle of the grass to itself */

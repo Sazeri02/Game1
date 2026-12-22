@@ -9,7 +9,7 @@
 //   music    false leaves the band out of a clip, for the cut to have one tune all through
 
 /** The one the player is, in whatever is going on. */
-const me = `(g._event?._runners ?? g._event?._swimmers ?? g._event?._riders)?.find((r) => r.c.isPlayer) ?? g._event?._dive ?? g._event?._jump ?? g._event?._vault ?? g._event?._throw ?? g._event?._spin`;
+const me = `(g._event?._runners ?? g._event?._swimmers ?? g._event?._riders ?? g._event?._shooters)?.find((r) => r.c.isPlayer) ?? g._event?._dive ?? g._event?._jump ?? g._event?._vault ?? g._event?._throw ?? g._event?._spin`;
 /** A function for the page, with \`p\` for the player's own part in it. */
 const page = (body) => new Function("g", `const p = ${me}; const mine = !!p?.c?.isPlayer; return (${body});`);
 const does = (body) => new Function("g", `const p = ${me}; const mine = !!p?.c?.isPlayer; ${body}`);
@@ -58,6 +58,7 @@ const CLIPS = [
     clip("j-vault", 4, { event: "poleVault", time: "dusk", luck: 4, when: page("mine && p.phase === 'plant'") }),
     clip("j-high-jump", 4.5, { event: "highJump", time: "day", luck: 5, when: page("mine && p.phase === 'run' && p.run.steps > 5") }),
     clip("j-trampoline", 5, { event: "trampoline", time: "dusk", luck: 5, when: page("p.b.n >= 6 && p.b.phase === 'air'") }),
+    clip("j-clays", 5, { event: "clays", time: "day", luck: 5, when: page("g._event._part === 'pairs' && g._event._range.phase === 'wait'") }),
     clip("j-lift", 5.5, { event: "weightlifting", time: "night", luck: 5, when: page("mine && p.phase === 'lift' && p.l.phase === 'pull'") }),
     clip("k-hammer", 4, { event: "hammer", time: "day", luck: 7, when: page("mine && p.phase === 'spin' && p.t > 1.6") }),
     clip("l-javelin", 4, { event: "javelin", time: "dusk", luck: 6, when: page("mine && p.phase === 'windup'") }),

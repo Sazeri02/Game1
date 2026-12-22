@@ -171,6 +171,27 @@ export const BLOOPERS = {
         what: "Ran out of trampoline. Used somebody else's.",
         lines: ["{name} has gone next door!", "{name} is popping round. They were not expecting company.", "That is not your trampoline, {name}!"],
     },
+    // ------------------------------------------------------------------ clay shooting
+    bothBarrels: {
+        event: "clays", name: "Both barrels", noise: "slideUp",
+        what: "Fired both at once. One went forwards.",
+        lines: ["{name} has fired both barrels, and left!", "It goes one way, Babs, and {name} goes the other.", "One at a time, {name}! One at a time!"],
+    },
+    rubberDuck: {
+        event: "clays", name: "Rubber duck", noise: "slideDown",
+        what: "Fired before there was anything up there. There was something up there.",
+        lines: ["{name} has shot down a rubber duck. It is cross.", "What was that doing up there?", "Nothing had left yet, {name}! Well. Nothing of ours."],
+    },
+    handDelivered: {
+        event: "clays", name: "Hand delivered", noise: "slideDown",
+        what: "Missed three. The next one was brought to the door.",
+        lines: ["If {name} will not come to the clay, the clay will come to {name}.", "They have sent one round in person.", "Signed for, {name}?"],
+    },
+    allTheWayRound: {
+        event: "clays", name: "All the way round", noise: "wobble",
+        what: "Followed it off the end of the sky, and kept going. Everybody else lay down.",
+        lines: ["{name} is still turning! Everybody DOWN!", "That is the crowd, {name}! That is US!", "Round they go. Very smooth. Nobody is watching, they are all on the floor."],
+    },
     // ------------------------------------------------------------------ weightlifting
     emptyHanded: {
         event: "weightlifting", name: "Empty-handed", noise: "slideDown",

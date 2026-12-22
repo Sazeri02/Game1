@@ -35,6 +35,7 @@ export const PALETTE = {
     meadow: "#3f9a63",
     coral: "#ee7a5c",
     cocoa: "#95583a",
+    claret: "#9c2f4a",
     gold: "#e8b23a",
     silver: "#b9bcc6",
     bronze: "#c27a43",

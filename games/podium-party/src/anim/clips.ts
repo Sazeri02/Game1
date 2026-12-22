@@ -2,6 +2,7 @@ import { J } from "../characters/rig";
 import { rollY, rollZ, runCycle } from "./locomotion";
 import { IK_STRIDE, Pose, type Limb } from "./pose";
 import { BATON } from "./baton";
+import { CLAYS } from "./clays";
 import { HALF_TIME } from "./halftime";
 import { HIGH_JUMP } from "./highJump";
 import { LIFTING } from "./lifting";
@@ -930,6 +931,7 @@ export const CLIPS = {
     ...HIGH_JUMP,
     ...TRAMPOLINE,
     ...LIFTING,
+    ...CLAYS,
     ...PARTY_PIECES,
 } satisfies Record<string, Clip>;
 

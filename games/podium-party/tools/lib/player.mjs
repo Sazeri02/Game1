@@ -208,6 +208,34 @@ export function scriptedPlayer() {
             const lean = l.tilt + l.turn * 0.45;
             steer((Math.abs(lean) > 2 ? Math.sign(lean) : 0) * (g.house.mirror ? -1 : 1));
         },
+        clays(e, r = e._mine?.[0]) {
+            const range = e._range;
+            const s = r?.s;
+            const steer = (n) => (hold("left", n < 0), hold("right", n > 0));
+            const mirror = g.house.mirror ? -1 : 1;
+            if (!s || e._phase !== "go" || s.fallen) return void steer(0);
+            const all = range.clays.filter((c) => s.up(c));
+            const plain = all.filter((c) => !c.gold);
+            const flown = (c, t = c.t) => c.from * (1 - (c.gold ? 1.62 : 1.5) / 0.45 * (1 - Math.exp(-0.45 * t)));
+            const go = (x, near = 0.03) => {
+                const d = x - s.x - s.u * 0.05;
+                steer(Math.abs(d) < near ? 0 : Math.sign(d) * mirror);
+            };
+            // a pair: stand in the middle, and have both
+            if (range.clays.length === 2 && plain.length === 2 && plain[0].t < 0.85) {
+                go(0);
+                if (flown(plain[0], plain[0].t + TICK) * plain[0].from <= 0.004) once(`cross${e._part}${range.pull}`, () => tap("action"));
+                return;
+            }
+            const c = all.filter((c) => c.t > 0.18).sort((a, b) => Number(b.gold) - Number(a.gold) || b.t - a.t)[0];
+            if (!c) return go(0);
+            const x = flown(c);
+            const v = flown(c, c.t + 0.05) - x;
+            const gap = (x - s.x) * Math.sign(v);
+            if (gap > -0.02 || Math.abs(s.u) > 0.9) go(x + Math.sign(v) * (0.12 + 0.1 * Math.abs(gap)));
+            else steer(0);
+            if (Math.abs(x + (v / 0.05) * TICK - s.u * TICK - s.x) < 0.02) nudge("action", 0.26);
+        },
         trampoline(e) {
             if (e._phase !== "go") return void (done.clear(), hold("action", false), hold("left", false), hold("right", false), e._phase === "post" && nudge("action", 1.1));
             bounce(e._mine[0]);
@@ -310,6 +338,14 @@ export function scriptedPlayer() {
         seesaw: (e, j) => j.phase === "lift" && j.l.phase === "stand" && (hold("right", j.l.tilt < 0), hold("left", j.l.tilt >= 0), true),
     });
 
+    const waiting = (e) => e._phase === "go" && e._range.phase === "wait" && e._range.pull > 0;
+    Object.assign(WRONG, {
+        bothBarrels: (e, r = e._mine?.[0]) => e._phase === "go" && e._range.phase === "fly" && r.s.up(e._range.clays[0]) && !r.s.fallen && (once(`both${e._range.pull}`, () => (tap("action"), tap("action", 0.075))), true),
+        rubberDuck: (e) => waiting(e) && (once(`duck${e._range.pull}`, () => tap("action")), true),
+        handDelivered: (e) => e._phase === "go" && (hold("left", false), hold("right", false), true),
+        allTheWayRound: (e) => e._phase === "go" && (hold("right", true), true),
+    });
+
     const midAir = (e, r = e._mine?.[0]) => e._phase === "go" && r.home < 0 && !r.b.landings.some((l) => l.fall);
     Object.assign(WRONG, {
         tumbleDryer: (e, r = e._mine?.[0]) => midAir(e) && r.b.n > 1 && (bounce(r, { turns: 1, extra: 1.7 }), true),
@@ -328,6 +364,7 @@ export function scriptedPlayer() {
         if (e.naming || document.querySelector(".divesheet, .ds-dive")) return nudge("action", 0.8);
         if (document.querySelector(".team-card")) return nudge("action", 0.8);
         if (e._riders) return wrong?.(e) || PLAY.trampoline(e);
+        if (e._shooters) return wrong?.(e) || PLAY.clays(e);
         if (e._teams) return wrong?.(e) || PLAY.relay(e);
         if (e._runners) return wrong?.(e) || PLAY.race(e);
         if (e._swimmers) return wrong?.(e) || PLAY.swim(e);

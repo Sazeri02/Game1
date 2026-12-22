@@ -18,7 +18,7 @@ import { sample } from "./sampleBank";
 export type Request = "strut" | "onAir" | "goodnight" | "conga";
 export const REQUESTS: readonly Request[] = ["strut", "onAir", "goodnight", "conga"];
 export type SongName = "menu" | "results" | "ceremony" | "finale" | Request;
-export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "highJump" | "trampoline" | "weightlifting" | "dive" | "archery" | "relay" | "halfTime" | "highlights";
+export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "highJump" | "trampoline" | "clays" | "weightlifting" | "dive" | "archery" | "relay" | "halfTime" | "highlights";
 
 type Score = SongName | ThemeName;
 type Melody = SunsetNote[][];
@@ -418,6 +418,22 @@ const THEMES: Record<Score, Theme> = {
         clav: [2, 7, 10, 15],
         brass: [0, 10],
         seed: 113,
+    },
+    // a country walk with its hat on one side: whistling along until something goes off
+    clays: {
+        bpm: 126,
+        swing: 0.34,
+        root: 48,
+        prog: [[0, "maj7"], [5, "9"], [0, "maj7"], [7, "9"]],
+        scale: [0, 2, 3, 4, 7, 9, 12],
+        base: 0.32,
+        lift: 0.55,
+        kick: [0, 8],
+        snare: [4, 12],
+        bass: [[0, 4, 8, 12], [0, 4, 8, 11, 14], [0, 6, 8, 12]],
+        clav: [2, 6, 10, 14],
+        brass: [3, 11],
+        seed: 97,
     },
     // something very heavy, being walked up to: two notes of bass, a stamp, and a brass section with its chest out
     weightlifting: {

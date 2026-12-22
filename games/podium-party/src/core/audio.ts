@@ -411,6 +411,39 @@ export class AudioSystem {
         this._burst(0.07, 0.05 * level, "bandpass", 1500, 1100, pan(ctx, this._sfx, 0), at, 0.8, 0.004);
     }
 
+    /** One barrel, out of doors. */
+    public pop(vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, Math.random() * 0.5 - 0.25);
+        const v = 0.94 + Math.random() * 0.12;
+        this._burst(0.05, 0.34 * vol, "highpass", 1500 * v, 700, out, at, 0.7, 0.001);
+        this._burst(0.16, 0.5 * vol, "lowpass", 1300 * v, 170, out, at, 0.8, 0.002);
+        this._tone(132 * v, 0.12, "sine", 0.24 * vol, out, at, 52, 0.002);
+        // (and the far stand sends it back)
+        this._burst(0.22, 0.06 * vol, "bandpass", 620 * v, 330, this._sfx, at + 0.19, 0.8, 0.03);
+    }
+
+    /** A saucer, all at once. */
+    public crack(vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, Math.random() * 0.8 - 0.4);
+        this._burst(0.05, 0.22 * vol, "highpass", 3400, 2300, out, at, 0.8, 0.001);
+        for (let i = 0; i < 5; i++) {
+            const f = 1900 + Math.random() * 2600;
+            this._tone(f, 0.07 + Math.random() * 0.08, "triangle", 0.045 * vol, out, at + i * 0.017 + Math.random() * 0.012, f * 0.97, 0.001);
+        }
+    }
+
+    /** Somebody has sat on it, or it has sat on somebody. */
+    public quack(vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, 0);
+        for (const [when, f, v] of [[0.03, 620, 1], [0.2, 540, 0.8]]) {
+            this._tone(f, 0.11, "sawtooth", 0.07 * v * vol, out, at + when, f * 0.72, 0.006);
+            this._burst(0.1, 0.12 * v * vol, "bandpass", 1500, 1050, out, at + when, 6, 0.004);
+        }
+    }
+
     /** A plate meeting a floor, or another plate. */
     public plate(kg: number, vol: number, at = this.t): void {
         if (!this.ok) return;

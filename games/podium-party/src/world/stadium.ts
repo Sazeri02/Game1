@@ -850,20 +850,22 @@ export class Stadium {
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.fillText(title.toUpperCase(), 30, 60, 960);
+            // (a short list is written large, so that it can be read from the grass)
+            const big = rows.length > 4 ? 1 : 2;
             rows.slice(0, 8).forEach((r, i) => {
-                const y = 130 + i * 48;
+                const y = 130 + (big - 1) * 26 + i * 48 * big;
                 ctx.fillStyle = i % 2 ? "#2a2440" : "#241f37";
-                ctx.fillRect(0, y - 23, 1024, 46);
+                ctx.fillRect(0, y - 23 * big, 1024, 46 * big);
                 ctx.fillStyle = i < 3 ? [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] : PALETTE.paper;
-                ctx.font = `italic 800 40px ${FONT_DISPLAY}`;
+                ctx.font = `italic 800 ${40 * big}px ${FONT_DISPLAY}`;
                 ctx.textAlign = "left";
                 ctx.fillText(String(i + 1), 30, y);
                 ctx.fillStyle = r.color ?? PALETTE.paper;
-                ctx.font = `600 38px ${FONT_BODY}`;
-                ctx.fillText(r.name.toUpperCase(), 90, y, 640);
+                ctx.font = `600 ${38 * big}px ${FONT_BODY}`;
+                ctx.fillText(r.name.toUpperCase(), 90 + 10 * (big - 1), y, 640);
                 ctx.textAlign = "right";
                 ctx.fillStyle = "#ffb534";
-                ctx.font = `700 40px ${FONT_DISPLAY}`;
+                ctx.font = `700 ${40 * big}px ${FONT_DISPLAY}`;
                 ctx.fillText(r.value, 994, y);
             });
             sc.texture.update(true);

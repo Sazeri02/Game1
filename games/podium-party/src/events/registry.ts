@@ -9,6 +9,7 @@ import { PoleVault } from "./poleVault";
 import { Archery } from "./archery";
 import { HighJump } from "./highJump";
 import { Relay } from "./relay";
+import { ClayShooting } from "./clayShooting";
 import { Trampolining } from "./trampoline";
 import { Weightlifting } from "./weightlifting";
 
@@ -34,6 +35,8 @@ export async function createEvent(id: EventId, game: Game, field: Competitor[]):
             return new HighJump(game, info, field);
         case "trampoline":
             return new Trampolining(game, info, field);
+        case "clays":
+            return new ClayShooting(game, info, field);
         case "weightlifting":
             return new Weightlifting(game, info, field);
         case "poleVault":
