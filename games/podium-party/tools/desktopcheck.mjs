@@ -193,7 +193,9 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     const again = await start({ more: [`--log-net-log=${net}`] });
     const seen = await again.page.evaluate(() => ({ pb: window.__game.save.pbs(1).sprint, honours: Object.keys(window.__game.save.data.honours).length, window: window.podiumDesktop.boot.window, preset: window.__game.machine.data.preset, notice: window.__game.save.notice }));
     check(seen.pb === mark && seen.honours > 0 && !seen.notice, `opened again, the time is still ${seen.pb?.toFixed(2)} and ${seen.honours} honours are on the board`);
-    check(seen.window === "window" && seen.preset === "medium", "and it is still a window, on medium");
+    // (the test itself is played at ?quality=low, so what was chosen is read from the file)
+    const kept = saved("machine/display-v1.json");
+    check(seen.window === "window" && kept.preset === "medium", `and it is still a window, on medium (${seen.window}, ${kept.preset})`);
 
     // a save from the browser version
     const web = await again.page.evaluate(() => {

@@ -59,6 +59,20 @@ test("a player on the beat runs the 100 m in about ten seconds", () => {
     assert.ok(r.bestStreak >= 20, `best streak ${r.bestStreak}`);
 });
 
+test("three strides fit between the hurdles at any speed a person runs them", () => {
+    // from a landing 1.5 m past one barrier to the take-off spot 2 m before the next
+    const gap = 9.14 - 3.5;
+    for (const speed of [6.5, 8, 9, 10, 10.6]) {
+        const r = new StrideRunner(10, false, 0.7);
+        r.speed = speed;
+        r.steps = 7;
+        r.land(gap - 0.45);
+        const from = Math.floor(r.steps);
+        const down = Math.floor(r.steps + (gap / speed) * r.cadence) - from;
+        assert.equal(down, 3, `${down} feet down at ${speed} m/s`);
+    }
+});
+
 test("mashing never beats rhythm, and faster mashing is worse", () => {
     const beat = seeded(1, () => sprint(onBeat(0.02))).t;
     const times = [8, 10, 12, 15].map((hz) => sprint(mash(hz)).t);

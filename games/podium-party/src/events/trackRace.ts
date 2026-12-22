@@ -249,7 +249,7 @@ export class TrackRace extends SportEvent {
     }
 
     private _newStride(c: Competitor): StrideRunner {
-        return new StrideRunner(this._hurdles ? 10.2 : 11.9, this.game.controls(c).bot, this._hurdles ? 0.7 : 1);
+        return new StrideRunner(this._hurdles ? 10 : 11.9, this.game.controls(c).bot, this._hurdles ? 0.7 : 1);
     }
 
     /** A recall: everyone back to the blocks as if the gun had never fired. */
@@ -1155,7 +1155,8 @@ export class TrackRace extends SportEvent {
                 r.jumping = false;
                 a.position.y = 0;
                 a.anim.params.aux = 0;
-                r.stride?.land();
+                // the third foot down a little before the best place to take off from
+                r.stride?.land(this._hurdles && r.next < EVENTS_LAYOUT.hurdles.count ? EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing - JUMP_IDEAL - 0.45 - r.dist : undefined);
                 const leadPhase = a.anim.params.side > 0 ? 0 : 0.5;
                 a.anim.params.phase = leadPhase;
                 if (this._hurdles && r.c.isPlayer) {
@@ -1347,7 +1348,7 @@ export class TrackRace extends SportEvent {
             if (r.cadence >= 0) {
                 if (r.cadence === 3) {
                     r.rhythm++;
-                    r.stride!.speed *= 1.012;
+                    r.stride!.speed *= 1.005;
                     r.stride!.boost(0.06);
                     g.hud.popup(`${this._tag(r)}3-STRIDE${r.rhythm > 1 ? ` ×${r.rhythm}` : ""}`, px, 44, TONE.great);
                     g.audio.blip(1.2 + Math.min(4, r.rhythm) * 0.08);

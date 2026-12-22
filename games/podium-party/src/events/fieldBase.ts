@@ -572,6 +572,7 @@ export abstract class FieldEvent extends SportEvent {
             await this.wait(1.5);
         }
         cm.say(cm.pick(party ? [`The director is offering Player ${party} a second take.`, `Player ${party}, two of your bands buys a retake. Worth it?`] : ["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
+        g.hud.hidePrompt();
         let take = false;
         let keep = false;
         const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), party ? { player: party as 1 | 2 } : {});

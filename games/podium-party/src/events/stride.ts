@@ -136,11 +136,16 @@ export class StrideRunner {
         return (beat - this.nextBeat()) % 2 === 0 ? first : other;
     }
 
-    /** A hurdle clearance resets the footfalls: you land, then find the beat again. */
-    public land(): void {
+    /**
+     * A hurdle clearance resets the footfalls: you land, then find the beat again. Given the `room`
+     * there is (m), the stride out of the landing is cut short, as a hurdler's is, so that the third
+     * foot comes down inside it: at full speed three whole strides would not go in.
+     */
+    public land(room = Infinity): void {
         // An early tap may already have paid for the next strike on take-off.
         this._resolved = Math.max(this._resolved, Math.floor(this.steps));
-        this.steps = this._resolved + 0.15;
+        const stride = this.speed / this.cadence;
+        this.steps = this._resolved + Math.min(0.55, Math.max(0.15, 3 - room / stride));
     }
 
     /** A hurdle clipped or crashed: the rhythm breaks. */

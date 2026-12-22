@@ -146,6 +146,8 @@ export class Game {
     public brisk: false | "card" | "all" = false;
     /** Told about every picture: how long since the last, and how much of that was the game's own work (ms). */
     public onFrame: ((took: number, work: number) => void) | null = null;
+    /** How fast the world is shown (capture mode slows it down; the ticks in it are the same). */
+    public rate = 1;
     /** When the title could first be seen (ms since the page began). */
     public readyAt = 0;
 
@@ -363,7 +365,8 @@ export class Game {
      * Plays `realDt` seconds and arranges the picture. `now` is the moment the frame is for, so that
      * every press goes to its own tick; without it whatever has been pressed belongs to the first.
      */
-    private async _run(realDt: number, now?: number): Promise<void> {
+    private async _run(took: number, now?: number): Promise<void> {
+        const realDt = took * this.rate;
         const ticker = this._ticker;
         const n = ticker.due(realDt);
         this.input.pollPads();
@@ -603,6 +606,11 @@ export class Game {
             this._athletes.set(c.id, a);
         }
         return a;
+    }
+
+    /** An athlete who is out there, by id, or the first of them. */
+    public athlete(id: string | null): Athlete | undefined {
+        return id ? this._athletes.get(id) : Array.from(this._athletes.values()).find((a) => a.visible);
     }
 
     public disposeAthlete(id: string): void {

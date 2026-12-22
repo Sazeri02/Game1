@@ -92,6 +92,14 @@ export class AudioSystem {
         if (this._song || this._bandWant) this._score();
     }
 
+    /** Everything that is heard, for capture mode to record. */
+    public tap(): MediaStreamAudioDestinationNode | null {
+        if (!this._ctx || this._offline) return null;
+        const out = (this._ctx as AudioContext).createMediaStreamDestination();
+        this._bus.volume.connect(out);
+        return out;
+    }
+
     /** The band engine (tools drive it directly offline). */
     public get band(): Band | null {
         if (!this._band && this._ctx) this._band = new Band(this._ctx, this._music, this._noise);

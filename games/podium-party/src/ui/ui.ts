@@ -762,8 +762,25 @@ export class Hud {
     public popup(text: string, xPct = 50, yPct = 45, color?: string): void {
         const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `min(${yPct}%, calc(100% - var(--popup-floor)))` } }, h("span", {}, text));
         if (color) p.style.setProperty("--tone", color);
+        const others = Array.from(this.el.querySelectorAll<HTMLElement>(":scope > .popup"));
         this.el.append(p);
         this._after(() => p.remove(), 1000);
+        const box = (el: HTMLElement) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
+        // the big lettering is read first: a label waits underneath it
+        const big = this._callout?.el;
+        const me = box(p);
+        if (big) {
+            const [r, at] = [big.getBoundingClientRect(), this.el.getBoundingClientRect()];
+            const floor = r.bottom - at.top + me.h + 8;
+            if (me.y - me.h < r.bottom - at.top && me.y + me.h > r.top - at.top && me.x + me.w > r.left - at.left && me.x - me.w < r.right - at.left) p.style.top = `${(me.y = floor)}px`;
+        }
+        // and two things said at once are said one above the other (a low window pushes them to one line)
+        const taken = others.map(box);
+        for (let tries = 0; tries < 4; tries++) {
+            const o = taken.find((o) => Math.abs(o.x - me.x) < o.w + me.w && Math.abs(o.y - me.y) < o.h + me.h + 4);
+            if (!o) break;
+            p.style.top = `${(me.y = big ? o.y + o.h + me.h + 8 : o.y - o.h - me.h - 8)}px`;
+        }
     }
 
     /** What to press and why. `cues` and any {cue} in the text are printed as the player's own buttons. */

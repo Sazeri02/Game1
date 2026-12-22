@@ -133,9 +133,22 @@ export class CameraDirector {
         this._fovKick += amount;
     }
 
+    /** Somebody else has the camera (capture mode): it goes exactly where this says. */
+    public override: (() => Shot) | null = null;
+
     /** dt here is real (unscaled) time so camera motion stays smooth in slow motion. */
     public update(dt: number): void {
         this._t += dt;
+        if (this.override) {
+            const s = this.override();
+            this.position.copyFrom(s.position);
+            this.target.copyFrom(s.target);
+            this.fov = s.fov ?? this.fov;
+            this._camera.position.copyFrom(s.position);
+            this._camera.fov = this.fov;
+            this._camera.setTarget(s.target);
+            return;
+        }
         if (this._shotFn) {
             const s = this._shotFn(dt);
             this._desiredPos.copyFrom(s.position);
