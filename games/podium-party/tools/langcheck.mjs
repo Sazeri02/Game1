@@ -63,7 +63,7 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
     for (const t of texts) {
         // cut off by a box it is in, or gone over the edge of the screen
         let scroller = false;
-        for (let e = t.el; e && e !== document.body; e = e.parentElement) {
+        for (let e = t.el.closest(FOLLOWS) ? null : t.el; e && e !== document.body; e = e.parentElement) {
             const css = getComputedStyle(e);
             const r = e.getBoundingClientRect();
             const size = parseFloat(getComputedStyle(t.el).fontSize) || 16;

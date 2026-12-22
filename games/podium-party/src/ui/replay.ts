@@ -148,10 +148,10 @@ export class ReplayOverlay {
             // the tape label sits off the shoulder, on whichever side has room
             const left = c.cx > c.w * 0.62;
             const tx = left ? c.cx - rx - 14 : c.cx + rx + 14;
-            const ty = Math.max(c.h * 0.12, c.cy - c.ry * 0.95);
+            const ty = Math.min(c.h * 0.84, Math.max(c.h * 0.12, c.cy - c.ry * 0.95));
             // (and wholly on the screen, however long the word is in this language)
             const wide = e.tag.offsetWidth + 10;
-            e.tag.style.left = `${left ? Math.max(wide, tx) : Math.max(4, Math.min(c.w - wide, tx))}px`;
+            e.tag.style.left = `${left ? Math.max(wide, Math.min(c.w - 10, tx)) : Math.max(4, Math.min(c.w - wide, tx))}px`;
             e.tag.style.top = `${ty}px`;
             e.tag.style.transform = `translate(${left ? "-100%" : "0"}, 0) rotate(${left ? 2.5 : -2.5}deg) scale(${c.draw > 0.7 ? 1 : 0.6})`;
             e.tag.style.opacity = c.draw > 0.7 ? String(c.alpha) : "0";
