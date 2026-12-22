@@ -4,12 +4,14 @@ import { honourMark } from "../game/honours";
 import { flagDataUrl, nationByCode, shortName } from "../game/nations";
 import { TOTAL_STARS, UNLOCKS } from "../game/notes";
 import { RIVALS } from "../game/rivals";
+import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type EventId, type EventInfo } from "../game/types";
 import { platform } from "../platform";
 import { eventBoard, toMark, type Placing } from "../platform/services";
 import { ICONS, icon, pictogram } from "./icons";
 import { backBar, bar, choice, pageTitle, tabbed } from "./parts";
 import { medalDots } from "./screens";
+import { seatMark } from "./seat";
 import { h } from "./ui";
 import "./settings.css";
 import "./records.css";
@@ -41,15 +43,16 @@ export function records(game: Game, back: () => void): void {
 
 function marks(game: Game): HTMLElement {
     const { save } = game;
-    const second = Object.keys(save.pbs(2)).length > 0;
-    const best = (id: EventId, who: 1 | 2) => {
+    // anyone who has ever set a mark on this sofa has a column
+    const who = SEATS.filter((s) => s === 1 || Object.keys(save.pbs(s)).length > 0);
+    const best = (id: EventId, who: Seat) => {
         const pb = save.pbs(who)[id];
         return h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(EVENT_INFOS[id], pb)) : h("span", { class: "hint" }, "Not yet"));
     };
     return h(
         "table",
         { class: "ledger compact" },
-        h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, second ? `${shortName(save.data.profile.name)} (P1)` : "Your best"), second ? h("th", {}, `${shortName(save.data.profile2.name)} (P2)`) : null),
+        h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), ...who.map((s) => h("th", {}, who.length > 1 ? h("span", { class: "seat-head" }, seatMark(s), shortName(save.profile(s).name)) : "Your best"))),
         ...EVENT_ORDER.map((id) => {
             const info = EVENT_INFOS[id];
             const rec = save.record(id);
@@ -60,8 +63,7 @@ function marks(game: Game): HTMLElement {
                 h("td", { style: { width: "46px" } }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto"))),
                 h("td", {}, info.name),
                 h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${holder} · ${rec.assist.toLowerCase()}` : holder)),
-                best(id, 1),
-                second ? best(id, 2) : null
+                ...who.map((s) => best(id, s))
             );
         })
     );
@@ -81,7 +83,7 @@ function career(game: Game): (HTMLElement | null)[] {
             fact("Summer Games won", `${c.won} of ${c.played}`),
             fact("Rivals beaten on tour", `${RIVALS.filter((r) => tour[r.id]).length} of ${RIVALS.length}`),
             fact("Best Sunset Circuit", circuit.record ? `${circuit.record} pts` : "Not yet"),
-            duel.p1 + duel.p2 > 0 ? fact("Party duels", `P1 ${duel.p1} – ${duel.p2} P2`) : null
+            duel.p1 + duel.p2 > 0 ? fact("Duels for two", `P1 ${duel.p1} – ${duel.p2} P2`) : null
         ),
         h(
             "div",

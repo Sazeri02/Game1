@@ -19,8 +19,6 @@
     animation: rt-in 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 
-.bar-card.p1 .bar-slip { box-shadow: 8px 8px 0 var(--vermilion); }
-.bar-card.p2 .bar-slip { box-shadow: 8px 8px 0 var(--cobalt); }
 
 .bar-head {
     display: flex;

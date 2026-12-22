@@ -3,7 +3,11 @@ import type { AudioSystem, SoundCue } from "../core/audio";
 import type { EventInfo } from "../game/types";
 import { ICONS, icon, pictogram } from "./icons";
 import { poster } from "./posters";
-import { TONE, seatTag } from "./tone";
+import { TONE } from "./tone";
+import { ordinal } from "./parts";
+import { seatMark } from "./seat";
+import { SeatTags, type SeatTag } from "./seatTags";
+import "./party.css";
 import { h } from "./dom";
 import { cap, caps, phrase } from "./glyphs";
 import "./access.css";
@@ -405,7 +409,7 @@ export class Hud {
         this.el = h("div", { class: "hud" });
         root.append(this.el);
         this._touch = this._buildTouch();
-        this.el.append(this._touch);
+        this.el.append(this._seatTags.el, this._touch);
     }
 
     private _part(key: string, make: () => HTMLElement): HTMLElement {
@@ -517,17 +521,16 @@ export class Hud {
 
     /**
      * Crowd hype: the stripe under the scorebug, lit band by band (0..1). A full stripe is banked
-     * SHOWTIME: the label turns into the call to make (and a tap on the stripe makes it).
+     * SHOWTIME: the label turns into the call to make (and a tap on the stripe makes it). A party
+     * has one stripe per player, side by side; when they take turns, the others' sit back (`off`).
      */
-    public hype(v: number, showtime: boolean, flash: boolean, ready = false, onCall?: () => void, seat: 0 | 1 | 2 = 0, off = false): void {
-        // a party has one stripe per player (seat 1 and 2), side by side under the scorebug
-        const key = seat === 2 ? "hype2" : "hype";
-        const el = this._part(key, () => {
+    public hype(seat: 0 | Seat, s: { v: number; showtime: boolean; flash: boolean; ready: boolean; off: boolean }, onCall: () => void): void {
+        const el = this._part(`hype${seat || ""}`, () => {
             const bands = ["var(--vermilion)", "var(--tangerine)", "var(--butter)", "var(--teal)", "var(--cobalt)"];
             const stripe = h(
                 "div",
-                { class: `hud-hype${seat ? ` p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
-                seat ? h("span", { class: "who" }, seatTag(seat)) : null,
+                { class: `hud-hype${seat ? ` own p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
+                seat ? seatMark(seat) : null,
                 ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c, color: c } }))),
                 h("span", { class: "lbl" }, "Crowd")
             );
@@ -538,24 +541,23 @@ export class Hud {
             });
             return stripe;
         });
-        this._onHypeCall[seat] = onCall ?? null;
+        this._onHypeCall[seat] = onCall;
         const segs = el.querySelectorAll(".seg .fill");
-        segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, v * 5 - i)) * 100}%`));
-        el.classList.toggle("showtime", showtime);
-        el.classList.toggle("ready", ready);
-        el.classList.toggle("flash", flash);
-        // party, turn-based: the stripe of the player who is not up sits back
-        el.classList.toggle("off", off);
+        segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, s.v * 5 - i)) * 100}%`));
+        el.classList.toggle("showtime", s.showtime);
+        el.classList.toggle("ready", s.ready);
+        el.classList.toggle("flash", s.flash);
+        el.classList.toggle("off", s.off);
         const lbl = el.querySelector<HTMLElement>(".lbl")!;
-        const state = showtime ? "Showtime" : ready ? "ready" : "Crowd";
+        const state = s.showtime ? "Showtime" : s.ready ? "ready" : "Crowd";
         if (lbl.dataset.state !== state) {
             lbl.dataset.state = state;
-            if (ready && !showtime) lbl.replaceChildren(cap("showtime", seat as Channel), " Showtime!");
+            if (s.ready && !s.showtime) lbl.replaceChildren(cap("showtime", seat as Channel), " Showtime!");
             else lbl.textContent = state;
         }
     }
 
-    private readonly _onHypeCall: ((() => void) | null)[] = [null, null, null];
+    private readonly _onHypeCall: ((() => void) | null)[] = [];
 
     /** Commentary caption (null hides it). */
     public caption(text: string | null, who: "ray" | "babs" = "ray"): void {
@@ -744,6 +746,13 @@ export class Hud {
         );
     }
 
+    /** Party races: a player is home. Their column says where they came for as long as the others are out there. */
+    public home(seat: Seat, place: number, time: string): void {
+        for (const part of ["prompt", "stride", "ring", "o2"]) this._remove(`${part}${seat}`);
+        this._remove(`home${seat}`);
+        this._part(`home${seat}`, () => h("div", { class: `home-plate p${seat} r${Math.min(place, 4)}` }, seatMark(seat), h("b", {}, ordinal(place)), h("span", {}, lampDigits(time))));
+    }
+
     /** A small programme slate ("Round 2 of 3"). Never interrupts anything. */
     public slate(text: string, sub = "", ms = 1300): void {
         this._showCallout("slate", () => h("div", {}, h("span", { class: "t" }, text), sub ? h("span", { class: "sub" }, sub) : null), ms);
@@ -791,22 +800,45 @@ export class Hud {
         this._prompt("prompt", cues, text, ch);
     }
 
-    /** Party: a prompt in a player's own half of the screen. */
+    /** The badges over the players' heads (none of them, most of the time). */
+    public tag(list: readonly SeatTag[]): void {
+        if (list.length || this._tagged) this._seatTags.show(list);
+        this._tagged = list.length > 0;
+    }
+    private readonly _seatTags = new SeatTags();
+    private _tagged = false;
+
+    /** How many are playing: the screen is laid out in that many columns (styles.css, `--col-1` on). */
+    public set players(n: number) {
+        this.el.dataset.players = String(n);
+    }
+
+    /** Party: a prompt in a player's own column. With more than two of them there is room for the first sentence. */
     public seatPrompt(seat: Seat, cues: readonly string[], text: string): void {
+        if (Number(this.el.dataset.players) > 2) {
+            text = text.split(". ")[0];
+            cues = cues.filter((c) => !text.includes(`{${c}}`));
+        }
         this._prompt(`prompt${seat}`, cues, text, seat);
+    }
+
+    public hideSeatPrompt(seat: Seat): void {
+        this._remove(`prompt${seat}`);
     }
 
     private _prompt(key: string, cues: readonly string[], text: string, ch: Channel): void {
         const p = this._part(key, () => h("div", { class: `prompt${key === "prompt" ? "" : ` own p${ch}`}` }, h("span", {}), h("span", {})));
+        if (ch && !p.querySelector(".seat-mark")) p.prepend(seatMark(ch));
+        else if (!ch) p.querySelector(":scope > .seat-mark")?.remove();
         // asked every frame in places: only what changed is printed again, and a lit cap stays lit
         const want = `${ch}:${cues.join()}`;
         if (p.dataset.want !== want) {
             p.dataset.want = want;
-            p.firstElementChild!.replaceWith(caps(cues, ch));
+            p.lastElementChild!.previousElementSibling!.replaceWith(caps(cues, ch));
         }
         if (p.dataset.text !== text) {
             p.dataset.text = text;
-            p.lastElementChild!.replaceWith(phrase(ch ? `${seatTag(ch)}: ${text}` : text, ch));
+            p.lastElementChild!.replaceWith(phrase(text, ch));
         }
     }
 
@@ -877,25 +909,6 @@ export class Hud {
 
     public hideRacePos(): void {
         this._remove("racepos");
-    }
-
-    /** Party mode: one compact speed meter per player (value < 0 hides it). */
-    public duoMeter(player: number, v: number, label: string): void {
-        const key = `duo${player}`;
-        if (v < 0) {
-            this._remove(key);
-            return;
-        }
-        const m = this._part(key, () => {
-            const el = h("div", { class: "meter duo" }, h("div", { class: "fill" }), h("div", { class: "label" }));
-            el.style.width = "min(300px, 40vw)";
-            el.style.bottom = "150px";
-            el.style.left = player === 1 ? "calc(25% )" : "calc(75%)";
-            el.style.boxShadow = `0 -6px 0 ${player === 1 ? TONE.p1 : TONE.p2}, 3px 3px 0 ${TONE.ink}`;
-            return el;
-        });
-        (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
-        (m.querySelector(".label") as HTMLElement).textContent = label;
     }
 
     /** Semi-circular angle gauge (0..90 degrees) with an ideal zone. */
@@ -973,9 +986,9 @@ export class Hud {
         this._lb = null;
     }
 
-    public lowerThird(lane: string, flag: string, name: string, note: string, laneColor?: string): void {
+    public lowerThird(lane: string, flag: string, name: string, note: string, seat?: Seat, laneColor?: string): void {
         this._remove("lt");
-        this._part("lt", () => h("div", { class: "lower-third" }, lane ? h("div", { class: "lane", style: laneColor ? { background: laneColor } : undefined }, lane) : null, h("img", { src: flag }), h("div", { class: "who" }, h("div", { class: "nm" }, name), h("div", { class: "nt" }, note))));
+        this._part("lt", () => h("div", { class: "lower-third" }, lane ? h("div", { class: "lane", style: laneColor ? { background: laneColor } : undefined }, lane) : null, h("img", { src: flag }), h("div", { class: "who" }, h("div", { class: "nm" }, seat ? seatMark(seat) : null, name), h("div", { class: "nt" }, note))));
     }
 
     public hideLowerThird(): void {
@@ -1087,11 +1100,8 @@ export class Hud {
 
     public oxygen(v: number, flashing = false, key = ""): void {
         const o = this._part(`o2${key}`, () => {
-            const el = h("div", { class: "oxygen" }, h("div", { class: "fill" }), h("div", { class: "label" }, key ? `P${key}` : "O₂"));
-            if (key === "2") {
-                el.style.left = "auto";
-                el.style.right = "24px";
-            }
+            const el = h("div", { class: "oxygen" }, h("div", { class: "fill" }), key ? seatMark(Number(key) as Seat, "label") : h("div", { class: "label" }, "O₂"));
+            if (key) el.classList.add("own", `p${key}`);
             return el;
         });
         const f = o.querySelector(".fill") as HTMLElement;

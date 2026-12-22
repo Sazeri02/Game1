@@ -1,6 +1,7 @@
 import type { Appearance } from "../characters/appearance";
 import type { Nation } from "./nations";
 import type { Rival } from "./rivals";
+import type { Seat } from "../core/input";
 import { PALETTE } from "../engine/look";
 
 export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery";
@@ -14,8 +15,8 @@ export interface Competitor {
     isPlayer: boolean;
     /** AI strength 0..1 */
     skill: number;
-    /** Party mode: which human player (1 or 2) controls this athlete. */
-    playerIndex?: 1 | 2;
+    /** Party mode: which human player (1 to 4) controls this athlete. */
+    playerIndex?: Seat;
     /** Named rival from the cast (AI only). */
     rival?: Rival;
     /** The opponent to finish ahead of in this Rival Tour series. */

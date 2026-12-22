@@ -1,0 +1,105 @@
+/* Two to four on one sofa: a badge, a colour and a column of the screen for each. (ui/seat.ts, ui/tone.ts) */
+
+.p1, .seat1 { --seat: var(--vermilion); --col: var(--col-1); }
+.p2, .seat2 { --seat: var(--cobalt); --col: var(--col-2); }
+.p3, .seat3 { --seat: var(--teal); --col: var(--col-3); }
+.p4, .seat4 { --seat: var(--butter); --col: var(--col-4); }
+
+.hud { --col-1: 25%; --col-2: 75%; --col-w: 46; }
+.hud[data-players="3"] { --col-1: 17.5%; --col-2: 50%; --col-3: 82.5%; --col-w: 31; }
+.hud[data-players="4"] { --col-1: 13.2%; --col-2: 37.7%; --col-3: 62.3%; --col-4: 86.8%; --col-w: 23.4; }
+
+/* ---- the badge */
+.seat-mark {
+    display: inline-block;
+    width: 1.55em;
+    height: 1.55em;
+    vertical-align: -0.42em;
+    flex: none;
+}
+.seat-mark svg { display: block; width: 100%; height: 100%; overflow: visible; font: italic 900 1px var(--font-display); paint-order: stroke; }
+.on-dark .seat-mark path, .hud .seat-mark path { stroke: var(--paper); stroke-width: 0.13; }
+
+/* ---- the crowd: one stripe each, in seat order, under the scorebug */
+.hud-hype.own { left: calc(18px + (var(--n) - 1) * var(--hype-w)); --hype-w: 300px; gap: 2px; font-size: var(--t-1); }
+.hud-hype.own.p1 { --n: 1; }
+.hud-hype.own.p2 { --n: 2; }
+.hud-hype.own.p3 { --n: 3; }
+.hud-hype.own.p4 { --n: 4; }
+.hud-hype.own .seg { width: 24px; }
+.hud-hype.own .seat-mark { transform: skewX(calc(-1 * var(--slant))); margin: -6px 4px -6px 0; font-size: 17px; }
+/* more of them, less each: no label until there is something to say, and then no bands */
+.hud[data-players="3"] .hud-hype.own { --hype-w: 212px; }
+.hud[data-players="4"] .hud-hype.own { --hype-w: 200px; }
+.hud:is([data-players="3"], [data-players="4"]) .hud-hype.own:not(.ready, .showtime) .lbl { display: none; }
+.hud:is([data-players="3"], [data-players="4"]) .hud-hype.own.ready .seg { display: none; }
+.hud:is([data-players="3"], [data-players="4"]) .hud-hype.own.showtime .seg { width: 14px; }
+/* taking turns: the stripes of those who are not up sit back */
+.hud-hype.off .seg, .hud-hype.off .lbl { opacity: 0.45; }
+/* the booth drops below them */
+.hud:has(.hud-hype.own) .caption { top: calc(var(--cap-top) + 22px); }
+
+/* ---- a player's own prompt, ribbon and lungs keep to their column */
+.prompt.own { left: var(--col); max-width: calc(var(--col-w) * var(--vw)); box-shadow: 0 -5px 0 var(--seat), var(--shadow-sm); }
+.prompt.own .seat-mark { margin-right: 0.4em; }
+.prompt.p1, .prompt.p2, .prompt.p3, .prompt.p4 { box-shadow: 0 -5px 0 var(--seat), var(--shadow-sm); }
+.stride:is(.seat1, .seat2, .seat3, .seat4) {
+    left: var(--col);
+    bottom: max(var(--timing-b), calc(13 * var(--vh)));
+    width: min(calc(var(--col-w) * var(--vw)), clamp(270px, calc(27 * var(--vw)), 510px));
+}
+.hud .stride:is(.seat1, .seat2, .seat3, .seat4) .st-track { border-top-color: var(--seat); }
+.oxygen.own { left: calc(var(--col) - 138px); }
+.oxygen.own .label { top: -36px; left: 0; padding: 0; background: none; font-size: 21px; }
+.hud:is([data-players="3"], [data-players="4"]) .prompt.own { font-size: var(--t0); padding-inline: 10px; }
+
+/* ---- the slates offered to one of them carry their colour */
+.rt:is(.p1, .p2, .p3, .p4) .rt-slate, .bar-card:is(.p1, .p2, .p3, .p4) .bar-slip { box-shadow: 8px 8px 0 var(--seat); }
+
+/* ---- menus */
+.who-plays { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+.who-plays > span { display: inline-flex; align-items: center; gap: 8px; }
+.party-line { display: inline-flex; flex-wrap: wrap; gap: 2px 9px; }
+.board .nm .seat-mark { margin-left: 8px; }
+
+@container ui (max-width: 760px) {
+    .hud-hype.own { top: 66px; gap: 1px; --hype-w: calc(47 * var(--vw)); }
+    .hud-hype.own .seg { width: calc(3.6 * var(--vw)); }
+    .hud-hype.own.ready .seg { display: none; }
+    .hud-hype.own .lbl { padding: 0 4px; }
+    .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own { --hype-w: calc(24 * var(--vw)); left: calc(8px + (var(--n) - 1) * var(--hype-w)); }
+    .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own .seg { width: calc(2.4 * var(--vw)); }
+    .hud:is([data-players="3"], [data-players="4"]) .prompt.own > span:last-child { font-size: 12px; }
+}
+@container ui (max-height: 560px) {
+    .hud .hud-hype.own { left: calc(12px + (var(--n) - 1) * var(--hype-w)); --hype-w: min(calc(23 * var(--vw)), 290px); }
+}
+
+/* ---- a badge over each head while several are on the move at once */
+.seat-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hud > .seat-tags { z-index: 0; }
+.seat-tag { position: absolute; left: 0; top: 0; will-change: transform; }
+.seat-tag .seat-mark { position: absolute; left: 0; top: 0; font-size: clamp(17px, calc(1.6 * var(--vw)), 32px); transform: translate(-50%, -100%); filter: drop-shadow(0 2px 0 #14132d66); }
+.seat-tag::after { content: ""; position: absolute; left: -5px; top: -2px; border: 5px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
+.replaying .seat-tags { display: none; }
+
+/* ---- home: a player's place and time, in their own column until everyone is in */
+.home-plate {
+    position: absolute;
+    left: var(--col);
+    bottom: max(var(--timing-b), calc(13 * var(--vh)));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 18px 8px 12px;
+    background: linear-gradient(90deg, #211e3cf7, #14132df7);
+    color: var(--paper);
+    box-shadow: 0 -5px 0 var(--seat), var(--shadow-sm);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.home-plate .seat-mark { font-size: 22px; }
+.home-plate b { font: italic 800 var(--t3) var(--font-display); }
+/* you, on your own among eight of them */
+.seat-tag b { position: absolute; transform: translate(-50%, -100%); padding: 1px 9px 2px; background: var(--paper); color: var(--ink); font: italic 800 max(14px, var(--t0)) var(--font-display); text-transform: uppercase; }

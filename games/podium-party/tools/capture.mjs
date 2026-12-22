@@ -77,7 +77,7 @@ async function take(s) {
             await eval(`(${setup})`)(g, s);
             if (s.event) {
                 g.party = s.players > 1;
-                const field = window.__field ?? [g.playerCompetitor(), ...(s.players > 1 ? [g.player2Competitor()] : []), ...g.makeOpponents(8 - (s.players ?? 1), luck)];
+                const field = window.__field ?? [g.playerCompetitor(), ...(s.players > 1 ? [g.human(2)] : []), ...g.makeOpponents(8 - (s.players ?? 1), luck)];
                 g.runEvent(s.event, field, { luck, time: s.time ?? "day", rain: !!s.rain }).then((o) => (window.__over = o ?? true));
             }
         },

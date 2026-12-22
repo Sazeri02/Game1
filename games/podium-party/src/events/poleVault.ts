@@ -285,7 +285,7 @@ export class PoleVault extends FieldEvent {
         const g = this.game;
         const mine = this.best(c);
         const min = isFinite(mine) ? snap(mine + STEP) : LOW;
-        const pb = g.save.pbs(c.playerIndex === 2 ? 2 : 1)[this.info.id];
+        const pb = g.save.pbs(c.playerIndex ?? 1)[this.info.id];
         const lead = this._lead(c);
         const tried = this._asked.get(c.id);
         // a sensible place to start pointing: near your usual, or the height you just missed
@@ -301,7 +301,7 @@ export class PoleVault extends FieldEvent {
             g.audio.blip(0.7 + (v - LOW) * 0.45);
             show();
         };
-        const party = g.party ? ((c.playerIndex ?? 1) as 1 | 2) : undefined;
+        const party = g.party ? (c.playerIndex ?? 1) : undefined;
         const card = new BarCard(`${party ? `P${party} · ` : ""}Name your height`, `Attempt ${this.round} of ${this.rounds}`, LOW, HIGH, this._flags(c), { less: () => move(-1), more: () => move(1), set: () => (set = true) }, party ? { player: party } : {});
         const show = () => {
             card.set(v, ...this._stake(c, v), min, HIGH);

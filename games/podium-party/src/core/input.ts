@@ -87,7 +87,7 @@ const MENU_PAD: Record<number, MenuAction[]> = { 0: ["ok", "confirm"], 1: ["back
 export const reservedKey = (code: string) => /^(Escape|KeyP|Backspace|Tab|Meta\w+|ContextMenu|PrintScreen|F\d+)$/.test(code);
 export const reservedButton = (i: number) => i === 9 || i > 15;
 /** How many can play at once. */
-export const PLAYERS: readonly Seat[] = [1, 2];
+export const PLAYERS: readonly Seat[] = SEATS;
 
 export type DeviceKind = "keyboard" | "gamepad" | "touch";
 /** Half a keyboard, or a pad by its number. */
@@ -242,8 +242,8 @@ export class Input {
     // ------------------------------------------------------------------ seats
     private readonly _seats = new Map<Device, Seat>();
 
-    /** Everyone has been asked what they are playing on, this session. */
-    public joined = false;
+    /** How many have been asked what they are playing on, this session (0: nobody has). */
+    public joined = 0;
 
     /** Who is sitting where. The keyboard's halves start as players 1 and 2; pads sit down as they press. */
     public resetSeats(): void {
@@ -256,7 +256,7 @@ export class Input {
 
     /** Seats exactly these devices, in order: the first is player 1. */
     public seat(devices: readonly Device[]): void {
-        this.joined = true;
+        this.joined = devices.length;
         this._seats.clear();
         devices.forEach((d, i) => this._seats.set(d, (i + 1) as Seat));
         this._rebuild();

@@ -1,11 +1,12 @@
-import { PLAYERS, type Device, type Seat } from "../core/input";
+import { PLAYERS, type Device } from "../core/input";
 import type { Game } from "../game/game";
 import { platform } from "../platform";
 import { flagDataUrl, shortName } from "../game/nations";
 import { ICONS, icon } from "./icons";
-import { holding, padGlyph, familyOf, phrase, repaint } from "./glyphs";
+import { padGlyph, familyOf, phrase, repaint } from "./glyphs";
 import { keyName } from "../core/keyNames";
 import { backBar, bar } from "./parts";
+import { seatMark } from "./seat";
 import { h } from "./ui";
 import "./join.css";
 
@@ -24,7 +25,8 @@ function kit(game: Game, d: Device): HTMLElement {
  * Press a button to join. Seats go in the order people press, whichever pad or half of the
  * keyboard they picked up. `done` is called with the seats handed out.
  */
-export function joinScreen(game: Game, opts: { done: () => void; cancel: () => void }): void {
+export function joinScreen(game: Game, opts: { done: (players: number) => void; cancel: () => void; /** exactly this many (a Games they started together) */ need?: number }): void {
+    const chairs = PLAYERS.slice(0, opts.need ?? PLAYERS.length);
     const input = game.input;
     const seats: Device[] = [];
     const cards = h("div", { class: "join-seats" });
@@ -35,10 +37,11 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
         input.onJoinPress = null;
         if (ok) input.seat(seats);
         game.ui.overlay(null);
-        (ok ? opts.done : opts.cancel)();
+        if (ok) opts.done(seats.length);
+        else opts.cancel();
     };
     const sit = (d: Device) => {
-        if (seats.length >= PLAYERS.length || seats.includes(d)) return;
+        if (seats.length >= chairs.length || seats.includes(d)) return;
         seats.push(d);
         game.audio.select();
         if (d.startsWith("pad")) game.rumble.pad(Number(d.slice(3)), "good");
@@ -52,7 +55,7 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
     };
     const render = () => {
         cards.replaceChildren(
-            ...PLAYERS.map((seat, i) => {
+            ...chairs.map((seat, i) => {
                 const who = game.seatProfile(seat);
                 const d = seats[i];
                 const nation = who.nation;
@@ -63,15 +66,16 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
                         // with a mouse alone: the next free half of the keyboard sits down
                         onclick: () => (d ? rise(i) : sit((["keysLeft", "keysRight"] as const).find((k) => !seats.includes(k)) ?? "keysLeft")),
                     },
-                    h("span", { class: "tag" }, `P${seat}`),
+                    seatMark(seat, "tag"),
                     h("img", { class: "flag", src: flagDataUrl(nation), alt: nation.name }),
                     h("b", {}, shortName(who.name)),
-                    d ? h("span", { class: "kit" }, kit(game, d)) : h("span", { class: "wait" }, "Press a button to join"),
+                    d ? h("span", { class: "kit" }, kit(game, d)) : h("span", { class: "wait" }, i >= 2 && i > seats.length ? "Room for one more" : "Press a button to join"),
                     d ? icon(ICONS.check, "ico tick") : null
                 );
             })
         );
-        const full = seats.length === PLAYERS.length;
+        const full = seats.length >= (opts.need ?? 2);
+        go.querySelector("span")!.textContent = full ? `Play, ${["two", "three", "four"][seats.length - 2]} of you` : "Everybody ready";
         go.classList.toggle("off", !full);
         go.disabled = !full;
         go.toggleAttribute("data-nav", full);
@@ -85,7 +89,7 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
             rise(at);
             return true;
         }
-        if (at >= 0 || seats.length >= PLAYERS.length) return false;
+        if (at >= 0 || seats.length >= chairs.length) return false;
         sit(d);
         return true;
     };
@@ -104,7 +108,7 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
             "div",
             { class: "panel dialog" },
             h("h2", {}, "Who is playing?"),
-            h("p", {}, "Pick up a pad, or share the keyboard. The first to press a button is player 1."),
+            h("p", {}, opts.need ? `${["", "", "Two", "Three", "Four"][opts.need]} of you started these Games. Sit back down in the same order.` : "Two to four of you. Pick up a pad, or share the keyboard. The first to press a button is player 1."),
             cards,
             h("p", { class: "hint" }, phrase("Changed your mind? {back} gets you up again.")),
             services ? far : null,
@@ -113,9 +117,4 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
     );
     game.ui.overlay(el, { onBack: () => (seats.length ? rise(seats.length - 1) : leave(false)), focus: back });
     render();
-}
-
-/** The seats still fit who is playing: everyone has something in their hands. */
-export function seated(game: Game): boolean {
-    return PLAYERS.every((s: Seat) => game.input.deviceOf(s) !== null) && holding(1).kind !== "touch";
 }

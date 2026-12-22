@@ -24,7 +24,7 @@ while (clock < limit) {
         g.input.bot = !idle;
         g.party = party;
         let out = null;
-        const field = party ? [g.playerCompetitor(), g.player2Competitor(), ...g.makeOpponents(6, 2)] : [g.playerCompetitor(), ...g.makeOpponents(7, 2)];
+        const field = party ? [g.playerCompetitor(), g.human(2), ...g.makeOpponents(6, 2)] : [g.playerCompetitor(), ...g.makeOpponents(7, 2)];
         void g.runEvent(id, field).then((o) => { out = o; window.__screens.results(g, o, { onContinue: () => { g.endEvent(); g.enterMenus(); window.__screens.mainMenu(g); } }); });
         let t = 0;
         while (!out && t < 240) {

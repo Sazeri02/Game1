@@ -1,7 +1,7 @@
 import { ACCESSORIES, HAIR_STYLES, randomAppearance, rng, type Appearance } from "../characters/appearance";
 import { KIT_PATTERNS } from "../characters/sculpt/body";
 import { NATIONS, nationByCode } from "./nations";
-import { BUTTONS, defaultBindings, type Bindings, type Keys, type PadButtons } from "../core/input";
+import { BUTTONS, defaultBindings, type Bindings, type Keys, type PadButtons, type Seat } from "../core/input";
 import type { MachineData } from "./machine";
 import { EVENT_INFOS, EVENT_ORDER, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
 import { dailyCard, circuitDay, type CircuitSave } from "./circuitRules";
@@ -27,7 +27,7 @@ export interface StoredCompetitor {
     appearance: Appearance;
     isPlayer: boolean;
     skill: number;
-    playerIndex?: 1 | 2;
+    playerIndex?: Seat;
     rival?: string;
 }
 
@@ -42,12 +42,13 @@ export interface GamesCheckpoint {
     results: { eventId: EventId; newRecord: boolean; personalBest: boolean; rows: { id: string; value: number | null; display: string; note?: string; rank: number; assist?: string }[] }[];
     /** the events the forecast has rain for (older checkpoints: none) */
     showers?: EventId[];
-    /** bands in each stripe (solo, P1, P2), carried into the next event as momentum */
+    /** bands in each stripe (solo, then each seat), carried into the next event as momentum */
     hype: number[];
     savedAt: number;
 }
 
-export type PlayerNo = 1 | 2;
+export type Profile = { name: string; nation: string; appearance: Appearance };
+export type Tally = Record<string, { w: number; l: number }>;
 
 /** The player's own choices. What belongs to the machine instead (resolution, lag) is in machine.ts. */
 export interface Settings {
@@ -95,26 +96,32 @@ export const TEXT_SIZES = [1, 1.15, 1.3] as const;
 
 export interface SaveData {
     version: number;
-    profile: { name: string; nation: string; appearance: Appearance };
-    /** Second player for party mode. */
-    profile2: { name: string; nation: string; appearance: Appearance };
+    profile: Profile;
+    /** The other players of a party. Each keeps a name, a nation and a face. */
+    profile2: Profile;
+    profile3: Profile;
+    profile4: Profile;
     settings: Settings;
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
-    /** Player 2's personal bests (their own profile's). */
+    /** The other players' personal bests (their own profiles'). */
     personalBests2: Partial<Record<EventId, number>>;
+    personalBests3: Partial<Record<EventId, number>>;
+    personalBests4: Partial<Record<EventId, number>>;
     medals: { gold: number; silver: number; bronze: number };
     championships: { played: number; won: number };
     /** Coach's notes earned, by event (note ids). */
     notes: Partial<Record<EventId, string[]>>;
     /** Head-to-head against each rival: player 1 finished ahead (w) or behind (l). */
-    rivalry: Record<string, { w: number; l: number }>;
-    /** Player 2's head-to-head against each rival. */
-    rivalry2: Record<string, { w: number; l: number }>;
+    rivalry: Tally;
+    /** The other players' head-to-heads against each rival. */
+    rivalry2: Tally;
+    rivalry3: Tally;
+    rivalry4: Tally;
     /** Highest difficulty beaten for each card in the Rival Tour. */
     tour: Record<string, Difficulty>;
     circuit: CircuitSave;
-    /** Party duels: how often each player finished ahead of the other, per event. */
+    /** Two-player duels: how often each finished ahead of the other, per event. */
     duel: Partial<Record<EventId, { p1: number; p2: number }>>;
     /** The Summer Games in progress, if any. */
     games: GamesCheckpoint | null;
@@ -154,10 +161,25 @@ function defaults(): SaveData {
         skin: "#97603f", hairStyle: "ponytail", hair: "#321c1a", eyes: "#291b14", lashes: true, accessory: "wristbands",
         accessoryColor: "#ffd23f", shoes: "#ff4f6d", build: 0.46, height: 0.99,
     };
+    // two friends who turned up on the night
+    const nation3 = nationByCode("JPN");
+    const app3: Appearance = {
+        ...randomAppearance(rng(1978), nation3.kit),
+        skin: "#f3cba5", hairStyle: "buns", hair: "#24202c", eyes: "#2a1c18", lashes: true, accessory: "glasses",
+        accessoryColor: "#1f1a2e", shoes: "#2a9d8f", build: 0.32, height: 0.95,
+    };
+    const nation4 = nationByCode("BRA");
+    const app4: Appearance = {
+        ...randomAppearance(rng(1979), nation4.kit),
+        skin: "#6f4227", hairStyle: "afro", hair: "#1d1512", eyes: "#20130e", lashes: false, accessory: "sweatbands",
+        accessoryColor: "#e4472f", shoes: "#7b4b8e", build: 0.86, height: 1.05,
+    };
     return {
         version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
+        profile3: { name: "Player Three", nation: nation3.code, appearance: app3 },
+        profile4: { name: "Player Four", nation: nation4.code, appearance: app4 },
         settings: {
             time: "day", rain: false, difficulty: "normal", replays: true, pauseOnBlur: true,
             master: 1, music: 0.55, sfx: 0.9, crowd: 0.9, booth: 0.9, mono: false,
@@ -167,11 +189,15 @@ function defaults(): SaveData {
         records: {},
         personalBests: {},
         personalBests2: {},
+        personalBests3: {},
+        personalBests4: {},
         medals: { gold: 0, silver: 0, bronze: 0 },
         championships: { played: 0, won: 0 },
         notes: {},
         rivalry: {},
         rivalry2: {},
+        rivalry3: {},
+        rivalry4: {},
         tour: {},
         circuit: dailyCard(circuitDay()),
         duel: {},
@@ -249,6 +275,8 @@ const SOUND = shape<SaveData>({
     version: number(1, 9999),
     profile: PROFILE,
     profile2: PROFILE,
+    profile3: PROFILE,
+    profile4: PROFILE,
     settings: shape<Settings>({
         time: oneOf("day", "dusk", "night"),
         rain: flag,
@@ -276,11 +304,15 @@ const SOUND = shape<SaveData>({
     records: dict<RecordEntry>(EVENTS, shape({ value: present(number(0, 1e6)), name: text(60), nation: text(4), date: number(0), assist: text(60) }) as Check<any>) as Check<any>,
     personalBests: MARKS as Check<any>,
     personalBests2: MARKS as Check<any>,
+    personalBests3: MARKS as Check<any>,
+    personalBests4: MARKS as Check<any>,
     medals: shape({ gold: count, silver: count, bronze: count }),
     championships: shape({ played: count, won: count }),
     notes: dict<string[]>(EVENTS, list(text(24) as Check<any>, 12) as Check<any>) as Check<any>,
     rivalry: TALLY as Check<any>,
     rivalry2: TALLY as Check<any>,
+    rivalry3: TALLY as Check<any>,
+    rivalry4: TALLY as Check<any>,
     tour: dict<Difficulty>(/^[a-z]{2,20}$/, oneOf(...DIFFICULTIES) as Check<any>) as Check<any>,
     circuit: ((v) => v) as Check<CircuitSave>,
     duel: dict<{ p1: number; p2: number }>(EVENTS, shape({ p1: count, p2: count }) as Check<any>) as Check<any>,
@@ -338,15 +370,21 @@ function describe(bad: string[]): string[] {
     const NAMES: Record<string, string> = {
         profile: "an athlete",
         profile2: "an athlete",
+        profile3: "an athlete",
+        profile4: "an athlete",
         settings: "a setting",
         records: "a record",
         personalBests: "a personal best",
         personalBests2: "a personal best",
+        personalBests3: "a personal best",
+        personalBests4: "a personal best",
         medals: "the medal count",
         championships: "the Games count",
         notes: "the coach's notes",
         rivalry: "a head to head",
         rivalry2: "a head to head",
+        rivalry3: "a head to head",
+        rivalry4: "a head to head",
         tour: "a tour stamp",
         duel: "the party duel",
         games: "the Summer Games in progress",
@@ -476,7 +514,7 @@ export class Save {
         if (pb !== undefined && Math.abs(pb - rec.value) < 1e-6) return true;
         const pb2 = d.personalBests2?.[id];
         if (pb2 !== undefined && Math.abs(pb2 - rec.value) < 1e-6) return true;
-        return [d.profile, d.profile2].some((p) => p.name === rec.name && p.nation === rec.nation);
+        return [d.profile, d.profile2, d.profile3, d.profile4].some((p) => p.name === rec.name && p.nation === rec.nation);
     }
 
     /**
@@ -553,26 +591,34 @@ export class Save {
         return { notes: earned, unlocks };
     }
 
-    /** A player's personal bests (player 1's or player 2's own profile). */
-    public pbs(player: PlayerNo = 1): Partial<Record<EventId, number>> {
-        return player === 2 ? this.data.personalBests2 : this.data.personalBests;
+    /** Who sits in a seat: seat 1 is the owner of this save, the others are its guests. */
+    public profile(player: Seat = 1): Profile {
+        const d = this.data;
+        return [d.profile, d.profile2, d.profile3, d.profile4][player - 1];
+    }
+
+    /** A player's personal bests (each on their own profile). */
+    public pbs(player: Seat = 1): Partial<Record<EventId, number>> {
+        const d = this.data;
+        return [d.personalBests, d.personalBests2, d.personalBests3, d.personalBests4][player - 1];
     }
 
     /** A player's head-to-head records against the named rivals. */
-    public rivals(player: PlayerNo = 1): Record<string, { w: number; l: number }> {
-        return player === 2 ? this.data.rivalry2 : this.data.rivalry;
+    public rivals(player: Seat = 1): Tally {
+        const d = this.data;
+        return [d.rivalry, d.rivalry2, d.rivalry3, d.rivalry4][player - 1];
     }
 
     /**
      * Updates each human's head-to-head against the named rivals in an outcome, on their own
-     * profile, and in a party the duel between the two players.
+     * profile, and when two play, the duel between them.
      */
     public recordRivalry(o: EventOutcome): void {
         const place = (r: { value: number; rank: number }) => (isFinite(r.value) ? r.rank : 99);
         const humans = o.rows.filter((r) => r.competitor.isPlayer);
         for (const me of humans) {
             const mine = place(me);
-            const book = this.rivals(me.competitor.playerIndex === 2 ? 2 : 1);
+            const book = this.rivals(me.competitor.playerIndex ?? 1);
             for (const r of o.rows) {
                 const rv = r.competitor.rival;
                 if (!rv) continue;
@@ -583,9 +629,9 @@ export class Save {
                 else rec.l++;
             }
         }
-        const p1 = humans.find((r) => r.competitor.playerIndex !== 2);
+        const p1 = humans.find((r) => (r.competitor.playerIndex ?? 1) === 1);
         const p2 = humans.find((r) => r.competitor.playerIndex === 2);
-        if (p1 && p2 && place(p1) !== place(p2)) {
+        if (humans.length === 2 && p1 && p2 && place(p1) !== place(p2)) {
             const d = (this.data.duel[o.eventId] ??= { p1: 0, p2: 0 });
             if (place(p1) < place(p2)) d.p1++;
             else d.p2++;
@@ -598,7 +644,7 @@ export class Save {
         return Object.values(this.data.duel).reduce((t, d) => ({ p1: t.p1 + (d?.p1 ?? 0), p2: t.p2 + (d?.p2 ?? 0) }), { p1: 0, p2: 0 });
     }
 
-    public submitPB(id: EventId, value: number, player: PlayerNo = 1): boolean {
+    public submitPB(id: EventId, value: number, player: Seat = 1): boolean {
         const info = EVENT_INFOS[id];
         const book = this.pbs(player);
         const pb = book[id];

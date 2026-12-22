@@ -6,6 +6,7 @@ import { runStrideLength } from "../events/base";
 import { TRACK, laneZ, ovalAt } from "../world/layout";
 import type { CardDesign } from "../world/crowd";
 import type { Competitor } from "./types";
+import type { Seat } from "../core/input";
 import type { Game } from "./game";
 import { rivalById, rivalCompetitor } from "./rivals";
 
@@ -21,7 +22,7 @@ export class Attract {
     private _rival?: Competitor;
     private _cardT = 2.5;
     private _cardIdx = 0;
-    public editorWhich: 1 | 2 = 1;
+    public editorWhich: Seat = 1;
 
     private readonly _foil: Streamers;
 
@@ -54,7 +55,7 @@ export class Attract {
         this._foil.hide();
         if (this._mode === "events") return;
         const editor = this._mode === "editor";
-        const p = this._rival ?? (editor && this.editorWhich === 2 ? g.player2Competitor() : g.playerCompetitor());
+        const p = this._rival ?? g.human(editor ? this.editorWhich : 1);
         this._cast.push(g.athleteFor(p));
         if (!editor) {
             for (const id of ["okafor", "ferran"]) {

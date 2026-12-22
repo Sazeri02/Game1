@@ -45,7 +45,7 @@ const STILLS = [
 // runs all the way through the cut.
 const clip = (name, secs, rest) => ({ name, secs, music: false, ...rest });
 const CLIPS = [
-    clip("a-gun", 5, { event: "sprint", time: "day", luck: 5, when: (g) => g._event._gunAt !== undefined || /SET/.test(document.querySelector(".callout.cue")?.textContent ?? ""), at: 0.4 }),
+    clip("a-gun", 5, { event: "sprint", time: "day", luck: 5, when: (g) => /^set/i.test(document.querySelector(".callout.cue")?.textContent ?? ""), at: 0.4 }),
     clip("b-hurdles", 4.5, { event: "hurdles", time: "day", luck: 11, when: page("p.next >= 1 && p.dist > 18") }),
     clip("c-face-first", 4, { event: "sprint", time: "day", luck: 3, during: FACE_FIRST, when: page("p.dist > 24") }),
     clip("c-clatter", 4, { event: "hurdles", time: "day", luck: 12, during: does("if (p?.next >= 4 && p.dist > 40) g.input.bot = false;"), when: page("p.next >= 4 && p.dist > 40") }),

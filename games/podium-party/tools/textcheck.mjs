@@ -124,7 +124,7 @@ for (const id of args.includes("--menus") ? [] : events.length ? events : all) {
             const w = window.__game;
             w.party = party;
             window.__out = null;
-            void w.runEvent(id, [w.playerCompetitor(), ...(party ? [w.player2Competitor()] : []), ...w.makeOpponents(party ? 6 : 7, 3)]).then((o) => {
+            void w.runEvent(id, [w.playerCompetitor(), ...(party ? [w.human(2)] : []), ...w.makeOpponents(party ? 6 : 7, 3)]).then((o) => {
                 window.__out = o ?? "none";
                 if (o) window.__screens.results(w, o, { onContinue: () => {} });
             });

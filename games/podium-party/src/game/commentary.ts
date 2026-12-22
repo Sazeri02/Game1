@@ -55,6 +55,14 @@ const PARTY_BANTER: [string, string][] = [
     ["It's head to head, and both heads are in the living room.", "And both of them think they're the favourite."],
 ];
 
+/** The same, for three or four of them. */
+const CROWDED_BANTER: [string, string][] = [
+    ["A full sofa tonight, Babs. Shoulder to shoulder.", "Whoever sat on the arm is regretting it already."],
+    ["Everybody here has told me privately that they are going to win.", "They told me as well. One of them was crying."],
+    ["That is a lot of elbows for one settee.", "Mind the biscuits, please. Some of us are working."],
+    ["No alliances, I'm told. They have agreed on that.", "I saw two of them shake hands behind a cushion, Ray."],
+];
+
 /** What counts as a good, bad, ... line from Ray (the colour man listens for the shape of it). */
 const MOOD_RULES: [Mood, RegExp][] = [
     ["bad", /oh dear|false start|pitches|down she goes|over-balanced|clatter|heavy contact|missed|tying up|will want that one back|faceplant|foul|no throw|bust/i],
@@ -102,9 +110,9 @@ export class Commentary {
         this._colourAt = this._clock + 12;
     }
 
-    /** Pre-event two-hander; in a party game, half the time the booth talks about the two of you. */
+    /** Pre-event two-hander; in a party game, half the time the booth talks about you lot. */
     public banter(id: EventId): void {
-        const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : this._game.party && Math.random() < 0.5 ? PARTY_BANTER : BANTER[id]);
+        const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : this._game.party && Math.random() < 0.5 ? (this._game.players > 2 ? CROWDED_BANTER : PARTY_BANTER) : BANTER[id]);
         this._queue.length = 0;
         this.say(pair[0], 1, 3.6, "ray");
         this._queue.push({ at: this._clock + 3.4, text: pair[1], voice: "babs", priority: 1 });
@@ -159,7 +167,7 @@ export class Commentary {
     /** How the commentator refers to someone. */
     public name(c: Competitor): string {
         if (c.isPlayer) {
-            if (/^Player (One|Two)$/.test(c.name)) return this._game.party ? `Player ${c.playerIndex}` : c.nation.name;
+            if (/^Player (One|Two|Three|Four)$/.test(c.name)) return this._game.party ? `Player ${c.playerIndex}` : c.nation.name;
             return shortName(c.name).split(" ").slice(1).join(" ") || c.name;
         }
         return c.name.split(" ").slice(1).join(" ") || c.name;

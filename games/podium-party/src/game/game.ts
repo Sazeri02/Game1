@@ -5,7 +5,7 @@ import { randomAppearance, rng } from "../characters/appearance";
 import { AudioSystem } from "../core/audio";
 import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
-import { Controls, Input, type Channel, type Seat } from "../core/input";
+import { Controls, Input, SEATS, type Channel, type Seat } from "../core/input";
 import { Rumble, type Pulse } from "../core/rumble";
 import { HALL_SUN, Renderer, SUN } from "../core/renderer";
 import { Cap, Pace } from "../core/pace";
@@ -16,6 +16,7 @@ import { EventAborted, type SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
 import { learnKeys, setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
 import { setTextSize } from "../ui/scale";
+import { seatColumn, shoutColumn } from "../ui/tone";
 import { platform } from "../platform";
 import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
@@ -57,6 +58,8 @@ export interface EventOptions {
     /** the luck of the draw: the same number is the same wind, the same rivals, the same slips */
     luck?: number;
 }
+
+const SEAT_NAMES = ["", "Player", "Player Two", "Player Three", "Player Four"];
 
 /** A stable three-digit bib number for a competitor. */
 export function bibNumber(c: Competitor): string {
@@ -462,6 +465,16 @@ export class Game {
         this._flow = (dt * steps) / realDt;
     }
 
+    /** The badges over the players' heads, once the camera is where it will be drawn from. */
+    private _tagPlayers(on: boolean): void {
+        const list = on ? (this._event?.tagged() ?? []) : [];
+        if (list.length) {
+            this.renderer.camera.getViewMatrix(true);
+            this.scene.updateTransformMatrix(true);
+        }
+        this.ui.hud.tag(list.map(({ seat, at }) => ({ seat, ...this.toScreen(at) })));
+    }
+
     /** How fast the world was going at the last tick: 1 as it happens, 0 held. */
     private _flow = 1;
 
@@ -475,6 +488,7 @@ export class Game {
         this._syncLights();
         this.cam.update(this._paused ? 0 : realDt * Math.max(1, this.fastForward));
         this.replay.late();
+        this._tagPlayers(!replaying && !this._paused);
         const print = this.renderer.print;
         if (print) {
             const lens = print.lens;
@@ -534,7 +548,8 @@ export class Game {
      */
     public impact(strength: "light" | "medium" | "heavy", opts: { flash?: boolean; stop?: boolean } = {}): void {
         const s = strength === "light" ? 0.35 : strength === "medium" ? 0.65 : 1;
-        if (opts.stop !== false) this._hitStop = Math.max(this._hitStop, 0.03 + 0.07 * s);
+        // (in a party race one runner's perfect landing must not cost the others their beat)
+        if (opts.stop !== false && !(this.party && this._event?.together)) this._hitStop = Math.max(this._hitStop, 0.03 + 0.07 * s);
         this.audio.impact(strength);
         const { motion, cameraShake, flashes } = this.save.data.settings;
         if (motion) this.cam.kickFov(-0.06 * s);
@@ -634,27 +649,56 @@ export class Game {
         for (const id of Array.from(this._athletes.keys())) if (!keep.has(id)) this.disposeAthlete(id);
     }
 
-    public playerCompetitor(): Competitor {
-        const p = this.save.data.profile;
-        const nation = this.save.nation;
-        return { id: "player", name: p.name || "Player", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts, accessoryColor: p.appearance.accessoryColor }, isPlayer: true, skill: 1, playerIndex: 1 };
+    /** The human in a seat, dressed for their nation. */
+    public human(seat: Seat): Competitor {
+        const p = this.save.profile(seat);
+        const nation = nationByCode(p.nation);
+        const kit = nation.kit;
+        return { id: seat === 1 ? "player" : `player${seat}`, name: p.name || SEAT_NAMES[seat], nation, appearance: { ...p.appearance, top: kit.top, topAccent: kit.accent, shorts: kit.shorts }, isPlayer: true, skill: 1, playerIndex: seat };
     }
 
-    /** Second human in party mode. */
-    public player2Competitor(): Competitor {
-        const p = this.save.data.profile2;
-        const nation = nationByCode(p.nation);
-        return { id: "player2", name: p.name || "Player Two", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts }, isPlayer: true, skill: 1, playerIndex: 2 };
+    /** Player 1, whose save this is. */
+    public playerCompetitor(): Competitor {
+        return this.human(1);
+    }
+
+    /** Everyone who is playing, seat by seat. */
+    public humans(): Competitor[] {
+        return SEATS.slice(0, this.players).map((s) => this.human(s));
+    }
+
+    /** The humans and as many rivals as it takes to fill eight places. */
+    public makeField(size = 8): Competitor[] {
+        const humans = this.humans();
+        return [...humans, ...this.makeOpponents(size - humans.length)];
     }
 
     /** Whose name goes on a seat. */
     public seatProfile(seat: Seat): { name: string; nation: Nation } {
-        const p = seat === 2 ? this.save.data.profile2 : this.save.data.profile;
+        const p = this.save.profile(seat);
         return { name: p.name || `Player ${seat}`, nation: nationByCode(p.nation) };
     }
 
-    /** True while a 2-player party game is running. */
-    public party = false;
+    /** How many are playing on this screen (1 to 4). */
+    public players = 1;
+    /** True while more than one is. */
+    public get party(): boolean {
+        return this.players > 1;
+    }
+    public set party(on: boolean) {
+        this.players = on ? Math.max(2, this.players) : 1;
+    }
+
+    /** Where a player's shouts go across the screen (%): the middle when they play alone. */
+    public shoutX(c: Competitor): number {
+        return shoutColumn(this.players, c.playerIndex);
+    }
+
+    /** Where a player's own ribbon, prompt and ring go (%). */
+    public columnX(c: Competitor): number {
+        return seatColumn(this.players, c.playerIndex);
+    }
+
     private readonly _controls = new Map<Channel, Controls>();
 
     /** Input for a human competitor: solo players use every key; party players their own set. */
@@ -669,13 +713,13 @@ export class Game {
     }
 
     /** Rebuilds the player's athlete (after customising). */
-    public refreshPlayer(which: 1 | 2 = 1): void {
-        this.disposeAthlete(which === 2 ? "player2" : "player");
+    public refreshPlayer(which: Seat = 1): void {
+        this.disposeAthlete(this.human(which).id);
     }
 
     public makeOpponents(count: number, seed = Math.floor(Math.random() * 1e9)): Competitor[] {
         // the named cast first; anonymous athletes only fill gaps
-        const avoid = [this.save.data.profile.nation, ...(this.party ? [this.save.data.profile2.nation] : [])];
+        const avoid = this.humans().map((c) => c.nation.code);
         const cast = pickRivals(count, seed, avoid).map((rv) => rivalCompetitor(rv, this.save.data.settings.difficulty));
         if (cast.length >= count) return cast;
         return [...cast, ...this._anonymous(count - cast.length, seed, cast.map((c) => c.nation.code))];
@@ -683,9 +727,8 @@ export class Game {
 
     private _anonymous(count: number, seed: number, taken: string[]): Competitor[] {
         const r = rng(seed);
-        const playerNation = this.save.data.profile.nation;
-        const p2Nation = this.party ? this.save.data.profile2.nation : "";
-        const pool = NATIONS.filter((n) => n.code !== playerNation && n.code !== p2Nation && !taken.includes(n.code));
+        const ours = this.humans().map((c) => c.nation.code);
+        const pool = NATIONS.filter((n) => !ours.includes(n.code) && !taken.includes(n.code));
         const picks: Competitor[] = [];
         const used = new Set<number>();
         const diff = this.save.data.settings.difficulty;
@@ -755,7 +798,7 @@ export class Game {
         this.audio.setCrowd(0.15);
     }
 
-    public setAttractMode(mode: AttractMode, which: 1 | 2 = 1): void {
+    public setAttractMode(mode: AttractMode, which: Seat = 1): void {
         const time = mode === "orbit" || mode === "menu" ? "night" : mode === "editor" ? "day" : this.eventTime;
         this.mood.set(time, mode === "orbit" ? 0 : 0.65, mode === "events" && this.sessionRain && !this.championship);
         if (this._attract) this._attract.editorWhich = which;
@@ -807,11 +850,12 @@ export class Game {
             if (id === "swim" || id === "dive") a.setKit("aquatic", { cap: id === "swim" });
             else if (id === "archery") a.setKit("archery");
             else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" || id === "poleVault" });
-            // party players wear their seat mark (P1 disc, P2 triangle) on the bib and the cap
+            // party players wear their seat mark (ui/tone.ts) on the bib and the cap
             a.setSeat(this.party && c.playerIndex ? c.playerIndex : 0);
             a.setBib(bibNumber(c));
         }
         this.hud.circuitGoal = field.find((c) => c.isPlayer)?.circuitGoal ?? "";
+        this.hud.players = this.audio.players = this.players;
         this.hud.el.dataset.light = time;
         this.hud.wet = this.wet;
         const ev = await createEvent(id, this, field);

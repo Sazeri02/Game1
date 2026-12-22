@@ -2,6 +2,7 @@
  * Procedural audio. No sound files: every effect and the music are synthesised with WebAudio,
  * which keeps the game self-contained.
  */
+import { seatColumn } from "../ui/tone";
 import { BroadcastMix, gain, pan, type Venue } from "./acoustics";
 import { Audience } from "./audience";
 import { Band, type SongName, type ThemeName } from "./band";
@@ -24,7 +25,13 @@ export class AudioSystem {
     private _bus!: MasterBus;
     private _mix!: BroadcastMix;
     private _foley!: Foley;
-    private readonly _feet = [0, 0, 0];
+    private readonly _feet = [0, 0, 0, 0, 0];
+    /** How many are playing: each one's own noises come from where their column of the screen is. */
+    public players = 1;
+    private _side(seat: number | undefined): number {
+        return (seatColumn(this.players, seat) - 50) / 62;
+    }
+
     private _venue: Venue = "stadium";
     private _night = 0;
     private _inReplay = false;
@@ -212,14 +219,14 @@ export class AudioSystem {
 
     public submerge(under: boolean, seat?: number): void {
         if (!this._mix?.submerge(under, seat) || !this.ok) return;
-        if (under) this._foley.play("bubbles", 0.153, this.t, 1.09, seat === 2 ? 0.4 : -0.24, this._sfx, 0.38);
-        else this._foley.play("rip", 0.137, this.t + 0.026, 1.12, seat === 2 ? 0.3 : -0.17);
+        if (under) this._foley.play("bubbles", 0.153, this.t, 1.09, this._side(seat) - 0.1, this._sfx, 0.38);
+        else this._foley.play("rip", 0.137, this.t + 0.026, 1.12, this._side(seat) - 0.05);
         this._burst(under ? 0.8 : 0.37, 0.25, "bandpass", under ? 850 : 270, under ? 160 : 2700, this._sfx, this.t, 0.7, 0.045);
     }
 
     public breathe(good: boolean, seat?: number): void {
         if (!this.ok) return;
-        const out = pan(this._ctx!, this._sfx, seat === 2 ? 0.26 : -0.1);
+        const out = pan(this._ctx!, this._sfx, this._side(seat) * 0.7);
         if (!good) this._burst(0.18, 0.19, "bandpass", 3150, 930, out, this.t + 0.098, 0.74, 0.045);
         this._burst(0.23, 0.18, "bandpass", 820, good ? 1980 : 1400, out, this.t, 2.3, 0.1);
         this._burst(0.26, 0.08, "bandpass", 3500, 1900, out, this.t + 0.02, 0.8, 0.08);
@@ -382,7 +389,7 @@ export class AudioSystem {
     public step(intensity = 1, at = this.t, seat = 0): void {
         if (!this.ok) return;
         const side = ++this._feet[seat] % 2 ? 1 : -1;
-        const position = (seat === 2 ? 0.4 : seat === 1 ? -0.4 : 0) + 0.095 * side;
+        const position = this._side(seat) + 0.095 * side;
         const rate = 0.92 + intensity * 0.075 + side * 0.043 + Math.random() * 0.05;
         this._foley.play(side > 0 ? "heel" : "toe", 0.24 * intensity, at, rate, position);
         if (intensity <= 0.45) return;
@@ -447,7 +454,7 @@ export class AudioSystem {
 
     public stroke(quality = 1, side = "left", seat?: number): void {
         if (!this.ok) return;
-        const pos = (side === "left" ? -0.25 : 0.25) + (seat === 2 ? 0.36 : -0.05);
+        const pos = (side === "left" ? -0.25 : 0.25) + this._side(seat) * 0.9;
         this._foley.play("stroke", 0.14 + quality * 0.12, this.t, 0.94 + Math.random() * 0.16, pos);
         if (quality < 0.35) this._foley.play("splash", 0.18, this.t + 0.018, 1.33, pos);
     }

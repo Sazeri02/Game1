@@ -24,7 +24,7 @@ for (const id of ids) {
         const g = window.__game;
         g.party = true;
         window.__res = null;
-        g.runEvent(ev, [g.playerCompetitor(), g.player2Competitor(), ...g.makeOpponents(6, 99)]).then((o) => (window.__res = o), (e) => (window.__res = { error: String(e) }));
+        g.runEvent(ev, [g.playerCompetitor(), g.human(2), ...g.makeOpponents(6, 99)]).then((o) => (window.__res = o), (e) => (window.__res = { error: String(e) }));
     }, id);
     // don't touch the keyboard until our event owns the screen: an Enter on the fading menu can
     // start a solo game that replaces the party event

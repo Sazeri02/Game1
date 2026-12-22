@@ -3,18 +3,19 @@ import { nationByCode, type Nation } from "./nations";
 import { rivalById } from "./rivals";
 import type { GamesCheckpoint } from "./save";
 import type { MoodName } from "../world/mood";
+import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export interface MedalRow {
     nation: Nation;
-    /** Nation name, or "Player 1 · Nation" in a two-player Games. */
+    /** Nation name, or "Player 1 · Nation" in a party's Games. */
     label: string;
     gold: number;
     silver: number;
     bronze: number;
     isPlayer: boolean;
-    /** 1 or 2 for a human's row (0 for a nation of rivals). */
-    player: number;
+    /** The seat of a human's row (0 for a nation of rivals). */
+    player: 0 | Seat;
     /** Placing points (8 for a win down to 1 for eighth): breaks ties on medals. */
     points: number;
 }
@@ -29,11 +30,13 @@ function forecast(events: EventId[]): EventId[] {
 
 /**
  * "Summer Games" mode: the same 8 athletes compete across every event for a medal table. In a
- * two-player Games both humans are in the field and each gets their own row on the table.
+ * party's Games every human is in the field and each gets their own row on the table.
  */
 export class Championship {
     public readonly field: Competitor[];
     public readonly party: boolean;
+    /** the seats taking part */
+    public readonly humans: readonly Seat[];
     public readonly events: EventId[] = EVENT_ORDER.slice();
     public readonly results = new Map<EventId, EventOutcome>();
     public index = 0;
@@ -64,8 +67,9 @@ export class Championship {
             this.showers.push(...(from.showers ?? []).filter((id) => this.events.includes(id)));
         } else {
             this.showers.push(...forecast(this.events));
-            this.field = this.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)];
+            this.field = game.makeField();
         }
+        this.humans = SEATS.slice(0, Math.max(1, this.field.filter((c) => c.isPlayer).length));
     }
 
     /** The Games as it stands, for the save: written after every result. */

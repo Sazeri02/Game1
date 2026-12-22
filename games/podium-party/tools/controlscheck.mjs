@@ -30,7 +30,7 @@ async function start(id) {
         g.party = true;
         g.save.data.settings.replays = false;
         window.__res = null;
-        g.runEvent(ev, [g.playerCompetitor(), g.player2Competitor(), ...g.makeOpponents(6, 7)]).then((o) => (window.__res = o ?? "none"));
+        g.runEvent(ev, [g.playerCompetitor(), g.human(2), ...g.makeOpponents(6, 7)]).then((o) => (window.__res = o ?? "none"));
     }, id);
     await page.waitForFunction(() => window.__game._event?.field?.some((c) => c.playerIndex === 2), null, { timeout: 90000 });
     // through the intro card

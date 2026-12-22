@@ -1,5 +1,5 @@
 import { chance } from "../core/chance";
-import type { Seat } from "../core/input";
+import { SEATS, type Seat } from "../core/input";
 import { query } from "../debug";
 import { Vector3, type TransformNode } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
@@ -11,6 +11,13 @@ import { TONE, seatTag } from "../ui/tone";
 import { formatValue, isBetter, rankRows, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 import type { Controls } from "../core/input";
 import { playtest } from "../game/playtest";
+
+/** Someone to point out: a seat (0: you, playing alone) and where the top of their head is. */
+export interface Tagged {
+    seat: Seat | 0;
+    at: Vector3;
+}
+const NOBODY: readonly Tagged[] = [];
 
 export class EventAborted extends Error {}
 
@@ -42,6 +49,17 @@ export abstract class SportEvent {
     public get canPause(): boolean {
         return !this._aborted && !this._finished;
     }
+
+    /** The players to point out in the picture this frame, and where the tops of their heads are. */
+    public tagged(): readonly Tagged[] {
+        return NOBODY;
+    }
+
+    /** Everyone competes at once (a race): what happens to one of them must not stop the clock for the rest. */
+    public get together(): boolean {
+        return false;
+    }
+
     /** Props that fly: a fast screen draws them between ticks. */
     public get flying(): readonly TransformNode[] {
         return this.game.replay.props;
@@ -236,11 +254,11 @@ export abstract class SportEvent {
         if (this.game.brisk) return;
         const rec = this.game.save.record(this.info.id);
         const pb = this.game.save.pbs(1)[this.info.id];
-        const pb2 = this.game.party ? this.game.save.pbs(2)[this.info.id] : undefined;
-        const pbs = this.game.party ? [pb, pb2].map((v, i) => `P${i + 1} ${v !== undefined ? formatValue(this.info, v) : "–"}`).join(" · ") : pb !== undefined ? formatValue(this.info, pb) : "";
+        const mark = (v: number | undefined) => (v !== undefined ? formatValue(this.info, v) : "–");
+        const pbs = this.game.party ? SEATS.slice(0, this.game.players).map((s) => `P${s} ${mark(this.game.save.pbs(s)[this.info.id])}`).join(" · ") : pb !== undefined ? mark(pb) : "";
         let go = false;
         let warm = false;
-        // party: both players warm up side by side, each on their own keys and their own stripe
+        // party: everyone warms up side by side, each on their own keys and their own stripe
         const warmable = true;
         const queryWarm = __PP_DEBUG__ ? query("warmup") : null;
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
@@ -316,7 +334,6 @@ export abstract class SportEvent {
             return again || ctl.pressed("right") || (!g.party && g.input.pressed("confirm"));
         });
         g.hud.hidePrompt();
-        for (const k of [1, 2]) g.hud.custom(`prompt${k}`, null);
         g.hud.touch(null);
         return again;
     }
@@ -324,7 +341,7 @@ export abstract class SportEvent {
     /**
      * The optional warm-up: one short rehearsal of this event's verb with the athlete in a close
      * shot. A miss costs nothing; every clean rep banks a little crowd for the real thing. In a party
-     * both players drill at once, side by side, and each banks into their own stripe.
+     * all of them drill at once, side by side, and each banks into their own stripe.
      */
     protected async warmUp(botSkill = 0): Promise<void> {
         const g = this.game;
@@ -334,7 +351,7 @@ export abstract class SportEvent {
         const players = party ? humans : humans.slice(0, 1);
         const athletes = players.map((c) => this.ath(c));
         const cam = g.cam.save();
-        // clear the line-up: it's just you (or the two of you) and the coach for a minute
+        // clear the line-up: it's just you (or the lot of you) and the coach for a minute
         const hidden: Athlete[] = [];
         const wasVisible = athletes.map((a) => a.visible);
         for (const c of this.field) {
@@ -349,9 +366,9 @@ export abstract class SportEvent {
                 a.setVisible(true);
                 a.play("ready", { fade: 0.2 });
             }
-            // frame the pair from their midpoint, backing off with the distance between them
+            // frame them from their midpoint, backing off with the distance between them
             const pos = athletes.reduce((p, a) => p.addInPlace(a.position), new Vector3()).scaleInPlace(1 / athletes.length);
-            const spread = athletes.length > 1 ? Vector3.Distance(athletes[0].position, athletes[1].position) : 0;
+            const spread = Math.max(0, ...athletes.map((a) => 2 * Vector3.Distance(a.position, pos)));
             const heading = athletes[0].heading;
             const fx = Math.sin(heading);
             const fz = Math.cos(heading);
@@ -361,12 +378,12 @@ export abstract class SportEvent {
             g.cam.shot({ position: new Vector3(pos.x + fx * d + fz * 1.9 * side, pos.y + 1.15 + spread * 0.08, pos.z + fz * d - fx * 1.9 * side), target: new Vector3(pos.x - fz * 0.5 * side, pos.y + 0.85, pos.z + fx * 0.5 * side), fov: 0.7 }, true);
         }
         g.hud.warmup(spec.title, !party);
-        g.commentary.say(party ? `${spec.coach} Both of you.` : spec.coach, 3, 3.2, "babs");
-        if (party) for (const c of players) g.hud.seatPrompt((c.playerIndex ?? 1) as Seat, spec.keys, spec.prompt);
+        g.commentary.say(party ? `${spec.coach} ${players.length > 2 ? "All" : "Both"} of you.` : spec.coach, 3, 3.2, "babs");
+        if (party) for (const c of players) g.hud.seatPrompt(c.playerIndex ?? 1, spec.keys, spec.prompt);
         else g.hud.prompt(spec.keys, spec.prompt);
         let skipped = false;
         await this.wait(spec.mode === "hold" ? 1.3 : 1.6, true);
-        const slot = (c: Competitor) => (!party ? { key: "", x: 76 } : c.playerIndex === 2 ? { key: "w2", x: 75 } : { key: "w1", x: 25 });
+        const slot = (c: Competitor) => (!party ? { key: "", x: 76 } : { key: `w${c.playerIndex}`, x: g.columnX(c) });
         const drills = players.map((c, i) => {
             const a = athletes[i];
             // the bot only ever plays player 1; an idle partner's hold reps time out on their own
@@ -393,7 +410,6 @@ export abstract class SportEvent {
         });
         for (const c of players) g.hud.hideRing(slot(c).key);
         g.hud.hidePrompt();
-        for (const n of [1, 2]) g.hud.custom(`prompt${n}`, null);
         g.hud.warmup(null);
         if (!skipped && drills.length) {
             drills.forEach((drill, i) => {
@@ -401,11 +417,11 @@ export abstract class SportEvent {
                 if (bank > 0.2) g.hype.add(bank, players[i]);
             });
             if (party) {
-                // one stamp for the pair: who was looser, in the event's voice
-                const [a, b] = drills;
-                const best = !b || a.hits >= b.hits ? 0 : 1;
+                // one stamp for all of them: who was loosest, in the event's voice
+                const best = drills.reduce((b, d, i) => (d.hits > drills[b].hits ? i : b), 0);
                 const word = spec.verdict[drills[best].result][0];
-                const sub = b ? (a.hits === b.hits ? `Dead level, ${a.hits} each. ${spec.verdict[a.result][1]}` : `P${players[best].playerIndex} ${drills[best].hits}/${spec.reps}, P${players[1 - best].playerIndex} ${drills[1 - best].hits}/${spec.reps}.`) : spec.verdict[a.result][1];
+                const level = drills.every((d) => d.hits === drills[0].hits);
+                const sub = level ? `Dead level, ${drills[0].hits} each. ${spec.verdict[drills[0].result][1]}` : `${drills.map((d, i) => `P${players[i].playerIndex} ${d.hits}/${spec.reps}`).join(", ")}.`;
                 g.hud.stamp(word, { sub, tone: drills[best].result === "cold" ? TONE.bad : TONE.great, ms: 2200 });
                 if (drills[best].result !== "cold") g.audio.perfect();
             } else {
@@ -441,13 +457,13 @@ export abstract class SportEvent {
             }
         }
         const before = this.game.save.pbs(1)[info.id];
-        if (playerRow && isFinite(playerRow.value)) {
-            personalBest = this.game.save.submitPB(info.id, playerRow.value);
-            if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note}, PB` : "PB";
+        // everyone's marks go on their own profile
+        for (const r of out) {
+            if (!r.competitor.isPlayer || !isFinite(r.value)) continue;
+            if (!this.game.save.submitPB(info.id, r.value, r.competitor.playerIndex ?? 1)) continue;
+            if (r === playerRow) personalBest = true;
+            if (!r.note?.includes("WR")) r.note = r.note ? `${r.note}, PB` : "PB";
         }
-        // player 2's marks go on player 2's own profile
-        const p2Row = this.game.party ? out.find((r) => r.competitor.isPlayer && r.competitor.playerIndex === 2) : undefined;
-        if (p2Row && isFinite(p2Row.value) && this.game.save.submitPB(info.id, p2Row.value, 2) && !p2Row.note?.includes("WR")) p2Row.note = p2Row.note ? `${p2Row.note}, PB` : "PB";
         const hype = this.game.hype;
         // a win warms the winner's crowd (in a party, whichever player won it)
         for (const r of out) if (r.competitor.isPlayer && r.rank === 1 && isFinite(r.value)) hype.add(1, r.competitor);

@@ -13,6 +13,8 @@ import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver, type Pose } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
+import type { Seat } from "../core/input";
+import { SEAT_LOOK } from "../ui/tone";
 import { faceLook } from "./portrait";
 import { teamFabric } from "./teamKit";
 import { partsToBabylon } from "./bridge";
@@ -785,7 +787,7 @@ export class Athlete {
     private _bibText = "";
     private _goggled = false;
     /** Party seat (1 or 2) printed on the bib and the cap; 0 for everyone else. */
-    private _seat: 0 | 1 | 2 = 0;
+    private _seat: 0 | Seat = 0;
     private readonly _capMarks: Mesh[] = [];
 
     /** Swim goggles down over the eyes for the race (true) or pushed up on the cap (false). */
@@ -801,10 +803,10 @@ export class Athlete {
     }
 
     /**
-     * A party player's seat mark: P1 a disc, P2 a triangle, each with its numeral, printed on the
-     * bib and both sides of the swim cap. Shape and numeral both read in shadow and in monochrome.
+     * A party player's seat mark: a shape and a colour of their own with their number in it, printed
+     * on the bib and both sides of the swim cap. Shape and number both read in shadow and in grey.
      */
-    public setSeat(seat: 0 | 1 | 2): void {
+    public setSeat(seat: 0 | Seat): void {
         if (seat === this._seat) return;
         this._seat = seat;
         const scene = this.root.getScene();
@@ -1340,27 +1342,25 @@ export class Athlete {
 }
 
 /** Babylon keeps triangles clockwise; the sculptor emits them counter-clockwise. */
-/** P1: an ink-rimmed vermilion disc; P2: an ink-rimmed cobalt triangle. The numeral sits inside. */
-export function drawSeatMark(c: CanvasRenderingContext2D, seat: 1 | 2, x: number, y: number, r: number): void {
+/** A seat's shape in its colour, rimmed in ink, with the number inside (see SEAT_LOOK). */
+export function drawSeatMark(c: CanvasRenderingContext2D, seat: Seat, x: number, y: number, r: number): void {
+    const { path, color, ink, fit } = SEAT_LOOK[seat];
     c.save();
-    c.beginPath();
-    if (seat === 1) c.arc(x, y, r * 0.86, 0, Math.PI * 2);
-    else {
-        c.moveTo(x, y - r);
-        c.lineTo(x + r * 0.98, y + r * 0.72);
-        c.lineTo(x - r * 0.98, y + r * 0.72);
-        c.closePath();
-    }
-    c.fillStyle = seat === 1 ? PALETTE.vermilion : PALETTE.cobalt;
-    c.fill();
-    c.lineWidth = Math.max(3, r * 0.16);
+    c.translate(x, y);
+    c.scale(r, r);
+    const shape = new Path2D(path);
+    c.fillStyle = color;
+    c.fill(shape);
+    c.lineWidth = Math.max(3 / r, 0.16);
+    c.lineJoin = "round";
     c.strokeStyle = PALETTE.ink;
-    c.stroke();
-    c.fillStyle = PALETTE.paper;
-    c.font = `italic 900 ${Math.round(r * (seat === 1 ? 1.15 : 0.95))}px ${FONT_DISPLAY}`;
+    c.stroke(shape);
+    c.scale(1 / r, 1 / r);
+    c.fillStyle = ink;
+    c.font = `italic 900 ${Math.round(r * fit[0])}px ${FONT_DISPLAY}`;
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillText(String(seat), x, y + (seat === 1 ? 1 : r * 0.24));
+    c.fillText(String(seat), 0, r * fit[1]);
     c.restore();
 }
 

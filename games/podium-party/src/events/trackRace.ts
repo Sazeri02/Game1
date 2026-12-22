@@ -1,5 +1,4 @@
 import { chance } from "../core/chance";
-import type { Seat } from "../core/input";
 import { query } from "../debug";
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
@@ -11,13 +10,15 @@ import { EVENTS_LAYOUT, TRACK, TRACK_WIDTH, laneZ } from "../world/layout";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
 import { buildHurdle, buildStartingBlock } from "../world/props";
-import { SportEvent, clamp, difficultyFactor, noise, pureRacing, runStrideLength } from "./base";
+import { SportEvent, clamp, difficultyFactor, noise, pureRacing, runStrideLength, type Tagged } from "./base";
 import { StrideRunner, type StrideEvent } from "./stride";
 import { crossing, DIP_LEN, DIP_PEAK } from "./timing";
 import { StrideRibbon } from "../ui/stride";
-import { SEAT_MARK, TONE, seatTag } from "../ui/tone";
+import { TONE, seatTag } from "../ui/tone";
 import { trait } from "../game/rivals";
 
+/** A party's camera frames everyone within this many metres of whoever leads them. */
+const PACK = 13;
 /** Seconds of head-to-head margin the booth will still quote in hundredths (see Commentary.margin). */
 const MARGIN_CAP = 2;
 
@@ -140,6 +141,10 @@ export class TrackRace extends SportEvent {
         return this._runners.find((r) => r.c.isPlayer);
     }
 
+    public override get together(): boolean {
+        return true;
+    }
+
     private get _humans(): Runner[] {
         return this._runners.filter((r) => r.c.isPlayer);
     }
@@ -150,7 +155,9 @@ export class TrackRace extends SportEvent {
 
     protected setup(): void {
         const game = this.game;
-        const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
+        // side by side in seat order in the middle of the track, the rest of the field around them
+        const seats = [[4], [4, 5], [3, 4, 5], [3, 4, 5, 6]][game.players - 1];
+        const lanes = [...seats, ...[4, 5, 3, 6, 2, 7, 1, 8].filter((l) => !seats.includes(l))];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(game);
         order.forEach((c, i) => {
@@ -311,7 +318,7 @@ export class TrackRace extends SportEvent {
             r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
             r.a.lookAt(g.cam.position.clone());
             const seat = g.party ? r.c.playerIndex : undefined;
-            hud.lowerThird(seat ? `${SEAT_MARK[seat]} ${r.lane}` : String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, this.introNote(r.c), seat ? (seat === 2 ? TONE.p2 : TONE.p1) : undefined);
+            hud.lowerThird(String(r.lane), flagDataUrl(r.c.nation, 66, 44), r.c.name, this.introNote(r.c), seat);
             g.audio.blip(0.8);
             let t = 0;
             await this.until(() => {
@@ -415,7 +422,7 @@ export class TrackRace extends SportEvent {
      */
     private async _raceReplay(): Promise<void> {
         const g = this.game;
-        // a party replays the head-to-head: the camera stays with whichever player got there first
+        // a party replays the head-to-head: the camera stays with whoever got there first
         const done = this._humans.filter((h) => !h.dq && h.finished).sort((a, b) => this._finishOrder.indexOf(a) - this._finishOrder.indexOf(b));
         const mine = g.party ? done[0] : done.find((h) => this.isP1(h.c));
         if (!mine || !g.replay.hasTake) {
@@ -427,13 +434,15 @@ export class TrackRace extends SportEvent {
         const planted = this._plantAt !== null;
         const other = g.party ? done[1] : undefined;
         const w = mine.c.playerIndex ?? 1;
+        const l = other?.c.playerIndex;
+        const lanes = ["", "", "Two", "Three", "Four"][g.players];
         const close = [place - 1, place + 1].some((i) => this._finishOrder[i] && Math.abs(this._finishOrder[i].time - mine.time) < 0.08);
-        // past MARGIN_CAP the other player had stopped racing: no silly numbers from the booth
+        // past MARGIN_CAP the next player had stopped racing: no silly numbers from the booth
         const gap = other ? cm.margin(other.time - mine.time, MARGIN_CAP) : null;
         const lines = other
             ? gap
-                ? [`Player ${w} by ${gap}. Watch the lean.`, `Here's where Player ${w} got the better of Player ${3 - w}.`, `Two lanes, one sofa. Player ${w} has the bragging rights.`]
-                : [`Player ${w} by a distance. Player ${3 - w} is still looking for the beat.`, `Player ${w} wins it going away. That was not a close one, Babs.`, `Player ${w} had time to wave. Watch the lean anyway.`]
+                ? [`Player ${w} by ${gap}. Watch the lean.`, `Here's where Player ${w} got the better of Player ${l}.`, `${lanes} lanes, one sofa. Player ${w} has the bragging rights.`]
+                : [`Player ${w} by a distance. Player ${l} is still looking for the beat.`, `Player ${w} wins it going away. That was not a close one, Babs.`, `Player ${w} had time to wave. Watch the lean anyway.`]
             : planted
             ? ["Too much lean, too soon. Gravity wins the first round.", "Out of the blocks and straight into the lane. We'll go again, slowly.", "That's the drive phase, and that is the drive phase going wrong."]
             : place === 0
@@ -447,6 +456,13 @@ export class TrackRace extends SportEvent {
             title: `${this.info.name} · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
+            // the cameras stay on the inside of the officials' tents and the photo-finish tower
+            frame: (mode) => {
+                const p = mine.a.position;
+                const z = laneZ(8) + 2.7;
+                if (mode !== "tele" || p.z + 9 <= z) return null;
+                return { position: new Vector3(p.x + 3.2, 1.7, z), target: new Vector3(p.x + 1.6, 1, p.z), fov: 2 * Math.atan((Math.tan(0.25) * 9) / (z - p.z)) };
+            },
             ...(planted
                 ? { from: this._plantAt! - 1.4, to: this._plantAt! + 3.6 }
                 : g.party && this._lineAt !== null
@@ -484,7 +500,7 @@ export class TrackRace extends SportEvent {
         hud.touch(["a"], "COIL");
         for (const h of this._humans) {
             if (h.ribbon || h.dq) continue;
-            const seat = g.party ? ((h.c.playerIndex ?? 1) as 1 | 2) : null;
+            const seat = g.party ? (h.c.playerIndex ?? 1) : null;
             h.ribbon = new StrideRibbon({ leanGauge: !this._hurdles, seat });
             hud.custom(`stride${h.c.playerIndex ?? 1}`, h.ribbon.el);
         }
@@ -592,7 +608,7 @@ export class TrackRace extends SportEvent {
         await this.until(() => !!this._recall || this.time - this._gun > MIN_REACTION + 0.02);
         if (this._recall) {
             const fs = this._recall as Runner;
-            hud.popup(`${this._tag(fs)}${fs.reaction.toFixed(3)}s: under a tenth`, g.party ? (fs.c.playerIndex === 2 ? 70 : 30) : 50, 62, TONE.bad);
+            hud.popup(`${this._tag(fs)}${fs.reaction.toFixed(3)}s: under a tenth`, this.game.shoutX(fs.c), 62, TONE.bad);
             await this._falseStart(fs, "anticipated");
             return false;
         }
@@ -629,6 +645,8 @@ export class TrackRace extends SportEvent {
         if (isMe && fs.falseStarts >= 2) {
             fs.dq = true;
             fs.finished = true;
+            hud.custom(`stride${fs.c.playerIndex ?? 1}`, null);
+            fs.ribbon = null;
             hud.stamp("Disqualified", { tone: TONE.bad, sub: `${this._tag(fs)}Two false starts`, ms: 2200 });
             fs.a.setExpression("sad");
             fs.a.teleport(new Vector3(sx - 3, 0, TRACK.radius + 8 * TRACK.laneWidth + 1.5), Math.PI);
@@ -749,23 +767,47 @@ export class TrackRace extends SportEvent {
         const g = this.game;
         if (g.party) {
             g.hud.hidePrompt();
-            for (const h of this._humans) g.hud.seatPrompt((h.c.playerIndex ?? 1) as Seat, ["left", "right", "action"], text);
+            for (const h of this._humans) if (!h.dq && !h.finished) g.hud.seatPrompt(h.c.playerIndex ?? 1, ["left", "right", "action"], text);
         } else {
             g.hud.prompt(["left", "right", "action"], text);
         }
     }
 
+    private readonly _tags: Tagged[] = this.game.humans().map(() => ({ seat: 1, at: new Vector3() }));
+
+    /** With several of them flat out at once, each has their badge over their head. */
+    public override tagged(): readonly Tagged[] {
+        if (!this.game.party || (this._phase === "pre" || this._phase === "post")) return [];
+        this._humans.forEach((r, i) => {
+            const tag = this._tags[i];
+            tag.seat = r.c.playerIndex ?? 1;
+            tag.at.copyFrom(r.a.position);
+            // down in the blocks, and up out of them
+            const up = r.started ? clamp(r.dist / 6, 0, 1) : 0;
+            tag.at.y += r.a.dims.height * (0.46 + 0.54 * up) + 0.3;
+        });
+        return this._tags;
+    }
+
     private _raceShot(): { position: Vector3; target: Vector3; fov: number } {
         const active = this._runners.filter((r) => !r.dq);
-        const live = this._humans.filter((r) => !r.dq && !r.finished);
-        const subjects = live.length ? live : active;
+        const out = this._humans.filter((r) => !r.dq && !r.finished);
+        const subjects = out.length ? out : active;
         const focus = subjects.reduce((a, b) => b.dist > a.dist ? b : a, subjects[0] ?? this._runners[0]);
+        // somebody left at the blocks has their ribbon to run by: the picture stays with the race
+        // (and goes back for them when the others are home)
+        const live = out.filter((r) => focus.dist - r.dist < PACK);
         const pair = live.length > 1;
-        const dist = pair ? (live[0].dist + live[1].dist) * 0.5 : focus.dist;
-        const z = pair ? (laneZ(live[0].lane) + laneZ(live[1].lane)) * 0.5 : laneZ(focus.lane);
+        const along = live.map((r) => r.dist);
+        const across = live.map((r) => laneZ(r.lane));
+        const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) * 0.5;
+        const dist = pair ? mid(along) : focus.dist;
+        const z = pair ? mid(across) : laneZ(focus.lane);
+        // four abreast take up more of the picture than two
+        const wide = pair ? Math.max(0, Math.max(...across) - Math.min(...across) - TRACK.laneWidth) : 0;
         const fx = this._startX + dist;
         const speed = clamp((focus.speed - 2) / 9, 0, 1);
-        const gap = pair ? Math.abs(live[0].dist - live[1].dist) : 0;
+        const gap = pair ? Math.max(...along) - Math.min(...along) : 0;
         const remain = this._length - focus.dist;
         if (remain < 14 && remain > -2 && !this._finishOrder.length && gap < 4) {
             // From trackside, ease from a long lens into the photo finish.
@@ -773,16 +815,21 @@ export class TrackRace extends SportEvent {
             return {
                 position: new Vector3(TRACK.finishX + 6.2, 1.45 + (pair ? 0.95 : 0), laneZ(8) + 2.9),
                 target: new Vector3(fx - 0.22, 0.94, z),
-                fov: 0.42 + 0.105 * near + (pair ? 0.1 : 0),
+                fov: 0.42 + 0.105 * near + (pair ? 0.1 : 0) + 0.035 * wide,
             };
         }
         if (pair) {
-            // Pull back with the competition gap. Both seats should be able to
+            // Pull back with the competition gap. Every seat should be able to
             // see what is approaching, even in a wide-open race on a phone.
-            const extra = Math.max(0, gap - 4);
+            const extra = Math.max(0, gap - 4) + wide * 0.5;
+            // more than two abreast would hide behind each other from the side: the lens goes up
+            // and round in front of them until there is daylight between every pair
+            const round = clamp(wide / (2 * TRACK.laneWidth), 0, 1);
+            // (the stand comes in close at the chute: the lens stays over the outside lane until it is past)
+            const room = laneZ(8) + 1 + 6 * clamp((dist - 8) / 16, 0, 1);
             return {
-                position: new Vector3(fx + 4.6, 3.28 + 0.35 * extra, z + 6.9 + 0.755 * extra),
-                target: new Vector3(fx + 1.65, 0.95, z),
+                position: new Vector3(fx + 4.6 + 4.6 * round, 3.28 + 0.35 * extra + 0.9 * round, Math.min(room, z + 6.9 + 0.755 * extra - 1.1 * round)),
+                target: new Vector3(fx + 1.65 - 0.75 * round, 0.95, z + 0.5 * round),
                 fov: 0.84 + 0.07 * speed,
             };
         }
@@ -928,7 +975,7 @@ export class TrackRace extends SportEvent {
                     g.hype.add(raceT < 0.15 ? 1 : raceT < 0.2 ? 0.4 : 0, r.c);
                     if (r.c.isPlayer) this.logDecision(r.c, `Reaction ${raceT.toFixed(3)} s`, `coil ${Math.round(q * 100)}%`);
                     const coilTxt = r.coiled ? ` · coil ${Math.round(q * 100)}%` : "";
-                    g.hud.popup(`${this._tag(r)}${raceT < 0.14 ? "Flyer! " : "Reaction "}${raceT.toFixed(3)}${coilTxt}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 62, raceT < 0.16 && q > 0.9 ? TONE.great : TONE.good);
+                    g.hud.popup(`${this._tag(r)}${raceT < 0.14 ? "Flyer! " : "Reaction "}${raceT.toFixed(3)}${coilTxt}`, this.game.shoutX(r.c), 62, raceT < 0.16 && q > 0.9 ? TONE.great : TONE.good);
                 }
                 const othersDone = this._runners.every((o) => o === r || o.finished || o.dq);
                 if (othersDone && !r.started && raceT > 2) r.started = true;
@@ -1026,7 +1073,7 @@ export class TrackRace extends SportEvent {
                         r.a.anim.params.aux = 1;
                         r.clipAt = Math.max(r.dist, EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing + SHIN_TRAIL);
                         r.clipHard = false;
-                        g.hud.popup(`${this._tag(r)}DRAGGED IT!`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 52, TONE.bad);
+                        g.hud.popup(`${this._tag(r)}DRAGGED IT!`, this.game.shoutX(r.c), 52, TONE.bad);
                     }
                 }
                 // dip / jump
@@ -1120,7 +1167,7 @@ export class TrackRace extends SportEvent {
             this._crossings.push(r);
             if (hit.gain && r.c.isPlayer) this._dipResult(r, hit.gain);
         } else if (r.dip > 0 && r.dip <= dt && !r.finished && r.c.isPlayer) {
-            g.hud.popup(`${this._tag(r)}Dipped too early!`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 48, TONE.warn);
+            g.hud.popup(`${this._tag(r)}Dipped too early!`, this.game.shoutX(r.c), 48, TONE.warn);
             r.ribbon?.hideGauge("dip");
         }
         r.dip = Math.max(0, r.dip - dt);
@@ -1222,7 +1269,7 @@ export class TrackRace extends SportEvent {
     }
 
     private _dipResult(r: Runner, gain: number): void {
-        const p = this.game.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
+        const p = this.game.shoutX(r.c);
         const label = gain > 0.04 ? "PERFECT DIP" : gain > 0.02 ? "Dip" : "Late dip";
         this.game.hud.popup(`${this._tag(r)}${label} −${gain.toFixed(3)} s`, p, 48, gain > 0.04 ? TONE.great : TONE.good);
         r.ribbon?.hideGauge("dip");
@@ -1232,7 +1279,7 @@ export class TrackRace extends SportEvent {
     private _onStride(r: Runner, e: StrideEvent): void {
         const g = this.game;
         const p1 = this.isP1(r.c);
-        const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
+        const px = this.game.shoutX(r.c);
         switch (e.kind) {
             case "plant":
                 r.ribbon?.result(e.beat, e.grade, e.err);
@@ -1338,7 +1385,7 @@ export class TrackRace extends SportEvent {
         const hd = H.first + r.next * H.spacing;
         const err = r.dist - (hd - JUMP_IDEAL);
         const g = this.game;
-        const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
+        const px = this.game.shoutX(r.c);
         if (r.c.isPlayer && this._hurdles) {
             r.ribbon?.gauge("skim", "Skim", [
                 [SKIM[0], SKIM[1], "sweet"],
@@ -1406,7 +1453,7 @@ export class TrackRace extends SportEvent {
     private _skim(r: Runner): void {
         const g = this.game;
         if (r.stumble > 0 || r.next >= EVENTS_LAYOUT.hurdles.count) return;
-        const px = g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50;
+        const px = this.game.shoutX(r.c);
         if (r.skimErr <= 0.26) {
             r.speed *= 1.035;
             r.dist += 0.3; // the flat clearance gains real ground (about 0.04 s a barrier)
@@ -1448,7 +1495,7 @@ export class TrackRace extends SportEvent {
             g.buzz("crash", r.c, crash ? 1 : 0.6);
             g.audio.clank();
             g.commentary.say(g.commentary.pick(crash ? ["Down goes the hurdle!", "Oh, that's clattered the barrier.", "A heavy contact there."] : ["Just clipped that one.", "A touch on the barrier."]), 2);
-            g.hud.popup(`${this._tag(r)}${crash ? "OUCH!" : "CLIPPED!"}`, g.party ? (r.c.playerIndex === 2 ? 70 : 30) : 50, 55, TONE.bad);
+            g.hud.popup(`${this._tag(r)}${crash ? "OUCH!" : "CLIPPED!"}`, this.game.shoutX(r.c), 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
             g.impact(crash ? "medium" : "light");
         }
@@ -1483,16 +1530,16 @@ export class TrackRace extends SportEvent {
             const humansLeft = this._humans.some((h) => !h.finished && !h.dq);
             if (!humansLeft) {
                 g.hud.hidePrompt();
-                g.hud.custom("prompt1", null);
-                g.hud.custom("prompt2", null);
                 g.hud.hideMeter();
-                g.hud.custom("stride1", null);
-                g.hud.custom("stride2", null);
+                for (const h of this._humans) g.hud.custom(`stride${h.c.playerIndex ?? 1}`, null);
                 g.hud.touch(null);
             }
             g.hud.hideRacePos();
-            g.hud.place(place, r.time.toFixed(2), { who: g.party ? `Player ${r.c.playerIndex}` : undefined });
-            if (!g.party) g.hud.clock(r.time.toFixed(2), "FINAL");
+            if (g.party) g.hud.home(r.c.playerIndex ?? 1, place, r.time.toFixed(2));
+            else {
+                g.hud.place(place, r.time.toFixed(2));
+                g.hud.clock(r.time.toFixed(2), "FINAL");
+            }
             if (place === 1) {
                 g.audio.fanfare("short");
                 g.impact("heavy", { flash: true, stop: false });

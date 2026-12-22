@@ -20,6 +20,11 @@ export function pageTitle(title: string, sub?: string): HTMLElement {
     return h("div", { class: "page-title" }, h("img", { src: sun, alt: "" }), h("h1", {}, title), sub ? h("div", { class: "sub" }, sub) : null);
 }
 
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen"];
+/** A small number in words. */
+export const number = (n: number): string => NUMBERS[n] ?? String(n);
+export const capital = (s: string): string => s[0].toUpperCase() + s.slice(1);
+
 export function chip(label: string, selected: boolean, onclick: () => void): HTMLButtonElement {
     return h("button", { class: `chip${selected ? " selected" : ""}`, "aria-pressed": String(selected), "data-nav": true, onclick }, h("span", {}, label));
 }

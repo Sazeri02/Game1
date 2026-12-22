@@ -561,7 +561,7 @@ export abstract class FieldEvent extends SportEvent {
         const bust = (ctl.bot && BOT_RETAKE) || !isFinite(v) || (isFinite(mine) ? v < mine * 0.9 : isFinite(lead) && v < lead * 0.8);
         if (!bust) return false;
         const cm = g.commentary;
-        const party = g.party ? (me.playerIndex ?? 1) : 0;
+        const party = g.party ? (me.playerIndex ?? 1) : undefined;
         // the marshal's call first: the flag up, and why, before anything is offered
         const view = g.stadium.marshals.shot(this.info.id);
         const back = view ? g.cam.save() : null;
@@ -575,7 +575,7 @@ export abstract class FieldEvent extends SportEvent {
         g.hud.hidePrompt();
         let take = false;
         let keep = false;
-        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), party ? { player: party as 1 | 2 } : {});
+        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), { player: party });
         g.hud.custom("retake", card.el);
         g.hud.touch(["a"], "RETAKE");
         const t0 = this.time;

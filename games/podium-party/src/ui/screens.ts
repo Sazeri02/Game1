@@ -5,7 +5,7 @@ import { NOTES, TOTAL_STARS, UNLOCKS, type Unlock } from "../game/notes";
 import type { Game } from "../game/game";
 import { Championship } from "../game/championship";
 import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
-import { EVENT_INFOS, EVENT_ORDER, formatValue, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
+import { EVENT_INFOS, EVENT_ORDER, formatValue, isBetter, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
 import { pickLine, RIVALS } from "../game/rivals";
 import { rivalTour, tourPoint } from "../game/tour";
 import type { MoodName } from "../world/mood";
@@ -15,10 +15,13 @@ import { ICONS, icon, pictogram } from "./icons";
 import { coast, poster } from "./posters";
 import { portrait } from "./portrait";
 import { nameEntry } from "./naming";
-import { backBar, bar, chip, ordinal, pageTitle, slider } from "./parts";
+import { backBar, bar, capital, chip, number, ordinal, pageTitle, slider } from "./parts";
 import { controlsCard, settings as settingsPage } from "./settings";
 import { saveNotice } from "./trouble";
 import { h, lampDigits } from "./ui";
+import { seatMark } from "./seat";
+import { seatTag } from "./tone";
+import { SEATS, type Seat } from "../core/input";
 import { caps, phrase, worded } from "./glyphs";
 import { joinScreen } from "./join";
 import { records as recordsPage } from "./records";
@@ -88,7 +91,7 @@ function programmeStrip(): HTMLElement {
     return h(
         "div",
         { class: "programme-strip" },
-        h("span", { class: "players" }, icon(ICONS.players), "1–2 Players"),
+        h("span", { class: "players" }, icon(ICONS.players), "1–4 Players"),
         h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) =>
             h("span", { style: { color: EVENT_INFOS[id].color } }, pictogram(id))
         )),
@@ -149,7 +152,7 @@ export function mainMenu(game: Game): void {
     };
     const first = saved
         ? mode(`Resume the Games · ${saved.results.length}/${saved.events.length}`, "Continue your championship", "podium", () => resumeChampionship(game))
-        : mode("Summer Games", "Nine-event championship", "podium", () => championshipStart(game));
+        : mode("Summer Games", `${capital(number(EVENT_ORDER.length))}-event championship`, "podium", () => championshipStart(game));
     const el = h(
         "div",
         { class: "main-menu" },
@@ -162,7 +165,7 @@ export function mainMenu(game: Game): void {
                 { class: "menu" },
                 first,
                 saved ? mode("New Summer Games", "Start a new championship", "podium", () => championshipStart(game)) : null,
-                mode("Quick play", "Pick an event · 1–2 players", "stopwatch", () => eventSelect(game)),
+                mode("Quick play", "Pick an event · 1–4 players", "stopwatch", () => eventSelect(game)),
                 mode("Sunset Circuit", "Daily score attack · Solo", "dusk", () => sunsetCircuit(game)),
                 mode("Rival tour", "Best of three · Solo", "flag", () => rivalTour(game)),
                 bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
@@ -190,10 +193,10 @@ export function mainMenu(game: Game): void {
 // ======================================================================================
 // Athlete editor
 // ======================================================================================
-export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1): void {
+export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1): void {
     game.setAttractMode("editor", which);
     const save = game.save;
-    const prof = which === 2 ? save.data.profile2 : save.data.profile;
+    const prof = save.profile(which);
     const app = prof.appearance;
     const rebuild = () => {
         save.write();
@@ -309,14 +312,18 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
         if (onDone) onDone();
         else mainMenu(game);
     };
-    const tabs = h("div", { class: "tabs" }, ...([1, 2] as const).map((n) => chip(n === 1 ? "Player 1" : "Player 2 (party)", n === which, () => n !== which && athleteEditor(game, onDone, n))));
+    const tabs = h("div", { class: "tabs" }, ...SEATS.map((n) => {
+        const tab = chip(n === 1 ? "You" : `${seatTag(n)} ${shortName(save.profile(n).name)}`, n === which, () => n !== which && athleteEditor(game, onDone, n));
+        tab.setAttribute("aria-label", n === 1 ? "Your athlete" : `Player ${n}'s athlete`);
+        return tab;
+    }));
     const el = h(
         "div",
         { class: "editor" },
         h(
             "div",
             { class: "panel" },
-            h("div", { class: "editor-head", "data-sticky": true }, h("h1", {}, "My athlete"), tabs),
+            h("div", { class: "editor-head", "data-sticky": true }, h("h1", {}, which === 1 ? "My athlete" : `Player ${which}`), tabs),
             h("h3", {}, "Name"),
             nameField,
             h("h3", {}, "Nation", nationLabel),
@@ -348,9 +355,9 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
 function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTMLElement | null; done?: boolean; meta?: HTMLElement | string; no?: number; sky?: HTMLElement | null } = {}): HTMLElement {
     const info = EVENT_INFOS[id];
     const pb = game.save.pbs(1)[id];
-    const pb2 = game.save.pbs(2)[id];
-    const both = game.party && (pb !== undefined || pb2 !== undefined);
-    const meta = opts.meta ?? (both ? h("span", {}, "P1 ", h("b", {}, pb !== undefined ? formatValue(info, pb) : "–"), " · P2 ", h("b", {}, pb2 !== undefined ? formatValue(info, pb2) : "–")) : pb !== undefined ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
+    // a party sees whose mark is the one to beat
+    const bests = game.party ? SEATS.slice(0, game.players).map((s) => ({ s, v: game.save.pbs(s)[id] })).filter((b): b is { s: Seat; v: number } => b.v !== undefined).sort((a, b) => (isBetter(info, a.v, b.v) ? -1 : 1)) : [];
+    const meta = opts.meta ?? (bests.length ? h("span", {}, "Best here ", seatMark(bests[0].s), " ", h("b", {}, formatValue(info, bests[0].v))) : pb !== undefined && !game.party ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
     const got = NOTES[id].filter((n) => game.save.hasNote(id, n.id)).length;
     const stars = h("div", { class: "stars", "aria-label": `${got} of 3 coach's notes` }, ...[0, 1, 2].map((i) => icon(ICONS.star, `ico star${i < got ? " got" : ""}`)));
     return h(
@@ -388,20 +395,16 @@ function playersGroup(game: Game, onChange: () => void): HTMLElement {
     const render = () => {
         row.innerHTML = "";
         row.append(h("span", { class: "label" }, "Players"));
-        for (const n of [1, 2]) {
-            row.append(
-                chip(n === 1 ? "Solo" : "Two-player party", (game.party ? 2 : 1) === n, () => {
-                    const set = (party: boolean) => {
-                        game.party = party;
-                        render();
-                        onChange();
-                        game.ui.setFocus(row.querySelector(".selected"), false);
-                    };
-                    if (n === 1) return set(false);
-                    joinScreen(game, { done: () => set(true), cancel: () => set(game.party) });
-                })
-            );
-        }
+        const set = (players: number) => {
+            game.players = players;
+            render();
+            onChange();
+            game.ui.setFocus(row.querySelector(".selected"), false);
+        };
+        row.append(
+            chip("Solo", !game.party, () => set(1)),
+            chip(game.party ? `Party of ${["two", "three", "four"][game.players - 2]}` : "Party", game.party, () => joinScreen(game, { done: set, cancel: () => set(game.players) }))
+        );
     };
     render();
     return row;
@@ -430,8 +433,11 @@ export function difficultyGroup(game: Game): HTMLElement {
 export function eventSelect(game: Game): void {
     game.championship = null;
     game.setAttractMode("events");
-    const hint = h("div", { class: "note" }, "P1 ", caps(["left", "right", "action"], 1), "  P2 ", caps(["left", "right", "action"], 2), "  Race together, or take turns in the field events.");
-    const syncHint = () => (hint.style.display = game.party ? "block" : "none");
+    const hint = h("div", { class: "note who-plays" });
+    const syncHint = () => {
+        hint.style.display = game.party ? "" : "none";
+        hint.replaceChildren(...SEATS.slice(0, game.players).map((s) => h("span", {}, seatMark(s), caps(["left", "right", "action"], s))), h("span", {}, "Race side by side, or take turns in the field."));
+    };
     const tickets = h("div", { class: "tickets" });
     const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
     for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
@@ -478,8 +484,8 @@ export function eventSelect(game: Game): void {
 }
 
 async function playQuick(game: Game, id: EventId, field?: Competitor[], sky?: { time: MoodName; rain: boolean }): Promise<void> {
-    const f = field ?? (game.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)]);
-    game.pruneAthletes(new Set([...f.map((c) => c.id), "player", "player2", "demo-1", "demo-2"]));
+    const f = field ?? game.makeField();
+    game.pruneAthletes(new Set([...f.map((c) => c.id), ...game.humans().map((c) => c.id), "demo-1", "demo-2"]));
     const outcome = await game.runEvent(id, f, { time: sky?.time, rain: sky?.rain, again: () => void playQuick(game, id, f, sky) });
     if (!outcome) return;
     tallyMedals(game, outcome);
@@ -533,7 +539,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             { class: r.competitor.isPlayer ? "player" : "", style: { animationDelay: `${0.15 + i * 0.05}s` } },
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
             h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
-            h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? h("span", { class: "stamp you" }, game.party ? `P${r.competitor.playerIndex}` : "You") : null),
+            h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? (game.party ? seatMark(r.competitor.playerIndex!) : h("span", { class: "stamp you" }, "You")) : null),
             h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: "This was on when the mark was set" }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
             h("td", { class: "mk" }, lampDigits(r.display))
         );
@@ -541,9 +547,9 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     const me = o.playerRow;
     let headline = !me ? "Results" : !isFinite(me.value) ? "No mark" : me.rank === 1 ? "Gold" : me.rank === 2 ? "Silver" : me.rank === 3 ? "Bronze" : `${ordinal(me.rank)} place`;
     const humans = o.rows.filter((r) => r.competitor.isPlayer);
-    if (game.party && humans.length === 2) {
+    if (game.party && humans.length > 1) {
         const [a, b] = humans; // rows are sorted best-first
-        headline = isFinite(a.value) && a.value !== b.value ? `${shortName(a.competitor.name)} takes the duel` : "Dead heat";
+        headline = !isFinite(a.value) ? "Nobody at all" : a.value === b.value ? "Dead heat" : `${shortName(a.competitor.name)} ${humans.length === 2 ? "takes the duel" : "beats the sofa"}`;
     }
     const medalColor = me && isFinite(me.value) && me.rank <= 3 && !game.party ? ["var(--gold)", "var(--silver)", "var(--bronze)"][me.rank - 1] : "var(--paper)";
     // coach's notes: what was earned today, what is still to do
@@ -635,8 +641,9 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
     );
 }
 
-/** Party results: the two players' running duel, in this event and over every event. */
+/** Party results: the evening's running score, and for two players their duel over all time. */
 function duelLine(game: Game, o: EventOutcome): HTMLElement | null {
+    if (game.players > 2) return null;
     const d = game.save.data.duel[o.eventId];
     const all = game.save.duelTotal;
     if (!d) return null;
@@ -671,9 +678,7 @@ export function championshipStart(game: Game): void {
             .filter((c) => c.rival)
             .map((c) => {
                 const rv = c.rival!;
-                const rec = game.save.rivals(1)[rv.id];
-                const rec2 = ch.party ? game.save.rivals(2)[rv.id] : undefined;
-                const recText = ch.party ? (rec || rec2 ? `P1 ${rec ? `${rec.w}–${rec.l}` : "–"} · P2 ${rec2 ? `${rec2.w}–${rec2.l}` : "–"}` : "") : rec ? `${rec.w}–${rec.l}` : "";
+                const recText = ch.humans.map((s) => [s, game.save.rivals(s)[rv.id]] as const).filter(([, r]) => r).map(([s, r]) => `${ch.party ? `P${s} ` : ""}${r.w}–${r.l}`).join(" · ");
                 return h(
                     "div",
                     { class: "rival" },
@@ -687,7 +692,7 @@ export function championshipStart(game: Game): void {
     const el = h(
         "div",
         { class: "programme championship" },
-        pageTitle("Summer Games", "Nine events, one medal table"),
+        pageTitle("Summer Games", `${capital(number(ch.events.length))} events, one medal table`),
         h(
             "div",
             { class: "panel" },
@@ -695,7 +700,7 @@ export function championshipStart(game: Game): void {
                 "p",
                 { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } },
                 ch.party
-                    ? "Face six rivals and each other across nine events. You each have a place on the medal table. Finish on top to win the Games."
+                    ? `Face ${["six", "five", "four"][ch.humans.length - 2]} rivals and each other across ${number(ch.events.length)} events. You each have a place on the medal table. Finish on top to win the Games.`
                     : `Represent ${game.save.nation.name} against seven rivals. The top three in each event earn medals. Finish on top of the table to win the Games.`
             ),
             field,
@@ -711,9 +716,10 @@ export function championshipStart(game: Game): void {
 function resumeChampionship(game: Game): void {
     const cp = game.save.data.games;
     if (!cp) return championshipStart(game);
-    // two people were playing this one: find out what each of them is holding today
-    if (cp.party && !game.input.joined) return joinScreen(game, { done: () => resumeChampionship(game), cancel: () => mainMenu(game) });
-    game.party = cp.party;
+    // more than one were playing this: find out what each of them is holding today
+    const players = cp.party ? Math.max(2, cp.field.filter((c) => c.isPlayer).length) : 1;
+    if (players > 1 && game.input.joined !== players) return joinScreen(game, { need: players, done: () => resumeChampionship(game), cancel: () => mainMenu(game) });
+    game.players = players;
     game.save.data.settings.difficulty = cp.difficulty;
     const ch = new Championship(game, cp);
     game.championship = ch;
@@ -739,6 +745,12 @@ function medalTableEl(ch: Championship): HTMLElement {
         )
     );
     return table;
+}
+
+/** A finished event on the schedule: how the friends came home, best first. */
+function partyLine(ch: Championship, id: EventId): HTMLElement {
+    const rows = ch.results.get(id)!.rows.filter((r) => r.competitor.isPlayer);
+    return h("span", { class: "party-line" }, ...rows.map((r) => h("span", {}, seatMark(r.competitor.playerIndex!), ` ${isFinite(r.value) ? ordinal(r.rank) : r.display}`)));
 }
 
 /** The hour and the weather an event is down for, along the foot of its ticket. */
@@ -777,8 +789,8 @@ export function championshipHub(game: Game): void {
     game.setAttractMode("events");
     const next = ch.next!;
     const cards = ch.events.map((id, i) => {
-        // in a two-player Games the better medal of the two shows on the ticket
-        const medals = (ch.party ? [1, 2] : [1]).map((p) => ch.playerMedal(id, p)).filter((m) => !!m);
+        // in a party's Games the best medal among them shows on the ticket
+        const medals = ch.humans.map((p) => ch.playerMedal(id, p)).filter((m) => !!m);
         const medal = medals.sort((a, b) => ["gold", "silver", "bronze"].indexOf(a!) - ["gold", "silver", "bronze"].indexOf(b!))[0];
         const badge = medal ? h("span", { class: `medal-badge medal-dot ${medal}`, title: medal }) : null;
         const res = ch.results.get(id);
@@ -786,7 +798,7 @@ export function championshipHub(game: Game): void {
             const r = ch.row(id, p);
             return r ? h("span", {}, `${who} `, h("b", {}, r.display), isFinite(r.value) ? `, ${ordinal(r.rank)}` : "") : null;
         };
-        const meta = res ? (ch.party ? h("span", {}, said(1, "P1"), " · ", said(2, "P2")) : (said(1, "You") ?? "Done")) : i === ch.index ? "Up next" : `Event ${i + 1}`;
+        const meta = res ? (ch.party ? partyLine(ch, id) : (said(1, "You") ?? "Done")) : i === ch.index ? "Up next" : `Event ${i + 1}`;
         const c = ticket(game, id, () => (i === ch.index ? void playChampionship(game) : game.audio.bad()), { badge, done: !!res, meta, no: i + 1, sky: res ? null : outlook(ch, i) });
         if (i === ch.index) c.classList.add("current");
         return c;
@@ -839,9 +851,8 @@ async function playChampionship(game: Game): Promise<void> {
     if (!ch || ch.finished) return;
     const id = ch.next!;
     // keep the players' looks in sync with the editor
-    ch.field[0] = game.playerCompetitor();
-    if (ch.party) ch.field[1] = game.player2Competitor();
-    game.party = ch.party;
+    for (const s of ch.humans) ch.field[s - 1] = game.human(s);
+    game.players = ch.humans.length;
     const outcome = await game.runEvent(id, ch.field, { again: () => void playChampionship(game) });
     if (!outcome) return;
     ch.record(outcome);
@@ -883,8 +894,8 @@ export function championshipFinal(game: Game): void {
         "div",
         { class: "programme final" },
         pageTitle(
-            ch.party ? (myRank === 1 ? `Player ${top.player} wins the Games` : `Player ${top.player} wins the head to head`) : myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`,
-            ch.party ? `Final medal table · the better human finished ${ordinal(myRank)}` : "Final medal table"
+            ch.party ? (myRank === 1 ? `Player ${top.player} wins the Games` : `Player ${top.player} leads the sofa home`) : myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`,
+            ch.party ? `Final medal table · the best of you finished ${ordinal(myRank)}` : "Final medal table"
         ),
         h("div", { class: "panel" }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, finish))
     );

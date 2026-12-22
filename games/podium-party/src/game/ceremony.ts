@@ -131,7 +131,7 @@ export class Ceremony {
             a.anim.params.amount = i === 0 ? 1 : 0.4;
             a.anim.params.side = i === 0 ? 1 : 0;
             a.setExpression(i === 0 ? "joy" : "happy");
-            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, ${MEDALS[i]} medal`, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
+            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), c.name, `${c.nation.name}, ${MEDALS[i]} medal`, g.party ? c.playerIndex : undefined, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
             g.audio.applause(1.5, 0.8);
             // Ease into a portrait, alternating sides with each athlete. Hold
             // enough room below the chin for the medal and its falling glints.

@@ -1,6 +1,5 @@
 import { chance } from "../core/chance";
 import { short } from "../ui/glyphs";
-import type { Seat } from "../core/input";
 import { Vector3, type Mesh } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import { GeoBuilder, hex } from "../world/geo";
@@ -9,10 +8,11 @@ import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
-import { SportEvent, clamp, difficultyFactor, noise, pureRacing } from "./base";
+import { SportEvent, clamp, difficultyFactor, noise, pureRacing, type Tagged } from "./base";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
 import { TONE, seatTag } from "../ui/tone";
+import { number } from "../ui/parts";
 import { trait } from "../game/rivals";
 import { crossing, strokeGrade, STROKE_EARLY, STROKE_LATE, STROKE_PERIOD as IDEAL } from "./timing";
 
@@ -89,6 +89,9 @@ interface Swimmer {
     surgeCalled: boolean;
 }
 
+/** Each seat's stroke metronome has a note of its own. */
+const TOCK = [1, 1, 0.84, 1.19, 0.7];
+
 export class Swimming extends SportEvent {
     private _halfCalled = false;
     private readonly _swimmers: Swimmer[] = [];
@@ -112,6 +115,10 @@ export class Swimming extends SportEvent {
         super(game, info, field);
     }
 
+    public override get together(): boolean {
+        return true;
+    }
+
     private get pool(): Pool {
         return this.game.pool!;
     }
@@ -128,10 +135,10 @@ export class Swimming extends SportEvent {
         return this.game.party && s.c.playerIndex ? `${seatTag(s.c.playerIndex)} ` : "";
     }
 
-    /** HUD slot for a human: centred in solo play, left/right halves in party mode. */
+    /** HUD slot for a human: centred in solo play, their own column in a party. */
     private _slot(s: Swimmer): { key: string; x: number } {
         if (!this.game.party) return { key: "", x: 50 };
-        return s.c.playerIndex === 2 ? { key: "2", x: 75 } : { key: "1", x: 25 };
+        return { key: String(s.c.playerIndex ?? 1), x: this.game.columnX(s.c) };
     }
 
     protected setup(): void {
@@ -147,7 +154,9 @@ export class Swimming extends SportEvent {
             { z0: poolLaneZ(1) - POOL.laneWidth / 2, z1: poolLaneZ(POOL.lanes) + POOL.laneWidth / 2, y: POOL.waterY + 0.06, tagScale: 0.9 },
             { startX: POOL.startX, length: POOL.length, tau: 0.9, react: 0.2, fold: POOL.length / 2 }
         );
-        const lanes = [4, 5, 3, 6, 2, 7, 1, 8];
+        // side by side in seat order in the middle of the pool, the rest of the field around them
+        const seats = [[4], [4, 5], [3, 4, 5], [3, 4, 5, 6]][this.game.players - 1];
+        const lanes = [...seats, ...[4, 5, 3, 6, 2, 7, 1, 8].filter((l) => !seats.includes(l))];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(this.game);
         order.forEach((c, i) => {
@@ -284,9 +293,10 @@ export class Swimming extends SportEvent {
             sw.a.groundY = 0;
             if (sw.c.isPlayer) this.game.audio.submerge(false, sw.c.playerIndex);
         }
-        for (const k of ["", "1", "2"]) {
-            this.game.hud.hideOxygen(k);
-            this.game.hud.hideRing(k);
+        for (const h of this._humans) {
+            const { key } = this._slot(h);
+            this.game.hud.hideOxygen(key);
+            this.game.hud.hideRing(key);
         }
     }
 
@@ -302,7 +312,7 @@ export class Swimming extends SportEvent {
             s.a.lookAt(g.cam.position.clone());
         }
         const me = this._me;
-        if (me) g.hud.lowerThird(String(me.lane), flagDataUrl(me.c.nation, 66, 44), me.c.name, `${me.c.nation.name} (you)`);
+        if (me && !g.party) g.hud.lowerThird(String(me.lane), flagDataUrl(me.c.nation, 66, 44), me.c.name, `${me.c.nation.name} (you)`);
         g.cam.shot({ position: new Vector3(POOL.startX + 3, 2.4, 13), target: new Vector3(POOL.startX - 2, 1.1, 0), fov: 0.72 });
         await this.wait(2.2);
         g.hud.hideLowerThird();
@@ -339,7 +349,7 @@ export class Swimming extends SportEvent {
         const z = humans.length ? humans.reduce((a, h) => a + poolLaneZ(h.lane), 0) / humans.length : 0;
         g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
         g.hud.cue("Take your marks", 1, 0);
-        if (g.party) for (const h of humans) g.hud.seatPrompt((h.c.playerIndex ?? 1) as Seat, ["action"], "Dive on the horn");
+        if (g.party) for (const h of humans) g.hud.seatPrompt(h.c.playerIndex ?? 1, ["action"], "Dive on the horn");
         else g.hud.prompt(["action"], "Dive on the horn");
         g.hud.touch(["l", "r", "a"], "DIVE");
         this._state = "marks";
@@ -398,7 +408,7 @@ export class Swimming extends SportEvent {
      */
     private async _raceReplay(): Promise<void> {
         const g = this.game;
-        // a party replays the head-to-head: the camera stays with whichever player touched first
+        // a party replays the head-to-head: the camera stays with whoever touched first
         const done = this._swimmers.filter((s) => s.c.isPlayer && isFinite(s.time)).sort((a, b) => a.time - b.time);
         const mine = g.party ? done[0] : done.find((s) => this.isP1(s.c));
         if (!mine || !g.replay.hasTake || this._touchAt === null) {
@@ -413,12 +423,13 @@ export class Swimming extends SportEvent {
         const gasp = !other && this._gaspAt !== null && this._touchAt - this._gaspAt < 15;
         const close = margin < 0.1;
         const w = mine.c.playerIndex ?? 1;
-        // past MARGIN_CAP the other player had stopped swimming: no silly numbers from the booth
+        const l = other?.c.playerIndex;
+        // past MARGIN_CAP the next player had stopped swimming: no silly numbers from the booth
         const gap = other ? cm.margin(other.time - mine.time, MARGIN_CAP) : null;
         const lines = other
             ? gap
-                ? [`Player ${w} touches ${gap} clear of Player ${3 - w}.`, `Lane against lane. Here's where Player ${w} pulled away.`, `Two lengths, two players, and Player ${w} owns the wall.`]
-                : [`Player ${w} touches with half the pool to spare. Player ${3 - w} is still out there.`, `Player ${w} owns the wall. Player ${3 - w} owns a very relaxed paddle.`, `Not so much a race as a demonstration. Player ${w}, everybody.`]
+                ? [`Player ${w} touches ${gap} clear of Player ${l}.`, `Lane against lane. Here's where Player ${w} pulled away.`, `Two lengths, ${number(g.players)} players, and Player ${w} owns the wall.`]
+                : [`Player ${w} touches with half the pool to spare. Player ${l} is still out there.`, `Player ${w} owns the wall. Player ${l} owns a very relaxed paddle.`, `Not so much a race as a demonstration. Player ${w}, everybody.`]
             : gasp
             ? ["Out of air, and the pool knows it. Watch the shoulders go.", "That is the moment the lungs filed a complaint.", "Never breathe late. Here is why."]
             : place === 0
@@ -446,25 +457,48 @@ export class Swimming extends SportEvent {
         });
     }
 
+    private readonly _tags: Tagged[] = this.game.humans().map(() => ({ seat: 0, at: new Vector3() }));
+
+    /** Eight caps in the water look alike: yours has a marker over it, solo as well. */
+    public override tagged(): readonly Tagged[] {
+        if (this._state !== "race" && this._state !== "marks") return [];
+        const out = this._humans.filter((s) => !this._drill || s === this._drill);
+        return out.map((s, i) => {
+            const tag = this._tags[i];
+            tag.seat = this.game.party ? (s.c.playerIndex ?? 1) : 0;
+            const p = s.a.position;
+            const out = s.phase === "block" ? 0.4 : 1;
+            tag.at.set(p.x, s.phase === "block" || s.phase === "done" ? Math.max(p.y, 0) + s.a.dims.height * out + 0.3 : POOL.waterY + 0.45, p.z);
+            return tag;
+        });
+    }
+
     private _shot(): { position: Vector3; target: Vector3; fov: number } {
-        const live = this._drill ? [this._drill] : this._humans.filter((h) => h.phase !== "done");
+        const out = this._drill ? [this._drill] : this._humans.filter((h) => h.phase !== "done");
+        // whoever is left behind by more than half a length waits for the others to be home
+        const first = Math.max(...out.map((h) => h.x));
+        const live = out.filter((h) => first - h.x < POOL.length / 4);
         const lead = this._swimmers.reduce((a, b) => (b.x > a.x ? b : a));
         const f = live.length ? live.reduce((a, b) => (b.x > a.x ? b : a)) : lead;
-        const z = live.length ? live.reduce((a, h) => a + poolLaneZ(h.lane), 0) / live.length : poolLaneZ(f.lane);
+        const middle = (v: number[]) => (Math.min(...v) + Math.max(...v)) * 0.5;
+        const lanes = live.map((h) => poolLaneZ(h.lane));
+        const z = live.length ? middle(lanes) : poolLaneZ(f.lane);
         const pair = live.length > 1;
+        // four abreast take up more of the picture than two
+        const wide = pair ? Math.max(0, Math.max(...lanes) - Math.min(...lanes) - POOL.laneWidth) : 0;
         if (f.phase === "block" || f.phase === "dive") {
-            return { position: new Vector3(f.x + 3, 1.66 + (pair ? 1.15 : 0), z + 5), target: new Vector3(f.x + 1.32, 0.58, z), fov: 0.75 };
+            return { position: new Vector3(f.x + 3, 1.66 + (pair ? 1.15 : 0) + wide * 0.3, z + 5 + wide * 0.8), target: new Vector3(f.x + 1.32, 0.58, z), fov: 0.75 };
         }
         // Party races can have one swimmer on each side of the turn. Frame
         // their water positions, which can be much closer than the race gap.
         if (pair) {
-            const first = worldX(live[0].x);
-            const second = worldX(live[1].x);
-            const mid = (first + second) * 0.5;
-            const spread = Math.max(0, Math.abs(first - second) - 4);
+            const along = live.map((h) => worldX(h.x));
+            const mid = middle(along);
+            const spread = Math.max(0, Math.max(...along) - Math.min(...along) - 4) + wide * 0.9;
             return {
                 position: new Vector3(mid + 1.55, 4.48 + 0.34 * spread, z + 7.55 + 0.675 * spread),
-                target: new Vector3(mid, -0.12, z),
+                // (a crowded pool sits higher in the picture, clear of the rings)
+                target: new Vector3(mid, -0.12, z + wide * 0.32),
                 fov: 0.792 + 0.08 * clamp(spread / 8, 0, 1),
             };
         }
@@ -578,7 +612,8 @@ export class Swimming extends SportEvent {
                     if (isP) {
                         g.hud.popup(`${this._tag(s)}Reaction ${raceT.toFixed(2)}`, this._slot(s).x, 62, raceT < 0.25 ? TONE.great : TONE.good);
                         g.audio.whoosh(1, 0.3);
-                        g.hud.hidePrompt();
+                        if (g.party) g.hud.hideSeatPrompt(s.c.playerIndex ?? 1);
+                        else g.hud.hidePrompt();
                     }
                 } else if (isP && raceT > 4) {
                     // fell asleep on the block: push off automatically
@@ -606,7 +641,7 @@ export class Swimming extends SportEvent {
                         g.buzz("splash", s.c);
                         g.audio.splash(0.6);
                         g.audio.submerge(true, s.c.playerIndex);
-                        if (g.party) g.hud.seatPrompt((s.c.playerIndex ?? 1) as Seat, ["left", "right"], "Stroke with the ring, {action} to breathe");
+                        if (g.party) g.hud.seatPrompt(s.c.playerIndex ?? 1, ["left", "right"], "Stroke with the ring, {action} to breathe");
                         else g.hud.prompt(["left", "right"], "Stroke in time with the ring, {action} to breathe");
                         g.hud.touch(["l", "r", "a"], "BREATHE");
                     }
@@ -729,7 +764,7 @@ export class Swimming extends SportEvent {
                     const holding = ctl.bot ? s.v > s.vCruise + 0.04 : ctl.held;
                     const p = (v: number) => clamp((s.vPush - v) / Math.max(0.2, s.vPush - s.vCruise + 0.3), 0, 1);
                     const slot = this._slot(s);
-                    g.hud.ring(p(s.v), p(s.vCruise + 0.15), p(s.vCruise - 0.05), `${this._tag(s)}GLIDE`, false, slot.key, slot.x);
+                    g.hud.ring(p(s.v), p(s.vCruise + 0.15), p(s.vCruise - 0.05), "GLIDE", false, slot.key, slot.x);
                     if (!holding || s.v < 1.3 || s.x > TURN_X + 12) this._breakout(s);
                 } else if (s.v <= s.vTarget + 0.05 + (1 - s.c.skill) * 0.25 || s.x > TURN_X + 12) this._breakout(s);
                 break;
@@ -892,7 +927,7 @@ export class Swimming extends SportEvent {
         }
         // the stroke ring's metronome: a dry tock on the instant the next stroke is due, scheduled
         // on the audio clock so it is never a frame late
-        if (!ctl.bot) g.beat(`stroke:${s.c.id}:${s.lastStroke.toFixed(4)}`, s.lastStroke + IDEAL - this.time, (at) => g.audio.tock(s.c.playerIndex === 2 ? 0.84 : 1, 0.07, at));
+        if (!ctl.bot) g.beat(`stroke:${s.c.id}:${s.lastStroke.toFixed(4)}`, s.lastStroke + IDEAL - this.time, (at) => g.audio.tock(TOCK[s.c.playerIndex ?? 1], g.players > 2 ? 0.045 : 0.07, at));
         // the final stretch: no breathing from the 10 m mark and the stroke surges while the air lasts
         if (holdZone && !s.surgeCalled) {
             s.surgeCalled = true;
@@ -974,7 +1009,8 @@ export class Swimming extends SportEvent {
             const dir = s.turned ? -1 : 1;
             const hand = poolLaneZ(s.lane) + (s.lastSide === "left" ? -0.24 : 0.24) * dir;
             g.fx.burst("splash", new Vector3(worldX(s.x) + dir * 0.6, 0.05, hand), q >= 1 ? 7 : 13, 0.15, 0.6);
-            if (q >= 1 && s.streak % 4 === 0) g.hud.popup(`${tag}${s.streak} IN TIME`, slot.x, 58, TONE.great);
+            // (a crowded pool has enough being shouted: the ring says it for them)
+            if (q >= 1 && s.streak % (g.players > 2 ? 12 : 4) === 0) g.hud.popup(`${tag}${s.streak} IN TIME`, slot.x, 58, TONE.great);
             else if (!outOfAir && q < 1) {
                 const cue = sameSide ? "ALTERNATE" : ratio < 1 ? "EARLY" : "LATE";
                 g.hud.popup(`${tag}${cue}`, slot.x, 58, TONE.warn);
@@ -990,7 +1026,7 @@ export class Swimming extends SportEvent {
         if (turnZone) {
             // the flip ring: fills as the wall comes up, lit where the flip lands feet-first on it
             const p = (d: number) => clamp(1 - (d - 0.2) / (FLIP_RING - 0.2), 0, 1);
-            g.hud.ring(p(dw), p(FLIP_AT + 0.4), p(FLIP_AT - 0.4), `${tag}FLIP`, true, slot.key, slot.x);
+            g.hud.ring(p(dw), p(FLIP_AT + 0.4), p(FLIP_AT - 0.4), "FLIP", true, slot.key, slot.x);
             if (!g.party) g.hud.prompt(["action"], "FLIP! Tumble as the ring lights · feet onto the wall");
             g.hud.touch(["l", "r", "a"], "FLIP");
             return;
@@ -999,7 +1035,7 @@ export class Swimming extends SportEvent {
         const start = 1 - STROKE_EARLY * w;
         const end = 1 + STROKE_LATE * w;
         const next = short(s.lastSide === "left" ? "right" : "left", g.controls(s.c).channel);
-        const label = `${tag}${next} ${s.surge ? "SURGE" : (s.v * 3.6).toFixed(1)}`;
+        const label = `${next} ${s.surge ? "SURGE" : (s.v * 3.6).toFixed(1)}`;
         g.hud.ring(clamp(ratio, 0, 1.4) / 1.4, start / 1.4, end / 1.4, label, ratio >= start && ratio <= end, slot.key, slot.x);
     }
 
@@ -1037,9 +1073,12 @@ export class Swimming extends SportEvent {
                 g.hud.touch(null);
             }
             g.hud.hideRacePos();
-            g.hud.place(place, s.time.toFixed(2), { who: g.party ? `Player ${s.c.playerIndex}` : undefined });
             if (place === 1) g.impact("heavy", { flash: true, stop: false });
-            if (!g.party) g.hud.clock(s.time.toFixed(2), "FINAL");
+            if (g.party) g.hud.home(s.c.playerIndex ?? 1, place, s.time.toFixed(2));
+            else {
+                g.hud.place(place, s.time.toFixed(2));
+                g.hud.clock(s.time.toFixed(2), "FINAL");
+            }
         }
         if (!this._slowDone && place === 1) {
             this._slowDone = true;

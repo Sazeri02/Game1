@@ -1,5 +1,5 @@
 import { StrideRunner, STAND, WINDOW, type PlantGrade } from "../events/stride";
-import type { Channel } from "../core/input";
+import type { Channel, Seat } from "../core/input";
 import { h } from "./dom";
 import { short } from "./glyphs";
 
@@ -31,7 +31,7 @@ export class StrideRibbon {
     private readonly _gauges = new Map<string, { row: HTMLElement; fill: HTMLElement; cur: HTMLElement }>();
     private _pips: HTMLElement | null = null;
 
-    constructor(opts: { leanGauge: boolean; seat?: 1 | 2 | null }) {
+    constructor(opts: { leanGauge: boolean; seat?: Seat | null }) {
         this._ch = opts.seat ?? 0;
         const sweet = h("i", { class: "band sweet" });
         const danger = h("i", { class: "band danger" });
