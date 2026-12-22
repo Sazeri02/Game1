@@ -42,7 +42,7 @@ if (!existsSync(join(web, "index.html"))) throw new Error(`${web} has not been b
 // ---- what goes in the package, and nothing else
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
-for (const f of ["main.mjs", "bridge.cjs", "files.mjs", "log.mjs", "page.mjs", "window.mjs", "steam", "steam.config.json"]) cpSync(join(here, f), join(stage, f), { recursive: true });
+for (const f of ["main.mjs", "bridge.cjs", "files.mjs", "log.mjs", "page.mjs", "window.mjs", "films.mjs", "steam", "steam.config.json"]) cpSync(join(here, f), join(stage, f), { recursive: true });
 if (channel === "release") rmSync(join(stage, "steam/mock.mjs"));
 cpSync(web, join(stage, "game"), { recursive: true });
 cpSync(join(here, "art/icon.png"), join(stage, "icon.png"));

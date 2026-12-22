@@ -87,6 +87,8 @@ export interface Clip {
     req: ReplayRequest;
     /** Stand-ins for the event's props (the event disposes the originals). */
     clones: TransformNode[];
+    /** The originals, while they last. */
+    props: readonly TransformNode[];
 }
 
 const FLOATS = 11;
@@ -122,6 +124,10 @@ export class Replay {
     private _take: Take | null = null;
     private _req: ReplayRequest | null = null;
     private _overlay: ReplayOverlay | null = null;
+    /** What is printed over the replay that is playing. */
+    public get graphics(): ReplayOverlay | null {
+        return this._overlay;
+    }
     private _camState: CameraState | null = null;
     private _done: (() => void) | null = null;
     private _tp = 0;
@@ -211,10 +217,20 @@ export class Replay {
         // (played back in between, so it need not keep every tick)
         const last = take.times.length ? take.times[take.times.length - 1] : -1;
         if (take.t - last < GRAIN) return;
-        const n = take.nodes.length;
+        take.frames.push(this._look(take.nodes));
+        take.times.push(take.t);
+        if (take.frames.length > MAX_FRAMES) {
+            take.frames.shift();
+            take.times.shift();
+        }
+    }
+
+    /** Where everything is. */
+    private _look(nodes: readonly TransformNode[]): Float32Array {
+        const n = nodes.length;
         const f = new Float32Array(n * FLOATS);
         for (let i = 0; i < n; i++) {
-            const node = take.nodes[i];
+            const node = nodes[i];
             const o = i * FLOATS;
             const p = node.position;
             const s = node.scaling;
@@ -237,12 +253,7 @@ export class Replay {
             f[o + 9] = s.z;
             f[o + 10] = node.isEnabled(false) ? 1 : 0;
         }
-        take.frames.push(f);
-        take.times.push(take.t);
-        if (take.frames.length > MAX_FRAMES) {
-            take.frames.shift();
-            take.times.shift();
-        }
+        return f;
     }
 
     // ------------------------------------------------------------------ playback
@@ -260,7 +271,7 @@ export class Replay {
         let to = req.to ?? end - (req.tail ?? 0);
         from = Math.max(start, Math.min(from, end - 0.5));
         to = Math.max(from + 0.5, Math.min(to, end));
-        if (req.reel && g.onProgramme && !take.isClip && g.reel.wants(req.reel.event, req.reel.score)) g.reel.add(this._clip(take, req, from, to));
+        if (req.reel && !take.isClip && g.reel.wants(req.reel.event, req.reel.score)) g.reel.add(this._clip(take, req, from, to));
         this._req = req;
         this._from = from;
         this._to = to;
@@ -328,7 +339,7 @@ export class Replay {
             marks: take.marks.filter((m) => m.t >= from - 0.5 && m.t <= to + 0.3),
             isClip: true,
         };
-        return { time: this._game.mood.current, rain: this._game.wet, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones };
+        return { time: this._game.mood.current, rain: this._game.wet, event: req.reel!.event, score: req.reel!.score, take: clip, req: { ...req, from, to, reel: undefined }, clones, props: take.loose };
     }
 
     /** Plays a kept clip as part of the highlight reel. */
@@ -338,13 +349,38 @@ export class Replay {
         return this.play({ ...clip.req, bug, sub: sub ?? clip.req.sub });
     }
 
+    /**
+     * Plays a kept clip where it happened, with the event still standing round it, and leaves
+     * everything as it was. (The reel, which has the venue to itself, uses `playClip`.)
+     */
+    public async again(clip: Clip): Promise<void> {
+        const { take, clones, props } = clip;
+        if (this.playing) return;
+        const before = this._look(take.nodes);
+        const kits = take.athletes.map((e) => [e.athlete, e.athlete.captureKit(), e.athlete.root.isEnabled(false)] as const);
+        const shown = props.filter((p) => !p.isDisposed() && p.isEnabled(false));
+        for (const p of shown) p.setEnabled(false);
+        for (const e of take.athletes) {
+            e.restoreKit();
+            e.athlete.setVisible(true);
+        }
+        await this.playClip(clip, "Replay");
+        this._pose(take, before, before, 0);
+        for (const c of clones) c.setEnabled(false);
+        for (const p of shown) p.setEnabled(true);
+        for (const [a, kit, on] of kits) {
+            kit();
+            a.setVisible(on);
+        }
+    }
+
     /** Ends the current replay at once (the highlight reel's own skip). */
     public endNow(): void {
         if (this.playing && this._ending < 0) this._beginEnding();
     }
 
     private _skip(): void {
-        if (this.playing && this._ending < 0 && this._age > 0.5) this._beginEnding();
+        if (this.playing && this._ending < 0 && this._age > 0.5 && !this._game.film.rolling) this._beginEnding();
     }
 
     private _beginEnding(): void {
@@ -363,7 +399,8 @@ export class Replay {
             if (this._ending > 0.4) this._finish(true);
             return;
         }
-        if (this._age > 0.5 && g.input.anyAction) {
+        // (nobody means to cut a film short by drumming their fingers: Esc stops it)
+        if (this._age > 0.5 && g.input.anyAction && !g.film.rolling) {
             this._beginEnding();
             return;
         }

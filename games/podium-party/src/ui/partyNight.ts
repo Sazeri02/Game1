@@ -6,6 +6,7 @@ import { flagDataUrl, shortName } from "../game/nations";
 import { PartyNight } from "../game/partyNight";
 import { HALF_TIME, stageInfo, type ShowOutcome, type StageId } from "../game/types";
 import { caps } from "./glyphs";
+import { filmReel, filmReplay } from "./film";
 import { ICONS, icon } from "./icons";
 import { joinScreen } from "./join";
 import { backBar, bar, capital, dialog, number, pageTitle } from "./parts";
@@ -126,7 +127,7 @@ export function showResults(game: Game, out: ShowOutcome, actions: { onContinue:
             ),
             grid,
             h("div", { class: "res-extra" }, eveningStrip(game, "halfTime")),
-            h("div", { class: "foot" }, actions.onRetry ? bar("Once more", once(actions.onRetry), { icon: ICONS.retry, slim: true }) : null, cont)
+            h("div", { class: "foot" }, filmReplay(game, "halfTime", () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar("Once more", once(actions.onRetry), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     game.ui.show(el, { focus: cont });
@@ -287,6 +288,7 @@ function partyFinal(game: Game): void {
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
     game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
     const over = () => {
+        game.reel.clear();
         game.stadium.crowd.waving = false;
         game.partyNight = null;
         game.audio.playMusic("menu");
@@ -296,7 +298,7 @@ function partyFinal(game: Game): void {
         "div",
         { class: "programme final party-night" },
         pageTitle(winners.length === table.length ? "Everybody wins the night" : `${together(winners)} ${winners.length > 1 ? "share" : "wins"} the night`, `After ${number(game.tonight.events.length)} rounds`),
-        h("div", { class: "panel" }, nightTable(game, game.tonight.honours()), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, bar("Another night", () => (over(), propose(game)), { icon: ICONS.retry, slim: true }), finish))
+        h("div", { class: "panel" }, nightTable(game, game.tonight.honours()), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), bar("Another night", () => (over(), propose(game)), { icon: ICONS.retry, slim: true }), finish))
     );
     game.ui.show(el, { focus: finish });
 }

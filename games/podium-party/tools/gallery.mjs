@@ -1,4 +1,4 @@
-// 1920x1080 broadcast gallery: Title, Menu, all nine events at a hero moment, a broadcast
+// 1920x1080 broadcast gallery: Title, Menu, every event at a hero moment, a broadcast
 // replay and the medal ceremony, captured from the real game with the test bot playing.
 //
 //   node tools/gallery.mjs [--out tools/out/gallery] [--only title,menu,sprint,...] [--low]

@@ -108,11 +108,14 @@ export class UI {
             const old = this._screen;
             old.inert = true;
             old.classList.add("leaving");
-            setTimeout(() => old.remove(), 220);
+            setTimeout(() => old.classList.contains("leaving") && old.remove(), 220);
         }
         this._screen = el;
         this._opts = opts;
         if (el) {
+            // (it may be one that has been up before)
+            el.inert = false;
+            el.classList.remove("leaving");
             el.classList.add("screen");
             if (opts.passthrough) el.classList.add("passthrough");
             this.root.append(el);
@@ -300,6 +303,13 @@ export class UI {
     /** The picture is changing. */
     public get wiping(): boolean {
         return this._fade.classList.contains("on");
+    }
+
+    /** The sheet a film is being made on, in front of everything, until it is removed. */
+    public film(sheet: HTMLCanvasElement): HTMLElement {
+        const el = h("div", { class: "filming", role: "status" }, sheet, h("p", {}, h("i"), "Filming  ·  ", cap("back"), " stops it"));
+        this.root.append(el);
+        return el;
     }
 
     public toast(text: string | HTMLElement, ms = 2200): void {

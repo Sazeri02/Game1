@@ -102,12 +102,13 @@ export class AudioSystem {
         if (this._song || this._bandWant) this._score();
     }
 
-    /** Everything that is heard, for capture mode to record. */
-    public tap(): MediaStreamAudioDestinationNode | null {
+    /** Everything that is heard, to be recorded: as loud as it is in the room, or (full) as loud as it was mixed. */
+    public tap(full = false): { stream: MediaStream; off: () => void } | null {
         if (!this._ctx || this._offline) return null;
-        const out = (this._ctx as AudioContext).createMediaStreamDestination();
-        this._bus.volume.connect(out);
-        return out;
+        const to = (this._ctx as AudioContext).createMediaStreamDestination();
+        const from = full ? this._bus.out : this._bus.volume;
+        from.connect(to);
+        return { stream: to.stream, off: () => from.disconnect(to) };
     }
 
     /** The band engine (tools drive it directly offline). */

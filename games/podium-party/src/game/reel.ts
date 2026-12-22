@@ -3,9 +3,8 @@ import type { Clip } from "./replay";
 import type { Game } from "./game";
 
 /**
- * The end-of-Games highlight reel. During a Summer Games every broadcast replay of your own
- * attempts is offered here with a score for how replayable the moment was (a win, a record, a
- * spectacular failure); the best one per event is kept. When the last medal is handed out the
+ * The end-of-Games highlight reel. Every broadcast replay of your own attempts is offered here with a score for how replayable the moment was (a win, a record, a
+ * spectacular failure); the best one per event is kept, and can be kept for good as a film. When the last medal is handed out the
  * broadcast cuts the Games together: your five best moments, in running order, in whichever
  * venue they happened.
  */
@@ -18,10 +17,15 @@ export class HighlightReel {
         return this._clips.size;
     }
 
-    /** Is a clip with this score worth keeping for this event? (Checked first: keeping costs memory.) */
+    /** The clip kept from an event. */
+    public of(event: StageId): Clip | undefined {
+        return this._clips.get(event);
+    }
+
+    /** Is a clip with this score worth keeping for this event? A later one is, if it is as good. (Checked first: keeping costs memory.) */
     public wants(event: StageId, score: number): boolean {
         const old = this._clips.get(event);
-        return !old || old.score < score;
+        return !old || old.score <= score;
     }
 
     public add(clip: Clip): void {
@@ -57,7 +61,7 @@ export class HighlightReel {
 
     /**
      * Plays the reel. Resolves when it has run (or been skipped with Esc) and the stadium is
-     * handed back for the final table.
+     * handed back for the final table. The clips stay for as long as that table is up.
      */
     public async run(game: Game, count = 5): Promise<void> {
         const clips = this.pick(count);
@@ -108,7 +112,6 @@ export class HighlightReel {
             g.pool?.setRopes(true);
             g.stadium.vault.reset();
             await g.setVenue("stadium");
-            this.clear();
         }
     }
 }

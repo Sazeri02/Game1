@@ -194,6 +194,7 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
 export const ICONS = {
     /** The bloopers: upside down, up to the shoulders in sand. */
     blooper: svg(line([[8, 86], [92, 86]], 9) + line([[50, 84], [50, 50]], 13) + line([[50, 50], [31, 34], [36, 11]], 11) + line([[50, 50], [70, 38], [80, 14]], 11)),
+    film: svg(`<g fill="currentColor" stroke="none"><circle cx="30" cy="28" r="17"/><circle cx="62" cy="24" r="13"/><path d="M10 46H70V86H10Z"/><path d="M74 58L94 46V86L74 74Z"/></g>`),
     // ---- the honours board
     spoon: svg(`<ellipse cx="35" cy="31" rx="17" ry="22" transform="rotate(-38 35 31)" fill="currentColor" stroke="none"/><path d="M47 47L83 87" stroke-width="10"/>`),
     paper: svg(`<path d="M16 18H84V82H16Z" stroke-width="8"/><path d="M29 36H71" stroke-width="13"/><path d="M29 54H46M29 67H46M57 54H71M57 67H71" stroke-width="6"/>`),

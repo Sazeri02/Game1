@@ -59,6 +59,8 @@ async function start({ channel = "test", query = "manual=1&bot=1&quality=low", e
         if (app.exit !== null) throw new Error(`it closed itself: ${app.out.slice(-800)}`);
         app.browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
     }
+    // (this connection takes downloads for itself unless it is told not to)
+    await (await app.browser.newBrowserCDPSession()).send("Browser.setDownloadBehavior", { behavior: "default" });
     app.page = app.browser.contexts()[0].pages()[0] ?? (await app.browser.contexts()[0].waitForEvent("page"));
     app.errors = [];
     app.page.on("pageerror", (e) => app.errors.push(e.message));
@@ -105,7 +107,7 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     }));
     check(inside.node === "undefined".repeat(4), "the page has no Node in it");
     check(inside.origin === "podium://game" && inside.secure, `it is served at ${inside.origin}, not from a file`);
-    check(inside.bridge === "boot copy on openLogs quit remove setWindow steam write", `and can ask for ${inside.bridge}`);
+    check(inside.bridge === "boot copy on openLogs quit remove setWindow showFilm steam write", `and can ask for ${inside.bridge}`);
 
     // ---- things it should refuse
     const refused = await app.page.evaluate(async () => {
@@ -168,6 +170,13 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     check(steam.achievements.FIRST_EVENT && steam.stats.events_finished === 1, `Steam hears of it: ${Object.keys(steam.achievements).join(", ")}`);
     check(steam.boards.best_sprint?.score === Math.round(mark * 1000), `and has the time on its board (${steam.boards.best_sprint?.score} ms)`);
     check(/in the world/i.test(await app.text()), "the results say where that puts them in the world");
+
+    // ---- a film of it, straight into its own folder
+    await app.press(/^Save the replay$/, 1);
+    for (let t = 0; t < 900 && !(await app.page.evaluate(() => !window.__game.film.rolling && !!document.querySelector(".film-bar[data-saved]"))); t++) await app.page.evaluate(() => window.__game.advance(0.2, 1 / 30, true, true));
+    const films = existsSync(join(home, "films")) ? readdirSync(join(home, "films")) : [];
+    check(films.length === 1 && /^Podium Party 100m Dash .*\.(mp4|webm)$/.test(films[0]) && statSync(join(home, "films", films[0])).size > 50_000, `a replay is saved with no questions asked (${films.join(", ") || "nothing"})`);
+    check((await app.labels()).includes("Show the file"), "and the board offers to show the file");
     await app.press(/^Continue$/);
     await app.page.evaluate(() => { window.__game.machine.use("medium"); window.__game.machine.write(); });
     const back = await app.page.evaluate(() => window.podiumDesktop.setWindow("window"));

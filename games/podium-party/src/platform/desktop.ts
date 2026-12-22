@@ -1,4 +1,5 @@
 import type { Store } from "../game/store";
+import { download } from "./download";
 import type { Platform, WindowMode } from ".";
 import type { Board, Placing, Services } from "./services";
 
@@ -19,9 +20,10 @@ interface Bridge {
     setWindow(mode: WindowMode): Promise<WindowMode>;
     copy(text: string): Promise<void>;
     openLogs(): void;
+    showFilm(): void;
     quit(): void;
     steam(what: string, ...args: unknown[]): Promise<unknown>;
-    on(name: "overlay" | "window" | "failed" | "closing", fn: (value: never) => void): void;
+    on(name: "overlay" | "window" | "failed" | "film" | "closing", fn: (value: never) => void): void;
 }
 
 export const bridge = (window as unknown as { podiumDesktop?: Bridge }).podiumDesktop;
@@ -138,6 +140,15 @@ export class DesktopPlatform implements Platform {
 
     public readonly quit = () => this._bridge.quit();
     public readonly openLogs = () => this._bridge.openLogs();
+    public readonly showFilm = () => this._bridge.showFilm();
+
+    /** The shell knows a film by its name, and files it without asking. */
+    public keepFilm(film: Blob, name: string): Promise<string> {
+        return new Promise((done, fail) => {
+            this._bridge.on("film", (where: string) => (where ? done(where) : fail(new Error("the film could not be written"))));
+            download(film, name);
+        });
+    }
 
     public async copy(text: string): Promise<boolean> {
         await this._bridge.copy(text);

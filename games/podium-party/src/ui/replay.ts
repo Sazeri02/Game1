@@ -27,16 +27,17 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
     return el;
 }
 
-/** A hand-drawn loop around (cx, cy): two turns that never quite agree with each other. */
-function loopPath(cx: number, cy: number, rx: number, ry: number, seed: number): string {
-    const pts: string[] = [];
+/** A hand-drawn loop around somebody: two turns that never quite agree with each other. */
+export function loopPoints({ id, cx, cy, ry, rx = ry * 0.72 }: Chalk): [number, number][] {
+    const pts: [number, number][] = [];
+    const seed = id * 1.7;
     const steps = 64;
     for (let i = 0; i <= steps; i++) {
         const a = -2.2 + (i / steps) * (Math.PI * 2 + 0.95);
         const wob = 1 + 0.05 * Math.sin(a * 3 + seed) + 0.03 * Math.sin(a * 5 + seed * 2) + (i / steps) * 0.07;
-        pts.push(`${i ? "L" : "M"}${(cx + Math.cos(a) * rx * wob).toFixed(1)} ${(cy + Math.sin(a) * ry * wob).toFixed(1)}`);
+        pts.push([cx + Math.cos(a) * rx * wob, cy + Math.sin(a) * ry * wob]);
     }
-    return pts.join(" ");
+    return pts;
 }
 
 interface ChalkEl {
@@ -53,6 +54,8 @@ interface ChalkEl {
  */
 export class ReplayOverlay {
     public readonly el: HTMLElement;
+    /** What it says, for the film to say too. */
+    public readonly now = { bug: "Replay", title: "", sub: "", rate: 1, progress: 0, chalks: [] as readonly Chalk[], leaving: false };
     private readonly _bugText = h("b", {}, "Replay");
     private readonly _skipText = h("span", {}, "Skip replay");
     private readonly _title = h("b", { class: "rp-title" });
@@ -81,13 +84,14 @@ export class ReplayOverlay {
     }
 
     public setCaption(title: string, sub: string): void {
-        this._title.textContent = title;
+        this._title.textContent = this.now.title = title;
+        this.now.sub = sub;
         this._sub.textContent = sub;
         this._sub.style.display = sub ? "" : "none";
     }
 
     public setBug(text: string): void {
-        this._bugText.textContent = text;
+        this._bugText.textContent = this.now.bug = text;
         // only the highlight reel renames the bug, and it can be skipped whole
         this._skipText.replaceChildren("Next clip  ·  ", cap("back"), " skips the reel");
     }
@@ -98,20 +102,24 @@ export class ReplayOverlay {
     }
 
     public setProgress(p: number): void {
+        this.now.progress = p;
         this._bar.style.width = `${Math.max(0, Math.min(1, p)) * 100}%`;
     }
 
     public setRate(r: number): void {
+        this.now.rate = r;
         this._rate.textContent = r < 0.97 ? `SLOW-MO ${r.toFixed(2)}×` : "1.00×";
         this.el.classList.toggle("slow", r < 0.97);
     }
 
     public wipeOut(): void {
+        this.now.leaving = true;
         this._wipe.classList.add("out");
     }
 
     /** Draws this frame's chalk. Drawings that are no longer listed are removed. */
     public setChalks(list: Chalk[]): void {
+        this.now.chalks = list;
         const live = new Set<number>();
         for (const c of list) {
             live.add(c.id);
@@ -128,7 +136,7 @@ export class ReplayOverlay {
                 this._chalks.set(c.id, e);
             }
             const rx = c.rx ?? c.ry * 0.72;
-            const d = loopPath(c.cx, c.cy, rx, c.ry, c.id * 1.7);
+            const d = `M${loopPoints(c).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
             const off = String(1 - c.draw * c.draw * (3 - 2 * c.draw));
             for (const p of [e.ink, e.chalk]) {
                 p.setAttribute("d", d);

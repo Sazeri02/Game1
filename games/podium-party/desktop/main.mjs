@@ -1,9 +1,10 @@
 // Podium Party on a PC. One window on the game, the player's files, and Steam where there is Steam.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } from "electron";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { release as osRelease } from "node:os";
 import { join } from "node:path";
 import { Files } from "./files.mjs";
+import { FILM, filmFolder } from "./films.mjs";
 import { Log } from "./log.mjs";
 import { claimScheme, ORIGIN, servePage } from "./page.mjs";
 import { openSteam, steamConfig } from "./steam/index.mjs";
@@ -17,7 +18,8 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slic
 
 // ---- before anything else is touched: where things are kept
 app.setName(NAME);
-const home = (!release && (process.env.PODIUM_HOME || arg("home"))) || join(app.getPath("appData"), NAME);
+const elsewhere = !release && (process.env.PODIUM_HOME || arg("home"));
+const home = elsewhere || join(app.getPath("appData"), NAME);
 app.setPath("userData", home);
 // the engine's own caches live apart from the player's files, so the folder a person opens is theirs
 app.setPath("sessionData", join(home, "engine"));
@@ -86,6 +88,8 @@ async function prepare() {
 async function run({ steam, config }) {
     let win = null;
     let closing = false;
+    /** The last film that was saved. */
+    let film = null;
     const say = (name, value) => win && !win.isDestroyed() && win.webContents.send(name, value);
 
     // ---- what the page may ask. Only our page, in our window, and each answer checks what it was given
@@ -113,6 +117,7 @@ async function run({ steam, config }) {
     });
     on("remove", (slot) => files.remove(slot));
     on("logs", () => void shell.openPath(join(home, "logs")));
+    on("film", () => film && shell.showItemInFolder(film));
     on("quit", () => win?.close());
     answer("window", async (mode) => setMode(win, mode === "fullscreen" ? "fullscreen" : "window"));
     answer("copy", (text) => clipboard.writeText(text.slice(0, 400_000)));
@@ -145,8 +150,25 @@ async function run({ steam, config }) {
     ses.setPermissionCheckHandler((_wc, permission) => permission === "fullscreen" || permission === "clipboard-sanitized-write");
     ses.webRequest.onBeforeRequest((details, done) => done({ cancel: !/^(podium|data|blob|devtools):/.test(details.url) }));
     ses.on("will-download", (_e, item) => {
-        // the only file the game hands over is a save or a picture the player asked for
-        if (!item.getURL().startsWith("blob:podium://")) item.cancel();
+        // the only file the game hands over is a save, a picture or a film the player asked for
+        if (!item.getURL().startsWith("blob:podium://")) return item.cancel();
+        // a film goes straight in the drawer: nobody wants a file dialog on a sofa
+        const name = item.getFilename();
+        if (!FILM.test(name)) return;
+        const folder = elsewhere ? join(home, "films") : filmFolder(app.getPath("videos"));
+        try {
+            mkdirSync(folder, { recursive: true });
+        } catch (e) {
+            log.write(`films: ${e.message}`);
+            item.cancel();
+            return say("film", "");
+        }
+        film = join(folder, name);
+        item.setSavePath(film);
+        item.once("done", (_ev, state) => {
+            log.write(`film: ${state}`);
+            say("film", state === "completed" ? "your Videos folder, under Podium Party" : "");
+        });
     });
     servePage(here("game"), log.write);
 

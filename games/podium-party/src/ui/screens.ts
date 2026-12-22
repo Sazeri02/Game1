@@ -28,6 +28,7 @@ import { joinScreen } from "./join";
 import { eveningStrip, partyStart, playShow } from "./partyNight";
 import { records as recordsPage } from "./records";
 import { flashNote, newcomer } from "./firstRun";
+import { filmReel, filmReplay } from "./film";
 import mark from "./wordmark.svg";
 
 export { bar, pageTitle } from "./parts";
@@ -644,7 +645,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             actions.circuit ? h("div", { class: "circuit-score" }, icon(ICONS.dusk), actions.circuit) : null,
             h("table", { class: "standings", "aria-label": "Event results" }, ...rows),
             h("div", { class: "res-extra" }, notesEl, quote),
-            h("div", { class: "foot" }, progress, actions.onRetry ? bar(game.party ? "Rematch" : "Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
+            h("div", { class: "foot" }, progress, filmReplay(game, o.eventId, () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar(game.party ? "Rematch" : "Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     if (o.newRecord) game.audio.record();
@@ -928,7 +929,7 @@ export function championshipFinal(game: Game): void {
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
     game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
     game.cameraFlashes(120, 3);
-    const finish = bar("Finish", () => ((game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
+    const finish = bar("Finish", () => (game.reel.clear(), (game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme final" },
@@ -936,7 +937,7 @@ export function championshipFinal(game: Game): void {
             ch.party ? (myRank === 1 ? `Player ${top.player} wins the Games` : `Player ${top.player} leads the sofa home`) : myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`,
             ch.party ? `Final medal table · the best of you finished ${ordinal(myRank)}` : "Final medal table"
         ),
-        h("div", { class: "panel" }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, finish))
+        h("div", { class: "panel" }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), finish))
     );
     game.ui.show(el, { focus: finish });
 }

@@ -50,6 +50,6 @@ export function installHarness(game: Game): void {
             t += dt;
             await (fast ? yieldFast() : yieldTimer());
         }
-        if (render) game.scene.render();
+        if (render) game.scene.render(), game.film.frame(seconds);
     };
 }

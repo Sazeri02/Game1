@@ -32,6 +32,7 @@ import { hangSamples } from "../world/samples";
 import { Attract, type AttractMode } from "./attract";
 import type { Bill, Ceremony } from "./ceremony";
 import { medallists } from "./team";
+import { Film } from "./film";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
 import type { PartyNight } from "./partyNight";
@@ -98,6 +99,8 @@ export class Game {
     public readonly replay: Replay;
     /** The best moments of the Summer Games so far, for the closing highlight reel. */
     public readonly reel = new HighlightReel();
+    /** Makes a video of a replay, or of the whole reel. */
+    public readonly film = new Film(this);
     public sky!: Sky;
     public mood!: MoodDirector;
     public stadium!: Stadium;
@@ -359,6 +362,7 @@ export class Game {
         try {
             await this._run(realDt, now);
             this.scene.render();
+            this.film.frame(realDt);
             this._badFrames = 0;
         } catch (e) {
             this._frameBroke(e);
@@ -1040,6 +1044,8 @@ export class Game {
         this.replay.cancel();
         this.stadium.showMarkers(null);
         this.stadium.marks.clear();
+        // a replay is kept as long as the result it belongs to is up, or the programme is running
+        if (!this.onProgramme) this.reel.clear();
         const ev = this._event ?? this._staged;
         this._event = this._staged = null;
         try {

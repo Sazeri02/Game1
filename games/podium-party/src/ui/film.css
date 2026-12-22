@@ -1,0 +1,7 @@
+/* A film being made: the sheet it is printed on, and how to stop. */
+.filming { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--ink); }
+.filming canvas { width: 100%; height: 100%; object-fit: contain; }
+.filming p { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.5em; margin: 0; padding: 0.3em 0.9em; white-space: pre; background: var(--ink); border: 3px solid var(--paper); color: var(--paper); font: 700 var(--t1) var(--font-display); letter-spacing: 0.04em; }
+.filming i { width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--vermilion); animation: filming 1.2s steps(2, jump-none) infinite; }
+@keyframes filming { to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .filming i { animation: none; } }

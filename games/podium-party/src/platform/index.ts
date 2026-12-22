@@ -1,6 +1,7 @@
 import { query } from "../debug";
 import { BrowserStore, type Store } from "../game/store";
 import { bridge, DesktopPlatform } from "./desktop";
+import { download } from "./download";
 import { MockServices } from "./mock";
 import type { Services } from "./services";
 
@@ -29,6 +30,10 @@ export interface Platform {
     /** Shows the player the folder with the logs in it; null where there is none. */
     readonly openLogs: (() => void) | null;
     copy(text: string): Promise<boolean>;
+    /** Puts a film where the player will find it, and resolves with the name of that place. */
+    keepFilm(film: Blob, name: string): Promise<string>;
+    /** Shows the last film in its folder; null where the page cannot. */
+    readonly showFilm: (() => void) | null;
     /** Steam, or the stand-in, or nothing. */
     readonly services: Services | null;
     /** The service has opened something over the game, or closed it. */
@@ -44,6 +49,7 @@ export class WebPlatform implements Platform {
     public readonly setSync = null;
     public readonly quit = null;
     public readonly openLogs = null;
+    public readonly showFilm = null;
     public readonly services: Services | null = __PP_DEBUG__ && query("steam") ? new MockServices(query("steam") === "deck") : null;
     public readonly about = { Browser: navigator.userAgent };
     public onWindow: ((mode: WindowMode) => void) | null = null;
@@ -66,6 +72,11 @@ export class WebPlatform implements Platform {
             // the browser said no: the window stays as it is
         }
         return this.window;
+    }
+
+    public async keepFilm(film: Blob, name: string): Promise<string> {
+        download(film, name);
+        return "your downloads";
     }
 
     public async copy(text: string): Promise<boolean> {
