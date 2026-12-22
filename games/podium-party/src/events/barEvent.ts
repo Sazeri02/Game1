@@ -162,8 +162,10 @@ export abstract class BarEvent extends FieldEvent {
         const pb = g.save.pbs(c.playerIndex ?? 1)[this.info.id];
         const lead = this.lead(c);
         const tried = this.asked.get(c.id);
-        // a sensible place to start pointing: near your usual, or the height you just missed
-        let v = isFinite(mine) ? mine + under * 0.67 : (tried ?? (pb !== undefined && isFinite(pb) ? pb - under : start));
+        // a sensible place to start pointing: near your usual, or the height you just missed; and with one go
+        // left and nothing to show for the others, somewhere kinder
+        const again = tried === undefined ? undefined : tried - (this.round === this.rounds ? under : 0);
+        let v = isFinite(mine) ? mine + under * 0.67 : (again ?? (pb !== undefined && isFinite(pb) ? pb - under : start));
         if (this.round === this.rounds && isFinite(lead) && lead >= (isFinite(mine) ? mine : 0) && lead + step - v < under * 1.17) v = Math.max(v, lead + step);
         v = clamp(this.snap(v), min, high);
         const ctl = this.take(c);

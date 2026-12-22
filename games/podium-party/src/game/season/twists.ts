@@ -30,7 +30,7 @@ export const TWISTS = {
     storm: { name: tr("Storm warning"), what: tr("Rain on everything that has no roof."), icon: "rain", rain: true, interest: 4, fits: (e) => e.filter(outdoors).length > 1 },
     double: { name: tr("Double or nothing much"), what: tr("The last event counts twice."), icon: "star", interest: 2 },
     oneGo: { name: tr("One go each"), what: tr("The coach leaves early. One attempt instead of three."), icon: "flag", house: { attempts: 1 }, interest: 4, fits: (e) => e.some((id) => THREE_GOES.includes(id)) },
-    knockout: { name: tr("Mind the gap"), what: tr("The bottom two go home after every event. You could be one of them."), icon: "fast", interest: 5 },
+    knockout: { name: tr("Musical chairs"), what: tr("The bottom two go home after every event. You could be one of them."), icon: "fast", interest: 5 },
     pairs: { name: tr("In pairs"), what: tr("You are drawn with {rival}. Both your places count."), icon: "players", interest: 3 },
     fast: { name: tr("The tape runs fast"), what: tr("Everything is a little quicker than it should be. So is your music."), icon: "stopwatch", house: { pace: 1.1 }, interest: 4 },
     fullHouse: { name: tr("Full house"), what: tr("The crowd warms up twice as fast, and forgets just as quickly."), icon: "cheer", house: { gain: 1.8, fade: 5 }, interest: 3 },

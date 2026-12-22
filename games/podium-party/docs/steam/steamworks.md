@@ -79,7 +79,7 @@ client. Reads: everybody. Only marks set without an assist are sent.
 | `best_swim` | 50m Freestyle | Ascending | Milliseconds |
 | `best_hammer` | Hammer Throw | Descending | Numeric (thousandths) |
 | `best_trampoline` | Trampoline | Descending | Numeric (thousandths) |
-| `best_clays` | Clay shooting | Descending | Numeric (thousandths) |
+| `best_clays` | Clay Shooting | Descending | Numeric (thousandths) |
 | `best_poleVault` | Pole Vault | Descending | Numeric (thousandths) |
 | `best_dive` | 10m Platform | Descending | Numeric (thousandths) |
 | `best_weightlifting` | Weightlifting | Descending | Numeric (thousandths) |

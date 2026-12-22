@@ -77,7 +77,8 @@ for (const { id } of all.filter((e) => !ids || ids.includes(e.id))) {
         if (way === "pad") await page.evaluate(() => window.__pads.unplug(0));
         const ok = Number.isFinite(r.value);
         first ??= r;
-        const near = ok && Math.abs(r.value - first.value) <= 0.14 * Math.abs(first.value);
+        // (three of the clays are gold, and whether a rival has them first is a quarter of a score)
+        const near = ok && Math.abs(r.value - first.value) <= (id === "clays" ? 0.25 : 0.14) * Math.abs(first.value);
         check(near, `${id.padEnd(10)} ${way.padEnd(6)} ${ok ? r.value.toFixed(2) : "no mark"}${r.late ? " (it never ended)" : ""}, place ${r.rank}, ${r.presses} presses`);
     }
 }

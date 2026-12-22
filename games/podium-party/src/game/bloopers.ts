@@ -178,7 +178,7 @@ export const BLOOPERS = {
         lines: ["{name} has fired both barrels, and left!", "It goes one way, Babs, and {name} goes the other.", "One at a time, {name}! One at a time!"],
     },
     rubberDuck: {
-        event: "clays", name: "Rubber duck", noise: "slideDown",
+        event: "clays", name: "The wrong bird", noise: "slideDown",
         what: "Fired before there was anything up there. There was something up there.",
         lines: ["{name} has shot down a rubber duck. It is cross.", "What was that doing up there?", "Nothing had left yet, {name}! Well. Nothing of ours."],
     },

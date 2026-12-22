@@ -6,7 +6,7 @@ import type { Athlete } from "../characters/athlete";
 import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import { CELEBRATIONS, DISAPPOINTMENTS, faceplantPitch, type ClipName } from "../anim/clips";
 import type { Game } from "../game/game";
-import { flagDataUrl } from "../game/nations";
+import { flagDataUrl, lastName } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { EVENTS_LAYOUT, TRACK, TRACK_WIDTH, laneZ } from "../world/layout";
 import { RacePace } from "../world/broadcast";
@@ -1014,7 +1014,7 @@ export class TrackRace extends SportEvent {
         const order = this._runners.filter((r) => !r.dq).sort((a, b) => (a.finished !== b.finished ? (a.finished ? -1 : 1) : b.dist - a.dist));
         const place = order.indexOf(me) + 1;
         const v = Math.max(5, me.speed);
-        const last = (r: Runner) => r.c.name.split(" ").slice(-1)[0];
+        const last = (r: Runner) => lastName(r.c.name);
         if (this._ghost) g.hud.racePos(place, ...this._ghost.chip(me.dist, this._raceTime));
         else if (place === 1) {
             const second = order[1];

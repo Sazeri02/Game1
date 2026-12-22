@@ -373,3 +373,8 @@ export function shortName(full: string): string {
     if (parts.length < 2) return full;
     return `${parts[0][0]}. ${parts.slice(1).join(" ")}`;
 }
+
+/** The surname, for a caption. Somebody who has not given a name is "Player One", not "One". */
+export function lastName(full: string): string {
+    return /^Player \w+$/.test(full) ? full : full.split(" ").slice(-1)[0];
+}

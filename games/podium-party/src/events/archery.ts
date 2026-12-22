@@ -424,7 +424,7 @@ export class Archery extends SportEvent {
         await g.replay.play({
             focus: a,
             reel: { event: this.info.id, score: 2.6 },
-            title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}`,
+            title: `${this.info.name} · ${this.captionName(c)}`,
             sub: BLOOPERS[id].what,
             from: this._oopsAt - 1.2,
             to: this._oopsAt + 2.2,

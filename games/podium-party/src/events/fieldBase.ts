@@ -9,7 +9,7 @@ import type { Competitor } from "../game/types";
 import type { ReplayRequest } from "../game/replay";
 import { SportEvent } from "./base";
 import { standingOf, worthShowing, type Standing } from "./standing";
-import { drawFlag, flagDataUrl } from "../game/nations";
+import { drawFlag, flagDataUrl, lastName } from "../game/nations";
 import { TONE } from "../ui/tone";
 import { h } from "../ui/ui";
 import { RetakeCard } from "../ui/retake";
@@ -404,7 +404,7 @@ export abstract class FieldEvent extends SportEvent {
         if (isFinite(rec) && rec >= today) specs.push({ id: "record", label: "Game record", value: `${rec.toFixed(2)} m`, at: rec, color: PALETTE.butter });
         const leader = this.standings().find((o) => o !== c && isFinite(this.best(o)));
         if (leader) {
-            const last = leader.name.split(" ").slice(-1)[0];
+            const last = lastName(leader.name);
             specs.push({ id: "leader", label: `Leader, ${last}`, value: `${this.formatMark(this.best(leader))} m`, at: this.best(leader), color: PALETTE.vermilion });
         }
         const mine = this.best(c);
@@ -688,7 +688,7 @@ export abstract class FieldEvent extends SportEvent {
         await g.replay.play({
             focus: this.ath(c),
             reel: { event: this.info.id, score },
-            title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
+            title: `${this.info.name} · ${this.captionName(c)}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
             sub: blooper ? BLOOPERS[blooper].what : cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
             last: g.players > 2 ? 5 : 8,
             only: blooper && BLOOPERS[blooper].name.toUpperCase(),

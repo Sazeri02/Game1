@@ -67,11 +67,11 @@ const wall = (ms) => page.waitForTimeout(ms);
 /** Seconds of play so far, as the player would live them. */
 let played = 0;
 const run = async (seconds) => { played += seconds; await page.evaluate((s) => window.__game.advance(s, 1 / 60, false, true), seconds); await wall(10); };
-const waitFor = async (what, fn, seconds = 400) => {
+const waitFor = async (what, fn, seconds = 400, hands = true) => {
     for (let t = 0; t < seconds; t += 0.5) {
         if (await page.evaluate(fn)) return true;
         // whatever is waiting for a press, pressed after a moment to read it
-        if (t % 4 === 3.5) await page.keyboard.press("Space");
+        if (hands && t % 4 === 3.5) await page.keyboard.press("Space");
         await run(0.5);
     }
     return check(false, `waited ${seconds} s for ${what}`);
@@ -106,13 +106,13 @@ for (let i = 0; i < 3; i++) {
 }
 const reel = await waitFor("the highlights", () => window.__game.reel.running, 90);
 check(reel, "the Games end on a highlight reel");
-await waitFor("the medal table", () => !!document.querySelector(".programme.final:not(.leaving)"), 120);
+await waitFor("the medal table", () => !!document.querySelector(".programme.final:not(.leaving)"), 120, false);
 await run(3);
 await wall(300);
 await press(/^Finish$/);
 await wall(400);
 const last = await text();
-check(/That was the demo/i.test(last) && /Seven more events/i.test(last) && /wishlist/i.test(last), "then what the full game adds, and a wishlist button");
+check(/That was the demo/i.test(last) && /Eleven more events/i.test(last) && /wishlist/i.test(last), "then what the full game adds, and a wishlist button");
 console.log(`       ${(played / 60).toFixed(1)} minutes so far, of which the Games ${((played - opening) / 60).toFixed(1)}`);
 
 await press(/^Put it on your wishlist$/);
@@ -150,7 +150,7 @@ check(played / 60 > 9 && played / 60 < 40, `${(played / 60).toFixed(0)} minutes 
 // ---- Steam
 const steam = await page.evaluate(() => { const s = window.__platform.services; return { unlocked: s.unlocked, boards: Object.keys(s.marks), honours: Object.keys(window.__game.save.data.honours) }; });
 check(steam.unlocked.length === 0 && steam.honours.length > 3, `${steam.honours.length} honours wait in the save, and Steam is told of none`);
-check(steam.boards.length === 3 && steam.boards.every((b) => b.startsWith("demo_")), `its marks go on its own boards (${steam.boards.join(", ")})`);
+check(DEMO_EVENTS.every((id) => steam.boards.includes(`demo_${id}`)) && steam.boards.every((b) => b.startsWith("demo_")), `its marks go on its own boards (${steam.boards.join(", ")})`);
 
 const save = await page.evaluate(() => localStorage.getItem("podium-party-save-demo-v1"));
 const demo = JSON.parse(save ?? "null");

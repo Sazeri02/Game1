@@ -14,7 +14,7 @@ import { h } from "../ui/dom";
 import { SEAT_LOOK, TONE, seatTag } from "../ui/tone";
 import { APART, AWAY, FACE, GRIP, HALF, Target, armYaw, bearing, buildArm, buildGun, buildStands, buildTrap, put, road } from "../world/clays";
 import { buildDuck } from "../world/halftime";
-import { SportEvent, clamp, difficultyFactor, lerp, noise, type Tagged } from "./base";
+import { SportEvent, clamp, lerp, noise, type Tagged } from "./base";
 import { LONG, Marksman, PARTS, PLAN, RING, Range, Shooter, across, flying, heading, programme, type Aim, type Fall, type Part, type Shot } from "./clays";
 
 /**
@@ -92,6 +92,7 @@ export class ClayShooting extends SportEvent {
     private _oops: Moment | null = null;
     private _shown = 0;
     private _pan = 0;
+    private _stands!: Mesh;
     private _facing = false;
     private _said = 0;
     private readonly _tags: Tagged[] = [];
@@ -164,6 +165,7 @@ export class ClayShooting extends SportEvent {
         });
         const stands = buildStands(g.scene, xs.map((x) => x - mid), tints);
         this._set.push(stands);
+        this._stands = stands;
         for (const s of [-1, 1] as const) {
             this._set.push(buildTrap(g.scene, s));
             this._arms.push(buildArm(g.scene, s));
@@ -203,11 +205,10 @@ export class ClayShooting extends SportEvent {
 
     /** Somebody who has done this before. Persona and level both show: quicker off the mark, and nearer the middle. */
     private _rival(c: Competitor, far = false): Marksman {
-        const f = difficultyFactor(this.game);
-        const spread = clamp(0.185 - 0.105 * c.skill - 0.04 * f, 0.008, 0.2);
-        const quick = clamp(0.5 - 0.22 * c.skill - 0.05 * f, 0.16, 0.6);
-        const dare = clamp(0.15 + 0.6 * c.skill, 0, 0.9);
-        const greed = clamp(0.1 + 0.32 * c.skill + 0.12 * f, 0, 0.6) * (far ? 0.4 : 1);
+        const spread = clamp(0.62 - 0.605 * c.skill, 0.012, 0.45);
+        const quick = clamp(0.78 - 0.55 * c.skill, 0.2, 0.7);
+        const dare = clamp(-0.1 + 0.9 * c.skill, 0, 0.9);
+        const greed = clamp(0.05 + 0.5 * c.skill, 0, 0.6) * (far ? 0.4 : 1);
         return new Marksman(() => noise() * spread, () => quick + Math.abs(noise()) * 0.12, () => chance() < dare, () => chance() < greed);
     }
 
@@ -331,7 +332,7 @@ export class ClayShooting extends SportEvent {
         await this.wait(first ? 1.2 : 1.5);
         if (first) this._prompts();
         hud.custom("rings", this._layer);
-        g.replay.begin(this._shooters.map((r) => r.a), [...this._shooters.flatMap((r) => [r.gun, r.duck, ...r.pool.flatMap((p) => p.nodes)]), ...this._golden.nodes, ...this._arms]);
+        g.replay.begin(this._shooters.map((r) => r.a), [...this._shooters.flatMap((r) => [r.gun, r.duck, ...r.pool.flatMap((p) => p.nodes)]), ...this._golden.nodes, ...this._arms, this._stands]);
         this._phase = "go";
         for (const r of this._mine) r.ctl?.loosen();
         await this.until(() => this._range.phase === "over" && this._shooters.every((r) => !r.s.fallen));
@@ -865,7 +866,7 @@ export class ClayShooting extends SportEvent {
         await g.replay.play({
             focus: r.a,
             reel: { event: this.info.id, score: 1 + (m.fall ? 2.6 : m.worth * 0.22) },
-            title: `${this.info.name} · ${this.short(r.c)}${m.fall ? "" : `, ${t(m.title)}`}`,
+            title: `${this.info.name} · ${this.captionName(r.c)}${m.fall ? "" : `, ${t(m.title)}`}`,
             sub: g.commentary.pick(lines),
             air: true,
             from: Math.max(0, m.from),

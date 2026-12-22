@@ -18,6 +18,7 @@ const list = (words: readonly string[]) => `${words.slice(0, -1).join(", ")} and
 const MORE: readonly [keyof typeof ICONS, string, string][] = [
     ["grid", `${capital(number(REST.length))} more events`, `${capital(list(REST))}.`],
     ["cup", "The whole Summer Games", "Every event and one medal table, from the afternoon until the floodlights are on."],
+    ["paper", "The Season", "Ten weeks on the air, a rival to fall out with, and an invitation to be earned."],
     ["players", "A proper party night", "Seven events and all three rounds of the Half-time Show. A paddling pool is involved."],
     ["crossed", "The Rival Tour", "Best of three, against twelve people who remember the last time."],
     ["check", "Everything you did here", "Names, kit, marks and stars come with you."],

@@ -7,7 +7,7 @@ import { GeoBuilder, hex } from "../world/geo";
 import type { Athlete } from "../characters/athlete";
 import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
-import { flagDataUrl } from "../game/nations";
+import { flagDataUrl, lastName } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
 import { GHOST_LANE, GhostFigure, introduce, type Course } from "./ghost";
@@ -709,7 +709,7 @@ export class Swimming extends SportEvent {
         const place = order.indexOf(me) + 1;
         if (place <= 0) return;
         const v = Math.max(1.4, me.v);
-        const last = (s: Swimmer) => s.c.name.split(" ").slice(-1)[0];
+        const last = (s: Swimmer) => lastName(s.c.name);
         if (this._ghost) g.hud.racePos(place, ...this._ghost.chip(me.x - POOL.startX, this.time - this._horn));
         else if (place === 1) {
             const second = order[1];

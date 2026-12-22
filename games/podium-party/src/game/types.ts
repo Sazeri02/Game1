@@ -313,7 +313,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
     },
     clays: {
         id: "clays",
-        name: "Clay shooting",
+        name: "Clay Shooting",
         short: "Clays",
         venue: "stadium",
         tagline: "Say when, and something round leaves in a hurry.",
