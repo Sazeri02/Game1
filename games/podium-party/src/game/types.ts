@@ -261,7 +261,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         name: "Trampoline",
         short: "Trampoline",
         venue: "stadium",
-        tagline: "Ten bounces, each higher than the last. Stop whenever you like. Nobody does.",
+        tagline: "Ten bounces, each higher than the last. What comes down is your problem.",
         idea: "Press as you sink, and keep holding to go round. Let go when your feet are in the green.",
         controls: [
             { keys: ["action"], text: "Press at the very bottom of the bed: it throws you higher" },

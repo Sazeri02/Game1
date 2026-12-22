@@ -3,11 +3,12 @@
 ![Off the blocks in the rain](../../docs/screenshots/cover.jpg)
 
 Run the 100 m, clear the hurdles and chase your best jump in a summer sports broadcast inspired by
-1970s print. The meet spans ten events, two venues and a cast of twelve rivals. Play solo, or
+1970s print. The meet spans fourteen events, two venues and a cast of twelve rivals. Play solo, or
 with up to four of you on one screen.
 
-**Sunset Circuit** is a daily solo challenge. Choose a target for each of three events and
-save your double for the one you know best. A new route opens at midnight UTC.
+**The Season** is ten weeks on the air with Ray and Babs, a sponsor with conditions and a rival to
+fall out with, ending at the Summer Games if you are invited. **Sunset Circuit** is a daily solo
+challenge: three events and one odd rule, the same for everybody, new at midnight UTC.
 
 | Today's route | Quick Play |
 | --- | --- |
@@ -17,7 +18,7 @@ The game uses the Babylon.js source in this repository. Its athletes, venues, an
 displays and music are generated in the browser. The printed programme and the broadcast share
 a five-colour stripe, from the lettering on the title screen to the running lights on the HUD.
 
-## The ten events
+## The fourteen events
 
 | | |
 | --- | --- |
@@ -26,6 +27,10 @@ a five-colour stripe, from the lettering on the title screen to the running ligh
 | ![The hammer turn](../../docs/screenshots/hammer.jpg) | ![Front crawl between the lane ropes](../../docs/screenshots/gallery-swim.jpg) |
 | ![Somersault from the ten-metre platform](../../docs/screenshots/diving.jpg) | ![The archery target](../../docs/screenshots/archery.jpg) |
 | ![Over the bar in the pole vault](../../docs/screenshots/pole-vault.jpg) | ![The pole bent double under the vaulter](../../docs/screenshots/vault-bend.jpg) |
+
+The [high jump](docs/steam/events/highJump.jpg), the [trampoline](docs/steam/events/trampoline.jpg), the
+[weightlifting](docs/steam/events/weightlifting.jpg) and the [clay shooting](docs/steam/events/clays.jpg) each have a
+page of pictures, the mishaps included.
 
 These 1920×1080 screenshots come from the running game. See [Verification](#verification) for
 the capture command.
@@ -211,7 +216,11 @@ ambient sound and music follow the same clock.
 * **The stadium reacts** — the crowd's card stunts answer the race: SHOWTIME, a new record, the
   winner's flag during the anthem.
 * **Coach's notes** — three goals per event (a mark, a technique, a style goal) earn stars once each.
-  Stars unlock shades, gold spikes, sweatbands, a laurel wreath and the Legend rivals.
+  Earn all three and **Babs's list** opens: three more, for people who have nothing left to prove.
+* **Things to earn** — kit, shoes, celebrations, ways for the picture to look, songs, and things for the crowd to
+  hold. All of it is for show, except the Legend rivals, who are not. `node tools/unlocks.mjs` lists when each is likely to turn up.
+* **Ghosts** — in the sprint, the hurdles and the swim, your own best runs in the next lane; on Steam, a
+  friend's can (that half has only been tried against a stand-in for Steam).
 
 ## Events
 
@@ -223,9 +232,14 @@ ambient sound and music follow the same clock.
 | **Pole Vault** | 3 attempts, and before each you **name your own height**: anything above your best so far, up to 6.60 m. Clear it and that is your mark, so each round is a bet on yourself. Run up on the beat and plant with your foot on the tape. On the pole there are two moments: tap when it is **bent double** to swing upside down, and again as it **snaps straight** to fly. Speed, plant, swing and release each add or cost centimetres, and the bar asks only whether the sum was enough. A brush can leave it rattling on its pegs. Equal heights go to whoever knocked fewer bars down. |
 | **Javelin** | Run-up on the beat. Between 13 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat; there is room for four clean ones). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. Rivals fly the lift band too and read the gusts by skill and nerve; the ones scored off camera throw in the same wind. The leader's best flight hangs in the air as a **ghost** with a dotted arc, and a live rival's throw plays back in a **picture-in-picture** box with the mark stamped on it. |
 | **Hammer** | Tap at the bottom of each of the first four turns. Once the meter changes, tap at the top to release, or at the bottom to bank an extra turn. Each of the three optional turns adds speed and hype but narrows the next timing window. The beam on the infield shows whether the throw will stay in bounds. |
+| **High Jump** | Three attempts, and you name each height, as in the vault. The stand claps you in: nine claps, a curved run, and a foot on every one, quickening. Ask for quicker claps before you set off and there is more height in it and less time to be right. Jump on the ninth, then the **arch**: hold as your shoulders reach the bar and let go as your hips cross it. The bar says by how many centimetres. |
+| **Trampoline** | Everybody at once, ten bounces. Press at the very bottom of the bed and it throws you higher; hold to somersault, and let go when the little figure's feet are in the green. Height is time, and time is another turn: a single is safe, a quadruple is a dare. Steer back to the cross, because the edge has springs in it. Come down badly and that bounce is worth nothing, and the next is a small one. The tenth counts double. |
+| **Weightlifting** | Three goes at weights you name yourself. Hands on as they slide to the marks, hold to **pull**, and let go at the line. Then stand up with it, one push for each time the crowd shouts, while the bar tips one way and the other. Hold it still for three white lamps. The heavier it is, the narrower everything gets. |
+| **Clay Shooting** | Everybody at once, at the same clays, each with a row of the sky and a colour of their own. Swing a ring in front of the clay and press as it flies in: the sooner, the more it is worth. **Pairs** cross in the middle, where one shot can have both, or miss both. In the **flurry** they do not stop, and the gold ones belong to whoever is quickest. |
 | **50m Freestyle** | Short course: two 25 m lengths with a bulkhead at the turn. Dive on the horn, stroke in rhythm with the timing ring, breathe before your oxygen runs out. At the wall, `Space` as the *FLIP* ring lights for a **flip turn**; keep holding to **streamline** and let go to break out as the glide meets your stroke speed. From 10 m out there is **no breathing**: hold it and every stroke surges, so breathe just before the mark. |
 | **10m Platform** | On the Dive Sheet, choose Safe (103C), Balanced (105C) or Risky (107C), then add a half twist if you want one. Confirm the sheet, release the button, then hold to load the spring and let go at the top of the ring. Twist while straight. Hold to tuck and release when **OPEN** appears. The cue predicts the entry angle from your current rotation and time to the water. Five judges score each dive. The middle three scores count, multiplied by the difficulty of the dive you performed. A different dive from your declaration caps each judge at 2. |
 | **Archery** | 2 ends × 3 arrows at 70 m. Pennants down the range and a ribbon on the bow show the crosswind; before the draw, **hold `←`/`→` to click the sight into the wind** (0.5 m/s clicks). Draw, aim through the scope against breathing sway, release; arrow-cam to the target. **Your heartbeat is the clock:** each lub-dub thumps, inks the edge of the scope and kicks the sight; in the **diastolic lull** after it the ink clears, the arm settles and the crowd hushes. Loose in the lull for an *IN THE LULL* call and hype; loose on the beat and you flinch. The heart quickens the longer you hold. Rivals misread the wind by skill. |
+| **4×100m Relay** | Four legs and three exchanges, run on the beat. As the incoming runner reaches the bright band, press to go; press again as the hands meet. Early and the baton is not there yet, late and you have both stopped. Two players can be one team, or the opposition. |
 
 Rivals come from the named cast (see *Game design*); field events show a rival's attempt live each
 round (two from round 2: the leader and whoever is closest to you; fast-forwardable), and the cameras cut
@@ -407,16 +421,19 @@ a list, `node tools/capsules.mjs` composes the store's artwork, and both leave t
 | ![Picking a rival and an event](../../docs/screenshots/rival-tour.jpg) | ![The championship schedule](../../docs/screenshots/summer-games-hub.jpg) |
 | ![The supporters in the stands](../../docs/screenshots/supporters.jpg) | ![Podium under the floodlights](../../docs/screenshots/medal-ceremony.jpg) |
 
-* **Sunset Circuit** combines a field event in daylight, a pool event at sunset and a race
-  at night. Choose Bronze (100 points), Silver (250) or Gold (500) before each start. Your
-  displayed mark must meet or beat that target. One event per run can pay double.
-  A miss scores zero and spends the double if you used it. Quitting an unfinished event
-  costs nothing. Score 300 for a Bronze circuit, 700 for Silver or 1,200 for Gold. A perfect
-  run is 2,000. The game saves each completed stage, your best today and a lifetime best.
-  The 20 routes repeat in a fixed order and leave the Summer Games checkpoint intact.
+* **The Season** — ten weeks, or an evening or two. Each week you choose between meetings with a twist of
+  their own (a knockout, pairs, one go each), and play for two things at once: the result and the audience. Sponsors
+  make offers with conditions. The rivals remember how you treated them and say so. The best eight are invited to
+  the Summer Games. Finish one and there is a harder level to start again on. It saves after every event.
+* **Sunset Circuit** — three events, their hours and weather, and one rule of the day (the tape runs fast, the
+  picture is the wrong way round, everybody has to wear the heads), all worked out from the date. Choose Bronze (100 points),
+  Silver (250) or Gold (500) before each start: your mark must meet the target, and one event can pay double. A miss
+  scores nothing. 300 in all is a Bronze circuit, 700 Silver, 1,200 Gold. No two days in a month are alike. There are
+  daily and weekly boards on Steam (everybody, around you, friends), a result you can copy as text, and a run of days that forgives
+  you one.
 * **Rival Tour** — best of three against a rival within the full field. Your best stamp for each
   rival stays on your profile. Leaving a series ends that challenge and preserves your Summer Games checkpoint.
-* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all ten
+* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all fourteen
   events; top 3 earn medals for their nation's medal table; podium ceremony with medals, rising flags and
   an anthem after each event. Crowd hype carries between events.
 * **Quick Play** remembers your choice of Day, Sunset or Night, and Dry or Rain. **Lucky dip** draws the
@@ -478,11 +495,12 @@ src/
                 paint.ts (fonts, stripe, lamp dot-matrix for in-world canvases),
                 broadcast.ts (target lines, pace bands)
   events/       stage.ts (coroutine-style scripts), base.ts (what every event shares), fieldBase.ts, trackRace.ts, longJump.ts, poleVault.ts,
-                javelin.ts, hammer.ts, swimming.ts, diving.ts, archery.ts, relay.ts and exchange.ts, halftime/ (the show),
+                javelin.ts, hammer.ts, swimming.ts, diving.ts, archery.ts, relay.ts and exchange.ts, highJump.ts and barEvent.ts, trampoline.ts and
+                bounce.ts, weightlifting.ts and lift.ts, clayShooting.ts and clays.ts, ghost.ts, halftime/ (the show),
                 divingFlight.ts, fieldCamera.ts, pulseMeter.ts,
                 registry.ts, timing.ts (finish crossings and stroke timing)
   game/         game.ts (loop, slow-motion, hit-stop, fast-forward, venues, flow), attract.ts, ceremony.ts, championship.ts, tour.ts,
-                circuit.ts, circuitRules.ts (daily schedule and scoring), streamers.ts, replay.ts, reel.ts,
+                circuit.ts, circuitRules.ts (daily schedule and scoring), season/ (its rules, twists, sponsors and story), unlocks.ts, ghosts.ts, streamers.ts, replay.ts, reel.ts,
                 film.ts and webm.ts (replays as video), edition.ts (what only the demo says), playlist.ts and partyNight.ts, evening.ts (the running score),
                 rivals.ts (the named cast), hype.ts (crowd hype / SHOWTIME), notes.ts (coach's notes,
                 unlocks), nations.ts, save.ts, types.ts
@@ -644,7 +662,10 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/bloopercheck.mjs [name or event] [--shots folder]` | Every way of going wrong happens, makes its noise, gets its line from the booth, goes in the collection and is replayed |
 | `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
 | `node tools/gamescheck.mjs` | Two-player Summer Games through the highlight reel, lighting cuts and final standings |
-| `node --import tsx tools/circuitcheck.mjs` | All 20 routes (and the 16 from before the pole vault), marks, bonuses, rollover and one complete run through both venues with a quit and reload |
+| `node --import tsx tools/circuitcheck.mjs` | Every rule of the day, marks, bonuses, rollover and one complete run through both venues with a quit and reload |
+| `node tools/seasoncheck.mjs` | A whole Season, played by the bot from the first week to the closing ceremony, with a reload in the middle |
+| `node tools/ghostcheck.mjs` | A best is kept, raced against, and sent to the boards with its splits |
+| `node tools/eventsheet.mjs <event>` | A page of pictures of an event, as it is played |
 | `node tools/tourcheck.mjs` | Rival selection, series, drawn events, stamps, reload and quitting |
 | `npx tsx tools/pacecheck.ts` | What the frame-pace governor settles on for ten kinds of machine |
 | `node tools/audio-check.mjs` | Timing, stereo placement, gain, mute, night ambience, music transitions and pause |
