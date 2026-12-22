@@ -6,12 +6,16 @@
 // --slop gives the bot a person's hands: the spread of its timing errors in milliseconds. 20 is
 // somebody practised, 45 an ordinary good evening, 90 a first one. With it, the coach's notes and the
 // bloopers it came away with are counted too (* is the coach's, + is Babs's) (tools/unlocks.mjs is fed by that).
+// --rivals 7 gives them the usual company, so that a note about a medal means one (default: the least
+// there can be). --json file keeps the table.
 // --query "greed=3&skim=3&sheet=risky&twist=1" has it take every gamble there is: the ceiling.
+import { writeFileSync } from "node:fs";
 import { launch, open } from "./lib/harness.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : def);
 const runs = Number(opt("runs", 5));
+const rivals = opt("rivals", null);
 const WAYS = { dry: {}, wet: { rain: true }, fast: { house: { pace: 1.1 } }, slow: { house: { pace: 0.92 } }, fine: { house: { window: 0.82 } }, kind: { house: { window: 1.22 } }, oneGo: { house: { attempts: 1 } }, hush: { house: { gain: 0.6 } }, roar: { house: { gain: 1.8, fade: 5 } } };
 const slops = opt("slop", "0").split(",").map(Number);
 const only = opt("only", Object.keys(WAYS).join(",")).split(",");
@@ -29,14 +33,16 @@ for (const id of ids) {
         if (way === "wet" && !outdoors.includes(id)) continue;
         const marks = [];
         const got = {};
+        const fell = {};
+        const ranks = {};
         let falls = 0;
         for (let k = 0; k < runs; k++) {
-            const [mark, notes, oops] = await page.evaluate(async ([id, how, k, slop]) => {
+            const [mark, notes, oops, rank] = await page.evaluate(async ([id, how, k, slop, rivals]) => {
                 const w = window.__game;
                 window.__hands.slop = slop / 1000;
                 w.save.data.bloopers = [];
                 let out;
-                void w.runEvent(id, [w.playerCompetitor(), ...w.makeOpponents(id === "relay" ? 7 : 1, 40 + k)], { time: "day", ...how, running: true }).then((o) => (out = o));
+                void w.runEvent(id, [w.playerCompetitor(), ...w.makeOpponents(rivals ?? (id === "relay" ? 7 : 1), 40 + k)], { time: "day", ...how, running: true }).then((o) => (out = o));
                 for (let t = 0; out === undefined && t < 500; t++) {
                     await w.advance(1, 1 / 60, false, true);
                     if (!w._event) await new Promise((r) => setTimeout(r, 10));
@@ -45,19 +51,22 @@ for (const id of ids) {
                 w.endEvent();
                 w.enterMenus();
                 const notes = out ? [...window.__notes[id].map((n) => ["*", n]), ...window.__list[id].map((n) => ["+", n])].filter(([, n]) => n.check(out)).map(([k, n]) => k + n.id) : [];
-                return [Number.isFinite(v) ? v : null, notes, out?.bloopers?.length ?? 0];
-            }, [id, WAYS[way], k, slop]);
+                return [Number.isFinite(v) ? v : null, notes, out?.bloopers ?? [], out?.playerRow?.rank ?? 0];
+            }, [id, WAYS[way], k, slop, rivals === null ? null : Number(rivals)]);
             marks.push(mark);
             for (const n of notes) got[n] = (got[n] ?? 0) + 1;
-            falls += oops;
+            for (const b of oops) fell[b] = (fell[b] ?? 0) + 1;
+            ranks[rank] = (ranks[rank] ?? 0) + 1;
+            falls += oops.length;
         }
         const sound = marks.filter((m) => m !== null).sort((a, b) => a - b);
         const mid = sound[Math.floor(sound.length / 2)] ?? null;
-        if (slops.length > 1 || slop) (table[id][slop] ??= {})[way] = { mid: mid === null ? null : +mid.toFixed(3), none: marks.length - sound.length, notes: got, falls };
+        if (slops.length > 1 || slop) (table[id][slop] ??= {})[way] = { mid: mid === null ? null : +mid.toFixed(3), none: marks.length - sound.length, runs, notes: got, falls, fell, ranks };
         else table[id][way] = mid === null ? null : +mid.toFixed(3);
-        console.log(`${id.padEnd(10)} ${way.padEnd(6)}${slop ? ` ±${String(slop).padEnd(3)}` : ""} ${(mid?.toFixed(2) ?? "none").padStart(8)}   ${marks.map((m) => (m === null ? "none" : m.toFixed(2))).join("  ")}${slop ? `   notes ${JSON.stringify(got)}, went wrong ${falls}` : ""}`);
+        console.log(`${id.padEnd(10)} ${way.padEnd(6)}${slop ? ` ±${String(slop).padEnd(3)}` : ""} ${(mid?.toFixed(2) ?? "none").padStart(8)}   ${marks.map((m) => (m === null ? "none" : m.toFixed(2))).join("  ")}${slop ? `   notes ${JSON.stringify(got)}, went wrong ${JSON.stringify(fell)}, places ${JSON.stringify(ranks)}` : ""}`);
     }
 }
 if (g.errors.length) console.log("page errors:", g.errors.slice(0, 3));
-console.log(JSON.stringify(table));
+if (opt("json", null)) writeFileSync(opt("json", null), `${JSON.stringify(table, null, 1)}\n`);
+else console.log(JSON.stringify(table));
 await browser.close();
