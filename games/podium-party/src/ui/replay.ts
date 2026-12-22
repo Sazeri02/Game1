@@ -149,7 +149,9 @@ export class ReplayOverlay {
             const left = c.cx > c.w * 0.62;
             const tx = left ? c.cx - rx - 14 : c.cx + rx + 14;
             const ty = Math.max(c.h * 0.12, c.cy - c.ry * 0.95);
-            e.tag.style.left = `${tx}px`;
+            // (and wholly on the screen, however long the word is in this language)
+            const wide = e.tag.offsetWidth + 10;
+            e.tag.style.left = `${left ? Math.max(wide, tx) : Math.max(4, Math.min(c.w - wide, tx))}px`;
             e.tag.style.top = `${ty}px`;
             e.tag.style.transform = `translate(${left ? "-100%" : "0"}, 0) rotate(${left ? 2.5 : -2.5}deg) scale(${c.draw > 0.7 ? 1 : 0.6})`;
             e.tag.style.opacity = c.draw > 0.7 ? String(c.alpha) : "0";

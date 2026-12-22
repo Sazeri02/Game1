@@ -769,7 +769,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     font-weight: 700;
     font-size: var(--t2);
     line-height: 1.05;
-    quotes: "\201C" "\201D";
+    quotes: auto; /* “ ”, „ “, « », 「 」: whatever the language uses */
 }
 
 .res-quote .who {
@@ -1643,7 +1643,7 @@ input[type="range"]::-moz-range-thumb {
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
-    font-size: clamp(52px, calc(8 * var(--vw)), 112px);
+    font-size: calc(var(--fit, 1) * clamp(52px, calc(8 * var(--vw)), 112px));
     line-height: 0.92;
     text-transform: uppercase;
     color: var(--tone, var(--paper));
@@ -1653,7 +1653,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .callout.stamp.sz-md .t {
-    font-size: clamp(34px, calc(5 * var(--vw)), 70px);
+    font-size: calc(var(--fit, 1) * clamp(34px, calc(5 * var(--vw)), 70px));
 }
 
 /* The jumper crosses the upper third just as the take-off verdict appears.
@@ -1664,12 +1664,12 @@ input[type="range"]::-moz-range-thumb {
     }
 
     .hud-badge:has(.longJump) ~ .callout.stamp.sz-md .t {
-        font-size: min(calc(4.4 * var(--vw)), calc(6 * var(--vh)), 64px);
+        font-size: calc(var(--fit, 1) * min(calc(4.4 * var(--vw)), calc(6 * var(--vh)), 64px));
     }
 }
 
 .callout.stamp.sz-xl .t {
-    font-size: clamp(70px, calc(11 * var(--vw)), 150px);
+    font-size: calc(var(--fit, 1) * clamp(70px, calc(11 * var(--vw)), 150px));
 }
 
 .callout.stamp .sub {
@@ -2108,6 +2108,9 @@ input[type="range"]::-moz-range-thumb {
     transform: skewX(var(--unslant));
 }
 
+.racepos .rp-ord small,
+.callout.place .pp-ord small { font-size: 0.42em; }
+
 .racepos .rp-ord sup {
     font-size: 0.4em;
     vertical-align: top;
@@ -2298,6 +2301,8 @@ input[type="range"]::-moz-range-thumb {
     font-weight: 700;
     color: var(--paper-3);
 }
+
+.leaderboard .lb-row.long > span:nth-child(3) { font-size: 0.86em; letter-spacing: -0.02em; }
 
 .leaderboard .lb-row.me {
     background: rgba(245, 197, 74, 0.22);

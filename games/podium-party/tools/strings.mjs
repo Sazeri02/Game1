@@ -39,8 +39,19 @@ export function strings() {
             const tapped = tapWords(key);
             if (tapped !== key && (told || CUE.test(key)) && !found.has(tapped)) found.set(tapped, { key: tapped, file: name, one: one && tapWords(one), tapped: true });
         };
+        // (a sentence chosen on the line above: const say = here ? "…" : "…"; t(say, …))
+        const chosen = new Map();
+        const note = (node) => { if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) chosen.set(node.name.text, [...(chosen.get(node.name.text) ?? []), node.initializer]); ts.forEachChild(node, note); };
+        note(source);
+        const following = new Set();
         /** The literals an argument can turn out to be. */
         const literals = (node) => {
+            if (ts.isIdentifier(node) && chosen.has(node.text) && !following.has(node.text)) {
+                following.add(node.text);
+                const all = chosen.get(node.text).flatMap((n) => (ts.isTemplateExpression(n) ? [] : literals(n)));
+                following.delete(node.text);
+                return all;
+            }
             if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
             if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) return literals(node.expression);
             if (ts.isConditionalExpression(node)) return [...literals(node.whenTrue), ...literals(node.whenFalse)];

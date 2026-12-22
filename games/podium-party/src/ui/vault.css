@@ -124,6 +124,10 @@
 
 /* neighbours too close to share the row: the later flag hangs lower */
 .bar-rule i.low span { bottom: 5px; }
+/* and a third one stands above them both */
+.bar-rule.tall { height: 62px; }
+.bar-rule i.over span { bottom: 41px; }
+.bar-rule i.over::before { height: 43px; }
 
 .bar-rule b {
     position: absolute;

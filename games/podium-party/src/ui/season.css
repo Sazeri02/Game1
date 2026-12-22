@@ -129,7 +129,7 @@
 .answer.kind { border-left-color: var(--teal); }
 .answer.cheeky { border-left-color: var(--vermilion); }
 .answer.plain { border-left-color: var(--ink-3); }
-.answer q { quotes: "“" "”"; }
+.answer q { quotes: auto; }
 .answer.focus { background: var(--butter); }
 .answer:disabled { cursor: default; opacity: .45; }
 .answer.said { opacity: 1; background: var(--butter); }

@@ -107,7 +107,7 @@
 .seat-tag b { position: absolute; transform: translate(-50%, -100%); padding: 1px 9px 2px; background: var(--paper); color: var(--ink); font: italic 800 max(14px, var(--t0)) var(--font-display); text-transform: uppercase; }
 
 /* ---- the sofa's slip: over or under, and a tick or a cross */
-.sofa { position: absolute; left: 18px; top: calc(33 * var(--vh)); display: flex; flex-direction: column; gap: 4px; width: 292px; animation: pip-in 0.24s ease-out both; }
+.sofa { position: absolute; left: 18px; top: calc(33 * var(--vh)); display: flex; flex-direction: column; gap: 4px; width: max-content; min-width: 292px; max-width: 420px; animation: pip-in 0.24s ease-out both; }
 .sofa-head { display: flex; align-items: baseline; gap: 10px; padding: 4px 12px 5px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-sm); }
 .sofa-head small { font-size: var(--t-1); font-weight: 700; opacity: 0.75; }
 .sofa-head b { font: italic 800 var(--t1) var(--font-display); white-space: nowrap; }

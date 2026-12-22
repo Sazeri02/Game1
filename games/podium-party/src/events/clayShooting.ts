@@ -906,7 +906,7 @@ export class ClayShooting extends SportEvent {
         const over = this._mine.length === 1 && r === mine ? 0.85 : 0;
         g.cam.shot({ position: put(r.x + 1.3 + over, 1.6, 4.5), target: put(r.x + over, 1.05, 0), fov: 0.6 }, true);
         g.cam.shot({ position: put(r.x + 0.1 + over, 1.5, 4.1), target: put(r.x + over, 1.05, 0), fov: 0.58 });
-        if (mine && this._mine.length === 1) g.hud.mark(String(mine.s.points), { name: this.short(mine.c), flag: this.flag(mine.c), tag: place === 1 ? "The best there was" : `${mine.s.broken} of ${mine.s.sheet.length} broken`, tone: place === 1 ? TONE.great : undefined, ms: 2600 });
+        if (mine && this._mine.length === 1) g.hud.mark(String(mine.s.points), { name: this.short(mine.c), flag: this.flag(mine.c), tag: place === 1 ? t("The best there was") : t("{n} of {of} broken", { n: mine.s.broken, of: mine.s.sheet.length }), tone: place === 1 ? TONE.great : undefined, ms: 2600 });
         g.stadium.drawScreensList(t("{name} RESULTS", { name: this.info.name }), table.slice(0, 8).map((o) => ({ name: o.c.name, value: String(o.score), color: o.c.isPlayer ? TONE.great : undefined })));
         if (place === 1) {
             g.audio.cheer(1.1, 3);

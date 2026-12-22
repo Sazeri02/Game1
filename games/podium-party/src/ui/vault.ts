@@ -47,14 +47,17 @@ export class BarCard {
         this._more = h("button", { type: "button", onPointerDown: on.more }, t(_words.more), cap("right", ch)) as HTMLButtonElement;
         const rule = h("div", { class: "bar-rule" });
         rule.style.setProperty("--tick", `${(_words.tick / (_to - _from)) * 100}%`);
-        let last = -Infinity;
+        // flags too close to share a row hang on the next one: each row remembers where its last flag ends
+        const rows = [-Infinity, -Infinity, -Infinity];
         for (const f of flags.filter((f) => f.at >= _from && f.at <= _to).sort((a, b) => a.at - b.at)) {
             const p = this._pct(f.at);
-            const flag = h("i", { class: p - last < 24 ? "low" : "" }, h("span", {}, f.label));
+            const half = 2.5 + f.label.length * 1.02;
+            const row = Math.max(0, rows.findIndex((end) => p - half > end));
+            rows[row] = p + half;
+            const flag = h("i", { class: ["", "low", "over"][row] }, h("span", {}, f.label));
+            if (row === 2) rule.classList.add("tall");
             flag.style.left = `${p}%`;
             flag.style.setProperty("--tone", f.tone);
-            // a hung flag frees the row for the one after it
-            last = p - last < 24 ? -Infinity : p;
             rule.append(flag);
         }
         rule.append(this._caret);

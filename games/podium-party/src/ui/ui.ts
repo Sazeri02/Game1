@@ -2,7 +2,7 @@ import { fit } from "./fit";
 import { seatAction, type Action, type Button, type Channel, type Input, type MenuAction, type Seat } from "../core/input";
 import type { AudioSystem, SoundCue } from "../core/audio";
 import type { EventInfo, StageId } from "../game/types";
-import { shown, t, told, tr } from "../text/t";
+import { ordinalParts, shown, t, told, tr } from "../text/t";
 import { ICONS, icon, pictogram, type BadgeId } from "./icons";
 import { noteRow } from "./noteRow";
 import { poster } from "./posters";
@@ -11,7 +11,7 @@ import { ordinal } from "./parts";
 import { seatMark } from "./seat";
 import { SeatTags, type SeatTag } from "./seatTags";
 import "./party.css";
-import { h, rich } from "./dom";
+import { asIs, h, rich } from "./dom";
 import { cap, caps, phrase } from "./glyphs";
 import "./access.css";
 
@@ -42,6 +42,20 @@ interface ScreenOpts {
     onBack?: () => void;
     focus?: HTMLElement | null;
     passthrough?: boolean;
+}
+
+/** A place on a plate, with whatever the language writes round the number. */
+function placing(n: number): HTMLElement {
+    const { before, number, after, raised } = ordinalParts(n);
+    const small = (text: string) => (text.length ? (raised ? h("sup", {}, text) : /^\p{Script=Han}|^\p{Script=Hangul}/u.test(text) ? h("small", {}, text) : asIs(text)) : null);
+    return h("span", {}, small(before), number, small(after));
+}
+
+/** A stamp keeps clear of the standings: a long word (they come longer in German) is printed smaller. */
+function stampFit(text: string, size: "md" | "lg" | "xl"): string {
+    let wide = 0;
+    for (const c of shown(text)) wide += /[\u1100-\uffdc]/.test(c) ? 2.2 : /[A-ZÀ-ÞА-Я]/.test(c) ? 1.08 : 1;
+    return Math.min(1, { md: 23, lg: 15, xl: 11 }[size] / Math.max(1, wide)).toFixed(3);
 }
 
 export class UI {
@@ -566,7 +580,7 @@ export class Hud {
         el.classList.toggle("flash", s.flash);
         el.classList.toggle("off", s.off);
         const lbl = el.querySelector<HTMLElement>(".lbl")!;
-        const state = s.showtime ? t("Showtime") : s.ready ? "ready" : t("Crowd");
+        const state = s.showtime ? t("Showtime") : s.ready ? "1" : t("Crowd");
         if (lbl.dataset.state !== state) {
             lbl.dataset.state = state;
             if (s.ready && !s.showtime) lbl.replaceChildren(cap("showtime", seat as Channel), ` ${t("Showtime!")}`);
@@ -720,6 +734,7 @@ export class Hud {
                 const el = h("div", { class: `sz-${opts.size ?? "lg"}`, style: { "--tone": tone, "--plate": plateFor(tone) } as any }, h("span", { class: "t", "data-t": text }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
                 el.style.setProperty("--tone", tone);
                 el.style.setProperty("--plate", plateFor(tone));
+                el.style.setProperty("--fit", stampFit(text, opts.size ?? "lg"));
                 el.style.setProperty("--tilt", `${(Math.random() * 2 - 1) * 2.5 - 2}deg`);
                 return el;
             },
@@ -749,14 +764,13 @@ export class Hud {
 
     /** A finishing place: big ordinal block and the time. */
     public place(place: number, time: string, opts: { tag?: string; ms?: number; who?: string } = {}): void {
-        const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
         this._showCallout(
             "place",
             () =>
                 h(
                     "div",
                     { class: `r${Math.min(place, 4)}` },
-                    h("div", { class: "pp-ord" }, h("span", {}, String(place), h("sup", {}, suffix))),
+                    h("div", { class: "pp-ord" }, placing(place)),
                     h("div", { class: "pp-body" }, opts.who ? h("div", { class: "pp-who" }, opts.who) : null, h("div", { class: "pp-time" }, lampDigits(time)), opts.tag ? h("div", { class: "pp-tag" }, opts.tag) : null)
                 ),
             opts.ms ?? 2600
@@ -905,8 +919,7 @@ export class Hud {
         const el = this._part("racepos", () => h("div", { class: "racepos" }, h("div", { class: "rp-ord" }), h("div", { class: "rp-body" }, h("div", { class: "rp-label" }), h("div", { class: "rp-gap" }))));
         const prev = Number(el.dataset.place || 0);
         if (prev !== place) {
-            const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
-            (el.querySelector(".rp-ord") as HTMLElement).replaceChildren(h("span", {}, String(place), h("sup", {}, suffix)));
+            (el.querySelector(".rp-ord") as HTMLElement).replaceChildren(placing(place));
             el.className = `racepos r${Math.min(place, 4)}`;
             if (prev) {
                 // restart the flash animation
@@ -996,7 +1009,7 @@ export class Hud {
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
         if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
         lb.append(h("h4", {}, compact ? `${shown(focus > 2 ? t("Medal line") : focus > 0 ? t("To beat") : t("Leading"))} · ${shown(title)}` : title));
-        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
+        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}${r.name.length > 21 ? " long" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
     }
 
     public hideLeaderboard(): void {

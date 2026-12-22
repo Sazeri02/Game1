@@ -72,6 +72,14 @@ export class Weightlifting extends BarEvent {
     private _bell!: Barbell;
     private _stage!: Platform;
     private _eye: Vector3 | null = null;
+    protected override bustCall(name: string): string {
+        return t("{name} puts that one back where it came from.", { name });
+    }
+
+    protected override foulCalls(name: string): string[] {
+        return [t("Down it goes! Nothing on the board for {name}.", { name }), t("The bar won that one. No lift for {name}.", { name }), t("Three red lights for {name}.", { name })];
+    }
+
     protected override readonly stand = {
         raise: (kg: number): void => {
             const was = this._bell.kg;

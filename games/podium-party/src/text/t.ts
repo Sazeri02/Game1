@@ -38,7 +38,8 @@ export function keepNames(list: () => readonly string[]): void {
     names = list;
 }
 
-const NUMBER = /^([+\-−±×]?\d+)\.(\d+)(?=$|\s?(m|s|cm|ms|kg|km\/h|m\/s|×|%)$)/;
+/** A decimal, wherever it stands ("Player 2 · 2.30 m"), but not a version ("0.6.1") or a long number in groups. */
+const NUMBER = /(?<![\d.])(\d+)\.(\d{1,2})(?![\d.]*\d)/g;
 const fill = (text: string, vars: Vars) => text.replace(/\{(\w+)\}/g, (blank, name: string) => (name in vars ? shown(vars[name] ?? "") : blank));
 
 export function t(source: string, vars?: Vars): string {
@@ -89,8 +90,7 @@ export function shown(value: string | number): string {
     if (names().includes(text)) return text;
     const known = table[text];
     if (known !== undefined) return known;
-    if (point !== "." && NUMBER.test(text)) return text.replace(NUMBER, `$1${point}$2`);
-    return text;
+    return point !== "." ? text.replace(NUMBER, `$1${point}$2`) : text;
 }
 /** The same in capitals, by the rules of the language (a Turkish i keeps its dot). */
 export const loud = (value: string | number): string => shown(value).toLocaleUpperCase(locale);
@@ -119,3 +119,8 @@ export function ordinal(n: number): string {
     return table[own] ?? (table[NTH] ? table[NTH].replace("{n}", String(n)) : own);
 }
 const NTH = tr("{n}th");
+/** The same in two sizes, for a big plate: the number, and what goes with it (small and raised only where it is written so). */
+export function ordinalParts(n: number): { before: string; number: string; after: string; raised: boolean } {
+    const [, before, number, after] = /^(\D*)(\d+)(.*)$/.exec(ordinal(n))!;
+    return { before, number, after, raised: /^\p{Script=Latin}{1,3}$/u.test(after) && !/^[ºª]/.test(after) };
+}

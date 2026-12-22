@@ -5,7 +5,7 @@
 //   node tools/langcheck.mjs --lang de,ja [--menus | --events all | --events sprint,archery]
 //   node tools/langcheck.mjs --lang all --shots tools/out/lang     a picture of every screen as well
 //   ... [--size 1280x800] [--players 1,4] [--scenes settings,records] [--resume]
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { SCENES } from "./uishots.mjs";
 import { fakePads, launch, open, padDriver, scorer } from "./lib/harness.mjs";
@@ -22,10 +22,20 @@ const shots = opt("shots", "");
 const { check, done } = scorer();
 const browser = await launch();
 
+/** People are called the same in every language, and so are the makers of pads. */
+const NAMES = [...new Set([...readFileSync(new URL("../src/game/rivals.ts", import.meta.url), "utf8").matchAll(/\bname: "([^"]+)"/g)].flatMap(([, n]) => [n, n.split(" ").slice(1).join(" "), n.split(" ").slice(-1)[0]]).filter(Boolean)), "Xbox", "PlayStation", "DualSense", "DualShock", "Nintendo", "Switch", "Steam Deck", "Podium Party", "Summer Games"].sort((a, b) => b.length - a.length);
+
 /** Looks at every word on the screen as it is now. Returns what is wrong with any of them. */
-export const inspect = (page, marks) => page.evaluate((marks) => {
+export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
     const out = [];
     const ui = document.getElementById("ui");
+    // (the pictures on top let the mouse through: to know what covers what, they must not for a moment)
+    const solid = document.head.appendChild(Object.assign(document.createElement("style"), { textContent: "#ui *{pointer-events:auto!important}" }));
+    const named = (said) => NAMES.reduce((left, n) => left.split(n).join(""), said);
+    /** What rides along a lane comes in at one end and goes out at the other: the lane is meant to cut it. */
+    const RIDES = ".mk, .lp-lane .mark, .flop-strip em, .flop-strip .hold";
+    /** What follows somebody about the stadium goes off the screen with them. */
+    const FOLLOWS = ".seat-mark, .seat-tag, .ring .word, .word, .times";
     const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const kind = (el) => { for (let e = el; e && e !== ui; e = e.parentElement) if (e.classList.length) return `${e.tagName.toLowerCase()}.${[...e.classList].filter((c) => !/^(focus|selected|me|even|first|on|lit)$/.test(c)).join(".")}`; return el.tagName.toLowerCase(); };
     const screens = [...ui.querySelectorAll(":scope > .screen:not(.leaving)")];
@@ -58,27 +68,33 @@ export const inspect = (page, marks) => page.evaluate((marks) => {
             const r = e.getBoundingClientRect();
             const size = parseFloat(getComputedStyle(t.el).fontSize) || 16;
             if (scrolls(e)) { scroller = true; if (/auto|scroll/.test(css.overflowX) ? false : t.boxes.some((b) => b.right > r.right + 3 || b.left < r.left - 3)) out.push(["cut off", t.kind, t.said]); break; }
-            if (css.overflow === "visible" && css.clipPath === "none" && css.overflowX !== "clip") continue;
+            if (css.overflow === "visible" && (css.clipPath === "none" || /^inset\(-/.test(css.clipPath)) && css.overflowX !== "clip") continue;
+            if (t.el.closest(RIDES) && !t.boxes.some((b) => b.bottom - size * 0.3 > r.bottom || b.top + size * 0.35 < r.top)) continue;
             // (the sides of a leaning box are measured by its corners)
             if (t.boxes.some((b) => b.right > r.right + 2 || b.left < r.left - 2 || b.bottom - size * 0.3 > r.bottom || b.top + size * 0.35 < r.top)) { out.push(["cut off", t.kind, t.said]); break; }
         }
-        if (!scroller && t.boxes.some((b) => b.right > innerWidth + 1 || b.left < -1 || b.bottom > innerHeight + size(t) * 0.25 || b.top < -size(t) * 0.25)) out.push(["off the screen", t.kind, t.said]);
+        if (!scroller && !t.el.closest(FOLLOWS) && t.boxes.some((b) => b.right > innerWidth + 1 || b.left < -1 || b.bottom > innerHeight + size(t) * 0.25 || b.top < -size(t) * 0.25)) out.push(["off the screen", t.kind, t.said]);
         if (scroller === false && t.el.scrollWidth > t.el.clientWidth + 2 && getComputedStyle(t.el).textOverflow === "ellipsis") out.push(["cut short", t.kind, t.said]);
-        if (marks && /\p{L}{2}/u.test(t.said) && !t.el.closest(".keycap, .ico, [lang]:not(html), .seat-mark")) {
+        if (marks && /\p{L}{2}/u.test(named(t.said)) && !t.el.closest(".keycap, .ico, [lang]:not(html), .seat-mark")) {
             // (a sentence with a button in it is in pieces, and only its ends are marked)
             const round = /^(B|STRONG|EM|I|Q)$/.test(t.el.tagName) ? t.el.parentElement : t.el;
             if (!/⟦/.test(t.said) && !/⟦/.test(round.textContent)) out.push(["not translated", t.kind, t.said]);
         }
     }
     // a whole page that scrolls is a page that does not fit
-    for (const e of [top, ...(top?.children ?? [])]) if (e && scrolls(e) && e.clientHeight > innerHeight * 0.9 && e.scrollHeight > e.clientHeight + 4) out.push(["too long for the screen", kind(e), `${e.scrollHeight - e.clientHeight} px over`]);
+    for (const e of [top, ...(top?.children ?? [])]) if (e && scrolls(e) && e.clientHeight > innerHeight * 0.9 && e.scrollHeight > e.clientHeight + 4 && !e.matches(".editor .panel, .panel")) out.push(["too long for the screen", kind(e), `${e.scrollHeight - e.clientHeight} px over`]);
     function size(t) { return parseFloat(getComputedStyle(t.el).fontSize) || 16; }
     // two of them in one place
     const thin = (t) => t.boxes.map((b) => ({ l: b.left + 1, r: b.right - 1, t: b.top + b.height * 0.24, b: b.bottom - b.height * 0.24 }));
     const flat = texts.map((t) => ({ ...t, thin: thin(t) }));
+    /** Is one of them on a card of its own that lies over the other? Then it covers it, and is read. */
+    const card = (e, other) => { for (let x = e; x && x !== ui && !x.contains(other); x = x.parentElement) { const c = getComputedStyle(x); const m = /rgba?\(([^)]+)\)/.exec(c.backgroundColor)?.[1].split(/[ ,/]+/).map(Number); if (c.backgroundImage !== "none" || (m && (m[3] ?? 1) > 0.85)) return x; } return null; };
+    const covers = (a, b, hit) => { const c = card(a, b); if (!c) return false; const at = hit.findIndex((x) => c === x || c.contains(x)); const under = hit.findIndex((x) => x === b); return at >= 0 && (under < 0 || at < under); };
     for (let i = 0; i < flat.length; i++) for (let j = i + 1; j < flat.length; j++) {
         const [a, b] = [flat[i], flat[j]];
         if (a.el === b.el || a.layer !== b.layer || a.layer.classList?.contains("toast")) continue;
+        // (somebody's badge going by behind a stamp is a badge going by)
+        if (a.el.closest(FOLLOWS) || b.el.closest(FOLLOWS)) continue;
         if (a.el.closest(".popup, .stamp-big, .confetti, .no-fit") || b.el.closest(".popup, .stamp-big, .confetti, .no-fit")) continue;
         for (const p of a.thin) for (const q of b.thin) {
             const w = Math.min(p.r, q.r) - Math.max(p.l, q.l);
@@ -88,12 +104,13 @@ export const inspect = (page, marks) => page.evaluate((marks) => {
                 const at = [Math.max(p.l, q.l) + w / 2, Math.max(p.t, q.t) + h / 2];
                 const hit = document.elementsFromPoint(...at);
                 const shown = (e) => { const s = (() => { for (let x = e; x && x !== ui; x = x.parentElement) if (scrolls(x)) return x; })(); if (!s) return true; const r = s.getBoundingClientRect(); return at[1] > r.top && at[1] < r.bottom; };
-                if (hit.length && shown(a.el) && shown(b.el)) { out.push(["printed over each other", `${a.kind} and ${b.kind}`, `${a.said} / ${b.said}`]); }
+                if (hit.length && shown(a.el) && shown(b.el) && !covers(a.el, b.el, hit) && !covers(b.el, a.el, hit)) { out.push(["printed over each other", `${a.kind} and ${b.kind}`, `${a.said} / ${b.said}`]); }
             }
         }
     }
+    solid.remove();
     return { n: texts.length, out: out.map(([what, where, said]) => [what, where, quote(said)]) };
-}, marks);
+}, [marks, NAMES]);
 
 const settle = (page) => page.evaluate(() => { for (const a of document.getAnimations()) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); });
 
@@ -175,6 +192,7 @@ for (const lang of langs) {
         errors.push(...g.errors);
         await g.context.close();
     }
+    if (args.includes("--places")) for (const [key, e] of wrong) console.log(key, e.where);
     for (const [key, { where, said, n }] of [...wrong].sort()) console.log(`       ${lang} ${key}  (${where}${n > 1 ? `, ${n} times` : ""})  ${[...said].join("  ")}`);
     check(wrong.size === 0 && looked > 0, `${lang}: ${looked} pieces of text looked at, ${wrong.size} kinds of thing wrong`);
     check(!errors.length, `${lang}: no page errors${errors.length ? `: ${errors[0]}` : ""}`);

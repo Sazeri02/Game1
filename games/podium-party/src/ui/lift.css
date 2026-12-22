@@ -63,6 +63,7 @@
     position: absolute;
     top: 50%;
     right: 8px;
+    transform-origin: 100% 50%;
     padding: 4px 10px 5px;
     transform: translateY(-50%) skewX(-8deg);
     color: var(--ink);

@@ -1,5 +1,5 @@
 import { inEnglish, say, t, tr } from "../text/t";
-import { shortName } from "./nations";
+import { shortName, unnamed } from "./nations";
 import type { Game } from "./game";
 import type { Competitor, EventId } from "./types";
 
@@ -237,7 +237,7 @@ export class Commentary {
     /** How the commentator refers to someone. */
     public name(c: Competitor): string {
         if (c.isPlayer) {
-            if (/^Player (One|Two|Three|Four)$/.test(c.name)) return this._game.party ? t("Player {n}", { n: c.playerIndex }) : c.nation.name;
+            if (unnamed(c.name)) return this._game.party ? t("Player {n}", { n: c.playerIndex }) : c.nation.name;
             return shortName(c.name).split(" ").slice(1).join(" ") || c.name;
         }
         return c.name.split(" ").slice(1).join(" ") || c.name;

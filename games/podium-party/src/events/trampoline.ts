@@ -339,7 +339,7 @@ export class Trampolining extends SportEvent {
         this._board();
         const lead = this._table()[0];
         const you = this._mine.length === 1 ? this._mine[0] : null;
-        if (you) hud.mark(you.b.score.toFixed(1), { name: this.short(you.c), flag: this.flag(you.c), tag: this._table()[0].c === you.c ? "Takes the lead" : `Best is ${lead.score.toFixed(1)}`, tone: this._table()[0].c === you.c ? TONE.great : undefined, ms: 2300 });
+        if (you) hud.mark(you.b.score.toFixed(1), { name: this.short(you.c), flag: this.flag(you.c), tag: this._table()[0].c === you.c ? t("Takes the lead") : t("Best is {n}", { n: lead.score.toFixed(1) }), tone: this._table()[0].c === you.c ? TONE.great : undefined, ms: 2300 });
         await this.wait(this._round + 1 < this._goes ? 2.4 : 1.6);
     }
 
