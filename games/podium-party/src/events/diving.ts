@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { cap, type Cue } from "../ui/glyphs";
 import { query } from "../debug";
 import { Vector3 } from "../engine/babylon";
@@ -221,10 +222,10 @@ export class Diving extends FieldEvent {
         const k = clamp(c.skill + 0.06 * difficultyFactor(this.game), 0, 1.1);
         const nerve = trait(c, "nerve");
         const som = k > 0.78 ? 3 : k > 0.5 ? 2 : 1;
-        const twists = k > 0.9 && Math.random() < 0.5 ? 1 : 0;
+        const twists = k > 0.9 && chance() < 0.5 ? 1 : 0;
         const dd = DD_HEAD[som] + DD_TWIST * twists;
         const risky = som === 3;
-        if (Math.random() < (0.05 + 0.08 * (1 - k)) * (1 - 0.5 * nerve) + (risky ? RIVAL_RISKY.fail : 0)) return this._score([3, 2.5, 3.5, 2, 3], dd).total;
+        if (chance() < (0.05 + 0.08 * (1 - k)) * (1 - 0.5 * nerve) + (risky ? RIVAL_RISKY.fail : 0)) return this._score([3, 2.5, 3.5, 2, 3], dd).total;
         const q = 5.4 + 3.9 * k - (risky ? RIVAL_RISKY.cost : 0) + noise() * 1.1 * (1 - 0.35 * nerve);
         return this._score(this._judges(q), dd).total;
     }
@@ -265,7 +266,7 @@ export class Diving extends FieldEvent {
         const k = clamp(skill + 0.05 * difficultyFactor(g), 0, 1.1);
         const botSheet = bot ? SHEET.find((x) => x.id === BOT_SHEET) : undefined;
         const planHalves = botSheet ? botSheet.halves : k > 0.82 ? 7 : k > 0.55 ? 5 : 3;
-        const planTwists = bot && BOT_TWIST !== null ? (BOT_TWIST === "1" ? 1 : 0) : k > 0.9 && Math.random() < 0.5 ? 1 : 0;
+        const planTwists = bot && BOT_TWIST !== null ? (BOT_TWIST === "1" ? 1 : 0) : k > 0.9 && chance() < 0.5 ? 1 : 0;
         const d: Dive = {
             c,
             a,
@@ -901,7 +902,7 @@ export class Diving extends FieldEvent {
             if (c === winner) return;
             const a = this.ath(c);
             a.lookAt(wa.position.add(new Vector3(0, 1.2, 0)));
-            a.play(i % 2 ? "clap" : "idle", { fade: 0.3, time: Math.random() });
+            a.play(i % 2 ? "clap" : "idle", { fade: 0.3, time: chance() });
         });
         g.cam.shot({ position: spot.add(new Vector3(4.5, 2.4, 7.5)), target: spot.add(new Vector3(-1, 1.6, 0)), fov: 0.62 }, true);
         g.cam.shot({ position: spot.add(new Vector3(2.4, 1.4, 5.2)), target: spot.add(new Vector3(-0.7, 1.0, 0)), fov: 0.6 });

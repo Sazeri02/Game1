@@ -1,6 +1,7 @@
+import { chance } from "../core/chance";
 import type { Seat } from "../core/input";
 import { query } from "../debug";
-import { Vector3 } from "../engine/babylon";
+import { Vector3, type TransformNode } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl, shortName } from "../game/nations";
@@ -41,6 +42,11 @@ export abstract class SportEvent {
     public get canPause(): boolean {
         return !this._aborted && !this._finished;
     }
+    /** Props that fly: a fast screen draws them between ticks. */
+    public get flying(): readonly TransformNode[] {
+        return this.game.replay.props;
+    }
+
     private _resolve!: (o: EventOutcome) => void;
     private _reject!: (e: unknown) => void;
     public readonly done: Promise<EventOutcome>;
@@ -478,7 +484,7 @@ export class MashRunner {
 }
 
 /** Gaussian-ish random in [-1, 1]. */
-export function noise(r = Math.random): number {
+export function noise(r = chance): number {
     return (r() + r() + r() - 1.5) / 1.5;
 }
 

@@ -9,6 +9,8 @@ import { Controls, Input, type Channel, type Seat } from "../core/input";
 import { Rumble, type Pulse } from "../core/rumble";
 import { Renderer, SUN } from "../core/renderer";
 import { Cap, Pace } from "../core/pace";
+import { deal } from "../core/chance";
+import { Glide, settle, TICK, Ticker } from "../core/ticks";
 import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import { EventAborted, type SportEvent } from "../events/base";
@@ -52,6 +54,8 @@ export interface EventOptions {
     again?: () => void;
     /** after a breakdown, where quitting would have cost something (default: as onQuit) */
     onBroken?: () => void;
+    /** the luck of the draw: the same number is the same wind, the same rivals, the same slips */
+    luck?: number;
 }
 
 /** A stable three-digit bib number for a competitor. */
@@ -250,32 +254,50 @@ export class Game {
         progress(0.9, "Mixing the inks");
         await this.scene.whenReadyAsync();
         progress(1, "Gates open");
-        this.renderer.engine.runRenderLoop(() => this._frame());
+        const engine = this.renderer.engine;
+        engine.onContextLostObservable.add(() => (this._dark = true));
+        engine.onContextRestoredObservable.add(() => (this._dark = false));
+        requestAnimationFrame(this._frame);
         Screens.title(this);
     }
 
     // ------------------------------------------------------------------ main loop
     private readonly _cap = new Cap();
+    private readonly _ticker = new Ticker();
+    private readonly _glide = new Glide();
+    /** The graphics driver has taken its context away (it gives it back). */
+    private _dark = false;
 
-    private _frame(): void {
-        const now = performance.now();
-        const took = now - this._last;
+    /** Every refresh of the screen; `now` is the moment it is drawn for, on the clock presses are stamped with. */
+    private readonly _frame = (now: number): void => {
+        requestAnimationFrame(this._frame);
+        if (this.manualTime || this._dark) {
+            this._last = now;
+            return;
+        }
         // a frame cap sits out the refreshes it does not need
         const cap = this.machine.data.cap;
-        if (!this.manualTime && !this._cap.open(now, cap)) return;
-        const realDt = Math.min(this._maxDt, took / 1000);
+        if (!this._cap.open(now, cap)) return;
+        const took = Math.max(0, now - this._last);
         this._last = now;
-        if (this.manualTime) return;
         if (this.pace.frame(took, cap)) this._applyPace();
-        // an error that got out of here would stop the engine's render loop for good
+        void this._draw(Math.min(this._maxDt, took / 1000), now);
+    };
+
+    /** One frame: the ticks it is worth, then the picture. (All of it before the browser gets a turn.) */
+    private async _draw(realDt: number, now: number): Promise<void> {
+        const engine = this.renderer.engine;
+        engine.beginFrame();
+        // an error that got out of here would be an error nobody hears of
         try {
-            this._simulate(realDt);
+            await this._run(realDt, now);
             this.scene.render();
             this._badFrames = 0;
         } catch (e) {
             this._frameBroke(e);
         }
-        this.input.endFrame();
+        this._glide.back();
+        engine.endFrame();
     }
 
     /**
@@ -284,24 +306,58 @@ export class Game {
      */
     public manualTime = __PP_DEBUG__ && query("manual") === "1";
 
-    /** One step of the whole game. The frame loop calls it; so do the harnesses and the capture tools. */
-    public step(dt: number): void {
+    /** One frame of the whole game, but for drawing it. The harnesses and the capture tools call it. */
+    public async step(dt: number): Promise<void> {
         try {
-            this._simulate(dt);
+            await this._run(dt);
             this._badFrames = 0;
         } catch (e) {
             this._frameBroke(e);
         }
-        this.input.endFrame();
+        this._glide.back();
     }
 
-    private _simulate(realDt: number): void {
+    /**
+     * Plays `realDt` seconds and arranges the picture. `now` is the moment the frame is for, so that
+     * every press goes to its own tick; without it whatever has been pressed belongs to the first.
+     */
+    private async _run(realDt: number, now?: number): Promise<void> {
+        const ticker = this._ticker;
+        const n = ticker.due(realDt);
+        this.input.pollPads();
+        for (let i = 0; i < n; i++) {
+            /** how long ago this tick happened, seen from the picture about to be drawn */
+            const ago = ticker.owed + (n - 1 - i) * TICK;
+            this.audio.ago = now === undefined ? 0 : ago;
+            this.cam.mark();
+            if (i === n - 1) this._markGlide();
+            this._tick(TICK, now === undefined ? Infinity : now - ago * 1000);
+            await settle();
+        }
+        this.audio.ago = 0;
+        const share = this._paused || this._hitStop > 0 ? 0 : ticker.owed / TICK;
+        this._glide.lead(share);
+        this.cam.share = share;
+        this._show(realDt);
+    }
+
+    /** Everything that moves fast enough for a tick to show. */
+    private _markGlide(): void {
+        const g = this._glide;
+        g.begin();
+        for (const a of this._athletes.values()) if (a.visible) g.mark(a.root, 0.25);
+        if (this._event) for (const p of this._event.flying) g.mark(p, 1.2);
+        g.end();
+    }
+
+    /** One tick: everything that decides what happens. */
+    private _tick(realDt: number, wall: number): void {
         const speed = this.speed;
-        /** what this frame is worth to an event played at a gentler speed */
+        /** what this tick is worth to an event played at a gentler speed */
         const live = realDt * speed;
         this.realDt = live;
         this._clock += realDt;
-        this.input.poll(this._clock);
+        this.input.poll(this._clock, wall);
 
         // hit-stop: the world holds for a few frames (slow motion's easing and timer with it, so a
         // frozen frame never changes what happens next), the camera and UI keep living
@@ -354,13 +410,23 @@ export class Game {
                 this.hype.update(dt);
                 this.audio.setBandHype(this.hype.level / Hype.MAX, this.hype.anyActive);
             }
-            this.pool?.update(dt);
-            this.sky.update(dt);
         }
         this.commentary.update(realDt);
+        this._flow = (dt * steps) / realDt;
+    }
+
+    /** How fast the world was going at the last tick: 1 as it happens, 0 held. */
+    private _flow = 1;
+
+    /** Once a frame: whatever only arranges the picture. Nothing in here may decide anything. */
+    private _show(realDt: number): void {
+        const replaying = this.replay.playing;
+        const dt = realDt * this._flow;
+        this.pool?.update(dt);
+        this.sky.update(dt);
         this.mood?.update(realDt);
         this._syncLights();
-        this.cam.update(this._paused ? 0 : realDt * steps);
+        this.cam.update(this._paused ? 0 : realDt * Math.max(1, this.fastForward));
         this.replay.late();
         const print = this.renderer.print;
         if (print) {
@@ -653,6 +719,7 @@ export class Game {
     public async runEvent(id: EventId, field: Competitor[], opts: EventOptions = {}): Promise<EventOutcome | null> {
         this._options = opts;
         this._crowdBefore = this.hype.snapshot();
+        deal(opts.luck);
         try {
             return await this._runEvent(id, field, opts.time ?? this.eventTime, opts.rain ?? this.rainOn(id));
         } catch (e) {

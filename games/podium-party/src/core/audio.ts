@@ -239,6 +239,9 @@ export class AudioSystem {
     // ------------------------------------------------------------------ the audio clock
     private readonly _cued = new Map<string, number>();
 
+    /** How long ago the tick being played happened (seconds): a slow frame plays several at once. */
+    public ago = 0;
+
     /**
      * Audio-clock time for a moment `ahead` seconds of game time from now (at `timeScale`), moved
      * earlier by the output latency so the sound reaches the speaker on the frame that shows it.
@@ -246,7 +249,7 @@ export class AudioSystem {
     public when(ahead: number, timeScale = 1): number {
         if (!this._ctx) return 0;
         const ctx = this._ctx as AudioContext;
-        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0) + this.lead;
+        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0) + this.lead + this.ago;
         return Math.max(ctx.currentTime, ctx.currentTime + Math.max(0, ahead) / Math.max(0.05, timeScale) - late);
     }
 

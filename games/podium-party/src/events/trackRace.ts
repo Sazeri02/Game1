@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import type { Seat } from "../core/input";
 import { query } from "../debug";
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
@@ -158,7 +159,7 @@ export class TrackRace extends SportEvent {
             a.setVisible(true);
             a.setBib(String(lane));
             a.teleport(new Vector3(this._startX - 1.6, 0, laneZ(lane)), Math.PI / 2);
-            a.play("ready", { fade: 0, time: Math.random() * 3 });
+            a.play("ready", { fade: 0, time: chance() * 3 });
             a.setExpression("determined");
             const skill = c.skill;
             const base = this._hurdles ? 7.95 + diff * 0.35 : 9.95 + diff * 0.55;
@@ -172,7 +173,7 @@ export class TrackRace extends SportEvent {
                 dist: 0,
                 speed: 0,
                 started: false,
-                reaction: Math.max(0.105, 0.12 + (1 - skill) * 0.09 + Math.random() * 0.04 - start * 0.022),
+                reaction: Math.max(0.105, 0.12 + (1 - skill) * 0.09 + chance() * 0.04 - start * 0.022),
                 finished: false,
                 time: 0,
                 dq: false,
@@ -306,7 +307,7 @@ export class TrackRace extends SportEvent {
         for (const r of this._runners.slice().sort((a, b) => a.lane - b.lane)) {
             const p = r.a.position;
             g.cam.shot({ position: new Vector3(p.x + 3.2, 1.45, p.z + 1.3), target: new Vector3(p.x, 1.25, p.z), fov: 0.7 });
-            r.a.play(r.c.isPlayer ? "wave" : Math.random() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
+            r.a.play(r.c.isPlayer ? "wave" : chance() < 0.5 ? "wave" : "celebrateFlex", { fade: 0.3 });
             r.a.setExpression(r.c.isPlayer ? "joy" : "happy");
             r.a.lookAt(g.cam.position.clone());
             const seat = g.party ? r.c.playerIndex : undefined;
@@ -501,12 +502,12 @@ export class TrackRace extends SportEvent {
         for (const h of this._humans) g.controls(h.c).consumeMash();
         // rise into "set"
         const riseStart = this.time;
-        const hold = 1.1 + Math.random() * 1.3;
+        const hold = 1.1 + chance() * 1.3;
         const gunAt = hold + 0.5;
         let falseStart: Runner | null = null;
         let why = "";
-        const aiFalse = Math.random() < 0.05 && this._falseStarts === 0 ? this._runners.filter((r) => !r.c.isPlayer && !r.dq)[0] : null;
-        const aiFalseAt = 0.4 + Math.random() * hold * 0.8;
+        const aiFalse = chance() < 0.05 && this._falseStarts === 0 ? this._runners.filter((r) => !r.c.isPlayer && !r.dq)[0] : null;
+        const aiFalseAt = 0.4 + chance() * hold * 0.8;
         let last = this.time;
         await this.until(() => {
             const dt = this.time - last;
@@ -1074,7 +1075,7 @@ export class TrackRace extends SportEvent {
                             if (r.dist >= hd - 2.0 + err - r.speed * dt) this._jump(r);
                         }
                     }
-                    if (!this._hurdles && !r.dipUsed && this._length - r.dist < r.speed * (0.22 + 0.12 * (1 - r.c.skill) * Math.random())) {
+                    if (!this._hurdles && !r.dipUsed && this._length - r.dist < r.speed * (0.22 + 0.12 * (1 - r.c.skill) * chance())) {
                         r.dip = DIP_LEN;
                         r.dipUsed = true;
                         r.dipFrom = this._length - r.dist;
@@ -1174,17 +1175,17 @@ export class TrackRace extends SportEvent {
             else a.play("run", { fade: r.finished ? 0.5 : 0.2 });
         } else if (r.finished && !r.celebrated) {
             r.celebrated = true;
-            r.turnTo = 1.2 + (Math.random() - 0.5) * 0.5;
+            r.turnTo = 1.2 + (chance() - 0.5) * 0.5;
             const rank = this._finishOrder.indexOf(r);
             if (rank === 0) {
-                a.play(CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)], { fade: 0.4 });
+                a.play(CELEBRATIONS[Math.floor(chance() * CELEBRATIONS.length)], { fade: 0.4 });
                 a.setExpression("joy");
             } else if (rank < 3) {
-                a.play(Math.random() < 0.5 ? "celebrateJump" : "celebrateFlex", { fade: 0.4 });
+                a.play(chance() < 0.5 ? "celebrateJump" : "celebrateFlex", { fade: 0.4 });
                 a.setExpression("happy");
             } else {
-                a.play(DISAPPOINTMENTS[Math.floor(Math.random() * DISAPPOINTMENTS.length)], { fade: 0.5 });
-                a.setExpression(Math.random() < 0.5 ? "sad" : "wince");
+                a.play(DISAPPOINTMENTS[Math.floor(chance() * DISAPPOINTMENTS.length)], { fade: 0.5 });
+                a.setExpression(chance() < 0.5 ? "sad" : "wince");
             }
         }
         if (r.dip > 0) {

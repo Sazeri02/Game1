@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { randomAppearance, rng, type Appearance } from "../characters/appearance";
 import { nationByCode } from "./nations";
 import type { Competitor, Difficulty, EventId } from "./types";
@@ -223,7 +224,7 @@ export function prepareFieldFor(field: Competitor[], event: EventId, difficulty:
     for (const c of field) {
         const r = c.rival;
         if (!r || c.isPlayer) continue;
-        const s = base(difficulty) + (r.aptitude[event] ?? 0) * 0.8 + (r.growth ?? 0) * eventsPlayed + (wet ? (r.wet ?? 0) - 0.03 : 0) + (Math.random() - 0.5) * 0.06;
+        const s = base(difficulty) + (r.aptitude[event] ?? 0) * 0.8 + (r.growth ?? 0) * eventsPlayed + (wet ? (r.wet ?? 0) - 0.03 : 0) + (chance() - 0.5) * 0.06;
         c.skill = Math.max(0, Math.min(difficulty === "legend" ? 1 : 0.97, s));
     }
 }

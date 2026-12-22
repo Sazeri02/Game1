@@ -87,6 +87,9 @@ export interface Clip {
 
 const FLOATS = 11;
 const MAX_FRAMES = 1500;
+const NONE: readonly TransformNode[] = [];
+/** A frame of the recording for at least every so many seconds. */
+const GRAIN = 1 / 61;
 
 const smooth = (x: number): number => {
     const k = Math.max(0, Math.min(1, x));
@@ -98,6 +101,8 @@ export interface Take {
     hasQ: boolean[];
     athletes: { athlete: Athlete; from: number; count: number; restoreKit: () => void }[];
     propFrom: number;
+    /** the nodes from `propFrom` on */
+    loose: readonly TransformNode[];
     frames: Float32Array[];
     times: number[];
     marks: ReplayMark[];
@@ -169,8 +174,13 @@ export class Replay {
         }
         const propFrom = nodes.length;
         nodes.push(...props);
-        this._take = { nodes, hasQ: nodes.map((n) => !!n.rotationQuaternion), athletes: slices, propFrom, frames: [], times: [], marks: [], t: 0 };
+        this._take = { nodes, hasQ: nodes.map((n) => !!n.rotationQuaternion), athletes: slices, propFrom, loose: props, frames: [], times: [], marks: [], t: 0 };
         this.recording = true;
+    }
+
+    /** The props in the live take, besides the athletes. */
+    public get props(): readonly TransformNode[] {
+        return this.recording && this._take ? this._take.loose : NONE;
     }
 
     /** Stops recording (the take stays available for a replay). */
@@ -191,6 +201,9 @@ export class Replay {
         const take = this._take;
         if (!this.recording || !take || dt <= 0) return;
         take.t += dt;
+        // (played back in between, so it need not keep every tick)
+        const last = take.times.length ? take.times[take.times.length - 1] : -1;
+        if (take.t - last < GRAIN) return;
         const n = take.nodes.length;
         const f = new Float32Array(n * FLOATS);
         for (let i = 0; i < n; i++) {

@@ -55,6 +55,7 @@ const STEPS = [
     { name: "gamescheck", what: "two-player Summer Games", needs: "built", run: [node, "tools/gamescheck.mjs"] },
     { name: "circuitcheck", what: "Sunset Circuit", needs: "built", run: [node, ...TSX, "tools/circuitcheck.mjs"] },
     { name: "desktopcheck", what: "the packaged game: play, save, close, reopen", cannot: noDesktop, run: [node, "tools/desktopcheck.mjs", "--no-build"], minutes: 15 },
+    { name: "timingcheck", what: "the same result at 30, 60, 120 and 144 frames a second", needs: "built", run: [node, "tools/timingcheck.mjs"], minutes: 30 },
     { name: "partycheck", what: "every event with a party", needs: "built", run: [node, "tools/partycheck.mjs"], minutes: 20 },
     { name: "memorycheck", what: "36 events and 27 quits without a leak", needs: "built", run: [node, "tools/memorycheck.mjs"], minutes: 45 },
     { name: "audio-check", what: "the mix", needs: "dev", run: [node, "tools/audio-check.mjs"] },

@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { CreateCylinder, CreatePlane, Mesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
@@ -112,7 +113,7 @@ export class LongJump extends FieldEvent {
 
     protected simulate(c: Competitor): number {
         const nerve = trait(c, "nerve");
-        const foul = Math.random() < (0.08 + 0.1 * (1 - c.skill)) * (1 - 0.5 * nerve);
+        const foul = chance() < (0.08 + 0.1 * (1 - c.skill)) * (1 - 0.5 * nerve);
         if (foul) return NaN;
         const base = 7.05 + 1.3 * c.skill + difficultyFactor(this.game) * 0.3;
         return Math.max(5.5, base + noise() * 0.25 * (1 - 0.35 * nerve));

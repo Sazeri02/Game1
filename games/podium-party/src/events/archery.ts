@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { CreatePlane, DynamicTexture, Mesh, Quaternion, TransformNode, Vector3, type Scene } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import { PALETTE } from "../engine/look";
@@ -150,6 +151,11 @@ export class Archery extends SportEvent {
     private readonly _scores = new Map<string, number[]>();
     private readonly _targets: TransformNode[] = [];
     private readonly _arrows: Mesh[] = [];
+    /** the arrow in the air */
+    private readonly _loosed: Mesh[] = [];
+    public override get flying(): readonly Mesh[] {
+        return this._loosed;
+    }
     /** each archer's latest arrow this end (the board shows it beside the total) */
     private readonly _last = new Map<string, number>();
     private _bow: { bow: Mesh; stringTop: Mesh; stringBottom: Mesh } | null = null;
@@ -157,7 +163,7 @@ export class Archery extends SportEvent {
     private _archer: Athlete | null = null;
     private _end = 0;
     private _flags: WindFlags | null = null;
-    private _wind = { x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 2.5 };
+    private _wind = { x: (chance() - 0.5) * 6, y: (chance() - 0.5) * 2.5 };
     private readonly _sight = new Map<string, number>();
     private _shots = 0;
     private readonly _pulse = new PulseMeter(LULL_FROM, LULL_TO);
@@ -211,7 +217,7 @@ export class Archery extends SportEvent {
             const a = this.ath(c);
             a.setVisible(true);
             a.teleport(new Vector3(AR.x - 4 - (i % 4) * 1.1, 0, AR.z + 3 + Math.floor(i / 4) * 1.2), Math.PI / 2 + 0.4);
-            a.play(i % 2 ? "idle" : "clap", { fade: 0, time: Math.random() * 2 });
+            a.play(i % 2 ? "idle" : "clap", { fade: 0, time: chance() * 2 });
         });
         for (const s of g.stadium.screens) g.stadium.drawScreen(s, "ARCHERY", "FINAL", this.info.color);
         const canvas = g.renderer.engine.getRenderingCanvas()!;
@@ -262,10 +268,10 @@ export class Archery extends SportEvent {
     private _aiArrow(c: Competitor): number {
         // Rayleigh-distributed miss distance around the centre
         const sigma = (0.04 + (1 - c.skill) * 0.07 - difficultyFactor(this.game) * 0.012) * (1 - 0.2 * trait(c, "nerve"));
-        const r = sigma * Math.sqrt(-2 * Math.log(Math.max(1e-6, Math.random())));
-        const ang = Math.random() * Math.PI * 2;
+        const r = sigma * Math.sqrt(-2 * Math.log(Math.max(1e-6, chance())));
+        const ang = chance() * Math.PI * 2;
         // the crosswind they read wrong: a gust after they dialled (the better the archer, the closer)
-        const misread = (Math.random() - 0.5) * 7 * DRIFT * (0.3 - 0.22 * c.skill);
+        const misread = (chance() - 0.5) * 7 * DRIFT * (0.3 - 0.22 * c.skill);
         return ringScore(Math.hypot(r * Math.cos(ang) + misread, r * Math.sin(ang)));
     }
 
@@ -366,7 +372,7 @@ export class Archery extends SportEvent {
         bow.bow.rotation.set(0, Math.PI, 0);
         bow.bow.setEnabled(true);
         // the wind wanders between arrows rather than jumping
-        const wind = { x: clamp(this._wind.x * 0.45 + (Math.random() - 0.5) * (this.game.wet ? 7 : 5.5), -3.8, 3.8), y: (Math.random() - 0.5) * 2.5 };
+        const wind = { x: clamp(this._wind.x * 0.45 + (chance() - 0.5) * (this.game.wet ? 7 : 5.5), -3.8, 3.8), y: (chance() - 0.5) * 2.5 };
         this._wind = wind;
         this._setWind(wind);
         // the sight keeps its clicks from the last arrow; the bot dials the crosswind it reads
@@ -674,6 +680,7 @@ export class Archery extends SportEvent {
         s.impact.x = s.aim.x + sw.x + (s.wind.x - s.windage) * DRIFT + noise() * jitter;
         s.impact.y = s.aim.y + sw.y + s.wind.y * DRIFT + noise() * jitter;
         s.from = s.arrow ? s.arrow.position.clone() : a.worldPos("gripL");
+        if (s.arrow) this._loosed.push(s.arrow);
         s.to = this._targetPos.add(new Vector3(-0.12, s.impact.y, -s.impact.x));
         a.anim.params.amount = 0.2;
         a.squash(0.06);
@@ -693,6 +700,7 @@ export class Archery extends SportEvent {
         const r = Math.hypot(s.impact.x, s.impact.y);
         s.score = ringScore(r);
         const arrow = s.arrow!;
+        this._loosed.length = 0;
         arrow.position.copyFrom(s.to.add(new Vector3(-0.65, 0, 0)));
         g.audio.thunk();
         const tp = this._targetPos;

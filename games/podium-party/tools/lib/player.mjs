@@ -1,0 +1,195 @@
+/**
+ * A person at the keys, more or less: it watches the event in play and presses buttons, with a hand
+ * that is up to 25 ms out, unlike the test bot, which reaches into the event itself. Runs in the page.
+ * `window.__player.start(press)` sits it down: `press(button, down, at)` hears of every press, timed from
+ * the start; `stop()` gets it up again. (`at` is never less than half a tick ahead.)
+ */
+export function scriptedPlayer() {
+    const TICK = 1 / 120;
+    const g = window.__game;
+    let from = 0;
+    let press = null;
+    let seed = 7;
+    const rnd = () => (((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) & 0xffff) / 0xffff;
+    /** a hand is this far out (seconds) */
+    const hand = () => (rnd() + rnd() - 1) * 0.025;
+    const down = new Map();
+    let quiet = 0;
+    const now = () => g._clock;
+    const send = (a, d, after = 0) => {
+        // half-way between two ticks, so nobody's rounding decides which one it belongs to
+        const at = Math.ceil((now() + after - from) / TICK) * TICK + TICK / 2;
+        press(a, d, at);
+    };
+    const hold = (a, want) => {
+        if (!!down.get(a) === want) return;
+        down.set(a, want);
+        send(a, want);
+    };
+    const tap = (a, after = 0) => {
+        if (down.get(a)) return;
+        send(a, true, after);
+        send(a, false, after + 0.045);
+    };
+    /** once every `gap` seconds at most */
+    const nudge = (a, gap) => {
+        if (now() < quiet) return;
+        quiet = now() + gap;
+        tap(a);
+    };
+    /** one decision per moment: `key` names it */
+    let done = new Set();
+    const once = (key, fn) => {
+        if (done.has(key)) return;
+        done.add(key);
+        fn();
+    };
+    let beat = null;
+    /** taps the feet on the beat */
+    const run = (st) => {
+        const next = st.nextBeat();
+        if (beat?.st !== st || beat.next !== next) beat = { st, next, off: hand(), said: false };
+        if (beat.said || st.steps + st.cadence * TICK * 1.5 < next + beat.off * st.cadence) return;
+        beat.said = true;
+        tap(st.suggested(next));
+    };
+
+    const PLAY = {
+        race(e) {
+            const r = e._runners.find((x) => x.c.isPlayer);
+            const hurdles = e.info.id === "hurdles";
+            if (e._phase === "post") return nudge("action", 1.5);
+            if (e._phase === "marks") done.clear();
+            if (e._phase === "set") return void once("set", () => ((down.set("action", true), send("action", true, 0.95))));
+            if (e._phase !== "race" || r.finished) return hold("action", false);
+            const st = r.stride;
+            if (!r.started) return void once("gun", () => (down.set("action", false), send("action", false, 0.15 + Math.abs(hand()))));
+            run(st);
+            if (hurdles) {
+                const at = 13.72 + r.next * 9.14;
+                const layout = window.__layout?.hurdles ?? { first: at, spacing: 0 };
+                const next = layout.first + r.next * layout.spacing;
+                if (!r.jumping && r.next < 10 && r.dist + r.speed * TICK * 1.5 >= next - 2.05) once(`jump${r.next}`, () => tap("action"));
+                return;
+            }
+            if (r.dist < 40) return hold("action", st.speed < 7.4);
+            if (e._length - r.dist < r.speed * 0.22) once("dip", () => tap("action"));
+        },
+        swim(e) {
+            const s = e._swimmers.find((x) => x.c.isPlayer);
+            if (e._state === "post") return nudge("action", 1.5);
+            if (e._state !== "race") return void done.clear();
+            if (s.phase === "block") return void once("gun", () => tap("action", 0.17));
+            if (["dive", "flip", "glide", "stream"].includes(s.phase)) return hold("action", s.phase === "flip" || s.phase === "dive" || s.v > s.vCruise + 0.05);
+            hold("action", false);
+            if (s.phase !== "swim") return;
+            // (along the swim, the wall in mid-pool is at nought)
+            const togo = -s.x;
+            if (!s.turned && togo < 3.2) return void (togo <= 1.25 + s.v * TICK * 2 && once("flip", () => tap("action")));
+            if (s.o2 < 0.35 && s.breathing <= 0) nudge("action", 0.6);
+            const since = e.time - s.lastStroke;
+            if (beat?.at !== s.lastStroke) beat = { at: s.lastStroke, off: hand(), said: false };
+            if (!beat.said && since >= 0.42 + beat.off) {
+                beat.said = true;
+                tap(s.lastSide === "left" ? "right" : "left");
+            }
+        },
+        javelin(e, t) {
+            if (t.phase === "wait") return void (done.clear(), t.t > 1 && nudge("left", 0.5));
+            const line = window.__layout.javelin.lineX;
+            if (t.phase === "run") {
+                run(e._runup.stride);
+                const left = line - t.x;
+                if (!t.cross && left <= 12.8) once("cross", () => tap("action"));
+                if (left < 2.6) once("block", () => hold("action", true));
+            }
+            if (t.phase === "windup" && t.angle >= 38) hold("action", false);
+        },
+        longJump(e, j) {
+            if (j.phase === "wait") return void (done.clear(), j.t > 1 && nudge("left", 0.5));
+            if (j.phase === "run") {
+                run(j.runup.stride);
+                if (window.__layout.longJump.boardX - (j.x + j.toe) < j.speed * TICK * 2 + 0.12) once("plant", () => hold("action", true));
+            } else if (j.phase === "angle") hold("action", j.angle < 43);
+            else if (j.phase === "air") {
+                hold("action", false);
+                const u = j.t / j.flightT;
+                if (u < 0.68) nudge(j.hitchLast === "left" ? "right" : "left", 0.17);
+                else if (u > 0.85) once("reach", () => tap("action"));
+            }
+        },
+        hammer(e, s) {
+            const TAU = Math.PI * 2;
+            if (s.phase === "wait") return void (done.clear(), s.t > 0.8 && nudge("action", 0.5));
+            const low = Math.PI / 2;
+            if (s.phase === "spin") {
+                const goal = low + (s.turns + 1) * TAU;
+                const key = `turn${s.turns}`;
+                if (s.angle + s.omega * TICK * 1.5 >= goal + (beat?.key === key ? beat.off : (beat = { key, off: hand() }).off) * s.omega) once(key, () => tap("action"));
+            } else if (s.phase === "release") {
+                const top = low + (s.turns + s.releaseLoops + 1) * TAU - Math.PI;
+                if (s.angle + s.omega * g.timeScale * TICK * 1.5 >= top + 0.05) once(`go${s.releaseLoops}`, () => tap("action"));
+            }
+        },
+        poleVault(e, v) {
+            if (v.phase === "wait") return void (done.clear(), v.t > 1 && nudge("left", 0.5));
+            if (v.phase === "run") {
+                run(v.runup.stride);
+                if (v.spot - v.x < v.speed * TICK * 2 + 0.05) once("plant", () => tap("action"));
+            } else if (v.phase === "ride") {
+                if (v.s >= 0.415 && isNaN(v.invertAt)) once("invert", () => tap("action"));
+                if (v.s >= 0.925 && !isNaN(v.invertAt)) once("fly", () => tap("action"));
+            }
+        },
+        dive(e, d) {
+            if (d.phase === "stand") return void (done.clear(), hold("action", d.ready));
+            if (d.phase === "spring") return hold("action", d.ring < 0.82);
+            if (d.phase === "air") return hold("action", d.t > 0.05 && d.flight.opening(d) < d.sheet.dive.halves * Math.PI + 0.02);
+            hold("action", false);
+        },
+        archery(e, s) {
+            if (s.phase === "ready" || s.phase === "draw") {
+                const off = s.wind.x - s.windage;
+                hold("right", off > 0.3);
+                hold("left", off < -0.3);
+                return hold("action", Math.abs(off) <= 0.3 || s.phase === "draw" || s.t > 3);
+            }
+            hold("left", false);
+            hold("right", false);
+            if (s.phase !== "aim") return hold("action", false);
+            const want = -s.wind.y * 0.045;
+            hold("up", s.aim.y < want - 0.02);
+            hold("down", s.aim.y > want + 0.02);
+            hold("action", !(s.hold > 1.5 && s.lull && s.calm > 0.6));
+        },
+    };
+
+    const act = () => {
+        const e = g._event;
+        if (!e) return;
+        if (document.querySelector(".intro-card")) return nudge("action", 0.7);
+        if (e.offering) return nudge("right", 0.6);
+        if (e.naming || document.querySelector(".divesheet, .ds-dive")) return nudge("action", 0.8);
+        if (e._runners) return PLAY.race(e);
+        if (e._swimmers) return PLAY.swim(e);
+        const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump, hammer: e._spin, poleVault: e._vault, dive: e._dive, archery: e._shot }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];
+        if (!t || t.phase === "done") return void hold("action", false);
+        if (t.c ? !t.c.isPlayer : !t.p1) return nudge("action", 1.1);
+        PLAY[kind](e, t);
+    };
+    window.__player = {
+        start(fn) {
+            press = fn;
+            from = now();
+            seed = 7;
+            quiet = 0;
+            beat = null;
+            done = new Set();
+            down.clear();
+            g.frameHooks.add(act);
+        },
+        stop() {
+            g.frameHooks.delete(act);
+        },
+    };
+}

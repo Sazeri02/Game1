@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { CreateCylinder, CreatePlane, Mesh, Quaternion, Vector3 } from "../engine/babylon";
 import { Streamer } from "../core/fx";
 import { toonMaterial } from "../engine/toon";
@@ -39,7 +40,7 @@ const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
 const TIME_SQUEEZE = 2.2; // flight plays faster than real physics (same range)
 /** Wind along the throw for one attempt (m/s, + tail). */
-const windDraw = (wet: boolean): number => (Math.random() * 2 - 1) * (wet ? 3.2 : 2.4);
+const windDraw = (wet: boolean): number => (chance() * 2 - 1) * (wet ? 3.2 : 2.4);
 
 interface Throw {
     c: Competitor;
@@ -125,7 +126,7 @@ export class Javelin extends FieldEvent {
 
     protected simulate(c: Competitor): number {
         const nerve = trait(c, "nerve");
-        if (Math.random() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
+        if (chance() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
         // the same wind draw as a live attempt. Fitted from the live rival steer and aero: a
         // headwind lifts the spear a little, a tailwind costs more the faster the thrower
         const wind = windDraw(this.game.wet);
@@ -168,7 +169,7 @@ export class Javelin extends FieldEvent {
             targetAngle: 39 + noise() * (3 + 7 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             foul: false,
             vmax: 8.4 + 1.5 * c.skill + difficultyFactor(g) * 0.2,
-            throwAt: JV.lineX - 4.2 - Math.random() * 1.5,
+            throwAt: JV.lineX - 4.2 - chance() * 1.5,
             pos: new Vector3(),
             vel: new Vector3(),
             mark: NaN,
@@ -181,7 +182,7 @@ export class Javelin extends FieldEvent {
             crossSteps: 0,
             botBlock: false,
             wind: windDraw(this.game.wet),
-            gust: Math.random() * 6,
+            gust: chance() * 6,
             alpha: 0,
             stalled: false,
             stalls: 0,

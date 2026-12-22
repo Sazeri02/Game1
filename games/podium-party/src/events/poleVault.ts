@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { CreateBox, Mesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
@@ -243,7 +244,7 @@ export class PoleVault extends FieldEvent {
     /** What a rival gets out of one attempt (m). */
     private _rivalWorth(c: Competitor): number {
         const nerve = trait(c, "nerve");
-        const slip = Math.random() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve) ? 0.22 + Math.random() * 0.3 : 0;
+        const slip = chance() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve) ? 0.22 + chance() * 0.3 : 0;
         return this._potential(c) + noise() * 0.17 * (1 - 0.35 * nerve) - slip;
     }
 
@@ -878,7 +879,7 @@ export class PoleVault extends FieldEvent {
         }
         // a miss that got close takes the bar with it
         if (!v.crossed && !v.cleared && u > 0.86 && v.worth > v.bar - 0.5 && !this._stand.down) {
-            this._stand.knock(1.25 + Math.random() * 0.5, 0.5 + 2.2 * clamp(v.worth - v.bar + 0.5, 0, 0.5), Math.random() < 0.5 ? 1 : -1);
+            this._stand.knock(1.25 + chance() * 0.5, 0.5 + 2.2 * clamp(v.worth - v.bar + 0.5, 0, 0.5), chance() < 0.5 ? 1 : -1);
             g.audio.clank();
         }
         if (!v.crossed && u >= 1) {

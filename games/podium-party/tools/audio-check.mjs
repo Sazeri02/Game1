@@ -64,21 +64,24 @@ try {
             locked.stroke();
             check(!locked.cue("locked", 0, 1, () => {}), "No output before an audio gesture");
         }
-        for (const control of ["master", "music", "sfx"]) {
+        // each fader takes out its own sounds, reverb and all, and master takes out everybody's
+        for (const control of ["master", "music", "sfx", "crowd", "booth"]) {
             const { ctx, a } = await scene(0.55, 44100);
+            const on = (which) => control === which || control === "master";
             a.setNight(1);
             a.volumes[control] = 0;
             a.applyVolumes();
-            if (control !== "sfx") {
+            if (on("music")) {
                 a.playMusic("menu");
                 a.band.schedule(0.55);
             }
-            if (control !== "music") {
+            if (on("crowd")) {
                 a.setCrowd(0.8, 0.01);
-                a.playBand("swim");
-                a.setVenue("pool");
                 a.applause();
-                a.mumble("babs", "First!");
+            }
+            if (on("booth")) a.mumble("babs", "First!");
+            if (on("sfx")) {
+                a.setVenue("pool");
                 a.select();
                 a.splash();
                 a.turn(1);
@@ -195,7 +198,7 @@ try {
             const { ctx, a } = await scene(1.7, 48000, fallback);
             const name = a._bus.limiter ? "Worklet" : "Fallback";
             check(fallback === !a._bus.limiter, name + " limiter attached");
-            a.volumes = { master: 1, sfx: 1, music: 1 };
+            a.volumes = { master: 1, music: 1, sfx: 1, crowd: 1, booth: 1, mono: false };
             a.applyVolumes();
             a.playBand("highlights");
             a.setBandHype(1, true);

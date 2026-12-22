@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { short } from "../ui/glyphs";
 import type { Seat } from "../core/input";
 import { Vector3, type Mesh } from "../engine/babylon";
@@ -155,7 +156,7 @@ export class Swimming extends SportEvent {
             a.setVisible(true);
             a.groundY = POOL.deckY;
             a.teleport(new Vector3(POOL.startX - 2.2, POOL.deckY, poolLaneZ(lane)), Math.PI / 2);
-            a.play(i % 2 ? "ready" : "idle", { fade: 0, time: Math.random() * 2 });
+            a.play(i % 2 ? "ready" : "idle", { fade: 0, time: chance() * 2 });
             a.setExpression("determined");
             this._swimmers.push({
                 c,
@@ -166,7 +167,7 @@ export class Swimming extends SportEvent {
                 phase: "block",
                 falseStarts: 0,
                 t: 0,
-                reaction: Math.max(0.12, 0.15 + (1 - c.skill) * 0.12 + Math.random() * 0.05 - trait(c, "start") * 0.03),
+                reaction: Math.max(0.12, 0.15 + (1 - c.skill) * 0.12 + chance() * 0.05 - trait(c, "start") * 0.03),
                 time: 0,
                 o2: 1,
                 breathing: 0,
@@ -176,7 +177,7 @@ export class Swimming extends SportEvent {
                 lastStroke: 0,
                 lastSide: null,
                 vTarget: 1.82 + 0.3 * c.skill + diff * 0.05 + noise() * 0.03,
-                strokePhase: Math.random(),
+                strokePhase: chance(),
                 celebrated: false,
                 splashT: 0,
                 strokeRate: 1 / IDEAL,
@@ -343,7 +344,7 @@ export class Swimming extends SportEvent {
         g.hud.touch(["l", "r", "a"], "DIVE");
         this._state = "marks";
         g.audio.setCrowd(0.1);
-        const hold = 1.6 + Math.random() * 1.4;
+        const hold = 1.6 + chance() * 1.4;
         let early: Swimmer | null = null;
         const t0 = this.time;
         await this.until(() => {

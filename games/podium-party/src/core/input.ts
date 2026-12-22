@@ -104,6 +104,14 @@ interface ActionState {
     pressTime: number;
 }
 
+interface Note {
+    /** null: whatever this source holds */
+    a: Action | null;
+    down: boolean;
+    source: string;
+    at: number;
+}
+
 interface Mash {
     last: "left" | "right" | null;
     times: number[];
@@ -160,16 +168,41 @@ export class Input {
             if (e.repeat) return;
             this._use("keyboard", null);
             if (this._joins(this._halfOf(e.code), actions.includes("back"))) return;
-            for (const a of actions) this._press(a, "kb:" + e.code);
+            for (const a of actions) this._note(a, true, "kb:" + e.code, e.timeStamp);
         });
         window.addEventListener("keyup", (e) => {
-            for (const a of this._keys.get(e.code) ?? []) this._release(a, "kb:" + e.code);
+            for (const a of this._keys.get(e.code) ?? []) this._note(a, false, "kb:" + e.code, e.timeStamp);
         });
         window.addEventListener("blur", () => this.releaseAll());
     }
 
+    // ------------------------------------------------------------------ in the order it happened
+    /** What has been pressed and let go since the last tick, each with the moment it happened (ms). */
+    private readonly _queue: Note[] = [];
+
+    /**
+     * A press or a release, to be handed to the tick it belongs to. The frame it was seen in does not
+     * matter: at 30 frames a second and at 144 it lands on the same one.
+     */
+    private _note(a: Action | null, down: boolean, source: string, at: number): void {
+        this._queue.push({ a, down, source, at });
+        // (a browser only lets sound begin while it is still handling the press)
+        if (down && a) this.onAnyPress?.(a);
+    }
+
+    private _deliver(e: Note): void {
+        if (e.a) {
+            if (e.down) this._press(e.a, e.source);
+            else this._release(e.a, e.source);
+            return;
+        }
+        // whatever this button or this pad was holding, it lets go of (it may have changed seats since)
+        for (const a of ALL) for (const s of Array.from(this._sources.get(a)!)) if (s === e.source || (e.source.endsWith(":") && s.startsWith(e.source))) this._release(a, s);
+    }
+
     /** Lets go of everything (the window lost the keyboard, or the bindings changed). */
     public releaseAll(): void {
+        this._queue.length = 0;
         for (const a of ALL) {
             this._sources.get(a)!.clear();
             this._state.get(a)!.down = false;
@@ -338,7 +371,6 @@ export class Input {
             st.pressTime = this._now;
             if (a === "left" || a === "right") this._registerMash(0, a);
             else if (a[0] === "p" && a.length === 3 && (a[2] === "l" || a[2] === "r")) this._registerMash(Number(a[1]), a[2] === "l" ? "left" : "right");
-            this.onAnyPress?.(a);
         }
     }
 
@@ -355,8 +387,7 @@ export class Input {
     /** Programmatic press/release (used by touch buttons). */
     public virtual(a: Action, down: boolean, id = "touch"): void {
         this._use("touch", null);
-        if (down) this._press(a, id);
-        else this._release(a, id);
+        this._note(a, down, id, performance.now());
     }
 
     private _registerMash(ch: number, side: "left" | "right"): void {
@@ -430,13 +461,18 @@ export class Input {
     }
 
     /**
-     * Call once per frame BEFORE game logic. Presses gathered since the previous poll become
-     * the "pressed this frame" flags, which then stay valid until the next poll - so async
-     * event scripts resuming after the frame still see them.
+     * Call once per tick BEFORE game logic: `time` is the game's clock, `wall` the moment this tick
+     * stands for (ms, as events are stamped). Presses made up to then become the "pressed" flags,
+     * which stay valid until the next poll - so async event scripts resuming after the tick still
+     * see them. Later ones wait for theirs.
      */
-    public poll(time: number): void {
+    public poll(time: number, wall = Infinity): void {
         this._now = time;
-        this._pollGamepads();
+        let n = 0;
+        for (; n < this._queue.length && this._queue[n].at <= wall; n++) {
+            this._deliver(this._queue[n]);
+        }
+        this._queue.splice(0, n);
         for (const st of this._state.values()) {
             st.pressed = st.pressedNext;
             st.released = st.releasedNext;
@@ -473,16 +509,22 @@ export class Input {
         this._latch[ch].off = false;
     }
 
-    /** Kept for symmetry; flags are rotated in poll(). */
-    public endFrame(): void {}
+    /** When the pads were last asked, and when the one being read last changed (ms). */
+    private _asked = 0;
+    private _padAt = 0;
 
-    private _pollGamepads(): void {
+    /** Asks the pads. Once a frame: a browser has nothing newer to say in between. */
+    public pollPads(): void {
+        const asked = this._asked;
+        this._asked = performance.now();
         const pads = navigator.getGamepads ? navigator.getGamepads() : [];
         let ax = 0;
         let ay = 0;
         for (const own of this.padAim) own.x = own.y = 0;
         for (const gp of pads) {
             if (!gp) continue;
+            // the driver says when it saw the button move; one that does not say is taken at its word now
+            this._padAt = Math.min(this._asked, Math.max(asked, gp.timestamp || 0));
             let prev = this._padPrev.get(gp.index);
             if (!prev) this._padPrev.set(gp.index, (prev = []));
             for (let i = 0; i < gp.buttons.length; i++) {
@@ -511,11 +553,7 @@ export class Input {
 
     private _padButton(index: number, i: number, now: boolean): void {
         const source = `gp${index}:${i}`;
-        if (!now) {
-            // whatever this button was holding, it lets go of (it may have changed seats since)
-            for (const a of ALL) if (this._sources.get(a)!.has(source)) this._release(a, source);
-            return;
-        }
+        if (!now) return this._note(null, false, source, this._padAt);
         if (this.capture) return this.capture({ pad: index, button: i });
         // sit down first: the prompts are printed for whoever is in the seat
         const seat = this._sit(index);
@@ -524,10 +562,10 @@ export class Input {
         const layout = this._bindings.pads[(seat ?? 1) - 1];
         for (const b of BUTTONS) {
             if (!layout[b].includes(i)) continue;
-            this._press(b, source);
-            if (seat) this._press(seatAction(seat, b), source);
+            this._note(b, true, source, this._padAt);
+            if (seat) this._note(seatAction(seat, b), true, source, this._padAt);
         }
-        for (const a of MENU_PAD[i] ?? []) this._press(a, source);
+        for (const a of MENU_PAD[i] ?? []) this._note(a, true, source, this._padAt);
     }
 
     /** The left stick works the menus, and counts as up and down in play. Its aim is analogue (padAim). */
@@ -541,15 +579,15 @@ export class Input {
         if (now === was) return;
         this._padStick.set(gp.index, now);
         const source = `gp${gp.index}:stick`;
-        for (const a of ALL) if (this._sources.get(a)!.has(source)) this._release(a, source);
+        if (was) this._note(null, false, source, this._padAt);
         if (!now || this.capture) return;
         this._use("gamepad", gp.index);
-        this._press(`nav${now}` as MenuAction, source);
+        this._note(`nav${now}` as MenuAction, true, source, this._padAt);
         if (now === "Up" || now === "Down") {
             const b: Button = now === "Up" ? "up" : "down";
             const seat = this._sit(gp.index);
-            this._press(b, source);
-            if (seat) this._press(seatAction(seat, b), source);
+            this._note(b, true, source, this._padAt);
+            if (seat) this._note(seatAction(seat, b), true, source, this._padAt);
         }
     }
 
@@ -557,8 +595,7 @@ export class Input {
     private _padGone(index: number): void {
         this._padPrev.delete(index);
         this._padStick.delete(index);
-        const prefix = `gp${index}:`;
-        for (const a of ALL) for (const s of Array.from(this._sources.get(a)!)) if (s.startsWith(prefix)) this._release(a, s);
+        this._note(null, false, `gp${index}:`, 0);
         const d: Device = `pad${index}`;
         const seat = this._seats.get(d);
         // a pad nobody has touched is nobody's loss

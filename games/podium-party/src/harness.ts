@@ -1,6 +1,7 @@
 import { EVENT_ORDER } from "./game/types";
 import type { Game } from "./game/game";
 import { platform } from "./platform";
+import { EVENTS_LAYOUT } from "./world/layout";
 import * as Screens from "./ui/screens";
 
 declare module "./game/game" {
@@ -19,6 +20,7 @@ export function installHarness(game: Game): void {
     w.__game = game;
     w.__screens = Screens;
     w.__platform = platform;
+    w.__layout = EVENTS_LAYOUT;
     game.eventIds = () => EVENT_ORDER.slice();
 
     // a macrotask without a timer's 4 ms floor, for harnesses that play for hours
@@ -37,7 +39,7 @@ export function installHarness(game: Game): void {
         let t = 0;
         while (t < seconds - 1e-6) {
             const dt = Math.min(step, seconds - t);
-            game.step(dt);
+            await game.step(dt);
             t += dt;
             await (fast ? yieldFast() : yieldTimer());
         }

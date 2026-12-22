@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { query } from "../debug";
 import { Color3, CreatePlane, CreateSphere, DynamicTexture, Matrix, Mesh, StandardMaterial, Vector3, type Observer, type Scene } from "../engine/babylon";
 import type { ClipName } from "../anim/clips";
@@ -107,7 +108,7 @@ export abstract class FieldEvent extends SportEvent {
             const b = this.benchPosition(i);
             a.setVisible(true);
             a.teleport(b.pos, b.heading);
-            a.play(i % 3 === 0 ? "ready" : i % 3 === 1 ? "idle" : "clap", { fade: 0, time: Math.random() * 3 });
+            a.play(i % 3 === 0 ? "ready" : i % 3 === 1 ? "idle" : "clap", { fade: 0, time: chance() * 3 });
             a.setExpression("neutral");
             a.lookAt(null);
         });
@@ -727,7 +728,7 @@ export abstract class FieldEvent extends SportEvent {
             if (c === winner) return;
             const a = this.ath(c);
             a.lookAt(wa.position.add(new Vector3(0, 1.2, 0)));
-            a.play(i % 2 ? "clap" : "idle", { fade: 0.3, time: Math.random() });
+            a.play(i % 2 ? "clap" : "idle", { fade: 0.3, time: chance() });
         });
         // winner on the left third, the applauding field soft behind on the right
         // (side flips the camera to the other flank when the venue has a cage or pit in the way)

@@ -1,3 +1,4 @@
+import { chance } from "../core/chance";
 import { query } from "../debug";
 import { Color3, CreateCylinder, DynamicTexture, Mesh, Quaternion, StandardMaterial, Vector3, VertexData, type Scene, type TransformNode } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
@@ -195,7 +196,7 @@ export class Hammer extends FieldEvent {
 
     protected simulate(c: Competitor): number {
         const nerve = trait(c, "nerve");
-        if (Math.random() < (0.1 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
+        if (chance() < (0.1 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
         return Math.max(52, 66 + 17 * c.skill + difficultyFactor(this.game) * 3 + noise() * 3 * (1 - 0.35 * nerve));
     }
 
@@ -449,7 +450,7 @@ export class Hammer extends FieldEvent {
             }
         }
         if (s.angle - goal < turnWindow(speed, scale).good) return;
-        if (!ctl) s.omega += Math.random() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
+        if (!ctl) s.omega += chance() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
         else if (ctl.bot) s.omega += 3.2;
         else if (!s.pressedThisTurn) {
             s.streak = 0;
