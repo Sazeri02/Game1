@@ -2,6 +2,7 @@ import { Capture } from "./capture";
 import { query } from "./debug";
 import { EVENT_ORDER } from "./game/types";
 import type { Game } from "./game/game";
+import { rivalById, rivalCompetitor } from "./game/rivals";
 import { platform } from "./platform";
 import { EVENTS_LAYOUT } from "./world/layout";
 import * as Screens from "./ui/screens";
@@ -26,6 +27,7 @@ export function installHarness(game: Game): void {
     const capture = new Capture(game);
     w.__capture = capture;
     if (query("capture")) capture.byHand();
+    w.__cast = (id: string) => rivalCompetitor(rivalById(id)!, "normal");
     game.eventIds = () => EVENT_ORDER.slice();
 
     // a macrotask without a timer's 4 ms floor, for harnesses that play for hours

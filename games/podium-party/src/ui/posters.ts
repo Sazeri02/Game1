@@ -182,6 +182,9 @@ function stars(): string {
         .map(([x, y, s]) => sparkle(x, y, s)).join("");
 }
 
+/** The athlete alone, in the 320 × 180 frame, for tools/capsules.mjs. */
+export const cutOf = (id: PosterId): string => cuts[id];
+
 /** The selection cards and pre-event cards use the same print. */
 export function poster(id: PosterId): HTMLElement {
     const [sky, light, land, shore, vest, x] = inks[id];

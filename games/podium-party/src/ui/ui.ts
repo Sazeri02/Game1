@@ -646,7 +646,8 @@ export class Hud {
             const el = cur.el;
             this._calloutQueue.unshift({ kind: cur.kind, build: () => el.cloneNode(true) as HTMLElement, ms: Math.min(1600, cur.until - this._now), priority: cur.priority });
         }
-        this._dropCallout();
+        // the one it replaces goes at once: fading out underneath, the two would print over each other
+        this._dropCallout(true);
         const el = build();
         el.classList.add("callout", kind);
         this.el.append(el);
@@ -655,14 +656,16 @@ export class Hud {
         this._callout = { el, kind, priority, until, timer };
     }
 
-    private _dropCallout(): void {
+    private _dropCallout(replaced = false): void {
+        if (replaced) this.el.querySelectorAll(":scope > .callout.out").forEach((e) => e.remove());
         const cur = this._callout;
         if (!cur) return;
         cur.timer();
+        this._callout = null;
         const el = cur.el;
+        if (replaced) return el.remove();
         el.classList.add("out");
         this._after(() => el.remove(), 260);
-        this._callout = null;
     }
 
     private _expireCallout(el: HTMLElement): void {

@@ -127,7 +127,8 @@ async function take(s) {
         mkdirSync(dir, { recursive: true });
         const raw = `${dir}/${s.name}.raw.png`;
         writeFileSync(raw, await png());
-        execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", raw, "-vf", draft ? "null" : "scale=2560:1440:flags=lanczos", `${dir}/${s.name}.png`]);
+        // (a screen-print is mostly flat colour: at this quality the JPEG is a tenth of the PNG and looks the same)
+        execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", raw, "-vf", `${draft ? "" : "scale=2560:1440:flags=lanczos,"}format=yuvj444p`, "-q:v", "2", `${dir}/${s.name}.jpg`]);
         rmSync(raw);
     } else {
         const dir = `${out}/clips`;
