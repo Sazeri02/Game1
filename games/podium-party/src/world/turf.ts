@@ -297,6 +297,17 @@ export class Turf {
         };
         if (this._event === "javelin") sector(jv.lineX - jv.arcRadius, jv.z, 28.96, jv.arcRadius, 108, jv.arcRadius);
         if (this._event === "hammer") sector(L.hammer.x, L.hammer.z, 34.92, L.hammer.cageRadius + 1, 92);
+        if (this._event === "mascotDash" || this._event === "sackRace") {
+            const { startX, finishX, z, lane } = this._event === "mascotDash" ? L.halfTime.dash : L.halfTime.sack;
+            c.fillStyle = "#ff0";
+            for (const x of [startX, finishX]) c.fillRect(x - 0.09, z - 2 * lane, 0.18, 4 * lane);
+            for (let i = -2; i <= 2; i++) c.fillRect(startX, z + i * lane - 0.05, finishX - startX, 0.1);
+        }
+        if (this._event === "tugOfWar") {
+            const { x, z } = L.halfTime.tug;
+            c.fillStyle = "#ff0";
+            for (const dx of [-2.1, 2.1]) c.fillRect(x + dx - 0.06, z - 1.5, 0.12, 3);
+        }
         this._mask.update(true);
     }
 }

@@ -29,7 +29,7 @@ export function brokeDown(game: Game, again?: () => void): void {
         "That one fell over",
         [
             "Something went wrong and the event was stopped. That was us, not you.",
-            game.championship ? "Your Games is safe, and this event is still to come." : "Your medals, records and stars are safe.",
+            game.championship ? "Your Games is safe, and this event is still to come." : game.partyNight ? "The score so far is safe, and this one is still to come." : "Your medals, records and stars are safe.",
         ],
         [copy, on, ...(replay ? [replay] : [])],
         close

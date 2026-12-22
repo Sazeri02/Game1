@@ -1,13 +1,13 @@
 import { platform } from "../platform";
 import type { Game } from "./game";
-import type { Competitor, EventId } from "./types";
+import type { Competitor, StageId } from "./types";
 
 /**
  * What friends read under the player's name. The words are Steam's to translate, from
  * docs/steam/rich-presence.vdf (written by tools/steamfiles.mjs); this only says which line, and
  * fills in the blanks.
  */
-export function present(game: Game, id?: EventId, field: Competitor[] = []): void {
+export function present(game: Game, id?: StageId, field: Competitor[] = []): void {
     const service = platform.services;
     if (!service) return;
     if (!id) return service.presence("#Menus");

@@ -1,4 +1,4 @@
-import type { EventId, EventOutcome } from "./types";
+import type { EventOutcome, ShowOutcome, StageId } from "./types";
 import type { Seat } from "../core/input";
 
 /** What one event was worth to somebody on the sofa. */
@@ -10,11 +10,15 @@ export interface EveningLine {
     medal: number;
     /** 2 for the best calls from the sofa while the others were up */
     calls: number;
+    /** whatever they won in the Half-time Show */
+    show?: number;
+    /** the last event of a party night: everything counted twice */
+    double?: boolean;
     points: number;
 }
 
 export interface EveningEvent {
-    event: EventId;
+    event: StageId;
     lines: EveningLine[];
 }
 
@@ -44,14 +48,51 @@ export class Evening {
 
     constructor(public readonly players: number) {}
 
-    public add(o: EventOutcome): EveningEvent {
-        const e = { event: o.eventId, lines: eveningLines(o.rows, o.calls) };
+    /** `double`: the last event of a party night. */
+    public add(o: EventOutcome, double = false): EveningEvent {
+        const lines = eveningLines(o.rows, o.calls);
+        const e = { event: o.eventId, lines: double ? lines.map((l) => ({ ...l, double, points: l.points * 2 })) : lines };
+        this.events.push(e);
+        return e;
+    }
+
+    /** The Half-time Show: silly, but it goes on the board. */
+    public addShow(o: ShowOutcome): EveningEvent {
+        const lines = Array.from({ length: this.players }, (_, i) => {
+            const seat = (i + 1) as Seat;
+            const show = o.rounds.reduce((n, r) => n + (r.lines.find((l) => l.seat === seat)?.points ?? 0), 0);
+            return { seat, beaten: 0, medal: 0, calls: 0, show, points: show };
+        });
+        const e: EveningEvent = { event: "halfTime", lines };
         this.events.push(e);
         return e;
     }
 
     public total(seat: Seat): number {
         return this.events.reduce((n, e) => n + (e.lines.find((l) => l.seat === seat)?.points ?? 0), 0);
+    }
+
+    /**
+     * Something nice to say about each of them at the end of the night, no two the same. Whoever is last
+     * chooses first: they have earned it.
+     */
+    public honours(): Map<Seat, string> {
+        const sum = (seat: Seat, of: (l: EveningLine) => number) => this.events.reduce((n, e) => n + of(e.lines.find((l) => l.seat === seat)!), 0);
+        const first = this.events[0], last = this.events[this.events.length - 1];
+        const cards: { name: string; worth: (s: Seat) => number }[] = [
+            { name: "Star of the Half-time Show", worth: (s) => sum(s, (l) => l.show ?? 0) },
+            { name: "Best eye on the sofa", worth: (s) => sum(s, (l) => l.calls) },
+            { name: "Most silverware", worth: (s) => sum(s, (l) => l.medal) },
+            { name: "Strongest finish", worth: (s) => last?.lines.find((l) => l.seat === s)?.points ?? 0 },
+            { name: "Quickest start", worth: (s) => first?.lines.find((l) => l.seat === s)?.points ?? 0 },
+        ];
+        const out = new Map<Seat, string>();
+        const table = this.table();
+        for (const { seat } of table.slice().reverse()) {
+            const best = cards.findIndex((c) => c.worth(seat) > 0 && table.every((o) => c.worth(o.seat) <= c.worth(seat)));
+            out.set(seat, best < 0 ? "Best company" : cards.splice(best, 1)[0].name);
+        }
+        return out;
     }
 
     /** Everyone with their total, leaders first. Level scores share a place. */

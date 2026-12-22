@@ -15,7 +15,7 @@ import { SUNSET_BPM, SUNSET_BASS, SUNSET_CHORDS, SUNSET_MELODY, type SunsetNote 
 import { sample } from "./sampleBank";
 
 export type SongName = "menu" | "results" | "ceremony" | "finale";
-export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "dive" | "archery" | "relay" | "highlights";
+export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "dive" | "archery" | "relay" | "halfTime" | "highlights";
 
 type Score = SongName | ThemeName;
 type Melody = SunsetNote[][];
@@ -145,6 +145,22 @@ const THEMES: Record<Score, Theme> = {
         clav: [2, 3, 7, 10, 11, 15],
         brass: [0, 6, 14],
         seed: 71,
+    },
+    // a seaside bandstand: oom on one, pah on the other three, and nobody taking it seriously
+    halfTime: {
+        bpm: 132,
+        swing: 0,
+        root: 55,
+        prog: [[0, "7"], [0, "7"], [7, "7"], [0, "7"], [5, "9"], [0, "7"], [7, "7"], [0, "7"]],
+        scale: [0, 2, 4, 5, 7, 9, 11, 12],
+        base: 0.55,
+        lift: 0.4,
+        kick: [0, 8],
+        snare: [4, 12, 14],
+        bass: [[0, 8], [0, 8, 14], [0, 4, 8, 12]],
+        clav: [4, 12],
+        brass: [4, 6, 12],
+        seed: 29,
     },
     // a little busier and brighter
     hurdles: {

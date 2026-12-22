@@ -7,9 +7,19 @@ import { EVENTS_LAYOUT, TRACK } from "../world/layout";
 import { buildFlagPole, buildMedal, buildPodium } from "../world/props";
 import { dressRostrum } from "../world/rostrum";
 import { flagDataUrl } from "./nations";
+import type { Athlete } from "../characters/athlete";
 import type { Game } from "./game";
 import { teamName } from "./team";
-import type { Competitor, EventInfo } from "./types";
+import type { BadgeId } from "../ui/icons";
+import { buildDuck, buildSpoon } from "../world/halftime";
+import type { Competitor } from "./types";
+
+/** What it is a ceremony for. */
+export interface Bill {
+    id: BadgeId;
+    name: string;
+    color: string;
+}
 
 const MEDALS = ["gold", "silver", "bronze"] as const;
 
@@ -27,6 +37,8 @@ export class Ceremony {
     private readonly _heights: number[];
     private readonly _nodes: (TransformNode | Mesh)[] = [];
     private readonly _flags: { flag: Mesh; root: TransformNode; target: number }[] = [];
+    /** A party of two leaves a step free. */
+    private readonly _duck: TransformNode | null = null;
     private _t = 0;
     private _skip = false;
     private _flagT = -1;
@@ -35,7 +47,9 @@ export class Ceremony {
         private readonly _game: Game,
         /** Gold, silver, bronze: one athlete a step, or a whole team. */
         private readonly _top: Competitor[][],
-        private readonly _info: EventInfo
+        private readonly _info: Bill,
+        /** Fourth of four on a party night: not on the rostrum, but not forgotten. */
+        private readonly _spoon?: Competitor
     ) {
         const { root, heights } = buildPodium(_game.scene);
         this._fountains = dressRostrum(_game.scene, root);
@@ -44,6 +58,13 @@ export class Ceremony {
         root.position.set(P.x, 0, P.z);
         this._nodes.push(root);
         const xs = [0, -1.6, 1.6];
+        if (_top.length < 3) {
+            const i = _top.length;
+            this._duck = buildDuck(_game.scene);
+            this._duck.position.set(P.x + xs[i], heights[i], P.z);
+            this._duck.scaling.setAll(2.1);
+            this._nodes.push(this._duck);
+        }
         _top.forEach((team, i) => {
             // one pole a step; a team from two countries flies both flags on it, one under the other
             const nations = team.map((c) => c.nation).filter((n, k, all) => all.findIndex((o) => o.code === n.code) === k);
@@ -92,7 +113,7 @@ export class Ceremony {
         const opening = { position: new Vector3(P.x + 1, 1.65, P.z + 9), target: center, fov: 0.60 };
         g.audio.setCrowd(0.5);
         g.stadium.crowd.excitement = 0.6;
-        for (const s of g.stadium.screens) g.stadium.drawScreen(s, "VICTORY CEREMONY", this._info.name, this._info.color);
+        for (const s of g.stadium.screens) g.stadium.drawScreen(s, this._party ? "CHAMPIONS OF THE SOFA" : "VICTORY CEREMONY", this._info.name, this._info.color);
         const steps = this._top.map((team) => team.map((c) => g.athleteFor(c)));
         const place = (i: number, k: number) => PLACES[Math.min(PLACES.length, steps[i].length) - 1][k];
         const everyone = steps.flat();
@@ -106,7 +127,9 @@ export class Ceremony {
                 a.lookAt(null);
             })
         );
-        g.hud.badge(this._info, "Victory Ceremony");
+        g.hud.badge(this._info, this._party ? "Champions of the sofa" : "Victory Ceremony");
+        const last = this._spoon && g.athleteFor(this._spoon);
+        if (last) this._armed(last);
         g.hud.skip();
         // Cut to the flag-waving home straight, then back to the podium on the applause.
         // The cards have been put down, so the trackside camera can see individual faces.
@@ -125,9 +148,12 @@ export class Ceremony {
         }
         g.cam.shot(opening, true);
         await this._wait(0.9);
+        if (last) await this._fourth(last);
+        if (this._duck && !this._skip) await this._third();
         // step up: bronze, silver, gold
         for (const i of [2, 1, 0]) {
             if (this._skip) return;
+            if (!steps[i]) continue;
             const team = steps[i];
             const who = this._top[i];
             for (const a of everyone) a.setVisible(true);
@@ -160,7 +186,7 @@ export class Ceremony {
             });
             const c = who[0];
             const nations = [...new Set(who.map((m) => m.nation.name))];
-            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), who.length > 1 ? teamName(who) : c.name, `${nations.length > 2 ? "All together" : nations.join(" and ")}, ${MEDALS[i]} medal`, g.party && who.length === 1 ? c.playerIndex : undefined, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
+            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), who.length > 1 ? teamName(who) : c.name, this._party ? `${["Wins the night", "Second", "Third"][i]} on ${g.tonight.total(c.playerIndex!)} points` : `${nations.length > 2 ? "All together" : nations.join(" and ")}, ${MEDALS[i]} medal`, g.party && who.length === 1 ? c.playerIndex : undefined, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
             g.audio.applause(1.5, 0.8);
             // Ease into a portrait, alternating sides with each athlete. Hold
             // enough room below the chin for the medal and its falling glints.
@@ -237,10 +263,54 @@ export class Ceremony {
         await this._wait(2.5);
     }
 
+    private get _party(): boolean {
+        return this._info.id === "party";
+    }
+
+    /** The wooden spoon, as tall as they are, and somewhere on the grass to be proud of it. */
+    private _armed(a: Athlete): void {
+        const P = EVENTS_LAYOUT.podium;
+        const spoon = buildSpoon(this._game.scene);
+        a.setVisible(true);
+        a.setBib(null);
+        a.teleport(new Vector3(P.x + 2.85, 0, P.z + 1.9), 0);
+        a.play("wave", { fade: 0 });
+        a.setExpression("happy");
+        // (a hand points down its arm)
+        spoon.rotation.x = Math.PI;
+        a.attach(spoon, "handR");
+        this._nodes.push(spoon);
+    }
+
+    /** Fourth of four gets the first picture, and the biggest prize. */
+    private async _fourth(a: Athlete): Promise<void> {
+        const g = this._game;
+        const c = this._spoon!;
+        for (const other of this._top.flat()) g.athleteFor(other).setVisible(false);
+        g.cam.shot({ position: a.position.add(new Vector3(-0.9, 1.35, 3.6)), target: a.position.add(new Vector3(0, 1.15, 0)), fov: 0.62 }, true);
+        g.hud.lowerThird("4", flagDataUrl(c.nation, 66, 44), c.name, `The wooden spoon, on ${g.tonight.total(c.playerIndex!)} points`, c.playerIndex, PALETTE.stripe[1]);
+        g.audio.comic("clatter");
+        g.audio.applause(1.6, 0.8);
+        await this._wait(2.4);
+        g.hud.hideLowerThird();
+    }
+
+    /** Somebody has to be on the last step. */
+    private async _third(): Promise<void> {
+        const g = this._game;
+        const at = this._duck!.position;
+        g.cam.shot({ position: at.add(new Vector3(0.6, 0.75, 2.7)), target: at.add(new Vector3(0, 0.3, 0)), fov: 0.55 }, true);
+        g.hud.lowerThird(String(this._top.length + 1), flagDataUrl(this._top[0][0].nation, 66, 44), "The duck", "Paddling pool, and never in doubt");
+        g.audio.comic("boing");
+        g.audio.applause(1.4, 0.8);
+        await this._wait(2.2);
+        g.hud.hideLowerThird();
+    }
+
     public dispose(): void {
         this._game.audio.playMusic(null);
         this._game.hud.clear();
-        for (const c of this._top.flat()) this._game.athleteFor(c).groundY = 0;
+        for (const c of [...this._top.flat(), ...(this._spoon ? [this._spoon] : [])]) this._game.athleteFor(c).groundY = 0;
         disposeModels(this._nodes);
         this._game.stadium.crowd.waving = false;
         this._game.stadium.crowd.cardStunt(null);

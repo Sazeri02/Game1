@@ -1,4 +1,4 @@
-import type { EventId } from "../game/types";
+import type { StageId } from "../game/types";
 import { icon } from "./icons";
 
 /**
@@ -136,6 +136,23 @@ const cuts: Record<PosterId, string> = {
         <path fill="none" stroke="currentColor" stroke-width="2" d="M195 12L149 63L195 123M145 62H241"/>
         <path fill="${cream}" d="M109 159L121 159L136 167L107 168ZM189 162L202 159L217 167H191Z"/>
     `,
+    // a gull and an ice cream, neither of whom can see where they are going
+    halfTime: `
+        <path d="M209 108L226 92L238 96L236 116L247 137L240 158L250 165H229L232 139L219 124L204 142L186 145L185 137L198 133Z"/>
+        <path fill="${cream}" d="M188 74Q188 51 220 50Q253 52 253 76Q254 96 236 98Q221 104 205 98Q187 94 188 74Z"/>
+        <path d="M193 59L223-8L250 60Q222 45 193 59Z"/>
+        <path fill="none" stroke="${cream}" stroke-width="2" d="M203 40L240 50M210 23L246 47M239 32L198 52M231 14L207 45"/>
+        <path d="M210 72H217V81H210ZM229 72H236V81H229ZM217 88H228V93H217Z"/>
+        <path d="M121 113L138 102L158 104L161 126L183 143L180 166L195 172H168L169 148L145 134L124 150L93 152L89 141L116 136Z"/>
+        ${shirt("M121 111L142 100L160 105L160 127L126 130Z", "M121 117L160 112V119L123 124Z")}
+        <path d="M122 114L93 126L74 114L69 121L93 137L127 126ZM158 108L188 118L207 104L212 110L190 129L159 122Z"/>
+        <path fill="${cream}" d="M96 66Q93 25 137 22Q181 23 181 65Q181 103 138 106Q98 104 96 66Z"/>
+        <path fill="var(--vest)" d="M174 58L231 74L176 85Q183 72 174 58Z"/><path d="M176 74L213 78L176 85Q179 80 176 74Z"/>
+        <path d="M143 49Q143 41 150 41T157 49T150 60T143 49ZM163 51Q163 44 168 44T173 51T168 60T163 51Z"/>
+        <path fill="var(--vest)" d="M102 28L160 8L164 21L107 41Z"/><path fill="${cream}" d="M110 21Q112 5 131 1T158 7L160 13L112 29Z"/>
+        <path d="M98 84L79 97L94 96L87 107L107 98Z"/>
+        <g fill="${cream}">${sparkle(70, 47, .7)}${sparkle(262, 27, .8)}${sparkle(60, 84, .4)}</g>
+    `,
     // three tickets out of the drum, and nobody can see what is on them
     lucky: `
         <g transform="translate(112 105) rotate(-24)"><path fill="${navy}" d="M-31-46H31V-9Q24-9 24 0T31 9V46H-31V9Q-24 9-24 0T-31-9Z"/><path fill="#49c2b4" d="M-26-41H26V-12Q18-8 18 0T26 12V41H-26V12Q-18 8-18 0T-26-12Z"/><path d="M-17-31H17V-23H-17ZM-17 24H10V31H-17Z"/></g>
@@ -154,7 +171,7 @@ const cuts: Record<PosterId, string> = {
 };
 
 /** Every event has a print; so do the lucky dip and the closing ceremony. */
-export type PosterId = EventId | "lucky" | "ceremony";
+export type PosterId = StageId | "lucky" | "ceremony";
 
 // Sky, horizon, terrain, foreground, singlet, sun's horizontal position.
 const inks: Record<PosterId, [string, string, string, string, string, number]> = {
@@ -168,6 +185,7 @@ const inks: Record<PosterId, [string, string, string, string, string, number]> =
     dive:    ["#d53c83", "#ffbb8b", "#cf4678", "#823a6f", "#fd5d83", 145],
     archery: ["#8147a1", "#ff9f94", "#874792", "#463879", "#ba6de0", 209],
     relay:   ["#4c4a9e", "#ff9d7a", "#5a4a9a", "#2c2a66", "#f2664a", 176],
+    halfTime:["#d65a80", "#ffd27a", "#b9486f", "#5c2c5e", "#2a9d8f", 214],
     lucky:   ["#24737f", "#ffdc72", "#3a7b73", "#28425f", "#ee5c3d", 160],
     ceremony:["#c23f5c", "#ffc56b", "#a34566", "#5e2f66", "#f5c54a", 160],
 };

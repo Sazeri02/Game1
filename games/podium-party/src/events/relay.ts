@@ -350,6 +350,8 @@ export class Relay extends SportEvent {
     private async _sides(): Promise<void> {
         const g = this.game;
         const n = g.players;
+        // a party night is for settling things
+        if (g.partyNight) return this._line(this._draw(true));
         let apart = false;
         let set = false;
         const names = SEATS.slice(0, n).map((s) => g.seatProfile(s).name);

@@ -4,7 +4,7 @@ import type { CameraState } from "../core/camera";
 import { ReplayOverlay, type Chalk } from "../ui/replay";
 import type { Game } from "./game";
 import type { MoodName } from "../world/mood";
-import type { EventId } from "./types";
+import type { StageId } from "./types";
 
 /**
  * The broadcast replay. While an attempt is live the recorder keeps a rolling take of every
@@ -68,7 +68,7 @@ export interface ReplayRequest {
     /** Seconds to trim off the end of the take (the athlete standing around after the result). */
     tail?: number;
     /** Offer this replay to the end-of-Games highlight reel, with how replayable the moment was. */
-    reel?: { event: EventId; score: number };
+    reel?: { event: StageId; score: number };
     /** The one moment this is about (its label): nothing else is flagged but what follows from it, and the take starts just ahead of it. */
     only?: string;
     /** The event's own shots, asked every frame after the pose is set (null: the standard one for this mode). */
@@ -81,7 +81,7 @@ export interface ReplayRequest {
 export interface Clip {
     time: MoodName;
     rain: boolean;
-    event: EventId;
+    event: StageId;
     score: number;
     take: Take;
     req: ReplayRequest;
@@ -260,7 +260,7 @@ export class Replay {
         let to = req.to ?? end - (req.tail ?? 0);
         from = Math.max(start, Math.min(from, end - 0.5));
         to = Math.max(from + 0.5, Math.min(to, end));
-        if (req.reel && g.championship && !take.isClip && g.reel.wants(req.reel.event, req.reel.score)) g.reel.add(this._clip(take, req, from, to));
+        if (req.reel && g.onProgramme && !take.isClip && g.reel.wants(req.reel.event, req.reel.score)) g.reel.add(this._clip(take, req, from, to));
         this._req = req;
         this._from = from;
         this._to = to;

@@ -168,6 +168,7 @@ export function confirmImport(game: Game, text: string): void {
     const stars = Object.values(data.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
     const use = () => {
         game.championship = null;
+        game.partyNight = null;
         game.party = false;
         game.save.adopt(data);
         game.honours.refresh();

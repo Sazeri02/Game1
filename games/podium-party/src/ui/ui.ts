@@ -1,7 +1,7 @@
 import { seatAction, type Action, type Button, type Channel, type Input, type MenuAction, type Seat } from "../core/input";
 import type { AudioSystem, SoundCue } from "../core/audio";
-import type { EventInfo } from "../game/types";
-import { ICONS, icon, pictogram } from "./icons";
+import type { EventInfo, StageId } from "../game/types";
+import { ICONS, icon, pictogram, type BadgeId } from "./icons";
 import { poster } from "./posters";
 import { TONE } from "./tone";
 import { ordinal } from "./parts";
@@ -492,7 +492,7 @@ export class Hud {
     /** The event is being run in the rain: the scorebug and the intro card say so. */
     public wet = false;
 
-    public badge(info: EventInfo, sub = ""): void {
+    public badge(info: { id: BadgeId; name: string; color: string }, sub = ""): void {
         if (this.circuitGoal) sub = this.circuitGoal;
         // Long subtitles can run into the central lane reserved for hints.
         if (sub === "Final, two ends of three arrows") sub = "Final · 2 × 3 arrows";
@@ -1080,6 +1080,8 @@ export class Hud {
                 <circle class="dot" r="11" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="4"/>
                 <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" font-family="'Barlow Condensed', sans-serif"></text>
             </svg>`;
+            // whose it is, when everybody has one
+            if (key) el.append(seatMark(Number(key) as Seat));
             return el;
         });
         const arc = (a0: number, a1: number) => {

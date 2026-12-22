@@ -11,8 +11,8 @@ import { HALL_SUN, Renderer, SUN } from "../core/renderer";
 import { Cap, Pace } from "../core/pace";
 import { deal } from "../core/chance";
 import { Glide, settle, TICK, Ticker } from "../core/ticks";
-import { createEvent, water } from "../events/registry";
-import { EventAborted, type SportEvent } from "../events/base";
+import { createEvent, halfTime, water } from "../events/registry";
+import { EventAborted, type Stage } from "../events/stage";
 import { Hud, UI } from "../ui/ui";
 import { ShowtimePrimer } from "../ui/primer";
 import { learnKeys, setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
@@ -20,6 +20,8 @@ import { setTextSize } from "../ui/scale";
 import { seatColumn, shoutColumn } from "../ui/tone";
 import { platform } from "../platform";
 import * as Screens from "../ui/screens";
+import { partyHub } from "../ui/partyNight";
+import { PALETTE } from "../engine/look";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
 import { loadFonts } from "../world/paint";
@@ -28,10 +30,11 @@ import type { Pool } from "../world/pool";
 import { Crowd } from "../world/crowd";
 import { hangSamples } from "../world/samples";
 import { Attract, type AttractMode } from "./attract";
-import type { Ceremony } from "./ceremony";
+import type { Bill, Ceremony } from "./ceremony";
 import { medallists } from "./team";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
+import type { PartyNight } from "./partyNight";
 import { NATIONS, nationByCode, randomName, type Nation } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save, type Settings } from "./save";
@@ -43,7 +46,7 @@ import { Hype } from "./hype";
 import { Replay } from "./replay";
 import { Evening } from "./evening";
 import { Commentary } from "./commentary";
-import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
+import { EVENT_INFOS, HALF_TIME, stageInfo, type Competitor, type EventId, type EventOutcome, type ShowOutcome, type StageId } from "./types";
 
 export type Venue = "stadium" | "pool";
 
@@ -101,6 +104,10 @@ export class Game {
     public pool: Pool | null = null;
     public venue: Venue = "stadium";
     public championship: Championship | null = null;
+    /** The party night in progress. */
+    public partyNight: PartyNight | null = null;
+    /** The one before: the next one draws something else. */
+    public lastNight: PartyNight | null = null;
     private _lastNight = -1;
 
     public get sessionTime(): MoodName {
@@ -129,12 +136,18 @@ export class Game {
     /** Is an event run in the rain? The Games have a forecast; Quick Play asks. The pool has a roof. */
     public rainOn(id: EventId): boolean {
         if (EVENT_INFOS[id].venue !== "stadium") return false;
-        return this.championship ? this.championship.showers.includes(id) : this.sessionRain;
+        return this.championship ? this.championship.showers.includes(id) : this.partyNight ? this.partyNight.shower === id : this.sessionRain;
     }
 
     /** Events in the championship advance through a single tournament day. */
     public get eventTime(): MoodName {
-        return this.championship?.timeOf(this.championship.index) ?? this.sessionTime;
+        const on = this.championship ?? this.partyNight;
+        return on?.timeOf(on.index) ?? this.sessionTime;
+    }
+
+    /** Playing through a running order (the Games, a party night): the crowd stays warm and the reel is being cut. */
+    public get onProgramme(): boolean {
+        return !!(this.championship ?? this.partyNight);
     }
 
     private _syncLights(): void {
@@ -174,9 +187,9 @@ export class Game {
     private _options: EventOptions = {};
     /** the crowd as it stood before this event: an abandoned attempt neither earns nor costs any of it */
     private _crowdBefore: number[] = [];
-    private _event: SportEvent | null = null;
+    private _event: Stage<unknown> | null = null;
     /** built, and not yet begun */
-    private _staged: SportEvent | null = null;
+    private _staged: Stage<unknown> | null = null;
     private _ceremony: Ceremony | null = null;
     private _attract: Attract | null = null;
     private _paused = false;
@@ -506,7 +519,7 @@ export class Game {
                 // During live play, the lines to beat, clocks and targets must stay sharp.
                 // Reserve a truly shallow focus for portrait shots; the stands only soften.
                 lens.focusDistance = live ? Math.max(range, 10.5) : range;
-                lens.backdrop = live ? (this._event!.info.id === "archery" ? 0 : 1.6) : 0.9;
+                lens.backdrop = live ? (this._event!.sharp ? 0 : 1.6) : 0.9;
             }
             print.floodlights = this.mood.night;
             print.tick(realDt);
@@ -585,7 +598,7 @@ export class Game {
     }
 
     /** What is helping, for the results. */
-    private _noteAssists(event: SportEvent): void {
+    private _noteAssists(event: Stage<unknown>): void {
         if (this.save.data.settings.timing > 0) event.assists.add("Kinder timing");
         if (this.speed < 1) event.assists.add("Slower time");
     }
@@ -826,7 +839,7 @@ export class Game {
 
     public setAttractMode(mode: AttractMode, which: Seat = 1): void {
         const time = mode === "orbit" || mode === "menu" ? "night" : mode === "editor" ? "day" : this.eventTime;
-        this.mood.set(time, mode === "orbit" ? 0 : 0.65, mode === "events" && this.sessionRain && !this.championship);
+        this.mood.set(time, mode === "orbit" ? 0 : 0.65, mode === "events" && this.sessionRain && !this.onProgramme);
         if (this._attract) this._attract.editorWhich = which;
         this._attract?.setMode(mode);
     }
@@ -846,7 +859,7 @@ export class Game {
         deal(opts.luck);
         try {
             const out = await this._runEvent(id, field, opts.time ?? this.eventTime, opts.rain ?? this.rainOn(id));
-            if (this.party) this.tonight.add(out);
+            if (this.party) this.tonight.add(out, !!this.partyNight?.finale);
             return out;
         } catch (e) {
             if (!(e instanceof EventAborted)) await this._recover(EVENT_INFOS[id].name, e, opts);
@@ -854,22 +867,50 @@ export class Game {
         }
     }
 
-    private async _runEvent(id: EventId, field: Competitor[], time: MoodName, rain: boolean): Promise<EventOutcome> {
+    private _runEvent(id: EventId, field: Competitor[], time: MoodName, rain: boolean): Promise<EventOutcome> {
+        return this._stage(id, field, time, rain, () => {
+            prepareFieldFor(field, id, this.save.data.settings.difficulty, (this.championship ?? this.partyNight)?.index ?? 0, this.wet);
+            return createEvent(id, this, field);
+        });
+    }
+
+    /**
+     * The Half-time Show: three rounds with no medals, records or bests in them, for a party. What it was
+     * worth goes on tonight's score. Null means nobody saw the end of it.
+     */
+    public async runShow(opts: EventOptions = {}): Promise<ShowOutcome | null> {
+        this._options = opts;
+        this._crowdBefore = this.hype.snapshot();
+        deal(opts.luck);
+        try {
+            const { HalfTimeShow, castOf } = await halfTime();
+            const field = castOf(this);
+            const out = await this._stage("halfTime", field, opts.time ?? this.eventTime, false, async () => new HalfTimeShow(this, field));
+            this.tonight.addShow(out);
+            return out;
+        } catch (e) {
+            if (!(e instanceof EventAborted)) await this._recover(HALF_TIME.name, e, opts);
+            return null;
+        }
+    }
+
+    /** Clears the stadium behind the wipe, dresses it and the cast for `id`, and runs whatever `create` makes to its end. */
+    private async _stage<T>(id: StageId, field: Competitor[], time: MoodName, rain: boolean, create: () => Promise<Stage<T>>): Promise<T> {
         await this.ui.fadeOut();
         this._attract?.exit();
         this._menuActive = false;
         this.ui.show(null);
         present(this, id, field);
-        this.wet = rain && EVENT_INFOS[id].venue === "stadium";
+        const { venue } = stageInfo(id);
+        this.wet = rain && venue === "stadium";
         this.fx.wet = this.wet;
         this.mood.set(time, 0, this.wet);
         this._syncLights();
         this.audio.playBand(id);
         this.hideAllAthletes();
-        await this.setVenue(EVENT_INFOS[id].venue);
+        await this.setVenue(venue);
         this.stadium.showMarkers(id);
         this.audio.setCrowd(0.45);
-        prepareFieldFor(field, id, this.save.data.settings.difficulty, this.championship?.index ?? 0, this.wet);
         for (const c of field) {
             const a = this.athleteFor(c);
             // the event's kit: swimsuits and bare feet in the pool (caps for the swimmers),
@@ -886,9 +927,9 @@ export class Game {
         this.hud.players = this.audio.players = this.players;
         this.hud.el.dataset.light = time;
         this.hud.wet = this.wet;
-        const ev = await createEvent(id, this, field);
-        this.hype.beginEvent(!!this.championship);
-        this.commentary.beginEvent(id);
+        const ev = await create();
+        this.hype.beginEvent(this.onProgramme);
+        this.commentary.beginEvent(id === "halfTime" ? null : id);
         // (from here on it is ours to clear away, whatever happens to it)
         this._staged = ev;
         ev.build();
@@ -924,7 +965,7 @@ export class Game {
         } else if (this._event?.canPause) {
             this._event.fail(error);
         } else {
-            this.log.report(this._event ? `${this._event.info.name}, after the finish` : "The menus", error);
+            this.log.report(this._event ? `${this._event.name}, after the finish` : "The menus", error);
             this._event?.abort();
         }
         // two seconds of nothing but errors: stop pretending, and offer a clean start
@@ -986,6 +1027,7 @@ export class Game {
     private _leaveTo(way?: () => void): void {
         if (way) way();
         else if (this.championship) Screens.championshipHub(this);
+        else if (this.partyNight) partyHub(this);
         else Screens.eventSelect(this);
     }
 
@@ -1005,7 +1047,7 @@ export class Game {
             ev?.dispose();
         } catch (e) {
             // an event that broke while it was being built has holes in it
-            this.log.report(`${ev!.info.name}, clearing up`, e);
+            this.log.report(`${ev!.name}, clearing up`, e);
         }
         this.audio.playBand(null);
         this.hud.clear();
@@ -1017,7 +1059,17 @@ export class Game {
 
     public async runCeremony(outcome: EventOutcome): Promise<void> {
         const top = medallists(outcome.rows);
-        if (top.length < 3) return;
+        if (top.length === 3) await this._podium(top, EVENT_INFOS[outcome.eventId]);
+    }
+
+    /** The end of a party night: the sofa goes up on the rostrum, and the duck makes up the numbers. */
+    public async runPartyCeremony(): Promise<void> {
+        const table = this.tonight.table();
+        const steps = [...new Set(table.map((r) => r.place))].map((place) => table.filter((r) => r.place === place).map((r) => this.partyNight!.field[r.seat - 1]));
+        await this._podium(steps.slice(0, 3), { id: "party", name: "Party night", color: PALETTE.rose }, steps[3]?.[0]);
+    }
+
+    private async _podium(top: Competitor[][], bill: Bill, spoon?: Competitor): Promise<void> {
         await this.ui.fadeOut();
         this.ui.show(null);
         this.hud.clear();
@@ -1026,7 +1078,7 @@ export class Game {
         try {
             await this.setVenue("stadium");
             const { Ceremony } = await import("./ceremony");
-            this._ceremony = new Ceremony(this, top, EVENT_INFOS[outcome.eventId]);
+            this._ceremony = new Ceremony(this, top, bill, spoon);
             // A late final goes straight into a floodlit ceremony.
             this.mood.set(this.mood.current === "night" ? "night" : "dusk", 0);
             await this.renderer.ready();
@@ -1055,7 +1107,7 @@ export class Game {
 
     /** The event being played. */
     public get eventId(): EventId | undefined {
-        return this._event?.info.id;
+        return this._event?.eventId;
     }
 
     /** The main menu. */
@@ -1130,7 +1182,9 @@ export class Game {
 
     /** The highlight reel keeps nothing from an attempt that did not count. */
     private _forget(): void {
-        if (this._event && !this.championship?.results.has(this._event.info.id)) this.reel.drop(this._event.info.id);
+        const id = this._event?.eventId;
+        if (id && !this.championship?.results.has(id)) this.reel.drop(id);
+        else if (this._event && !id) this.reel.drop("halfTime");
     }
 
     /** Ends the event being played, behind the wipe, with nothing counted from it. */

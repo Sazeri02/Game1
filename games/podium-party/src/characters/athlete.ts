@@ -936,6 +936,11 @@ export class Athlete {
         return this._visible;
     }
 
+    /** Hair, away for as long as something is on top of it. */
+    public tuckHair(on: boolean): void {
+        for (const n of ["hairMesh", "hairTailMesh"]) this._nodes.get(n)?.setEnabled(!on);
+    }
+
     /** Clears per-event state (overlays, look-at, expression...) so the athlete starts fresh. */
     public reset(): void {
         this.anim.clearOverlays();

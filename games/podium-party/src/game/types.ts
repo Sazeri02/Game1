@@ -6,6 +6,10 @@ import type { Seat } from "../core/input";
 import { PALETTE } from "../engine/look";
 
 export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay";
+/** Whatever can take the stadium over: a sport, or the silly bit in the middle. */
+export type StageId = EventId | "halfTime";
+/** The three rounds of the Half-time Show, in the order they are run. */
+export type RoundId = "mascotDash" | "tugOfWar" | "sackRace";
 export type Difficulty = "easy" | "normal" | "hard" | "legend";
 
 export interface Competitor {
@@ -55,6 +59,19 @@ export interface EventOutcome {
     callsFor?: string;
     /** The ways it went wrong that nobody here had seen before. */
     bloopers?: readonly BlooperId[];
+}
+
+/** How one round of the Half-time Show went for somebody on the sofa. */
+export interface RoundLine {
+    seat: Seat;
+    /** "1st", "Dry", "In the pool" */
+    said: string;
+    points: number;
+}
+
+/** The Half-time Show has no medals, records or bests: only what it does to tonight's score. */
+export interface ShowOutcome {
+    rounds: { id: RoundId; name: string; lines: RoundLine[] }[];
 }
 
 export interface EventInfo {
@@ -288,5 +305,16 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         color: PALETTE.indigo,
     },
 };
+
+/** The Half-time Show, on a ticket. */
+export const HALF_TIME = {
+    name: "Half-time Show",
+    venue: "stadium",
+    tagline: "Three silly rounds, no medals, all the glory.",
+    color: PALETTE.rose,
+} as const;
+
+/** What a stage is called, and where it is. */
+export const stageInfo = (id: StageId): Pick<EventInfo, "name" | "color"> & { venue: EventInfo["venue"] } => (id === "halfTime" ? HALF_TIME : EVENT_INFOS[id]);
 
 export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "poleVault", "dive", "archery", "relay"];

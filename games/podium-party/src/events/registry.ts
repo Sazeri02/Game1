@@ -11,6 +11,8 @@ import { Relay } from "./relay";
 
 /** Nobody needs the pool to reach the title, so it is not in the way of it. */
 export const water = () => import("./water");
+/** Nor the foam heads. */
+export const halfTime = () => import("./halftime/show");
 
 export async function createEvent(id: EventId, game: Game, field: Competitor[]): Promise<SportEvent> {
     const info = EVENT_INFOS[id];

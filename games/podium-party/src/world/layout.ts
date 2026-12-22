@@ -109,4 +109,10 @@ export const EVENTS_LAYOUT = {
     poleVault: { z: -TRACK.radius + 6.5, runwayStartX: -26, boxX: 14 },
     archery: { x: -40, z: -24, targetX: 30 },
     podium: { x: 32, z: TRACK.radius - 14 },
+    /** the Half-time Show has the middle of the grass to itself */
+    halfTime: {
+        dash: { startX: -26, finishX: 20, z: 9, lane: 2.3 },
+        sack: { startX: -17, finishX: 17, z: 11, lane: 1.75 },
+        tug: { x: 0, z: 12 },
+    },
 };

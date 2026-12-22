@@ -1,79 +1,34 @@
 import { chance } from "../core/chance";
 import { SEATS, type Seat } from "../core/input";
 import { query } from "../debug";
-import { Vector3, type TransformNode } from "../engine/babylon";
+import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
 import type { ReplayCam } from "../game/replay";
-import { flagDataUrl, shortName } from "../game/nations";
+import { shortName } from "../game/nations";
 import { callName } from "../game/team";
 import { NOTES } from "../game/notes";
 import { Sofa } from "../game/sofa";
 import { Drill, DRILLS } from "../game/warmup";
+import { Stage } from "./stage";
 import { TONE, seatTag } from "../ui/tone";
-import { formatValue, isBetter, rankRows, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
+import { formatValue, isBetter, rankRows, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 import type { Controls } from "../core/input";
 import { playtest } from "../game/playtest";
 
-/** Someone to point out: a seat (0: you, playing alone) and where the top of their head is. */
-export interface Tagged {
-    seat: Seat | 0;
-    at: Vector3;
-}
-const NOBODY: readonly Tagged[] = [];
-
-export class EventAborted extends Error {}
-
-interface Waiter {
-    remaining: number;
-    cond?: () => boolean;
-    resolve: () => void;
-    reject: (e: Error) => void;
-    real: boolean;
-}
+export { EventAborted, type Tagged } from "./stage";
 
 /**
  * Base for every sport. Events are written as async "scripts" (intro -> competition ->
  * finish) using `await this.wait(seconds)` / `await this.until(cond)`, which advance with
  * game time (so pausing or slow motion just work), plus a per-frame `tick` for gameplay.
  */
-export abstract class SportEvent {
-    protected time = 0;
+export abstract class SportEvent extends Stage<EventOutcome> {
     /** Player-1 stats collected during the event (read by the coach's notes). */
     public readonly stats: Record<string, number> = {};
-    private readonly _waiters: Waiter[] = [];
-    private _aborted = false;
-    private _finished = false;
-
-    /** The event stays on screen behind the results, but input belongs to the menu. */
     /** What the others do while one of them is up (parties, in the events that take turns). */
     protected readonly sofa: Sofa | null = this.game.party && !this.together ? new Sofa(this.game) : null;
-    /** Whatever helped at any point in this event: the results say so, once and plainly. */
-    public readonly assists = new Set<string>();
-
-    public get canPause(): boolean {
-        return !this._aborted && !this._finished;
-    }
-
-    /** The players to point out in the picture this frame, and where the tops of their heads are. */
-    public tagged(): readonly Tagged[] {
-        return NOBODY;
-    }
-
-    /** Everyone competes at once (a race): what happens to one of them must not stop the clock for the rest. */
-    public get together(): boolean {
-        return false;
-    }
-
-    /** Props that fly: a fast screen draws them between ticks. */
-    public get flying(): readonly TransformNode[] {
-        return this.game.replay.props;
-    }
-
-    private _resolve!: (o: EventOutcome) => void;
-    private _reject!: (e: unknown) => void;
-    public readonly done: Promise<EventOutcome>;
     /**
      * Live practice reps are running (see reps): nothing counts, and the event stops each rep at
      * its deciding frame. `practiceRep` is the rep number (0: not practising).
@@ -82,30 +37,27 @@ export abstract class SportEvent {
     protected practiceRep = 0;
 
     constructor(
-        protected readonly game: Game,
+        game: Game,
         public readonly info: EventInfo,
-        public readonly field: Competitor[]
+        field: Competitor[]
     ) {
-        this.done = new Promise((res, rej) => {
-            this._resolve = res;
-            this._reject = rej;
-        });
+        super(game, info.name, field);
+    }
+
+    public override get eventId(): EventId {
+        return this.info.id;
+    }
+
+    public override get sharp(): boolean {
+        return this.info.id === "archery";
     }
 
     public get player(): Competitor | undefined {
         return this.field.find((c) => c.isPlayer);
     }
 
-    protected ath(c: Competitor): Athlete {
-        return this.game.athleteFor(c);
-    }
-
-    protected flag(c: Competitor): string {
-        return flagDataUrl(c.nation, 48, 32);
-    }
-
-    protected short(c: Competitor): string {
-        return shortName(c.name);
+    protected override meanwhile(realDt: number): void {
+        this.sofa?.update(realDt);
     }
 
     /** Counts a player-1 stat. */
@@ -124,22 +76,6 @@ export abstract class SportEvent {
         if (stat && this.isP1(c)) this.bump(stat);
     }
 
-    /**
-     * A human's turn starts: returns their controls and hands them the on-screen buttons (in a
-     * party's turn-based events the one touch screen belongs to whoever is up).
-     */
-    /** Whose badge to print by a name: nobody's, unless there is more than one of you. */
-    protected seatOf(c: Competitor): Seat | undefined {
-        return this.game.party ? c.playerIndex : undefined;
-    }
-
-    protected take(c: Competitor): Controls {
-        this.game.hud.touchChannel = this.game.party && c.playerIndex ? c.playerIndex : 0;
-        return this.game.controls(c);
-    }
-
-    /**
-     */
     /**
      * The deciding frame of a human's attempt: the picture holds for a moment and prints what
      * decided it - the measure, and what it means for the next try. `hold` 0 keeps time running
@@ -183,16 +119,6 @@ export abstract class SportEvent {
         if (g.save.sawBlooper(id)) this._newBloopers.push(id);
     }
 
-    /** The prompt strip, in the buttons of whoever is up. `cues` and {cue}s in the text: see ui/glyphs. */
-    protected promptFor(c: Competitor, cues: readonly string[], text: string): void {
-        this.game.hud.prompt(cues, text, this.game.controls(c).channel);
-    }
-
-    /** Is this competitor player 1 (whose stats and notes count)? */
-    protected isP1(c: Competitor): boolean {
-        return c.isPlayer && (c.playerIndex ?? 1) === 1;
-    }
-
     /** Lower-third note for a field-event attempt: a rival's persona on their first, then the count. */
     protected attemptNote(c: Competitor, round: number): string {
         if (this.practicing) return `Practice, rep ${this.practiceRep}`;
@@ -207,83 +133,6 @@ export abstract class SportEvent {
         if (c.tourOpponent) return `Tour opponent · ${c.rival?.nickname} · ${c.nation.name}`;
         if (c.rival) return `${c.rival.nickname}. ${c.rival.persona}`;
         return `${c.nation.name}${extra ? `, ${extra}` : ""}${you}`;
-    }
-
-    /** Called by the game: set up and run the script. */
-    /** Puts the props out and the athletes in their places. Then `start`, once all of it is ready to be drawn. */
-    public build(): void {
-        this.setup();
-    }
-
-    public start(): void {
-        this.script().catch((e) => this.fail(e));
-    }
-
-    /**
-     * Something in the event threw. Before the finish it ends the event, and whoever is waiting on
-     * `done` gets the real error; after it the result stands, and the error only goes in the log.
-     */
-    public fail(error: unknown): void {
-        if (error instanceof EventAborted || this._aborted) return;
-        if (this._finished) this.game.log.report(`${this.info.name}, after the finish`, error);
-        this._reject(error);
-        this.abort();
-    }
-
-    /** Build props, place athletes. */
-    protected abstract setup(): void;
-    /** The event flow. Must end by calling `this.finish(...)`. */
-    protected abstract script(): Promise<void>;
-    /** Per-frame gameplay update (game time). */
-    protected abstract tick(dt: number): void;
-    /** Attach props to the evaluated pose before recording this frame. */
-    public afterPose?(): void;
-    /** Remove props etc. */
-    public abstract dispose(): void;
-
-    public update(dt: number, realDt: number): void {
-        if (this._aborted) return;
-        this.time += dt;
-        this.tick(dt);
-        this.sofa?.update(realDt);
-        for (let i = this._waiters.length - 1; i >= 0; i--) {
-            const w = this._waiters[i];
-            w.remaining -= w.real ? realDt : dt;
-            if ((w.cond && w.cond()) || (!w.cond && w.remaining <= 0)) {
-                this._waiters.splice(i, 1);
-                w.resolve();
-            }
-        }
-    }
-
-    protected wait(seconds: number, real = false): Promise<void> {
-        if (this._aborted) return Promise.reject(new EventAborted());
-        return new Promise((resolve, reject) => this._waiters.push({ remaining: seconds, resolve, reject, real }));
-    }
-
-    protected until(cond: () => boolean): Promise<void> {
-        if (this._aborted) return Promise.reject(new EventAborted());
-        return new Promise((resolve, reject) => this._waiters.push({ remaining: Infinity, cond, resolve, reject, real: false }));
-    }
-
-    /** Waits for the player to press action/confirm (or the timeout). */
-    protected async waitPress(timeout = Infinity): Promise<void> {
-        let t = 0;
-        await this.until(() => {
-            t += this.game.realDt;
-            return this.game.input.pressed("action") || this.game.input.pressed("confirm") || t > timeout;
-        });
-    }
-
-    public abort(): void {
-        if (this._aborted) return;
-        this._aborted = true;
-        // Release the event's caller as well as the script waiting on its next cue.
-        // If finish already resolved done, the completed result stays intact.
-        const reason = new EventAborted();
-        this._reject(reason);
-        for (const w of this._waiters) w.reject(reason);
-        this._waiters.length = 0;
     }
 
     /** Shows the intro card and resolves when the player is ready. */
@@ -515,8 +364,7 @@ export abstract class SportEvent {
         const p1 = playerRow?.competitor ?? this.field.find((c) => this.isP1(c)) ?? null;
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1), better: personalBest && before !== undefined ? 1 : 0 };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
-        this._finished = true;
-        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right ?? this.calls?.right, callsFor: this.calls?.why, bloopers: this._newBloopers });
+        this.complete({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right ?? this.calls?.right, callsFor: this.calls?.why, bloopers: this._newBloopers });
     }
 }
 

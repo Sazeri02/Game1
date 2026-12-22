@@ -6,7 +6,7 @@ import type { Game } from "../game/game";
 import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
 import { Championship } from "../game/championship";
 import { NATIONS, flagDataUrl, nationByCode, shortName } from "../game/nations";
-import { EVENT_INFOS, EVENT_ORDER, formatValue, isBetter, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow, type Difficulty } from "../game/types";
+import { EVENT_INFOS, EVENT_ORDER, HALF_TIME, formatValue, isBetter, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow, type Difficulty, type StageId } from "../game/types";
 import { pickLine, RIVALS } from "../game/rivals";
 import { rivalTour, tourPoint } from "../game/tour";
 import type { MoodName } from "../world/mood";
@@ -25,7 +25,7 @@ import { seatTag } from "./tone";
 import { SEATS, type Seat } from "../core/input";
 import { caps, phrase, worded } from "./glyphs";
 import { joinScreen } from "./join";
-import type { EveningLine } from "../game/evening";
+import { eveningStrip, partyStart, playShow } from "./partyNight";
 import { records as recordsPage } from "./records";
 import { flashNote, newcomer } from "./firstRun";
 import mark from "./wordmark.svg";
@@ -196,6 +196,7 @@ export function mainMenu(game: Game): void {
                 { class: "menu" },
                 first,
                 saved ? mode("New Summer Games", "Start a new championship", "podium", () => championshipStart(game)) : null,
+                mode("Party night", "Seven events and a half-time show · 2–4 players", "players", () => partyStart(game)),
                 mode("Quick play", "Pick an event · 1–4 players", "stopwatch", () => eventSelect(game)),
                 mode("Sunset Circuit", "Daily score attack · Solo", "dusk", () => sunsetCircuit(game)),
                 mode("Rival tour", "Best of three · Solo", "flag", () => rivalTour(game)),
@@ -383,7 +384,18 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
 // ======================================================================================
 // Event tickets & quick play
 // ======================================================================================
-function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTMLElement | null; done?: boolean; meta?: HTMLElement | string; no?: number; sky?: HTMLElement | null } = {}): HTMLElement {
+export function ticket(game: Game, stage: StageId, onPick: () => void, opts: { badge?: HTMLElement | null; done?: boolean; meta?: HTMLElement | string; no?: number; sky?: HTMLElement | null } = {}): HTMLElement {
+    if (stage === "halfTime") {
+        return h(
+            "div",
+            { class: `ticket wild${opts.done ? " done" : ""}`, "data-nav": true, role: "button", tabindex: 0, "aria-label": HALF_TIME.name, onclick: onPick },
+            h("div", { class: "field halfTime", style: { background: HALF_TIME.color } }, poster("halfTime"), opts.no ? h("span", { class: "no" }, String(opts.no).padStart(2, "0")) : null),
+            h("div", { class: "name" }, HALF_TIME.name),
+            h("div", { class: "meta" }, opts.meta ?? HALF_TIME.tagline),
+            opts.sky ?? null
+        );
+    }
+    const id = stage;
     const info = EVENT_INFOS[id];
     const pb = game.save.pbs(1)[id];
     // a party sees whose mark is the one to beat
@@ -405,7 +417,7 @@ function ticket(game: Game, id: EventId, onPick: () => void, opts: { badge?: HTM
 }
 
 /** A ticket with no event on it: the lucky dip, or the ceremony the schedule is heading for. */
-function wildTicket(id: "lucky" | "ceremony", name: string, meta: string, onPick?: () => void): HTMLElement {
+export function wildTicket(id: "lucky" | "ceremony", name: string, meta: string, onPick?: () => void): HTMLElement {
     const inner = [h("div", { class: `field ${id}` }, poster(id)), h("div", { class: "name" }, name), h("div", { class: "meta" }, meta)];
     return onPick
         ? h("div", { class: "ticket wild", "data-nav": true, role: "button", tabindex: 0, "aria-label": name, onclick: onPick }, ...inner)
@@ -498,7 +510,7 @@ export function eventSelect(game: Game): void {
     }
     const refresh = () => {
         syncHint();
-        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))), wildTicket("lucky", "Lucky dip", "Any event, any hour, any weather.", () => luckyDip(game)));
+        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))), game.party ? ticket(game, "halfTime", () => void playShow(game)) : "", wildTicket("lucky", "Lucky dip", "Any event, any hour, any weather.", () => luckyDip(game)));
     };
     refresh();
     const heading = pageTitle("Quick play");
@@ -653,7 +665,7 @@ function teamHeadline(humans: readonly ResultRow[]): string {
 }
 
 function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElement | null {
-    if (game.party) return eveningStrip(game, o);
+    if (game.party) return eveningStrip(game, o.eventId);
     const me = o.playerRow;
     const winner = o.rows[0];
     let speaker: ResultRow | undefined;
@@ -680,24 +692,6 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
         { class: "res-quote" },
         h("div", { class: "speaker" }, portrait(speaker.competitor.appearance), h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: speaker.competitor.nation.name })),
         h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, tourScore ?? `You ${rec.w}, ${shortName(rv.name)} ${rec.l} head to head`))
-    );
-}
-
-/** Party results: what tonight's score made of it, and for two players their duel over all time. */
-function eveningStrip(game: Game, o: EventOutcome): HTMLElement {
-    const night = game.tonight;
-    const last = night.events[night.events.length - 1];
-    const why = (l: EveningLine) => [l.beaten && `${l.beaten} for who you beat`, l.medal && `${l.medal} for a medal`, l.calls && `${l.calls} for ${o.callsFor ?? "the best calls"}`].filter(Boolean).join(", ") || "Nothing this time";
-    const d = game.players === 2 ? game.save.data.duel[o.eventId] : undefined;
-    return h(
-        "div",
-        { class: "evening" },
-        h("div", { class: "nh" }, night.events.length > 1 ? `This evening, after ${number(night.events.length)} events` : "This evening"),
-        ...night.table().map(({ seat, points, place }) => {
-            const l = last?.event === o.eventId ? last.lines.find((x) => x.seat === seat) : undefined;
-            return h("div", { class: `ev-row${place === 1 && points ? " first" : ""}` }, seatMark(seat), h("span", { class: "nm" }, shortName(game.seatProfile(seat).name)), h("span", { class: "why" }, l ? why(l) : ""), h("em", {}, l ? `+${l.points}` : ""), h("b", {}, lampDigits(String(points))));
-        }),
-        d ? h("div", { class: "h2h" }, `The two of you over ${EVENT_INFOS[o.eventId].name.toLowerCase()}, all time: ${d.p1} – ${d.p2}`) : null
     );
 }
 

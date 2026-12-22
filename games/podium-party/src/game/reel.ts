@@ -1,4 +1,4 @@
-import { EVENT_ORDER, EVENT_INFOS, type EventId } from "./types";
+import { stageInfo, type StageId } from "./types";
 import type { Clip } from "./replay";
 import type { Game } from "./game";
 
@@ -10,7 +10,7 @@ import type { Game } from "./game";
  * venue they happened.
  */
 export class HighlightReel {
-    private readonly _clips = new Map<EventId, Clip>();
+    private readonly _clips = new Map<StageId, Clip>();
     /** The reel has the picture. */
     public running = false;
 
@@ -19,7 +19,7 @@ export class HighlightReel {
     }
 
     /** Is a clip with this score worth keeping for this event? (Checked first: keeping costs memory.) */
-    public wants(event: EventId, score: number): boolean {
+    public wants(event: StageId, score: number): boolean {
         const old = this._clips.get(event);
         return !old || old.score < score;
     }
@@ -30,7 +30,7 @@ export class HighlightReel {
     }
 
     /** Forgets an event's clip (it was abandoned: nothing in it counted). */
-    public drop(event: EventId): void {
+    public drop(event: StageId): void {
         this._dispose(this._clips.get(event));
         this._clips.delete(event);
     }
@@ -48,10 +48,11 @@ export class HighlightReel {
 
     /** The best moments, one per event, in the order the Games ran them. */
     public pick(n: number): Clip[] {
+        const ran = Array.from(this._clips.keys());
         const best = Array.from(this._clips.values())
             .sort((a, b) => b.score - a.score)
             .slice(0, n);
-        return best.sort((a, b) => EVENT_ORDER.indexOf(a.event) - EVENT_ORDER.indexOf(b.event));
+        return best.sort((a, b) => ran.indexOf(a.event) - ran.indexOf(b.event));
     }
 
     /**
@@ -82,7 +83,7 @@ export class HighlightReel {
             g.setTimeScale(1);
             for (let i = 0; i < clips.length && !skipAll; i++) {
                 const clip = clips[i];
-                const venue = EVENT_INFOS[clip.event].venue;
+                const { venue, name } = stageInfo(clip.event);
                 g.hideAllAthletes();
                 g.mood.set(clip.time, 0, clip.rain);
                 if (g.venue !== venue || i === 0) await g.setVenue(venue);
@@ -94,9 +95,9 @@ export class HighlightReel {
                 // the vault's clip brings its own bar and pegs
                 g.stadium.vault.setVisible(clip.event !== "poleVault");
                 g.ui.fadeIn();
-                await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${EVENT_INFOS[clip.event].name}. ${clip.req.sub ?? ""}`.trim());
+                await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${name}. ${clip.req.sub ?? ""}`.trim());
                 for (const prop of clip.clones) prop.setEnabled(false);
-                if (i < clips.length - 1 && (g.venue !== EVENT_INFOS[clips[i + 1].event].venue || clip.time !== clips[i + 1].time || clip.rain !== clips[i + 1].rain)) await g.ui.fadeOut();
+                if (i < clips.length - 1 && (g.venue !== stageInfo(clips[i + 1].event).venue || clip.time !== clips[i + 1].time || clip.rain !== clips[i + 1].rain)) await g.ui.fadeOut();
             }
         } finally {
             this.running = false;

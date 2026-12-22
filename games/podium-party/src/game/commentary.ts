@@ -113,7 +113,7 @@ export class Commentary {
     }
 
     /** The event the booth is calling (so Babs can be specific). */
-    public beginEvent(id: EventId): void {
+    public beginEvent(id: EventId | null): void {
         this._event = id;
         this._colourAt = this._clock + 12;
     }
@@ -121,9 +121,14 @@ export class Commentary {
     /** Pre-event two-hander; in a party game, half the time the booth talks about you lot. */
     public banter(id: EventId): void {
         const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : id === "relay" && this._game.party ? TEAM_BANTER : this._game.party && Math.random() < 0.5 ? (this._game.players > 2 ? CROWDED_BANTER : PARTY_BANTER) : BANTER[id]);
+        this.exchange(pair[0], pair[1]);
+    }
+
+    /** One line from Ray and one back from Babs, `gap` seconds later. */
+    public exchange(ray: string, babs: string, gap = 3.4): void {
         this._queue.length = 0;
-        this.say(pair[0], 1, 3.6, "ray");
-        this._queue.push({ at: this._clock + 3.4, text: pair[1], voice: "babs", priority: 1 });
+        this.say(ray, 1, gap + 0.2, "ray");
+        this._queue.push({ at: this._clock + gap, text: babs, voice: "babs", priority: 1 });
         this._colourAt = this._clock + 14;
     }
 

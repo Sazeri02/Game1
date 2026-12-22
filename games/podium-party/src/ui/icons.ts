@@ -1,4 +1,4 @@
-import type { EventId } from "../game/types";
+import type { StageId } from "../game/types";
 
 /**
  * Pictograms and interface icons, drawn for this game on one construction rule: a 100-unit grid,
@@ -15,7 +15,10 @@ function svg(body: string, extra = ""): string {
 const head = (x: number, y: number, r = 9.5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
 const line = (pts: [number, number][], w = W) => `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" stroke-width="${w}"/>`;
 
-export const PICTOGRAMS: Record<EventId, string> = {
+/** Everything with a corner badge: the stages, and the end of a party night. */
+export type BadgeId = StageId | "party";
+
+export const PICTOGRAMS: Record<BadgeId, string> = {
     // The negative spaces between the arms and the knees survive at scorebug size.
     sprint: svg(
         head(65, 14) +
@@ -130,6 +133,20 @@ export const PICTOGRAMS: Record<EventId, string> = {
         line([[51, 54], [73, 62], [71, 86]]) +
         line([[51, 54], [38, 75], [17, 80]])
     ),
+    // a very large head on a small pair of legs
+    // a sofa, with three good seats and nobody watching the telly
+    party: svg(
+        head(26, 27) + head(50, 21) + head(74, 27) +
+        `<g fill="currentColor" stroke="none"><path d="M19 42H81V62H19Z"/><path d="M4 47A8 8 0 0 1 20 47V64H80V47A8 8 0 0 1 96 47V80H4Z"/><path d="M12 84H22V93H12ZM78 84H88V93H78Z"/></g>`
+    ),
+    halfTime: svg(
+        `<circle cx="45" cy="32" r="24" fill="currentColor" stroke="none"/><path d="M66 20L98 33L64 44Z" fill="currentColor" stroke="none"/><path d="M22 9L60 1L63 10L25 18Z" fill="currentColor" stroke="none"/>` +
+        line([[46, 56], [44, 70]], 12) +
+        line([[45, 60], [22, 68]], 8) +
+        line([[45, 60], [68, 66]], 8) +
+        line([[44, 70], [60, 80], [54, 95]], 9) +
+        line([[44, 70], [31, 83], [12, 84]], 9)
+    ),
     archery: svg(
         head(38, 18) +
             line([
@@ -235,6 +252,6 @@ export function icon(svgMarkup: string, cls = "ico"): HTMLElement {
     return s;
 }
 
-export function pictogram(id: EventId, cls = "picto"): HTMLElement {
+export function pictogram(id: BadgeId, cls = "picto"): HTMLElement {
     return icon(PICTOGRAMS[id], cls);
 }

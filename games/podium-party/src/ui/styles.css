@@ -2795,6 +2795,13 @@ input[type="range"]::-moz-range-thumb {
     transform: translateX(-50%);
     transform-origin: 50% 100%;
 }
+.ring-meter .seat-mark {
+    position: absolute;
+    left: 50%;
+    top: -12px;
+    translate: -50% 0;
+    font-size: 24px;
+}
 
 .oxygen {
     position: absolute;

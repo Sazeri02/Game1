@@ -1,0 +1,62 @@
+/* Party night: the running order, tonight's table and the show's results. (ui/partyNight.ts) */
+
+/* nine tickets: eight stages and a ceremony, three to a row */
+.party-night .hub .tickets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(9px, calc(1.5 * var(--vh)), 20px); }
+.party-night .hub .ticket .field { flex-basis: min(calc(9.6 * var(--vh)), calc(9 * var(--vw))); }
+.party-night .hub .ticket .name { font-size: clamp(16px, min(calc(1.7 * var(--vw)), calc(2.9 * var(--vh))), 34px); white-space: nowrap; padding-bottom: .2em; }
+.party-night .hub .ticket .meta { padding: 0 .6em .35em; }
+.party-night .ticket .sky.double { background: var(--butter); color: var(--ink); font-weight: 800; }
+.party-night .hub .panel { gap: 10px; }
+
+/* the rivals, on a strip of their own rather than on the grass */
+.party-night .options-bar { padding: 7px 20px; background: #17162ff2; color: var(--paper); border-bottom: 4px solid; border-image: var(--stripe-h) 1; }
+.party-night .options-bar .chip:not(.selected) { background: #39365a; color: var(--paper); }
+
+/* ---- who is on the sofa, and what things are worth */
+.sofa-list { display: flex; flex-direction: column; gap: 5px; }
+.sl-row { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-left: 6px solid var(--seat); background: #0000000f; font-size: var(--t0); }
+.sl-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 800 var(--t1) var(--font-display); }
+.sl-row .flag { width: 27px; height: 18px; }
+.sl-row .keycap { font-size: 14px; }
+.how-scored { list-style: none; margin: auto 0 0; padding: 10px 0 0; border-top: var(--rule); display: flex; flex-direction: column; gap: 4px; font-size: var(--t0); font-weight: 600; }
+.how-scored li { display: grid; grid-template-columns: 3.4em 1fr; align-items: baseline; gap: 8px; line-height: 1.25; }
+.how-scored b { font: italic 900 var(--t1) var(--font-display); text-align: right; }
+
+/* ---- the table */
+.night-table { display: flex; flex-direction: column; gap: 8px; }
+.nt-row { display: grid; grid-template-columns: 1.1em auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-left: 7px solid var(--seat); background: #0000000f; animation: row-in .3s ease-out both; }
+.nt-row .place { font: italic 900 var(--t2) var(--font-display); text-align: center; }
+.nt-row .seat-mark { font-size: 21px; }
+.nt-row .who { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.nt-row .who b { font: italic 800 var(--t1)/1.05 var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-row .who small { font-size: var(--t0); font-weight: 600; opacity: .85; }
+.nt-row .track { display: block; height: 9px; background: #00000022; }
+.nt-row .track i { display: block; height: 100%; background: var(--seat); border-right: 2px solid var(--ink); }
+.nt-row .pts { background: var(--ink); color: var(--butter); padding: 4px 9px 5px; font-size: var(--t2); }
+.nt-row.first { background: #ffd23f40; }
+.night-table.final .nt-row { padding-block: 11px; grid-template-columns: 1.4em auto minmax(0, 1fr) auto; }
+.night-table.final .place, .night-table.final .pts { font-size: var(--t3); }
+.night-table.final .seat-mark { font-size: 30px; }
+.night-table.final .who b { font-size: var(--t2); }
+
+/* ---- the Half-time Show's results: rounds down, people across */
+.show-grid { --n: 2; display: flex; flex-direction: column; gap: 4px; margin: 14px 0; }
+.show-grid.of3 { --n: 3; }
+.show-grid.of4 { --n: 4; }
+.sg-row { display: grid; grid-template-columns: minmax(7.5em, 1.1fr) repeat(var(--n), minmax(0, 1fr)); gap: 4px; align-items: stretch; }
+.sg-row > b { align-self: center; padding-left: 14px; font: italic 800 var(--t1)/1.1 var(--font-display); text-transform: uppercase; }
+.sg-row > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 4px 12px; background: #ffffff12; border-top: 0 solid var(--seat); font-weight: 700; font-size: var(--t0); white-space: nowrap; }
+.sg-row > span i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.sg-row > span em { font: italic 800 var(--t1) var(--font-display); opacity: .55; }
+.sg-row > span.won { background: #ffffff26; }
+.sg-row > span.won em { color: var(--butter); opacity: 1; }
+.sg-row.names > span { justify-content: flex-start; background: none; min-height: 34px; font: italic 800 var(--t1) var(--font-display); }
+.sg-row.names > span[class] { border-top-width: 5px; background: #ffffff0d; }
+.sg-row.total > span { justify-content: flex-end; font-size: var(--t2); }
+.show-results .res-extra { grid-template-columns: 1fr; }
+
+@container ui (max-width: 760px) {
+    .party-night .hub .tickets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sg-row { grid-template-columns: 5.4em repeat(var(--n), minmax(0, 1fr)); }
+    .sg-row > span { padding: 3px 6px; flex-wrap: wrap; font-size: 13px; }
+}

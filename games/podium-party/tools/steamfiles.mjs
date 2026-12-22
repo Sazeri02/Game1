@@ -14,7 +14,7 @@ import { gamedata } from "./lib/gamedata.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(root, "docs/steam");
-const { ACHIEVEMENTS, STATS, EVENT_INFOS, EVENT_ORDER, ICONS, PICTOGRAMS, eventBoard } = await gamedata("game/achievements", "game/types", "ui/icons", "platform/services");
+const { ACHIEVEMENTS, STATS, EVENT_INFOS, EVENT_ORDER, HALF_TIME, ICONS, PICTOGRAMS, eventBoard } = await gamedata("game/achievements", "game/types", "ui/icons", "platform/services");
 const checking = process.argv.includes("--check");
 mkdirSync(resolve(out, "achievements"), { recursive: true });
 
@@ -30,6 +30,7 @@ const files = {
         ["#Tour", "Rival Tour, against %rival%: {#Event_%event%}"],
         ["#Circuit", "Sunset Circuit: {#Event_%event%}"],
         ...EVENT_ORDER.map((id) => [`#Event_${id}`, EVENT_INFOS[id].name]),
+        ["#Event_halfTime", HALF_TIME.name],
     ]),
     "achievements.vdf": vdf(ACHIEVEMENTS.flatMap((a) => [[`${a.id}_NAME`, a.name], [`${a.id}_DESC`, a.what]])),
 };

@@ -20,6 +20,12 @@ export interface MedalRow {
     points: number;
 }
 
+/** A programme runs from the afternoon into the night. */
+export function hourOf(index: number, of: number): MoodName {
+    const fraction = index / Math.max(1, of - 1);
+    return fraction < 0.4 ? "day" : fraction < 0.75 ? "dusk" : "night";
+}
+
 /** Two showers, never on the opening event and never back to back: a front, then a second one. */
 function forecast(events: EventId[]): EventId[] {
     const open = events.filter((id, i) => i > 0 && EVENT_INFOS[id].venue === "stadium");
@@ -44,8 +50,7 @@ export class Championship {
     public readonly showers: EventId[] = [];
     /** The programme: finals run from the afternoon into the night. */
     public timeOf(index: number): MoodName {
-        const fraction = index / Math.max(1, this.events.length - 1);
-        return fraction < 0.4 ? "day" : fraction < 0.75 ? "dusk" : "night";
+        return hourOf(index, this.events.length);
     }
 
     /** The closing highlight reel has run. */
