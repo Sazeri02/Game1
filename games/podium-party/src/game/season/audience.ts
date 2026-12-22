@@ -1,4 +1,4 @@
-import { tr } from "../../text/t";
+import { locale, tr } from "../../text/t";
 import { EVENT_INFOS, type EventId } from "../types";
 import type { Sponsor } from "./sponsors";
 import type { TwistId } from "./twists";
@@ -75,5 +75,7 @@ export const millions = (interest: number, reach: number): number => (interest /
 /** 1.8, 4.4, 9.7, 62 */
 export const million = (interest: number, reach: number): string => {
     const m = millions(interest, reach);
+    // (Japanese, Korean and Chinese count people in ten-thousands: 320万, not 3.2 million)
+    if (/^(ja|ko|zh)/.test(locale)) return String(Math.round(m * 100));
     return m >= 20 ? String(Math.round(m)) : m.toFixed(1);
 };
