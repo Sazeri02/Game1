@@ -56,6 +56,7 @@ const CLIPS = [
     clip("h-dive", 5, { event: "dive", time: "dusk", luck: 3, when: page("mine && p.phase === 'spring'") }),
     clip("i-flop", 5, { event: "dive", time: "day", luck: 3, during: FLOP, when: page("mine && p.phase === 'air' && p.t > 0.9") }),
     clip("j-vault", 4, { event: "poleVault", time: "dusk", luck: 4, when: page("mine && p.phase === 'plant'") }),
+    clip("j-high-jump", 4.5, { event: "highJump", time: "day", luck: 5, when: page("mine && p.phase === 'run' && p.run.steps > 5") }),
     clip("k-hammer", 4, { event: "hammer", time: "day", luck: 7, when: page("mine && p.phase === 'spin' && p.t > 1.6") }),
     clip("l-javelin", 4, { event: "javelin", time: "dusk", luck: 6, when: page("mine && p.phase === 'windup'") }),
     clip("m-archery", 4, { event: "archery", time: "dusk", luck: 2, when: (g) => g._event._shot?.p1 && g._event._shot.phase === "aim", at: 0.6 }),
