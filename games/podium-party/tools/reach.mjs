@@ -7,9 +7,12 @@
 // somebody practised, 45 an ordinary good evening, 90 a first one. With it, the coach's notes and the
 // bloopers it came away with are counted too (* is the coach's, + is Babs's) (tools/unlocks.mjs is fed by that).
 // --rivals 7 gives them the usual company, so that a note about a medal means one (default: the least
-// there can be). --json file keeps the table.
+// there can be). --json file keeps the table. --into usual, or --into bold, files it in tools/lib/rates.json, which
+// is what tools/unlocks.mjs reads. After an event changes, that is
+//   node tools/reach.mjs hammer --slop 20,45,90 --runs 16 --only dry --rivals 7 --into usual
+//   node tools/reach.mjs hammer --slop 20,45,90 --runs 16 --only dry --rivals 7 --into bold --query "greed=3&skim=3&sheet=risky&twist=1"
 // --query "greed=3&skim=3&sheet=risky&twist=1" has it take every gamble there is: the ceiling.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { launch, open } from "./lib/harness.mjs";
 
 const args = process.argv.slice(2);
@@ -68,5 +71,10 @@ for (const id of ids) {
 }
 if (g.errors.length) console.log("page errors:", g.errors.slice(0, 3));
 if (opt("json", null)) writeFileSync(opt("json", null), `${JSON.stringify(table, null, 1)}\n`);
-else console.log(JSON.stringify(table));
+else if (opt("into", null)) {
+    const file = new URL("./lib/rates.json", import.meta.url);
+    const rates = JSON.parse(readFileSync(file, "utf8"));
+    Object.assign((rates[opt("into")] ??= {}), table);
+    writeFileSync(file, `${JSON.stringify(rates)}\n`);
+} else console.log(JSON.stringify(table));
 await browser.close();

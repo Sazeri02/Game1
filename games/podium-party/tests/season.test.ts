@@ -181,6 +181,22 @@ test("every rival writes three letters, and what they think of you decides which
     assert.ok(parcels / 40 >= 2 && parcels / 40 <= 5, `${parcels / 40} parcels a season`);
 });
 
+test("the rival from your own country writes as often as anybody", () => {
+    const wrote: Record<string, number> = {};
+    for (let seed = 1; seed <= 200; seed++) {
+        const s = S.newSeason(1, seed * 7919, { nation: "JPN" });
+        for (let w = 0; w < 9; w++) {
+            S.enter(s, w % 3);
+            while (!S.meetingOver(s)) S.bank(s, [S.YOU, ...S.stillIn(s).rivals], { event: s.meeting!.events[s.legs.length], rank: 1, of: 8, blank: false, close: false, record: false, best: false, showtimes: 0, peak: 3, showboat: false, bloopers: 0, wet: false });
+            S.closeMeeting(s);
+            for (const id of S.openPost(s, "JPN")) wrote[id] = (wrote[id] ?? 0) + 1;
+            S.reply(s, s.post[0], S.chapter(s, s.post[0]) === 3 ? "open" : "yes");
+            S.nextWeek(s, { nation: "JPN" });
+        }
+    }
+    const rest = RIVALS.filter((x) => x.id !== "arata").map((x) => wrote[x.id]);
+    assert.ok(wrote.arata > Math.min(...rest) * 0.9 && wrote.arata < Math.max(...rest) * 1.5, `arata ${wrote.arata}, the rest ${Math.min(...rest)} to ${Math.max(...rest)}`);
+});
 test("there are enough words for a season", () => {
     assert.equal(OPENINGS.length, S.WEEKS);
     for (const g of S.GRADES) assert.ok(MEETINGS[g].length >= 9);

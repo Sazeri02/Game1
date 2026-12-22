@@ -381,13 +381,17 @@ export function say(s: SeasonSave, tone: Tone): void {
  * What is on the mat: three rivals with something to say, and something for a quiet evening. There is
  * time for two of them. A parcel is a pleasure, and takes no time at all.
  */
-export function openPost(s: SeasonSave): string[] {
+/**
+ * Whatever has come. `nation` is the player's: the rival from there is never drawn against them, so has
+ * nothing to think about them, and would hardly ever get a letter in edgeways without a head start.
+ */
+export function openPost(s: SeasonSave, nation?: string): string[] {
     const r = luck(s, 4);
     const parcels = parcelsDue(s);
     const writing = RIVALS.map((x) => x.id)
         .filter((id) => s.letters[id] < 2)
         // whoever has started a conversation goes on with it, and strong feelings write first
-        .map((id) => ({ id, n: r() + s.letters[id] * 0.7 + Math.abs(s.regard[id] ?? 0) * 0.35 + (s.question?.rival === id ? 0.5 : 0) }))
+        .map((id) => ({ id, n: r() + s.letters[id] * 0.7 + Math.abs(s.regard[id] ?? 0) * 0.35 + (s.question?.rival === id ? 0.5 : 0) + (nation && RIVALS.find((x) => x.id === id)?.nation === nation ? 0.2 : 0) }))
         .sort((a, b) => b.n - a.n)
         .slice(0, 3)
         .map((x) => x.id);

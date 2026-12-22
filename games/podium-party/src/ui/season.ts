@@ -368,7 +368,7 @@ export function seasonPaper(game: Game): void {
     const words = { name: me, event: EVENT_INFOS[(s.legs.find((l) => l.record) ?? s.legs[s.legs.length - 1]).event].name, rival: m.twist === "pairs" || m.twist === "grudge" ? surname(m.field[0]) : about };
     const photo = h("div", { class: "photo" }, front?.of === issue(s) ? front.picture : portrait(game.playerCompetitor().appearance));
     const tick = (ok: boolean) => icon(ok ? ICONS.check : ICONS.crossed, `ico ${ok ? "yes" : "no"}`);
-    const onward = bar(t("Open the post"), () => (S.openPost(s), game.save.write(), seasonPost(game)), { icon: ICONS.next, primary: true });
+    const onward = bar(t("Open the post"), () => (S.openPost(s, game.playerCompetitor().nation.code), game.save.write(), seasonPost(game)), { icon: ICONS.next, primary: true });
     const mic = h("div", { class: "panel microphone" });
     const ask = () => {
         const q = s.question && QUESTIONS[s.question.q];
