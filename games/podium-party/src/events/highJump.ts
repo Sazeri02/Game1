@@ -508,6 +508,7 @@ export class HighJump extends BarEvent {
             g.setTimeScale(0.7);
             return;
         }
+        const ctl = g.controls(j.c);
         const w = g.hype.window;
         const e = Math.abs(err);
         const q = e <= ON * w ? "perfect" : e <= WINDOW.good * w ? "good" : "off";
@@ -519,6 +520,7 @@ export class HighJump extends BarEvent {
         const ms = Math.round(e * 1000);
         j.cost.push({ what: t("feet off the claps"), m: Math.max(0, -run) }, { what: err < 0 ? t("jumping {ms} ms early", { ms }) : t("jumping {ms} ms late", { ms }), m: Math.max(0, 0.02 - jump) });
         j.still = true;
+        ctl.loosen();
         g.hud.popup(q === "perfect" ? t("On the clap!") : q === "good" ? t("Good spring") : err < 0 ? t("Early! {ms} ms", { ms }) : t("Late! {ms} ms", { ms }), 50, 66, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.warn);
         if (q === "perfect") {
             g.audio.perfect();
@@ -604,7 +606,7 @@ export class HighJump extends BarEvent {
             const to = OVER.hips + 0.008 + slipAt(`kick:${this.round}`) / AIR;
             down = u >= from && u < Math.max(to, from + 0.02);
             j.still = false;
-        } else down = ctl.down("action");
+        } else down = ctl.held;
         if (j.still) {
             if (!down) j.still = false;
             else if (u > 0.14 && isNaN(j.arched)) j.arched = 0.14;

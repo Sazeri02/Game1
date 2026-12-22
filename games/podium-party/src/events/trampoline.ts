@@ -312,6 +312,7 @@ export class Trampolining extends SportEvent {
         hud.custom("dials", this._layer);
         g.replay.begin(this._riders.map((r) => r.a), [...this._riders.map((r) => r.dent), ...this._beds.flatMap((b) => [b.frame, b.sheet]), ...this._mats]);
         this._phase = "go";
+        for (const r of this._mine) r.ctl?.loosen();
         g.audio.whistle();
         g.stadium.crowd.excitement = 0.5;
         for (const r of this._riders) {
@@ -446,6 +447,8 @@ export class Trampolining extends SportEvent {
         r.card?.land(l);
         r.card?.next(l.n);
         r.card?.score(r.b.score);
+        // (somebody who taps instead of holding, and never tapped to open: the next one is a press again)
+        if (!r.b.pressed) r.ctl?.loosen();
         // (three landings and they know what the button does)
         if (r.b.n === 3 && r.c.isPlayer) {
             this._mine.length > 1 ? g.hud.hideSeatPrompt(r.seat || 1) : g.hud.hidePrompt();

@@ -240,8 +240,9 @@ export class Bouncer {
         this._next = Math.max(AIR.fall, this.air / this.lift + (grade === "wobble" ? -0.3 : 0));
         // coming down crooked sends them off along the bed; everybody steers for the middle a bit without being told
         this.vx = (rad * 1.3 - this.x * 0.34) / 1.4;
-        this.pressed = null;
+        // (a press just before they touched is still the press for this bed)
         if (fall) {
+            this.pressed = null;
             this.phase = "down";
             this.fallen = fall;
             this._next = AIR.fall;

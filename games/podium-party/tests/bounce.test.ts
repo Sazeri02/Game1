@@ -63,6 +63,21 @@ test("letting go when it says so lands them on their feet", () => {
     }
 });
 
+test("a press just before they touch counts for the bed they are about to be in", () => {
+    const b = new Bouncer();
+    b.step(AIR.first, { press: false, held: false, steer: 0 });
+    while (b.phase === "bed") b.step(1 / 120, { press: Math.abs(b.toBottom) < 1 / 200, held: false, steer: 0 });
+    let early = false;
+    while (b.phase === "air") {
+        const press = !early && b.toBottom < 0.3;
+        early ||= press;
+        b.step(1 / 120, { press, held: false, steer: 0 });
+    }
+    assert.equal(b.pressed?.grade, "late");
+    b.step(1 / 120, { press: true, held: true, steer: 0 });
+    assert.ok(b.pressed!.ms < -250, "and there is only one press to a bed");
+});
+
 test("doing nothing at all is a routine too, if a dull one", () => {
     const b = new Bouncer();
     for (let i = 0; i < 120 * 60 && b.phase !== "done"; i++) b.step(1 / 120, { press: false, held: false, steer: 0 });
