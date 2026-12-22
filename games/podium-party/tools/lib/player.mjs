@@ -2,7 +2,8 @@
  * A person at the keys, more or less: it watches the event in play and presses buttons, with a hand
  * that is up to 25 ms out, unlike the test bot, which reaches into the event itself. Runs in the page.
  * `window.__player.start(press)` sits it down: `press(button, down, at)` hears of every press, timed from
- * the start; `stop()` gets it up again. (`at` is never less than half a tick ahead.)
+ * the start; `stop()` gets it up again. (`at` is never less than half a tick ahead.) A fourth argument says
+ * whether it is one end of a hold, for a check that plays with "Tap" instead of "Hold".
  * `start(press, id)` has it get one thing wrong on purpose: the blooper of that name (src/game/bloopers.ts).
  */
 export function scriptedPlayer() {
@@ -18,10 +19,10 @@ export function scriptedPlayer() {
     const down = new Map();
     let quiet = 0;
     const now = () => g._clock;
-    const send = (a, d, after = 0) => {
+    const send = (a, d, after = 0, held = true) => {
         // half-way between two ticks, so nobody's rounding decides which one it belongs to
         const at = Math.ceil((now() + after - from) / TICK) * TICK + TICK / 2;
-        press(a, d, at);
+        press(a, d, at, held);
     };
     const hold = (a, want) => {
         if (!!down.get(a) === want) return;
@@ -30,8 +31,8 @@ export function scriptedPlayer() {
     };
     const tap = (a, after = 0) => {
         if (down.get(a)) return;
-        send(a, true, after);
-        send(a, false, after + 0.045);
+        send(a, true, after, false);
+        send(a, false, after + 0.045, false);
     };
     /** once every `gap` seconds at most */
     const nudge = (a, gap) => {
@@ -74,7 +75,7 @@ export function scriptedPlayer() {
         const most = turns ?? Math.max(1, [0.95, 1.56, 2.22, 2.88, 3.6].filter((s) => b.air > s).length);
         if (b.spinning && b.ifOpened() >= most * 2 * Math.PI - 0.12 + extra + hand() * 8) once(`open${key}`, () => hold("action", false));
         else if (!b.spinning && b.t > 0.1 && b.air - b.t < 0.42) hold("action", false);
-        const drift = b.x + b.vx * Math.max(0, b.air - b.t) - to;
+        const drift = (b.x + b.vx * Math.max(0, b.air - b.t) - to) * (g.house.mirror ? -1 : 1);
         hold("left", drift > 0.12);
         hold("right", drift < -0.12);
     };

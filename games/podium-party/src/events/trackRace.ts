@@ -1361,7 +1361,8 @@ export class TrackRace extends SportEvent {
                 }
                 // dip / jump
                 if (!ctl.bot && ctl.pressed("action")) {
-                    if (this._hurdles && !r.jumping && r.started) this._jump(r);
+                    // (with taps, the one that let them go from the blocks is not a jump as well)
+                    if (this._hurdles && !r.jumping && r.started && r.dist > 0.5) this._jump(r);
                     else if (!this._hurdles && !this._debut && remain < 15 && !r.dipUsed && r.started) {
                         r.dip = DIP_LEN;
                         r.dipUsed = true;
