@@ -18,7 +18,7 @@ assert.equal(new Set(later.flat()).size, 9);
 for (const [i, route] of [...routes, ...later].entries()) {
     const card = dailyCard(before + i);
     for (const id of route) {
-        const timed = ["swim", "hurdles", "sprint"].includes(id);
+        const timed = ["swim", "hurdles", "sprint", "relay"].includes(id);
         const worse = timed ? 1 : -1;
         for (const tier of TIERS) {
             const target = targetMark(id, tier);

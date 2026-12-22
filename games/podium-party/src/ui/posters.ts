@@ -31,8 +31,7 @@ function head(x: number, y: number, tilt = 0, pony = false): string {
     </g>`;
 }
 
-const cuts: Record<PosterId, string> = {
-    sprint: `
+const sprinter = (): string => `
         <path d="M155 57Q146 50 127 44L95 54L86 52L81 58L91 64L126 57L148 74ZM142 99Q125 113 106 121L68 108L65 116L109 137Q131 134 158 113Z"/>
         <path d="M130 100Q135 74 164 44L176 33L186 43Q179 69 159 89L155 96Q176 93 195 96Q203 98 201 108L187 149L198 157L178 158L178 147L182 113Q155 121 138 115Q130 113 130 100Z"/>
         ${head(184, 34, 18)}
@@ -40,7 +39,10 @@ const cuts: Record<PosterId, string> = {
         <path d="M177 53L196 73L224 52L227 46L234 47L238 55L228 61L199 88Q192 91 187 85L164 64Q161 50 177 53Z"/>
         <path fill="${cream}" d="M64 104L72 108L68 118L57 130H53L57 114ZM177 149L187 149L203 158Q206 162 197 162H174Z"/>
         <path stroke="var(--vest)" stroke-width="4" d="M215 59L221 66M179 137L189 140"/>
-    `,
+    `;
+
+const cuts: Record<PosterId, string> = {
+    sprint: `${sprinter()}`,
     hurdles: `
         <path d="M138 70L117 53L82 61L76 67L69 66L65 59L77 54L119 39L153 53ZM151 83L93 91Q78 94 79 83L89 51L97 55L98 72L136 61Z"/>
         <path d="M119 79L147 45L164 32L177 38Q166 73 151 77L189 71L226 57L233 64L197 86L152 98Q120 101 119 79Z"/>
@@ -118,6 +120,13 @@ const cuts: Record<PosterId, string> = {
         <path stroke="${cream}" stroke-width="3" stroke-dasharray="4 9" fill="none" d="M87 17Q133 -18 179 25"/>
         <path fill="${cream}" d="M20 165L135 158L97 169L236 153L164 169H20Z"/>
     `,
+    // the same runner twice, and the one thing they have to agree about
+    relay: `
+        <g transform="translate(-3 41) scale(.7)">${sprinter()}</g>
+        <g transform="translate(93 24) scale(.7)" style="--vest:#ffcf5a">${sprinter()}</g>
+        <path fill="${cream}" stroke="currentColor" stroke-width="3" d="M155 62L186 73L183 82L152 71Z"/>
+        <path fill="var(--vest)" d="M163 66L177 71L175 78L161 73Z"/>
+    `,
     archery: `
         <path d="M126 72L148 60L178 67L168 107L190 128L203 165L190 167L162 132L141 118L120 164L110 162L118 119Z"/>
         ${head(146, 48, 0, true)}
@@ -158,13 +167,14 @@ const inks: Record<PosterId, [string, string, string, string, string, number]> =
     hammer:  ["#3d62c9", "#ffa8ba", "#715eb3", "#3b407f", "#629dff", 158],
     dive:    ["#d53c83", "#ffbb8b", "#cf4678", "#823a6f", "#fd5d83", 145],
     archery: ["#8147a1", "#ff9f94", "#874792", "#463879", "#ba6de0", 209],
+    relay:   ["#4c4a9e", "#ff9d7a", "#5a4a9a", "#2c2a66", "#f2664a", 176],
     lucky:   ["#24737f", "#ffdc72", "#3a7b73", "#28425f", "#ee5c3d", 160],
     ceremony:["#c23f5c", "#ffc56b", "#a34566", "#5e2f66", "#f5c54a", 160],
 };
 
 function venue(id: PosterId): string {
     if (id === "ceremony") return `<path fill="var(--land)" d="M-650 137H950V540H-650Z"/><path d="M-650 149H950M-650 167H950" stroke="${cream}" stroke-width="2" stroke-opacity=".5"/>`;
-    if (id === "sprint" || id === "hurdles") {
+    if (id === "sprint" || id === "hurdles" || id === "relay") {
         return `<path fill="var(--land)" d="M-650 113H950V540H-650Z"/>
             <path d="M-650 120H950M-650 136H950M-650 151H950M-650 174H950M-650 202H950M-650 237H950M-650 284H950" stroke="${cream}" stroke-width="2" stroke-opacity=".85"/>
             <path d="M183 113L844 436M212 113L875 394" stroke="${cream}" stroke-width="9" stroke-opacity=".8"/>`;

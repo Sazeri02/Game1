@@ -192,6 +192,27 @@ export const BLOOPERS = {
         what: "The clock ran out, and so did the grip.",
         lines: ["Time! And {name} has dropped it. On the foot.", "The clock beat {name}. So did gravity.", "That is the closest arrow of the day. To {name}."],
     },
+    // ------------------------------------------------------------------ relay
+    butterfingers: {
+        event: "relay", name: "Butterfingers", noise: "slideDown",
+        what: "Two hands, one baton, and a disagreement about when.",
+        lines: ["It's down! The baton is on the floor!", "Dropped it! And it is rolling. Of course it is rolling.", "One job. It weighs fifty grams. One job."],
+    },
+    ranOff: {
+        event: "relay", name: "Left without it", noise: "boing",
+        what: "A magnificent start. The baton was somewhere else at the time.",
+        lines: ["They have run out of box, and out of ideas!", "Beautiful running. Nothing in the hand, but beautiful running.", "Off like a shot! Somebody tell them it is a relay."],
+    },
+    pileUp: {
+        event: "relay", name: "Rear-ended", noise: "splat",
+        what: "Nobody said go. Somebody arrived anyway.",
+        lines: ["Straight into the back of them! At twenty-five miles an hour!", "They were waiting for the baton. The baton brought a friend.", "Ooh! We shall need the insurance details from both parties."],
+    },
+    hotPotato: {
+        event: "relay", name: "Hot potato", noise: "wobble",
+        what: "Caught it. Caught it again. Caught it a third time.",
+        lines: ["Got it! No. Got it! No. Got it.", "That is juggling. The circus is next week.", "It has been in both hands and I think a foot."],
+    },
 } as const satisfies Record<string, Blooper>;
 
 export type BlooperId = keyof typeof BLOOPERS;

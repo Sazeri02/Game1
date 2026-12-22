@@ -477,7 +477,7 @@ export class AudioSystem {
         const rate = 0.92 + intensity * 0.075 + side * 0.043 + Math.random() * 0.05;
         this._foley.play(side > 0 ? "heel" : "toe", 0.24 * intensity, at, rate, position);
         if (intensity <= 0.45) return;
-        if (this._bandWant === "sprint" || this._bandWant === "hurdles") {
+        if (this._bandWant === "sprint" || this._bandWant === "hurdles" || this._bandWant === "relay") {
             this._foley.play("pack", 0.058 * intensity, at + 0.041, rate, -side * 0.68);
         } else {
             this._foley.play("cloth", 0.057 * intensity, at + 0.029, rate, side * 0.23);

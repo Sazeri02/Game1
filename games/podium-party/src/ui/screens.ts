@@ -469,7 +469,7 @@ export function eventSelect(game: Game): void {
         hint.style.display = game.party ? "" : "none";
         hint.replaceChildren(...SEATS.slice(0, game.players).map((s) => h("span", {}, seatMark(s), caps(["left", "right", "action"], s))), h("span", {}, "Race side by side, or take turns in the field."));
     };
-    const tickets = h("div", { class: "tickets" });
+    const tickets = h("div", { class: "tickets many" });
     const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
     for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
         const button = chip(label, game.sessionTime === id, () => {
@@ -562,12 +562,14 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     };
     const rows = o.rows.map((r, i) => {
         const placed = isFinite(r.value);
+        // a team shares one place and one mark, printed once
+        const mate = r.team !== undefined && i > 0 && o.rows[i - 1].team === r.team;
         const notes = (r.note ?? "").split(", ").filter(Boolean);
         const stamps = notes.filter((n) => n === "WR" || n === "PB");
         const plain = notes.filter((n) => n !== "WR" && n !== "PB").join(", ");
         return h(
             "tr",
-            { class: r.competitor.isPlayer ? "player" : "", style: { animationDelay: `${0.15 + i * 0.05}s` } },
+            { class: `${r.competitor.isPlayer ? "player" : ""}${mate ? " mate" : ""}`, style: { animationDelay: `${0.15 + i * 0.05}s` } },
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
             h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? (game.party ? seatMark(r.competitor.playerIndex!) : h("span", { class: "stamp you" }, "You")) : null),
@@ -580,7 +582,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     const humans = o.rows.filter((r) => r.competitor.isPlayer);
     if (game.party && humans.length > 1) {
         const [a, b] = humans; // rows are sorted best-first
-        headline = !isFinite(a.value) ? "Nobody at all" : a.value === b.value ? "Dead heat" : `${shortName(a.competitor.name)} ${humans.length === 2 ? "takes the duel" : "beats the sofa"}`;
+        headline = !isFinite(a.value) ? "Nobody at all" : a.team !== undefined ? teamHeadline(humans) : a.value === b.value ? "Dead heat" : `${shortName(a.competitor.name)} ${humans.length === 2 ? "takes the duel" : "beats the sofa"}`;
     }
     const medalColor = me && isFinite(me.value) && me.rank <= 3 && !game.party ? ["var(--gold)", "var(--silver)", "var(--bronze)"][me.rank - 1] : "var(--paper)";
     // coach's notes: what was earned today, what is still to do
@@ -642,6 +644,14 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     });
 }
 
+/** One team between them, or sides: who is allowed to be smug. */
+function teamHeadline(humans: readonly ResultRow[]): string {
+    const [a] = humans;
+    const winners = humans.filter((r) => r.team === a.team);
+    if (winners.length < humans.length) return winners.length > 1 ? `${winners.map((r) => shortName(r.competitor.name)).join(" & ")} take it` : `${shortName(a.competitor.name)} ${humans.length === 2 ? "takes the duel" : "beats the sofa"}`;
+    return `${["Gold", "Silver", "Bronze"][a.rank - 1] ?? ordinal(a.rank)}, ${humans.length === 2 ? "the pair of you" : `all ${humans.length === 3 ? "three" : "four"} of you`}`;
+}
+
 function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElement | null {
     if (game.party) return eveningStrip(game, o);
     const me = o.playerRow;
@@ -656,7 +666,7 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
             line = result === "Draw" ? "A draw. No point this time." : pickLine(result === "You" ? rv.lines.beaten : rv.lines.win);
         }
     } else if (me && me.rank === 1 && isFinite(me.value)) {
-        speaker = o.rows.find((r) => r.competitor.rival && r !== me);
+        speaker = o.rows.find((r) => r.competitor.rival && r !== me && (me.team === undefined || r.team !== me.team));
         if (speaker) line = pickLine(speaker.competitor.rival!.lines.beaten);
     } else if (winner?.competitor.rival) {
         speaker = winner;
@@ -677,7 +687,7 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
 function eveningStrip(game: Game, o: EventOutcome): HTMLElement {
     const night = game.tonight;
     const last = night.events[night.events.length - 1];
-    const why = (l: EveningLine) => [l.beaten && `${l.beaten} for who you beat`, l.medal && `${l.medal} for a medal`, l.calls && `${l.calls} for the best calls`].filter(Boolean).join(", ") || "Nothing this time";
+    const why = (l: EveningLine) => [l.beaten && `${l.beaten} for who you beat`, l.medal && `${l.medal} for a medal`, l.calls && `${l.calls} for ${o.callsFor ?? "the best calls"}`].filter(Boolean).join(", ") || "Nothing this time";
     const d = game.players === 2 ? game.save.data.duel[o.eventId] : undefined;
     return h(
         "div",
@@ -843,7 +853,7 @@ export function championshipHub(game: Game): void {
         "div",
         { class: "programme schedule" },
         pageTitle("Summer Games", `Event ${ch.index + 1} of ${ch.events.length}`),
-        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...cards, wildTicket("ceremony", "The ceremony", "Medals and highlights")), h("div", { class: "panel" }, h("h3", {}, "Medal table"), medalTableEl(ch))),
+        h("div", { class: "hub" }, h("div", { class: `tickets${cards.length > 9 ? " many" : ""}` }, ...cards, wildTicket("ceremony", "The ceremony", "Medals and highlights")), h("div", { class: "panel" }, h("h3", {}, "Medal table"), medalTableEl(ch))),
         forecastLine(ch),
         h("div", { class: "row actions" }, bar("Leave the Games", () => confirmQuit(game), { slim: true }), play)
     );

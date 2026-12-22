@@ -7,6 +7,7 @@ import { Javelin } from "./javelin";
 import { Hammer } from "./hammer";
 import { PoleVault } from "./poleVault";
 import { Archery } from "./archery";
+import { Relay } from "./relay";
 
 /** Nobody needs the pool to reach the title, so it is not in the way of it. */
 export const water = () => import("./water");
@@ -32,5 +33,7 @@ export async function createEvent(id: EventId, game: Game, field: Competitor[]):
             return new (await water()).Diving(game, info, field);
         case "archery":
             return new Archery(game, info, field);
+        case "relay":
+            return new Relay(game, info, field);
     }
 }

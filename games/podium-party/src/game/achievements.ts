@@ -52,7 +52,7 @@ export const ACHIEVEMENTS = [
     { id: "ALL_EVENTS", name: "The Whole Programme", what: "Set a mark in every event", mark: "grid", won: ({ marks, events }) => marks >= events },
     { id: "THREE_STARS", name: "Star Pupil", what: "Earn all three of the coach’s stars in one event", mark: "stars", won: ({ stars }) => stars >= 3 },
     { id: "RAIN_GOLD", name: "Bring a Coat", what: "Win gold in the rain", mark: "rain", won: ({ o, wet }) => wet && rank(o) === 1 },
-    { id: "CLOSE", name: "By a Vest", what: "Win a race by three hundredths or less", mark: "sprint", won: ({ o }) => EVENT_INFOS[o.eventId].unit === "time" && rank(o) === 1 && o.rows.length > 1 && o.rows[1].value - o.playerRow!.value <= 0.0301 },
+    { id: "CLOSE", name: "By a Vest", what: "Win a race by three hundredths or less", mark: "sprint", won: ({ o }) => EVENT_INFOS[o.eventId].unit === "time" && rank(o) === 1 && o.rows.some((r) => r.rank > 1 && r.value - o.playerRow!.value <= 0.0301) },
     { id: "SHOWBOAT", name: "Unnecessary But Lovely", what: "Play to the crowd in the 100m and win it anyway", mark: "cheer", won: ({ o }) => is(o, "sprint") && rank(o) === 1 && stat(o, "showboat") > 0.6 },
     { id: "REACTION", name: "Quick Off the Mark", what: "Leave the blocks within 0.140 s of the gun", mark: "fast", won: ({ o }) => o.stats.reaction !== undefined && o.stats.reaction >= 0 && o.stats.reaction < 0.14 },
     { id: "CLEAN_HURDLES", name: "Not a Rattle", what: "Win the hurdles without touching one", mark: "hurdles", won: ({ o }) => is(o, "hurdles") && rank(o) === 1 && stat(o, "knocks") === 0 },

@@ -635,6 +635,8 @@ table.standings tr.player td {
     background: var(--butter);
     color: var(--ink);
 }
+/* the rest of a team: one place and one mark between them */
+table.standings tr.mate :is(.rk, .mk) > * { visibility: hidden; }
 table.standings tr.player .stamp { color: var(--ink); }
 table.standings tr.player .stamp.you {
     background: var(--ink);

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-const LOWER_IS_BETTER = new Set(["sprint", "hurdles", "swim"]);
+const LOWER_IS_BETTER = new Set(["sprint", "hurdles", "swim", "relay"]);
 const files = process.argv.slice(2);
 if (!files.length) {
     console.error("usage: node tools/playtest-report.mjs <log.json>...");

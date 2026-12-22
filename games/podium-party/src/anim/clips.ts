@@ -1,6 +1,7 @@
 import { J } from "../characters/rig";
 import { rollY, rollZ, runCycle } from "./locomotion";
 import { IK_STRIDE, Pose, type Limb } from "./pose";
+import { BATON } from "./baton";
 import { PRATFALLS } from "./pratfalls";
 import { SIDES, TAU, abs, arm, clamp01, cos, hipsRest, keyed, leg, max, min, plantFeet, pow, seg, sideSign, sin, smooth, stand, torso, type BodyDims, type Clip, type ClipFn, type Side } from "./shape";
 
@@ -919,6 +920,7 @@ export const CLIPS = {
         },
     },
     ...PRATFALLS,
+    ...BATON,
 } satisfies Record<string, Clip>;
 
 export type ClipName = keyof typeof CLIPS;

@@ -27,6 +27,7 @@ const BABS_EVENT: Record<EventId, { great: string; bad: string }> = {
     swim: { great: "That's a lot of water moved.", bad: "Breathing. Optional, until it isn't." },
     dive: { great: "Barely a ripple. Disgusting.", bad: "Gravity ten, judges nil." },
     archery: { great: "Straight through the heart of it.", bad: "Wind. Always the wind. Never the archer." },
+    relay: { great: "Like passing the salt. At twenty-five miles an hour.", bad: "All that running, and nobody was holding it." },
 };
 /** Two-hander before each event: Ray sets the scene, Babs lets the air out. */
 const BANTER: Record<EventId, [string, string][]> = {
@@ -39,6 +40,7 @@ const BANTER: Record<EventId, [string, string][]> = {
     swim: [["Two lengths, flat out, no place to hide.", "Fifty metres of other people's feet."], ["Stroke in time, breathe on cue, Babs!", "Same as the rest of life, Ray. Badly."]],
     dive: [["Ten metres up. Nothing between them and the water but nerve.", "And a very small towel."], ["Spin hard, open late, slip in clean.", "Or spin soft, open early, slap in loud."]],
     archery: [["Seventy metres, six arrows, and a flag that won't sit still.", "The flag's got the best seat in the house."], ["Total silence, please, for the archers.", "We'll try. Ray's contractually unable."]],
+    relay: [["One lap, four legs, three exchanges, one baton.", "And somebody always forgets the last part."], ["Teamwork, Babs! Trust, timing, togetherness.", "I had a relay partner once. We exchange cards at Christmas, not batons."]],
 };
 /** When it rains on the stadium: the booth would like it noted that they are also outdoors. */
 const RAIN_BANTER: [string, string][] = [
@@ -61,6 +63,12 @@ const CROWDED_BANTER: [string, string][] = [
     ["Everybody here has told me privately that they are going to win.", "They told me as well. One of them was crying."],
     ["That is a lot of elbows for one settee.", "Mind the biscuits, please. Some of us are working."],
     ["No alliances, I'm told. They have agreed on that.", "I saw two of them shake hands behind a cushion, Ray."],
+];
+
+/** ...and when they are all supposed to be on the same side. */
+const TEAM_BANTER: [string, string][] = [
+    ["For once this evening, Babs, they are all on the same side.", "Give it one exchange."],
+    ["A relay! The sport that asks: do you trust the person next to you on the sofa?", "I have seen how they share crisps, Ray."],
 ];
 
 /** What counts as a good, bad, ... line from Ray (the colour man listens for the shape of it). */
@@ -112,7 +120,7 @@ export class Commentary {
 
     /** Pre-event two-hander; in a party game, half the time the booth talks about you lot. */
     public banter(id: EventId): void {
-        const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : this._game.party && Math.random() < 0.5 ? (this._game.players > 2 ? CROWDED_BANTER : PARTY_BANTER) : BANTER[id]);
+        const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : id === "relay" && this._game.party ? TEAM_BANTER : this._game.party && Math.random() < 0.5 ? (this._game.players > 2 ? CROWDED_BANTER : PARTY_BANTER) : BANTER[id]);
         this._queue.length = 0;
         this.say(pair[0], 1, 3.6, "ray");
         this._queue.push({ at: this._clock + 3.4, text: pair[1], voice: "babs", priority: 1 });

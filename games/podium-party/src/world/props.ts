@@ -50,6 +50,27 @@ export function buildHurdle(scene: Scene, height: number, width = 1.1): Mesh {
     return hero(g.build("hurdle", scene, toonMaterial(scene, "propVC", {})));
 }
 
+/** Relay baton standing along +Y, origin in the middle: a team's colour between two pale ends. */
+export function buildBaton(scene: Scene, tint: string): Mesh {
+    const g = new GeoBuilder();
+    const n = 8;
+    const r = 0.03;
+    const at = [-0.19, -0.1, 0.1, 0.19];
+    const col = [WHITE, hex(tint), WHITE] as const;
+    for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const b = ((i + 1) / n) * Math.PI * 2;
+        for (let k = 0; k < 3; k++) {
+            const c = col[k];
+            const v = (ang: number, y: number) => g.vertex(Math.cos(ang) * r, y, Math.sin(ang) * r, c);
+            g.quad(v(a, at[k]), v(b, at[k]), v(b, at[k + 1]), v(a, at[k + 1]));
+        }
+        for (const y of [at[0], at[3]]) g.tri(g.vertex(0, y, 0, DARK), g.vertex(Math.cos(a) * r, y, Math.sin(a) * r, DARK), g.vertex(Math.cos(b) * r, y, Math.sin(b) * r, DARK));
+    }
+    g.orient((x, y, z) => (Math.abs(y) > 0.189 && Math.hypot(x, z) < r * 0.9 ? [0, Math.sign(y), 0] : [x, 0, z]));
+    return hero(g.build("baton", scene, toonMaterial(scene, "propVC", {})));
+}
+
 /** Javelin pointing along +X, origin at the grip. */
 export function buildJavelin(scene: Scene): Mesh {
     const g = new GeoBuilder();

@@ -182,6 +182,22 @@ export const DRILLS: Record<EventId, DrillSpec> = {
             cold: ["TWANG", "The bow has opinions about your breathing."],
         },
     },
+    relay: {
+        mode: "tap",
+        title: "GO, THEN HANDS",
+        coach: "One to set off, one for the baton. Never both at once.",
+        reps: 6,
+        period: [1.1, 0.9],
+        centers: [0.55, 0.75, 0.5, 0.75, 0.6, 0.75],
+        half: 0.08,
+        keys: ["action"],
+        prompt: "Tap {action} as the marker crosses the gold",
+        verdict: {
+            tight: ["SAFE HANDS", "You could be trusted with a tray of drinks."],
+            ok: ["MOSTLY SAFE", "Trusted with a tray. Not with drinks on it."],
+            cold: ["BUTTER ON EVERYTHING", "That was a practice baton. It has been through a lot."],
+        },
+    },
 };
 
 type Verdict = "tight" | "ok" | "cold";

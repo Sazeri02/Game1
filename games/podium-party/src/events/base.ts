@@ -7,6 +7,7 @@ import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
 import type { ReplayCam } from "../game/replay";
 import { flagDataUrl, shortName } from "../game/nations";
+import { callName } from "../game/team";
 import { NOTES } from "../game/notes";
 import { Sofa } from "../game/sofa";
 import { Drill, DRILLS } from "../game/warmup";
@@ -159,6 +160,8 @@ export abstract class SportEvent {
 
     /** How each player's last attempt went wrong, if it did: the replay is built round it. */
     protected readonly blooped = new Map<Competitor, BlooperId>();
+    /** In place of the sofa's calls, in an event with no sofa in it: what each seat was best at, and at what. */
+    protected calls: { right: number[]; why: string } | null = null;
     /** The ones nobody here had seen before, for the results. */
     private readonly _newBloopers: BlooperId[] = [];
 
@@ -481,7 +484,7 @@ export abstract class SportEvent {
     }
 
     /** Ranks the rows, checks records/PBs and completes the event. */
-    protected finish(rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number }[]): void {
+    protected finish(rows: Parameters<typeof rankRows>[1]): void {
         const info = this.info;
         const out = rankRows(info, rows);
         // records/PBs belong to player 1's profile
@@ -491,9 +494,10 @@ export abstract class SportEvent {
         let personalBest = false;
         const best = out[0];
         if (best && isFinite(best.value) && isBetter(info, best.value, this.game.save.record(info.id).value)) {
-            newRecord = this.game.save.submitRecord(info.id, best.value, best.competitor.name, best.competitor.nation.code, best.assist);
+            const holder = best.team === undefined ? best.competitor.name : out.filter((r) => r.team === best.team).map((r) => callName(r.competitor)).join(" & ");
+            newRecord = this.game.save.submitRecord(info.id, best.value, holder, best.competitor.nation.code, best.assist);
             if (newRecord) {
-                best.note = best.note ? `${best.note}, WR` : "WR";
+                for (const r of out) if (r === best || (best.team !== undefined && r.team === best.team)) r.note = r.note ? `${r.note}, WR` : "WR";
                 if (this.game.venue === "stadium") this.game.stadium.crowd.cardStunt({ kind: "record" }, 6);
             }
         }
@@ -512,7 +516,7 @@ export abstract class SportEvent {
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1), better: personalBest && before !== undefined ? 1 : 0 };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
         this._finished = true;
-        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right, bloopers: this._newBloopers });
+        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right ?? this.calls?.right, callsFor: this.calls?.why, bloopers: this._newBloopers });
     }
 }
 

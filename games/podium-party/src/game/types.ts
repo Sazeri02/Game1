@@ -5,7 +5,7 @@ import type { Rival } from "./rivals";
 import type { Seat } from "../core/input";
 import { PALETTE } from "../engine/look";
 
-export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery";
+export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay";
 export type Difficulty = "easy" | "normal" | "hard" | "legend";
 
 export interface Competitor {
@@ -35,6 +35,10 @@ export interface ResultRow {
     rank: number;
     /** what was helping, if anything was ("wider timing") */
     assist?: string;
+    /** Rows of the same team share a place, and the next team takes the next one. */
+    team?: number;
+    /** Who ran it with them, for the podium (nobody with a row of their own). */
+    mates?: Competitor[];
 }
 
 export interface EventOutcome {
@@ -47,6 +51,8 @@ export interface EventOutcome {
     stats: Record<string, number>;
     /** How many of the others' attempts each seat called correctly from the sofa, by seat number. */
     calls?: readonly number[];
+    /** What `calls` were for, if it was not the sofa's eye ("the quickest leg") */
+    callsFor?: string;
     /** The ways it went wrong that nobody here had seen before. */
     bloopers?: readonly BlooperId[];
 }
@@ -85,17 +91,22 @@ export function isBetter(info: EventInfo, a: number, b: number): boolean {
 }
 
 /** Best first; athletes with no mark last; equal marks (and equal tie-breaks) share a place. */
-export function rankRows(info: EventInfo, rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number }[]): ResultRow[] {
+export function rankRows(info: EventInfo, rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number; team?: number; mates?: Competitor[] }[]): ResultRow[] {
     const sorted = rows.slice().sort((a, b) => {
         if (!isFinite(a.value) && !isFinite(b.value)) return 0;
         if (!isFinite(a.value)) return 1;
         if (!isFinite(b.value)) return -1;
         return (info.better === "low" ? a.value - b.value : b.value - a.value) || (a.tie ?? 0) - (b.tie ?? 0);
     });
-    const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1 }));
+    const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1, team: r.team, mates: r.mates }));
     for (let i = 1; i < out.length; i++) {
         const level = out[i].value === out[i - 1].value && (sorted[i].tie ?? 0) === (sorted[i - 1].tie ?? 0);
         if (level && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
+    }
+    // a team takes one place between them, however many of them there are
+    if (out.some((r) => r.team !== undefined)) {
+        const first = (r: ResultRow, i: number) => r.team === undefined || out.findIndex((o) => o.team === r.team) === i;
+        out.forEach((r) => (r.rank = 1 + out.filter((o, j) => first(o, j) && o.team !== r.team && o.rank < r.rank).length));
     }
     return out;
 }
@@ -258,6 +269,24 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         seed: "perfect",
         color: PALETTE.plum,
     },
+    relay: {
+        id: "relay",
+        name: "4×100m Relay",
+        short: "Relay",
+        venue: "stadium",
+        tagline: "One lap, one baton, three chances to drop it.",
+        idea: "Press when they reach the bright band: once to go, once to take the baton.",
+        controls: [
+            { keys: ["left", "right"], text: "Tap on the beat while you have the baton" },
+            { keys: ["action"], text: "Press as your partner reaches the bright band, and set off" },
+            { keys: ["action"], text: "Press again, both of you, as the hands meet" },
+        ],
+        better: "low",
+        unit: "time",
+        record: 36.84,
+        seed: "world",
+        color: PALETTE.indigo,
+    },
 };
 
-export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "poleVault", "dive", "archery"];
+export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "poleVault", "dive", "archery", "relay"];

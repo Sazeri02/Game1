@@ -56,6 +56,14 @@ export function scriptedPlayer() {
         tap(st.suggested(next));
     };
 
+    /** Who has the baton, who is waiting for it, and what is between them. */
+    const handover = (t) => {
+        const inn = t.squad[t.leg % t.squad.length];
+        const out = t.squad[(t.leg + 1) % t.squad.length];
+        return { inn, out, gap: out.s - inn.s };
+    };
+    let beat2 = null;
+
     const PLAY = {
         race(e) {
             const r = e._runners.find((x) => x.c.isPlayer);
@@ -95,6 +103,23 @@ export function scriptedPlayer() {
                 beat.said = true;
                 tap(s.lastSide === "left" ? "right" : "left");
             }
+        },
+        relay(e) {
+            const t = e._mine[0];
+            if (e._phase === "post") return nudge("action", 1.5);
+            if (e._phase !== "race") return void done.clear();
+            if (t.finished) return;
+            const p = t.pilots[0];
+            if (!t.started) return void once("gun", () => tap("left", 0.17));
+            if (p.legs) run(p.legs);
+            const { inn, out, gap } = handover(t);
+            const sw = t.swap;
+            if (t.leg < 3 && sw.stage === "wait" && out.part === "wait" && gap - inn.v * TICK * 1.5 <= 13.15) once(`go${t.leg}`, () => tap("action"));
+            if (sw.stage === "stick" && sw.errIn === null) {
+                if (beat2?.at !== sw.at) beat2 = { at: sw.at, off: hand() };
+                if (e.time - sw.at >= 0.9 + beat2.off - TICK * 1.5) once(`hands${t.leg}`, () => tap("action"));
+            }
+            if (t.leg === 3 && 400 - inn.s < inn.v * 0.22) once("dip", () => tap("action"));
         },
         javelin(e, t) {
             if (t.phase === "wait") return void (done.clear(), t.t > 1 && nudge("left", 0.5));
@@ -221,6 +246,12 @@ export function scriptedPlayer() {
         overWall: (e, s) => s.phase === "aim" && (hold("action", true), true),
         twanged: (e, s) => s.phase === "aim" && hands(),
         toes: (e, s) => s.phase === "ready" && hands(),
+        butterfingers: (e, t = e._mine?.[0]) => e._phase === "race" && t.swap.stage === "stick" && (run(t.pilots[0].legs), true),
+        hotPotato: (e, t = e._mine?.[0]) =>
+            e._phase === "race" && t.swap.stage === "stick" && !e._done.has(`hot${t.i}`) && (run(t.pilots[0].legs), e.time - t.swap.at > 1.09 && once(`hot${t.leg}`, () => tap("action")), true),
+        pileUp: (e, t = e._mine?.[0]) => e._phase === "race" && t.started && t.leg < 3 && t.swap.stage === "wait" && !t.finished && (run(t.pilots[0].legs), true),
+        ranOff: (e, t = e._mine?.[0]) =>
+            e._phase === "race" && t.started && t.leg < 3 && t.swap.stage === "wait" && !e._done.has(`ran${t.i}`) && (run(t.pilots[0].legs), handover(t).gap < 22.5 && once(`ran${t.leg}`, () => tap("action")), true),
     };
 
     const act = () => {
@@ -231,6 +262,8 @@ export function scriptedPlayer() {
         if (document.querySelector(".intro-card")) return nudge("action", 0.7);
         if (e.offering) return nudge("right", 0.6);
         if (e.naming || document.querySelector(".divesheet, .ds-dive")) return nudge("action", 0.8);
+        if (document.querySelector(".team-card")) return nudge("action", 0.8);
+        if (e._teams) return wrong?.(e) || PLAY.relay(e);
         if (e._runners) return wrong?.(e) || PLAY.race(e);
         if (e._swimmers) return wrong?.(e) || PLAY.swim(e);
         const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump, hammer: e._spin, poleVault: e._vault, dive: e._dive, archery: e._shot }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];

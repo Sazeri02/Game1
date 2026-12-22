@@ -119,6 +119,17 @@ export const PICTOGRAMS: Record<EventId, string> = {
         `<path d="M4 92q8-7 16 0t16 0t16 0t16 0t16 0" stroke-width="5"/>`
     ),
     // full draw, arrow on the string
+    // one hand gives, the other takes: the baton is the only upright in the frame
+    relay: svg(
+        head(72, 13) +
+        line([[63, 28], [51, 54]]) +
+        line([[62, 29], [76, 42], [91, 31]], 10) +
+        line([[62, 29], [37, 40]], 10) +
+        line([[3, 52], [21, 46]], 10) +
+        line([[24, 28], [33, 57]], 8) +
+        line([[51, 54], [73, 62], [71, 86]]) +
+        line([[51, 54], [38, 75], [17, 80]])
+    ),
     archery: svg(
         head(38, 18) +
             line([

@@ -39,6 +39,35 @@ export function ovalAt(u: number): { x: number; z: number; nx: number; nz: numbe
     return { x: -LS / 2 + R * Math.cos(a), z: R * Math.sin(a), nx: Math.cos(a), nz: Math.sin(a) };
 }
 
+/** A spot on a lap, the way it runs from there (t) and the way out of the oval (n). */
+export interface LapPoint {
+    x: number;
+    z: number;
+    tx: number;
+    tz: number;
+    nx: number;
+    nz: number;
+}
+
+/**
+ * `s` metres into a 400 m lap in a lane (1-based) that ends at the finish line. The wider lanes start
+ * further round the first bend, which is all a stagger is. Past 400 it carries on into the next lap.
+ */
+export function lapAt(lane: number, s: number): LapPoint {
+    const { straight: LS } = TRACK;
+    const r = laneZ(lane);
+    const arc = Math.PI * r;
+    const lap = 2 * (LS + arc);
+    let d = (((lap - 400 + s) % lap) + lap) % lap;
+    const bend = (cx: number, a: number): LapPoint => ({ x: cx + r * Math.cos(a), z: r * Math.sin(a), tx: Math.sin(a), tz: -Math.cos(a), nx: Math.cos(a), nz: Math.sin(a) });
+    if (d < arc) return bend(LS / 2, Math.PI / 2 - d / r);
+    d -= arc;
+    if (d < LS) return { x: LS / 2 - d, z: -r, tx: -1, tz: 0, nx: 0, nz: -1 };
+    d -= LS;
+    if (d < arc) return bend(-LS / 2, -Math.PI / 2 - d / r);
+    return { x: -LS / 2 + d - arc, z: r, tx: 1, tz: 0, nx: 0, nz: 1 };
+}
+
 /** Sample positions around the oval (dense on curves, sparse on straights). */
 export function ovalSamples(curveSegments = 48, straightSegments = 8): number[] {
     const { straight: LS, radius: R } = TRACK;

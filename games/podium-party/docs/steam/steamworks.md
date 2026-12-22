@@ -55,7 +55,7 @@ descriptions can also be uploaded in one go from `achievements.vdf` once the ids
 | `rivals_stamped` | Rivals beaten on tour |
 | `circuit_best` | Best Sunset Circuit |
 
-## Leaderboards (9)
+## Leaderboards (10)
 
 *Stats & Achievements → Leaderboards.* The game makes any that are missing the first time somebody
 finishes that event, so nothing has to be typed. To make them by hand, use exactly these. Writes:
@@ -72,6 +72,7 @@ client. Reads: everybody. Only marks set without an assist are sent.
 | `best_poleVault` | Pole Vault | Descending | Numeric (thousandths) |
 | `best_dive` | 10m Platform | Descending | Numeric (thousandths) |
 | `best_archery` | Archery | Descending | Numeric (thousandths) |
+| `best_relay` | 4×100m Relay | Ascending | Milliseconds |
 
 ## Rich presence
 

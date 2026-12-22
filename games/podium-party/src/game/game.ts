@@ -29,6 +29,7 @@ import { Crowd } from "../world/crowd";
 import { hangSamples } from "../world/samples";
 import { Attract, type AttractMode } from "./attract";
 import type { Ceremony } from "./ceremony";
+import { medallists } from "./team";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
 import { NATIONS, nationByCode, randomName, type Nation } from "./nations";
@@ -1015,7 +1016,7 @@ export class Game {
     }
 
     public async runCeremony(outcome: EventOutcome): Promise<void> {
-        const top = outcome.rows.filter((r) => isFinite(r.value)).slice(0, 3);
+        const top = medallists(outcome.rows);
         if (top.length < 3) return;
         await this.ui.fadeOut();
         this.ui.show(null);
@@ -1025,7 +1026,7 @@ export class Game {
         try {
             await this.setVenue("stadium");
             const { Ceremony } = await import("./ceremony");
-            this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
+            this._ceremony = new Ceremony(this, top, EVENT_INFOS[outcome.eventId]);
             // A late final goes straight into a floodlit ceremony.
             this.mood.set(this.mood.current === "night" ? "night" : "dusk", 0);
             await this.renderer.ready();

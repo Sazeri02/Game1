@@ -1,0 +1,36 @@
+/* the lap from above, hung under the clock */
+.lap-map {
+    position: absolute;
+    top: 92px;
+    right: 18px;
+    width: clamp(190px, calc(16.5 * var(--vw)), 280px);
+    padding: 8px 10px 5px;
+    background: linear-gradient(123deg, #211f3bf5, #16142ff2);
+    color: var(--paper);
+    box-shadow: var(--shadow-sm);
+}
+.lap-map svg { display: block; width: 100%; height: auto; overflow: visible; }
+.lap-map .edge { fill: none; stroke: var(--paper); stroke-width: 40; }
+.lap-map .road { fill: #211f3b; stroke: #b0492f; stroke-width: 35; }
+.lap-map .box { stroke: var(--butter); stroke-width: 3; }
+.lap-map .line { stroke: var(--paper); stroke-width: 4; stroke-dasharray: 3 2; }
+.lap-map text { font: italic 900 13px var(--font-display); fill: var(--paper); paint-order: stroke; stroke: var(--ink); stroke-width: 2.5px; }
+/* inside the oval, where a lap always leaves room */
+.lap-leg {
+    position: absolute;
+    inset: 0 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35em;
+    font: italic 800 clamp(15px, calc(1.25 * var(--vw)), 21px)/1 var(--font-display);
+    text-transform: uppercase;
+}
+.lap-leg b { color: var(--lamp); font-weight: 800; }
+:root[data-contrast="high"] .lap-map { background: var(--ink); outline: 3px solid var(--paper); }
+
+/* the hands: the gauge for one beat that two people press on, printed big enough for both */
+.stride .st-gauge.g-hands { height: 24px; margin-top: 6px; }
+.stride .st-gauge.g-hands .cur { width: 6px; }
+.stride .st-gauge.g-hands.sweet { outline: 4px solid var(--butter); }
+.stride .st-gauge.g-hands span { top: 50%; bottom: auto; transform: translateY(-50%); font: italic 900 17px/1 var(--font-display); }

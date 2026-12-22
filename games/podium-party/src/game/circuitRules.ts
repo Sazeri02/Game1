@@ -31,6 +31,7 @@ const GOALS: Record<EventId, [number, number, number]> = {
     swim: [29, 23, 21],
     dive: [120, 195, 245],
     archery: [32, 46, 55],
+    relay: [46, 40.5, 38],
 };
 
 export interface CircuitLeg {
@@ -66,7 +67,7 @@ export function circuitPoints(id: EventId, leg: CircuitLeg): number {
     const target = targetMark(id, leg.tier);
     // Judge the printed time/mark. A time showing 10.20 must qualify for ≤ 10.20.
     const value = Number(leg.mark.toFixed(2));
-    const timed = id === "sprint" || id === "hurdles" || id === "swim";
+    const timed = id === "sprint" || id === "hurdles" || id === "swim" || id === "relay";
     const made = timed ? value <= target : value >= target;
     return made ? AWARDS[leg.tier] * (leg.boost ? 2 : 1) : 0;
 }

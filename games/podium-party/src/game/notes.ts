@@ -61,6 +61,11 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "x", text: "Shoot an inner 10", check: (o) => stat(o, "innerTens") >= 1 },
         { id: "crowd", text: "Bring the crowd to SHOWTIME", check: (o) => stat(o, "showtimes") >= 1 },
     ],
+    relay: [
+        { id: "round", text: "Get the baton round without dropping it", check: (o) => isFinite(mark(o)) && stat(o, "drops") === 0 },
+        { id: "hands", text: "Two perfect swaps in one race", check: (o) => stat(o, "perfectSwaps") >= 2 },
+        { id: "time", text: "Run under 38.50", check: (o) => mark(o) < 38.5 },
+    ],
 };
 
 /** Rewards along the star track. */
