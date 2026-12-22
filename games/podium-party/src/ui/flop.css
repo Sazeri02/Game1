@@ -1,0 +1,162 @@
+/* ---------------------------------------------------------------- high jump: the body, over the bar */
+.flop-strip {
+    position: absolute;
+    left: 50%;
+    bottom: 15%;
+    width: min(560px, calc(80 * var(--vw)));
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.flop-strip .track {
+    position: relative;
+    height: 104px;
+    overflow: hidden;
+    background: repeating-linear-gradient(115deg, #ffffff05 0 11px, transparent 11px 22px), #2a2342;
+    border: 4px solid var(--ink);
+    box-shadow: 0 0 0 3px var(--paper);
+}
+
+.flop-strip .ride,
+.flop-strip .ride > i,
+.flop-strip .ride > em {
+    position: absolute;
+    bottom: 0;
+}
+
+.flop-strip .ride { left: 0; top: 0; width: 100%; will-change: transform; }
+
+.flop-strip .ride > i {
+    display: grid;
+    height: 34px;
+    place-items: center;
+    color: var(--ink);
+    font: italic 900 21px/1 var(--font-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.flop-strip .hold { background: #2acdbb; }
+.flop-strip .gold { background: var(--butter); }
+.flop-strip .late { background: repeating-linear-gradient(115deg, var(--vermilion) 0 7px, #a02c2f 7px 14px); }
+.flop-strip.held .hold { background: #7ff0e2; }
+
+.flop-strip .body {
+    position: absolute;
+    top: 3px;
+    height: 58px;
+}
+
+.flop-strip .body svg { width: 100%; height: 100%; overflow: visible; }
+.flop-strip .body path { fill: none; stroke: var(--paper); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.flop-strip .body .trunk { stroke: var(--vermilion); stroke-width: 23; }
+.flop-strip .body circle { fill: var(--paper); }
+.flop-strip .body .hair { fill: #8a4a34; stroke: none; }
+
+.flop-strip .line {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    margin-left: -3.5px;
+    background: repeating-linear-gradient(0deg, var(--vermilion) 0 10px, var(--paper) 10px 20px);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+
+.flop-strip .word {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 12px);
+    padding: 1px 16px 3px;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--paper);
+    font: italic 900 clamp(18px, calc(2 * var(--vw)), 30px) / 1.15 var(--font-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.flop-strip .word:empty { display: none; }
+.flop-strip.now .word { background: var(--butter); color: var(--ink); transform: translateX(-50%) scale(1.14); }
+
+.flop-strip em {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 62px;
+    height: 46px;
+    padding: 0 7px;
+    transform: translateX(-50%);
+    background: var(--tone);
+    color: var(--ink);
+    font: 700 13px/1 var(--font-body);
+    font-style: normal;
+    animation: flop-stamp 0.14s ease-out both;
+}
+
+.flop-strip em b { font: italic 900 27px/0.95 var(--font-display); }
+
+@keyframes flop-stamp {
+    from { transform: translateX(-50%) scale(1.5); opacity: 0; }
+}
+
+/* ---------------------------------------------------------------- before the run: asking the crowd */
+.clap-card {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--timing-b) + 78px);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 7px 16px;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--paper);
+    box-shadow: var(--shadow-sm);
+    font-size: clamp(14px, calc(1.35 * var(--vw)), 20px);
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+.clap-card button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.clap-card b {
+    min-width: 3.6em;
+    color: var(--butter);
+    font: italic 900 1.3em/1 var(--font-display);
+    text-transform: uppercase;
+}
+
+.clap-card .pips { display: flex; gap: 5px; }
+.clap-card .pips i { width: 11px; height: 24px; background: #ffffff2e; }
+.clap-card .pips i.on { background: var(--butter); }
+.clap-card.beat .pips i.on { animation: clap-pip 0.2s ease-out; }
+
+@keyframes clap-pip {
+    from { transform: scaleY(1.45); background: var(--paper); }
+}
+
+@container ui (max-height: 520px) {
+    .flop-strip { bottom: 9%; }
+    .flop-strip .track { height: 80px; }
+    .flop-strip .body { height: 40px; }
+    .flop-strip .ride > i { height: 28px; }
+    .flop-strip em { height: 38px; }
+    .flop-strip em b { font-size: 21px; }
+    .clap-card { bottom: calc(var(--timing-b) + 74px); padding: 4px 10px; }
+}

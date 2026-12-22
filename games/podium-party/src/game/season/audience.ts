@@ -65,7 +65,7 @@ export function watched(s: Seen, about: { twist: TwistId; sponsor: Sponsor | nul
 export function whisker(id: EventId): number {
     const { unit } = EVENT_INFOS[id];
     if (unit === "time") return id === "relay" ? 0.12 : 0.05;
-    if (unit === "distance") return id === "javelin" || id === "hammer" ? 0.8 : id === "poleVault" ? 0.051 : 0.08;
+    if (unit === "distance") return id === "javelin" || id === "hammer" ? 0.8 : id === "poleVault" ? 0.051 : id === "highJump" ? 0.021 : 0.08;
     return id === "dive" ? 4 : 1;
 }
 

@@ -104,6 +104,16 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
         line([[52, 55], [59, 33], [55, 12]]) +
         line([[52, 55], [71, 47], [73, 27]])
     ),
+    // backwards over it: head down on the far side, heels still to come
+    highJump: svg(
+        line([[4, 62], [96, 62]], 6) +
+        line([[9, 62], [9, 94]], 5) +
+        line([[91, 62], [91, 94]], 5) +
+        head(86, 40) +
+        line([[72, 36], [56, 25], [40, 29]]) +
+        line([[40, 29], [23, 27], [18, 47]]) +
+        line([[70, 36], [58, 46], [44, 45]], 8)
+    ),
     // Freestyle recovery with the elbow out of the water.
     swim: svg(
         head(22, 49) +

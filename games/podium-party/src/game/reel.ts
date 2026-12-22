@@ -98,6 +98,7 @@ export class HighlightReel {
                 }
                 // the vault's clip brings its own bar and pegs
                 g.stadium.vault.setVisible(clip.event !== "poleVault");
+                g.stadium.high.setVisible(clip.event !== "highJump");
                 g.ui.fadeIn();
                 await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${name}. ${clip.req.sub ?? ""}`.trim());
                 for (const prop of clip.clones) prop.setEnabled(false);
@@ -111,6 +112,7 @@ export class HighlightReel {
             await g.ui.fadeOut();
             g.pool?.setRopes(true);
             g.stadium.vault.reset();
+            g.stadium.high.reset();
             await g.setVenue("stadium");
         }
     }

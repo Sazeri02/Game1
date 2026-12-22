@@ -264,12 +264,14 @@ export class Turf {
         cut(jv.runwayStartX, jv.lineX + 0.12, jv.z - 2, jv.z + 2);
         round(L.hammer.x, L.hammer.z, L.hammer.circleRadius + 0.12);
         // the high-jump fan and bed, the shot circle, the vault, the water jump (see infield.ts)
-        const hx = TRACK.straight / 2 + 23;
+        const hj = L.highJump;
+        const hx = hj.barX + 0.1;
         c.beginPath();
-        c.moveTo(hx, 9);
-        c.arc(hx, 9, 14.05, Math.PI * 0.55, Math.PI * 1.45);
+        c.moveTo(hx, hj.z);
+        c.arc(hx, hj.z, hj.fan + 0.05, Math.PI * 0.55, Math.PI * 1.45);
         c.fill();
-        cut(hx, hx + 4.3, 5.9, 12.1);
+        cut(hj.barX + hj.tongue.from, hj.barX + hj.tongue.to, hj.z + hj.tongue.z0, hj.z + hj.tongue.z1);
+        cut(hx, hx + 4.3, hj.z - 3.1, hj.z + 3.1);
         round(TRACK.straight / 2 + 8, -17, 1.25);
         const pv = L.poleVault;
         cut(pv.runwayStartX, pv.boxX + 0.6, pv.z - 0.62, pv.z + 0.62);

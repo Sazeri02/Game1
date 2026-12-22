@@ -5,7 +5,7 @@ import type { Rival } from "./rivals";
 import type { Seat } from "../core/input";
 import { PALETTE } from "../engine/look";
 
-export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay";
+export type EventId = "sprint" | "hurdles" | "longJump" | "javelin" | "hammer" | "poleVault" | "swim" | "dive" | "archery" | "relay" | "highJump";
 /** Whatever can take the stadium over: a sport, or the silly bit in the middle. */
 export type StageId = EventId | "halfTime";
 /** The three rounds of the Half-time Show, in the order they are run. */
@@ -237,6 +237,24 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         seed: "world",
         color: PALETTE.olive,
     },
+    highJump: {
+        id: "highJump",
+        name: "High Jump",
+        short: "High Jump",
+        venue: "stadium",
+        tagline: "Nine claps, one bar, and over it backwards.",
+        idea: "Step on the claps and jump on the last. Then arch, until your hips are over.",
+        controls: [
+            { keys: ["left", "right"], text: "Set the bar, then tap on the crowd's claps as they quicken" },
+            { keys: ["action"], text: "Jump on the ninth. Before you set off, it asks for quicker claps" },
+            { keys: ["hold action"], text: "Over the bar: hold as your shoulders reach it, let go when your hips are across" },
+        ],
+        better: "high",
+        unit: "distance",
+        record: 2.45,
+        seed: "world",
+        color: PALETTE.meadow,
+    },
     swim: {
         id: "swim",
         name: "50m Freestyle",
@@ -321,4 +339,4 @@ export const HALF_TIME = {
 /** What a stage is called, and where it is. */
 export const stageInfo = (id: StageId): Pick<EventInfo, "name" | "color"> & { venue: EventInfo["venue"] } => (id === "halfTime" ? HALF_TIME : EVENT_INFOS[id]);
 
-export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "poleVault", "dive", "archery", "relay"];
+export const EVENT_ORDER: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "highJump", "swim", "hammer", "poleVault", "dive", "archery", "relay"];

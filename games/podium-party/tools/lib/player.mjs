@@ -168,6 +168,17 @@ export function scriptedPlayer() {
                 if (v.s >= 0.925 && !isNaN(v.invertAt)) once("fly", () => tap("action"));
             }
         },
+        highJump(e, j) {
+            if (j.phase === "wait") return void (done.clear(), hold("action", false), j.t > 0.9 && nudge("left", 0.5));
+            if (j.phase === "run") {
+                hold("action", false);
+                const r = j.run;
+                const n = Math.floor(r.steps + 0.5);
+                if (n > 0 && n < 9 && -r.timeTo(n) >= hand()) once(`f${n}`, () => tap(r.suggested(n)));
+                if (r.jumpError() >= -TICK) once("jump", () => tap("action"));
+            } else if (j.phase === "fly") hold("action", j.u >= 0.36 && j.u < 0.665);
+            else hold("action", false);
+        },
         dive(e, d) {
             if (d.phase === "stand") return void (done.clear(), hold("action", d.ready));
             if (d.phase === "spring") return hold("action", d.ring < 0.82);
@@ -228,6 +239,10 @@ export function scriptedPlayer() {
         tookBar: (e, v) => v.phase === "ride" && (v.s >= 0.415 && isNaN(v.invertAt) && once("invert", () => tap("action")), v.s >= 0.72 && once("soon", () => tap("action")), true),
         sender: (e, v) => v.phase === "ride",
         metMat: (e, v) => v.phase === "run" && (run(v.runup.stride), true),
+        limbo: (e, j) => j.phase === "run" && j.run.steps > 7.6 && hands(),
+        tooSoon: (e, j) => j.phase === "run" && j.run.jumpError() > -0.42 && (once("early", () => tap("action")), true),
+        goingDown: (e, j) => j.phase === "fly" && hands(),
+        banana: (e, j) => (j.phase === "run" ? j.run.jumpError() >= -TICK && (hold("action", true), true) : (j.phase === "fly" || j.phase === "land") && (hold("action", true), true)),
         earlyBird: (e) => e._state === "marks" && !swimmer(e).falseStarts && (once("early", () => tap("action", 0.6)), true),
         dozed: (e, s = swimmer(e)) => e._state === "race" && s.phase === "block",
         bonk: (e, s = swimmer(e)) => e._state === "race" && s.phase === "swim" && !s.turned && -s.x < 3.2 && hands(),
@@ -266,7 +281,7 @@ export function scriptedPlayer() {
         if (e._teams) return wrong?.(e) || PLAY.relay(e);
         if (e._runners) return wrong?.(e) || PLAY.race(e);
         if (e._swimmers) return wrong?.(e) || PLAY.swim(e);
-        const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump, hammer: e._spin, poleVault: e._vault, dive: e._dive, archery: e._shot }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];
+        const [kind, t] = Object.entries({ javelin: e._throw, longJump: e._jump?.runup ? e._jump : null, hammer: e._spin, poleVault: e._vault, dive: e._dive, highJump: e._jump?.run ? e._jump : null, archery: e._shot }).find(([, x]) => x && typeof x === "object" && x.phase) ?? [];
         if (!t || t.phase === "done") return void hold("action", false);
         if (t.c ? !t.c.isPlayer : !t.p1) return nudge("action", 1.1);
         if (!wrong?.(e, t)) PLAY[kind](e, t);

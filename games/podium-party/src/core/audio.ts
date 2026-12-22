@@ -368,6 +368,17 @@ export class AudioSystem {
         if (this.ok) this._audience?.react("clap", dur, level);
     }
 
+    /** A stand clapping together, once: a crack of hands from each side, never quite at the same moment. */
+    public claps(level: number, at = this.t): void {
+        if (!this.ok || level <= 0) return;
+        for (let i = 0; i < 7; i++) {
+            const side = ((i * 0.37) % 1) * 1.7 - 0.85;
+            const f = 900 + ((i * 431) % 900);
+            this._burst(0.05 + 0.012 * (i % 3), 0.085 * level * (1 - 0.06 * i), "bandpass", f * 1.25, f * 0.8, pan(this._ctx!, this._sfx, side), at + i * 0.0055, 1.2, 0.0015);
+        }
+        this._burst(0.16, 0.05 * level, "bandpass", 1500, 700, pan(this._ctx!, this._sfx, 0.2), at + 0.03, 0.7, 0.004);
+    }
+
     public aww(): void {
         this.onCue?.("groan");
         if (this.ok) this._audience?.react("aww", 1.48, 0.8);
@@ -509,7 +520,7 @@ export class AudioSystem {
         if (!this.ok) return;
         if (this._bandWant === "archery") this._foley.play("pulse", vol, at, vol > 0.18 ? 0.9 : 1.3, 0, this._ui);
         else if (this._bandWant === "longJump") this._foley.play("board", vol * 0.89, at);
-        else if (this._bandWant === "poleVault") {
+        else if (this._bandWant === "poleVault" || this._bandWant === "highJump") {
             // a foam bed: more cloth than thump
             this._foley.play("turf", vol * 0.5, at, 0.74);
             this._foley.play("cloth", vol * 0.4, at + 0.02, 0.6);

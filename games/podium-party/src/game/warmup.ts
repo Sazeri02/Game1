@@ -133,6 +133,22 @@ export const DRILLS: Record<EventId, DrillSpec> = {
             cold: ["SNAPPED", "That was the practice pole. Don't touch the good one."],
         },
     },
+    highJump: {
+        mode: "beat",
+        title: "CLAP, CLAP, CLAP",
+        coach: "They clap quicker and quicker. So do you.",
+        reps: 9,
+        period: [0.5, 0.32],
+        centers: [1],
+        half: 0.1,
+        keys: ["left", "right"],
+        prompt: "Tap {left} {right} on every clap",
+        verdict: {
+            tight: ["ON THE CLAP", "Eight thousand people, and you all agree."],
+            ok: ["NEAR THE CLAP", "The bar will not notice. The bar notices everything."],
+            cold: ["OFF THE CLAP", "That was a very small round of applause, all on your own."],
+        },
+    },
     swim: {
         mode: "beat",
         title: "STROKE, STROKE, BREATHE",

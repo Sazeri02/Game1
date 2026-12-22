@@ -9,7 +9,7 @@ import { Crowd } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { SEAT_TOP, STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
-import { VaultStand } from "./vaultStand";
+import { BarStand, HIGH_STAND, VAULT_STAND } from "./barStand";
 import { VenueLights, type NightControl } from "./venueLights";
 import { harbour } from "./harbour";
 import { GroundMarks } from "./marks";
@@ -76,8 +76,9 @@ export class Stadium {
     public readonly rainfall: Rainfall;
     /** White/red flag marshals at the field events. */
     public readonly marshals: Marshals;
-    /** The pole vault's uprights, bar and height board. */
-    public readonly vault: VaultStand;
+    /** Uprights, bar and height board: the pole vault's, and the high jump's. */
+    public readonly vault: BarStand;
+    public readonly high: BarStand;
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("stadium", _scene);
@@ -94,9 +95,12 @@ export class Stadium {
         for (const m of infield.meshes) this._add(m);
         this.shadeCasters.push(...infield.shadeCasters);
         this.photoLenses.push(...infield.lenses);
-        this.vault = new VaultStand(_scene);
-        for (const m of this.vault.meshes) this._add(m);
-        this.shadowCasters.push(...this.vault.casters);
+        this.vault = new BarStand(_scene, VAULT_STAND);
+        this.high = new BarStand(_scene, HIGH_STAND);
+        for (const stand of [this.vault, this.high]) {
+            for (const m of stand.meshes) this._add(m);
+            this.shadowCasters.push(...stand.casters);
+        }
         this.bowl = buildBowl(_scene, lights);
         for (const m of this.bowl.meshes) this._add(m);
         this.shadeCasters.push(...this.bowl.shadeCasters);

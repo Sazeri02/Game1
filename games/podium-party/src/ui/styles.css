@@ -3517,6 +3517,12 @@ input[type="range"]::-moz-range-thumb {
     will-change: transform, opacity;
 }
 
+/* the one that matters, at the end of a run that has an end */
+.stride .mk.last {
+    width: clamp(48px, 20cqw, 76px);
+    text-transform: uppercase;
+}
+
 /* An incoming step shows its key. A scored step leaves a check or cross. */
 .stride .mk.next {
     background: var(--butter);

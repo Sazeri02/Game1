@@ -973,7 +973,7 @@ export class Game {
             // the hammer thrower wears a glove on the left hand
             if (id === "swim" || id === "dive") a.setKit("aquatic", { cap: id === "swim" });
             else if (id === "archery") a.setKit("archery");
-            else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" || id === "poleVault" });
+            else a.setKit("track", { glove: id === "hammer", chalk: id === "hammer" || id === "javelin" || id === "poleVault" || id === "highJump" });
             // party players wear their seat mark (ui/tone.ts) on the bib and the cap
             a.setSeat(this.party && c.playerIndex ? c.playerIndex : 0);
             a.setBib(bibNumber(c));

@@ -7,6 +7,7 @@ import { Javelin } from "./javelin";
 import { Hammer } from "./hammer";
 import { PoleVault } from "./poleVault";
 import { Archery } from "./archery";
+import { HighJump } from "./highJump";
 import { Relay } from "./relay";
 
 /** Nobody needs the pool to reach the title, so it is not in the way of it. */
@@ -27,6 +28,8 @@ export async function createEvent(id: EventId, game: Game, field: Competitor[]):
             return new Javelin(game, info, field);
         case "hammer":
             return new Hammer(game, info, field);
+        case "highJump":
+            return new HighJump(game, info, field);
         case "poleVault":
             return new PoleVault(game, info, field);
         case "swim":

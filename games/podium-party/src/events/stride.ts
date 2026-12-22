@@ -115,6 +115,11 @@ export class StrideRunner {
         return Math.max(2.4, v / ((0.9 + 0.19 * v) * this.strideScale));
     }
 
+    /** Seconds until a foot strike (negative: since). */
+    public timeTo(beat: number): number {
+        return (beat - this.steps) / this.cadence;
+    }
+
     /** Seconds until the foot that is next to land comes down. */
     public timeToNextBeat(): number {
         return (this.nextBeat() - this.steps) / this.cadence;

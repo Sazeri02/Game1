@@ -1,4 +1,4 @@
-import { hands, slipAt } from "../game/hands";
+import { slipAt } from "../game/hands";
 import { chance } from "../core/chance";
 import { CreateBox, Mesh, Vector3 } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
@@ -8,15 +8,14 @@ import type { Competitor } from "../game/types";
 import type { ReplayCam } from "../game/replay";
 import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
-import { VAULT, type VaultStand } from "../world/vaultStand";
+import { VAULT, type BarStand } from "../world/barStand";
 import { VaultPole, bowOf } from "../world/vaultPole";
 import { PALETTE } from "../engine/look";
-import { clamp, difficultyFactor, lerp, noise, runStrideLength } from "./base";
+import { clamp, lerp, noise, runStrideLength } from "./base";
 import { FieldRunup, type PlantQuality } from "./runup";
-import { FieldEvent } from "./fieldBase";
+import { BarEvent } from "./barEvent";
 import { TONE } from "../ui/tone";
-import { BarCard, VaultStrip, type HeightFlag } from "../ui/vault";
-import { trait } from "../game/rivals";
+import { VaultStrip } from "../ui/vault";
 import { strikeToe } from "../anim/locomotion";
 
 /**
@@ -31,13 +30,7 @@ import { strikeToe } from "../anim/locomotion";
 /** Run-up length (m) to the take-off mark, and the human's top speed with the pole (m/s). */
 const RUNUP = 26;
 const RUNUP_TOP = 10.8;
-/** Heights you may ask for (m), and the step between them. */
-const LOW = 4.6;
-const HIGH = 6.6;
-const STEP = 0.05;
 const PRACTICE_BAR = 5;
-/** Seconds to name a height. */
-const PICK_TIME = 12;
 /** From the plant to the pole standing straight (s), and the two moments on that clock (0..1). */
 const RIDE = 1.2;
 const INVERT = 0.42;
@@ -50,8 +43,6 @@ const WIN = { perfect: 0.034, good: 0.082, outer: 0.24 } as const;
 const BELLY = 0.17;
 /** A clearance under this only just stays up (m). */
 const BRUSH = 0.04;
-
-const snap = (v: number) => Math.round(v / STEP) * STEP;
 
 /** Piecewise-linear lookup in a list of [at, value]. */
 function along(keys: readonly (readonly [number, number])[], t: number): number {
@@ -136,32 +127,37 @@ interface Vaulter {
     cleared: boolean;
 }
 
-export class PoleVault extends FieldEvent {
+export class PoleVault extends BarEvent {
     private _vault: Vaulter | null = null;
-    /** True while a player is naming a height (the test harness waits on it). */
-    public naming = false;
-    /** The heights the test bot asks for. */
-    public botPlan = [5.6, 5.9, 6.1];
+    protected override readonly rules = {
+        low: 4.6,
+        high: 6.6,
+        step: 0.05,
+        start: 5.3,
+        under: 0.3,
+        rival: { base: 5.24, skill: 0.8, hard: 0.11, wobble: 0.17, slip: 0.3, care: 1 },
+        bot: [5.6, 5.9, 6.1],
+        botCare: 9,
+        lines: ["How high? It's their call.", "Name the height, then go and get it.", "A little chat with the officials. How brave are we feeling?"],
+    };
     private _runup: FieldRunup | null = null;
     private readonly _pole: VaultPole;
     private readonly _tape: Mesh;
-    private readonly _stand: VaultStand;
+    protected override readonly stand: BarStand;
     private _strip: VaultStrip | null = null;
     /** The pole once nobody is holding it: its two ends, falling. */
     private _loose: { foot: Vector3; top: Vector3; w: number; pinned: boolean; down: boolean } | null = null;
-    private readonly _asked = new Map<string, number>();
     private _view: Vector3 | null = null;
     protected override liveDrill = { title: "PLANT, INVERT, FLY", coach: "The whole vault, with a friendly bar. We stop over the top and measure the gap." };
-    protected override foulWord = "Missed";
     protected override replayLines = {
         ok: ["Watch the pole load up. All that energy has to go somewhere.", "Upside down and enjoying it. One more time.", "Over the top, and look at the hips clear it.", "Nothing underneath but air. Here it is again."],
         foul: ["The bar disagreed. Let's see where the height went.", "So close to flying. Here's what it cost.", "Down it comes. In slow motion, it's almost graceful.", "The pole did its half."],
     };
 
-    constructor(...args: ConstructorParameters<typeof FieldEvent>) {
+    constructor(...args: ConstructorParameters<typeof BarEvent>) {
         super(...args);
         const scene = this.game.scene;
-        this._stand = this.game.stadium.vault;
+        this.stand = this.game.stadium.vault;
         this._pole = new VaultPole(scene);
         for (const p of this._pole.parts) this.game.renderer.addShadowCaster(p);
         // the take-off mark: butter tape across the runway, moved for every height
@@ -173,7 +169,7 @@ export class PoleVault extends FieldEvent {
 
     protected setup(): void {
         this.placeBench();
-        this._stand.raise(5, true);
+        this.stand.raise(5, true);
         for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "POLE VAULT", "FINAL", this.info.color);
         this.game.stadium.crowd.excitement = 0.3;
     }
@@ -194,7 +190,7 @@ export class PoleVault extends FieldEvent {
         this._pole.dispose();
         this._tape.dispose();
         this._runup?.dispose();
-        this._stand.reset();
+        this.stand.reset();
         for (const c of this.field) {
             const a = this.ath(c);
             a.hold = null;
@@ -208,150 +204,8 @@ export class PoleVault extends FieldEvent {
         this.game.hud.speedlines(0);
     }
 
-    // ------------------------------------------------------------------ heights
-
-    /** Equal heights go to whoever knocked fewer bars down getting there. */
-    protected override countback(c: Competitor): number {
-        return (this.marks.get(c.id) ?? []).filter((v) => !isFinite(v)).length;
-    }
-
-    protected override bustCall(name: string): string {
-        return `The bar comes down for ${name}.`;
-    }
-
-    protected override foulCalls(name: string): string[] {
-        return [`Down it comes! No height there for ${name}.`, `${name} takes the bar with them.`, `That's a miss for ${name}.`];
-    }
-
-    /** What a rival has in the legs on an ordinary day (m). */
-    private _potential(c: Competitor): number {
-        return 5.24 + 0.8 * c.skill + 0.11 * difficultyFactor(this.game);
-    }
-
-    private _lead(but?: Competitor): number {
-        const all = this.field.filter((o) => o !== but).map((o) => this.best(o)).filter((x) => isFinite(x));
-        return all.length ? Math.max(...all) : NaN;
-    }
-
-    /** A rival names a height: something safe first, then up, and in the last round whatever wins it. */
-    private _rivalBar(c: Competitor): number {
-        const p = this._potential(c);
-        const best = this.best(c);
-        const lead = this._lead(c);
-        let bar: number;
-        if (!isFinite(best)) bar = p - (this.round === 1 ? 0.24 : 0.2);
-        else bar = Math.max(best + STEP, p - (this.round === 2 ? 0.08 : 0.02));
-        // the last round is for winning: up to a decimetre more than they usually have
-        if (this.round === this.rounds && isFinite(lead) && lead >= (isFinite(best) ? best : 0) && lead + STEP < p + 0.11) bar = Math.max(bar, lead + STEP);
-        return clamp(snap(bar + noise() * 0.03), isFinite(best) ? best + STEP : LOW, HIGH);
-    }
-
-    /** What a rival gets out of one attempt (m). */
-    private _rivalWorth(c: Competitor): number {
-        const nerve = trait(c, "nerve");
-        const slip = chance() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve) ? 0.22 + chance() * 0.3 : 0;
-        return this._potential(c) + noise() * 0.17 * (1 - 0.35 * nerve) - slip;
-    }
-
-    protected override sofaAsks = false;
-
-    protected simulate(c: Competitor): number {
-        const bar = this._rivalBar(c);
-        this._asked.set(c.id, bar);
-        return this._rivalWorth(c) >= bar ? bar : NaN;
-    }
-
-    /** The heights worth knowing about when you name yours. */
-    private _flags(c: Competitor): HeightFlag[] {
-        const flags: HeightFlag[] = [];
-        const rec = this.game.save.record(this.info.id).value;
-        const lead = this._lead(c);
-        const mine = this.best(c);
-        const pb = this.game.party ? undefined : this.game.save.data.personalBests[this.info.id];
-        if (isFinite(rec)) flags.push({ label: `Record ${rec.toFixed(2)}`, at: rec, tone: PALETTE.butter });
-        if (isFinite(lead)) flags.push({ label: `Leader ${lead.toFixed(2)}`, at: lead, tone: "#ff8a6e" });
-        if (isFinite(mine)) flags.push({ label: `Cleared ${mine.toFixed(2)}`, at: mine, tone: "#49c2b4" });
-        else if (pb !== undefined && isFinite(pb)) flags.push({ label: `Your best ${pb.toFixed(2)}`, at: pb, tone: "#49c2b4" });
-        return flags;
-    }
-
-    private _stake(c: Competitor, v: number): [string, string] {
-        const rec = this.game.save.record(this.info.id).value;
-        const lead = this._lead(c);
-        const mine = this.best(c);
-        // the save's record only moves when the event ends: someone may have gone past it already
-        if (isFinite(rec) && v > Math.max(rec, isFinite(lead) ? lead : 0, isFinite(mine) ? mine : 0) + 1e-6) return ["A new game record", TONE.great];
-        if (isFinite(mine) && (!isFinite(lead) || mine > lead + 1e-6)) return ["Extends your lead", TONE.good];
-        if (isFinite(lead) && v > lead + 1e-6) return ["Takes the lead", TONE.great];
-        if (isFinite(lead) && v > lead - 1e-6) return ["Level with the leader", TONE.info];
-        return isFinite(mine) ? ["An improvement", TONE.good] : ["Gets you on the board", TONE.paper];
-    }
-
-    /** The human names a height; the bar outside goes where they point. */
-    private async _name(c: Competitor): Promise<number> {
-        const g = this.game;
-        const mine = this.best(c);
-        const min = isFinite(mine) ? snap(mine + STEP) : LOW;
-        const pb = g.save.pbs(c.playerIndex ?? 1)[this.info.id];
-        const lead = this._lead(c);
-        const tried = this._asked.get(c.id);
-        // a sensible place to start pointing: near your usual, or the height you just missed
-        let v = isFinite(mine) ? mine + 0.2 : (tried ?? (pb !== undefined && isFinite(pb) ? pb - 0.3 : 5.3));
-        if (this.round === this.rounds && isFinite(lead) && lead >= (isFinite(mine) ? mine : 0) && lead + STEP - v < 0.35) v = Math.max(v, lead + STEP);
-        v = clamp(snap(v), min, HIGH);
-        const ctl = this.take(c);
-        let set = false;
-        const move = (d: number) => {
-            const to = clamp(snap(v + d * STEP), min, HIGH);
-            if (Math.abs(to - v) < 1e-6) return;
-            v = to;
-            g.audio.blip(0.7 + (v - LOW) * 0.45);
-            show();
-        };
-        const party = g.party ? (c.playerIndex ?? 1) : undefined;
-        const card = new BarCard(`${party ? `P${party} · ` : ""}Name your height`, `Attempt ${this.round} of ${this.rounds}`, LOW, HIGH, this._flags(c), { less: () => move(-1), more: () => move(1), set: () => (set = true) }, party ? { player: party } : {});
-        const show = () => {
-            card.set(v, ...this._stake(c, v), min, HIGH);
-            this._stand.raise(v);
-        };
-        show();
-        g.cam.shot({ position: new Vector3(VAULT.barX - 9.6, 1.5, VAULT.z + 7.2), target: new Vector3(VAULT.barX - 0.7, 3.15, VAULT.z), fov: 0.82 }, true);
-        g.hud.clearBanners();
-        g.hud.custom("bar", card.el);
-        this.naming = true;
-        g.hud.hidePrompt();
-        g.hud.touch(["l", "r", "a"], "SET");
-        const cm = g.commentary;
-        cm.say(cm.pick(["How high? It's their call.", "Name the height, then go and get it.", "A little chat with the officials. How brave are we feeling?"]), 2, 2.4, "babs");
-        const t0 = this.time;
-        let held = 0;
-        const plan = (this.botPlan[this.round - 1] ?? 6.1) - 9 * hands.slop;
-        await this.until(() => {
-            const age = this.time - t0;
-            card.setTime(1 - age / PICK_TIME);
-            if (ctl.bot) {
-                const to = clamp(snap(plan), min, HIGH);
-                if (Math.abs(to - v) > 1e-6 && age > 0.5) move(Math.sign(to - v));
-                return age > 1.6 && Math.abs(to - v) < 1e-6;
-            }
-            const dir = ctl.down("right") ? 1 : ctl.down("left") ? -1 : 0;
-            if (ctl.pressed("right")) move(1);
-            else if (ctl.pressed("left")) move(-1);
-            // held: it walks
-            held = dir ? held + g.realDt : 0;
-            if (held > 0.34) {
-                held -= 0.085;
-                move(dir);
-            }
-            if (age > 0.35 && (ctl.pressed("action") || (!g.party && g.input.pressed("confirm")))) set = true;
-            return set || age > PICK_TIME;
-        });
-        this.naming = false;
-        g.hud.custom("bar", null);
-        g.hud.touch(null);
-        g.audio.select();
-        this._stand.raise(v);
-        return v;
+    protected override pickShot(): { position: Vector3; target: Vector3; fov: number } {
+        return { position: new Vector3(VAULT.barX - 9.6, 1.5, VAULT.z + 7.2), target: new Vector3(VAULT.barX - 0.7, 3.15, VAULT.z), fov: 0.82 };
     }
 
     // ------------------------------------------------------------------ the attempt
@@ -384,11 +238,10 @@ export class PoleVault extends FieldEvent {
         this._runup = null;
 
         const human = c.isPlayer;
-        const bar = this.practicing ? PRACTICE_BAR : human ? await this._name(c) : this._rivalBar(c);
-        this._asked.set(c.id, bar);
-        this._stand.raise(bar);
-        // the height is named: now the sofa can say what it thinks of it
-        if (!this.practicing) this.sofa?.ask(c, { title: `${human ? `Player ${c.playerIndex}` : this.short(c)} · ${bar.toFixed(2)} m`, low: "Knocks it", high: "Clears it" }, () => true, human);
+        const bar = this.practicing ? PRACTICE_BAR : human ? await this.nameHeight(c) : this.rivalBar(c);
+        this.asked.set(c.id, bar);
+        this.stand.raise(bar);
+        this.putToSofa(c, bar);
 
         // a higher bar wants a longer pole and a higher grip, and the mark goes back with it
         const hip = a.dims.legLength * 1.05;
@@ -410,7 +263,7 @@ export class PoleVault extends FieldEvent {
             c, a, phase: "wait", t: 0, bar, x: startX, speed: 0, runup: null, hip, stretch, toe, pole, spot, lift: 0,
             s: 0, turn0: 0, chord0: 1, bend: 0.28, invertAt: NaN, invert: "missed", flyAt: NaN, fly: "missed", swing: 0, swing0: 0,
             hips: new Vector3(startX, hip, VAULT.z), from: new Vector3(), peakT: 0.4, peak: 0, pull: 9.81, crossed: false, touched: false, tookBar: false, back: 0, bounce: 0,
-            worth: 0, cost: [], vmax: 9.0 + 0.95 * c.skill, power: human ? 0 : this._rivalWorth(c), slop: [noise() * 0.05, noise() * 0.04], botBeat: 0, botSet: false, lastFoot: 0, cleared: false,
+            worth: 0, cost: [], vmax: 9.0 + 0.95 * c.skill, power: human ? 0 : this.rivalWorth(c), slop: [noise() * 0.05, noise() * 0.04], botBeat: 0, botSet: false, lastFoot: 0, cleared: false,
         };
         this._vault = v;
         this._carry(v);
@@ -430,7 +283,7 @@ export class PoleVault extends FieldEvent {
             g.hud.touch(["l", "r", "a"], "PLANT");
             await this.until(() => ru.wantsStart());
             ru.begin();
-            g.replay.begin([a], [...this._pole.parts, this._stand.bar, this._stand.pegs]);
+            g.replay.begin([a], [...this._pole.parts, this.stand.bar, this.stand.pegs]);
         } else {
             await this.wait(showcase ? 1.4 : 1);
         }
@@ -519,7 +372,7 @@ export class PoleVault extends FieldEvent {
 
     protected tick(dt: number): void {
         const v = this._vault;
-        this._stand.update(dt);
+        this.stand.update(dt);
         if (this._loose) this._drop(dt);
         if (!v) return;
         v.t += dt;
@@ -998,8 +851,8 @@ export class PoleVault extends FieldEvent {
             if (a.hold.weight <= 0) a.hold = null;
         }
         // a miss that got close takes the bar with it
-        if (!v.crossed && !v.cleared && u > 0.86 && v.worth > v.bar - 0.5 && !this._stand.down) {
-            this._stand.knock(1.25 + chance() * 0.5, 0.5 + 2.2 * clamp(v.worth - v.bar + 0.5, 0, 0.5), chance() < 0.5 ? 1 : -1);
+        if (!v.crossed && !v.cleared && u > 0.86 && v.worth > v.bar - 0.5 && !this.stand.down) {
+            this.stand.knock(1.25 + chance() * 0.5, 0.5 + 2.2 * clamp(v.worth - v.bar + 0.5, 0, 0.5), chance() < 0.5 ? 1 : -1);
             g.audio.clank();
             v.tookBar = v.c.isPlayer && !this.practicing;
         }
@@ -1018,7 +871,7 @@ export class PoleVault extends FieldEvent {
         const gap = v.worth - v.bar;
         const cm = Math.max(v.cleared ? 0 : 1, Math.round(Math.abs(gap) * 100));
         if (v.cleared && gap < BRUSH) {
-            this._stand.rattle(1);
+            this.stand.rattle(1);
             g.audio.clank();
         }
         const worst = v.cost.reduce((a, b) => (b.m > a.m ? b : a), { what: "", m: 0 });
@@ -1065,7 +918,7 @@ export class PoleVault extends FieldEvent {
         // the near upright is in the way of a pan: cut to the far side of it
         g.cam.follow((dt) => this._shot(v, dt), true, 5, 7);
         if (v.tookBar) this.mishap("tookBar", v.c, { cam: "lead", slow: 0.45, hold: 1.8 });
-        this._result(v);
+        this.callBar(v.c, v.bar, v.cleared, 5.9);
     }
 
     /** Bounce, lie there a moment, then up on the feet. */
@@ -1088,8 +941,8 @@ export class PoleVault extends FieldEvent {
             // it lands across them, and gets up with them, held like a tray
             const lay = v.hips.add(new Vector3(-0.12, 0.2, 0));
             const held = new Vector3(v.hips.x - 0.36, v.hips.y + 0.24, v.hips.z);
-            Vector3.LerpToRef(this._stand.bar.position, up > 0 ? Vector3.Lerp(lay, held, up) : lay, clamp(t * 6, 0, 1), this._barAt);
-            this._stand.carry(this._barAt, 0.05 * Math.sin(t * 5) * up);
+            Vector3.LerpToRef(this.stand.bar.position, up > 0 ? Vector3.Lerp(lay, held, up) : lay, clamp(t * 6, 0, 1), this._barAt);
+            this.stand.carry(this._barAt, 0.05 * Math.sin(t * 5) * up);
             if (up > 0) a.hold = { L: this._barAt.add(new Vector3(0, 0, 0.3)), R: this._barAt.add(new Vector3(0, 0, -0.3)), weight: up };
         }
         if (t > 2.7) {
@@ -1149,21 +1002,5 @@ export class PoleVault extends FieldEvent {
         }
         if (p.down) this.game.audio.clank();
         this._pole.shape(p.foot, p.top);
-    }
-
-    private _result(v: Vaulter): void {
-        const g = this.game;
-        if (!v.cleared) {
-            g.hud.stamp("Missed", { tone: TONE.bad, sub: [`${v.bar.toFixed(2)} m`, this.verdict].filter(Boolean).join(" · "), ms: 1800 });
-            g.audio.aww();
-            v.a.setExpression("sad", 2.5);
-            return;
-        }
-        const great = v.bar >= 5.9 || v.bar > (this._lead(v.c) || 0);
-        this.showMark(v.c, v.bar);
-        g.audio.cheer(great ? 1 : 0.6, 2.5);
-        g.stadium.crowd.cheer(great ? 1 : 0.6, 0.3);
-        if (great) g.audio.applause(3, 1);
-        v.a.setExpression(great ? "joy" : "happy", 2.4);
     }
 }

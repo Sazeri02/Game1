@@ -51,6 +51,11 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "air", text: "Clear a bar with 30 cm to spare", check: (o) => stat(o, "skyClears") >= 1 },
         { id: "brave", text: "Raise the bar twice and clear all three", check: (o) => stat(o, "clears") >= 3 },
     ],
+    highJump: [
+        { id: "height", text: "Clear 2.30 m", check: (o) => mark(o) >= 2.299 },
+        { id: "clap", text: "Jump on the ninth clap", check: (o) => stat(o, "perfectJumps") >= 1 },
+        { id: "quick", text: "Ask for quicker claps, and still clear the bar", check: (o) => stat(o, "quickClears") >= 1 },
+    ],
     dive: [
         { id: "score", text: "Score 240 over three dives", check: (o) => mark(o) >= 240 },
         { id: "rip", text: "Rip an entry: no splash at all", check: (o) => stat(o, "rips") >= 1 },
@@ -117,6 +122,11 @@ export const LIST: Record<EventId, [Note, Note, Note]> = {
         { id: "high", text: "Clear 6.20 m", check: (o) => mark(o) >= 6.199 },
         { id: "sky", text: "30 cm to spare, twice in one final", check: (o) => stat(o, "skyClears") >= 2 },
         { id: "lead", text: "Win by thirty centimetres", check: (o) => lead(o) >= 0.299 },
+    ],
+    highJump: [
+        { id: "high", text: "Clear 2.44 m", check: (o) => mark(o) >= 2.439 },
+        { id: "whole", text: "Three perfect arches and three perfect kicks", check: (o) => stat(o, "perfectArches") >= 3 && stat(o, "perfectKicks") >= 3 },
+        { id: "flying", text: "Clear 2.40 m off the quickest claps", check: (o) => stat(o, "flyingClears") >= 1 },
     ],
     dive: [
         { id: "score", text: "Score 280 over three dives", check: (o) => mark(o) >= 280 },

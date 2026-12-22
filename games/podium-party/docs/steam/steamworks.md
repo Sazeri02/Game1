@@ -58,7 +58,7 @@ descriptions can also be uploaded in one go from `achievements.vdf` once the ids
 | `rivals_stamped` | Rivals beaten on tour |
 | `circuit_best` | Best Sunset Circuit |
 
-## Leaderboards (10)
+## Leaderboards (11)
 
 *Stats & Achievements → Leaderboards.* The game makes any that are missing the first time somebody
 finishes that event, so nothing has to be typed. To make them by hand, use exactly these. Writes:
@@ -70,6 +70,7 @@ client. Reads: everybody. Only marks set without an assist are sent.
 | `best_longJump` | Long Jump | Descending | Numeric (thousandths) |
 | `best_hurdles` | 110m Hurdles | Ascending | Milliseconds |
 | `best_javelin` | Javelin Throw | Descending | Numeric (thousandths) |
+| `best_highJump` | High Jump | Descending | Numeric (thousandths) |
 | `best_swim` | 50m Freestyle | Ascending | Milliseconds |
 | `best_hammer` | Hammer Throw | Descending | Numeric (thousandths) |
 | `best_poleVault` | Pole Vault | Descending | Numeric (thousandths) |

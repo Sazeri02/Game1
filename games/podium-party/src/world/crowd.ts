@@ -61,6 +61,9 @@ interface CrowdState {
     lookWeight: number;
     /** the camera (crowd space): fans close to it look into the lens */
     eye: Vector3;
+    /** clapping together: which clap they are on (a whole number: hands meeting), and how many have joined in */
+    claps: number;
+    together: number;
 }
 
 class CrowdPlugin extends MaterialPluginBase {
@@ -105,16 +108,19 @@ class CrowdPlugin extends MaterialPluginBase {
                 { name: "crowdParams", size: 4, type: "vec4" },
                 { name: "crowdLook", size: 4, type: "vec4" },
                 { name: "crowdEye", size: 4, type: "vec4" },
+                { name: "crowdClap", size: 4, type: "vec4" },
             ],
             vertex: `#ifdef CROWD
                 uniform vec4 crowdParams;
                 uniform vec4 crowdLook;
                 uniform vec4 crowdEye;
+                uniform vec4 crowdClap;
             #endif`,
             fragment: `#ifdef CROWD
                 uniform vec4 crowdParams;
                 uniform vec4 crowdLook;
                 uniform vec4 crowdEye;
+                uniform vec4 crowdClap;
             #endif`,
         };
     }
@@ -124,6 +130,7 @@ class CrowdPlugin extends MaterialPluginBase {
         ubo.updateFloat4("crowdParams", st.time, st.excite, st.wave, st.cards);
         ubo.updateFloat4("crowdLook", st.look.x, st.look.y, st.look.z, st.lookWeight);
         ubo.updateFloat4("crowdEye", st.eye.x, st.eye.y, st.eye.z, st.night);
+        ubo.updateFloat4("crowdClap", st.claps, st.together, 0, 0);
         if (this._tex) ubo.setTexture("crowdTexSampler", this._tex);
     }
 
@@ -352,6 +359,8 @@ class CrowdPlugin extends MaterialPluginBase {
                     float stand = smoothstep(0.58, 0.87, level * (0.55 + 0.66 * pers) + chant * 0.24);
                     float tempo = t * 6.45 + ang * 3.0 + row * 0.072;
                     float rhythm = mix(tempo + ph * 0.19, t * (5.4 + pers * 2.2) + ph, step(0.72, pers));
+                    // clapping somebody in: every pair of hands on the same beat
+                    rhythm = mix(rhythm, (crowdClap.x + 0.5) * 3.14159 + (pers - 0.5) * 0.3, step(0.5, crowdClap.y));
                     // One cue per seat, shared by face, clothes, signage, scarves and flags.
                     float cardDelay = 0.28 * (1.0 + cos(ang * 2.0)) + 0.004 * row + 0.05 * pers;
                     float card = smoothstep(0.0, 1.0, crowdParams.w * 1.72 - cardDelay);
@@ -413,7 +422,8 @@ class CrowdPlugin extends MaterialPluginBase {
                             float bend = 1.05;
                             // clapping along when it is warm: hands meet on the beat
                             float clap = smoothstep(0.12, 0.3, crowdParams.y) * (1.0 - smoothstep(0.55, 0.85, ex)) * (1.0 - card) * step(0.45, fract(seed * 13.7));
-                            float raise = smoothstep(0.32, 0.8, ex + 0.08 * sin(rhythm)) * (1.0 - card);
+                            clap = max(clap, crowdClap.y * step(0.12, fract(seed * 13.7)) * (1.0 - card));
+                            float raise = smoothstep(0.32, 0.8, ex + 0.08 * sin(rhythm)) * (1.0 - card) * (1.0 - crowdClap.y);
                             float flagger = (step(0.5, crowdSeat.w) - step(2.5, crowdSeat.w)) * lefty * (1.0 - card);
                             clap *= 1.0 - raise;
                             float beat = pow(abs(sin(rhythm)), 4.0);
@@ -1386,7 +1396,7 @@ export class Crowd {
     private _designT = 0;
     private _animated = false;
     private _redraw = 0;
-    private readonly _state: CrowdState = { time: 0, excite: 0.15, wave: 0, cards: 0, night: 0, look: new Vector3(0, 1, 0), lookWeight: 0, eye: new Vector3(0, -1000, 0) };
+    private readonly _state: CrowdState = { time: 0, excite: 0.15, wave: 0, cards: 0, night: 0, look: new Vector3(0, 1, 0), lookWeight: 0, eye: new Vector3(0, -1000, 0), claps: 0, together: 0 };
     private readonly _sectors: Sector[] = [];
     private readonly _accessories: Mesh[] = [];
     private _visible = true;
@@ -1761,6 +1771,12 @@ export class Crowd {
         this._waveTarget = on ? 1 : 0;
     }
 
+    /** Everybody claps the same beat (whole numbers are hands meeting). Asked for on every tick it lasts. */
+    public clapAlong(beat: number, together: number): void {
+        this._state.claps = beat;
+        this._state.together = Math.max(this._state.together, together);
+    }
+
     /** Short burst of cheering that decays back to `base`. */
     public cheer(level = 1, base = 0.2): void {
         this._excite = Math.max(this._excite, level);
@@ -1820,6 +1836,8 @@ export class Crowd {
         }
         this._cardMesh.setEnabled(this._visible && this._cards > 0);
         const st = this._state;
+        // nobody keeps it up unless they are kept at it
+        st.together = Math.max(0, st.together - dt * 1.6);
         st.time = this._t;
         st.excite = this._excite;
         st.wave = this._wave;

@@ -129,6 +129,27 @@ export const BLOOPERS = {
         what: "Ran at a very large cushion. The cushion won.",
         lines: ["{name} has run into the furniture!", "No plant, no vault, one very soft landing.", "The mat did not see that coming either."],
     },
+    // ------------------------------------------------------------------ high jump
+    limbo: {
+        event: "highJump", name: "Limbo", noise: "boing",
+        what: "Forgot to jump. There turned out to be plenty of room underneath.",
+        lines: ["{name} has gone UNDER it! Backwards! Is that allowed?", "How low can you go, {name}? Lower than that, apparently.", "Lovely limbo. Wrong afternoon for it."],
+    },
+    goingDown: {
+        event: "highJump", name: "Going down", noise: "slideDown",
+        what: "Sat on the bar. Rode it to the ground floor.",
+        lines: ["{name} is sitting on it! And... down... we... go.", "Second floor. First floor. Ground floor, {name}. Mind the doors.", "It is a bar, {name}, not a bench."],
+    },
+    tooSoon: {
+        event: "highJump", name: "Wrong stop", noise: "bonk",
+        what: "Got off one clap early, and had to wait underneath.",
+        lines: ["{name} has jumped at a bar that was not there yet!", "One clap early, {name}. The bar has come down to say so.", "Beautiful jump. It was over there, though."],
+    },
+    banana: {
+        event: "highJump", name: "The banana", noise: "boing",
+        what: "Arched. Stayed arched. Rocked.",
+        lines: ["You can stop bending now, {name}.", "{name} has set! Somebody fetch a fruit bowl.", "Back and forth, back and forth. Very soothing, {name}."],
+    },
     // ------------------------------------------------------------------ 50 m freestyle
     earlyBird: {
         event: "swim", name: "Early bird", noise: "splat",

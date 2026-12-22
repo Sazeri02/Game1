@@ -12,6 +12,7 @@ export const LENGTH: Readonly<Record<StageId, readonly [number, number, number]>
     longJump: [192, 147, 204],
     hurdles: [43, 43, 45],
     javelin: [200, 150, 189],
+    highJump: [198, 164, 195],
     swim: [48, 47, 48],
     hammer: [198, 136, 169],
     poleVault: [229, 179, 218],

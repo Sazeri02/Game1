@@ -2,7 +2,7 @@ import { Color3, Mesh, Vector3, type Scene } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
 import { GeoBuilder, hex, mixColor } from "./geo";
-import { TRACK, ovalAt } from "./layout";
+import { EVENTS_LAYOUT, TRACK, ovalAt } from "./layout";
 import { buildPress } from "./officials";
 
 /**
@@ -116,20 +116,16 @@ export function buildInfield(scene: Scene): InfieldBuild {
 
     // ---------------------------------------------------------------- high jump (east D)
     {
-        const bx = LS / 2 + 23;
-        const bz = 9;
+        const { barX, z: bz, fan: r, tongue } = EVENTS_LAYOUT.highJump;
+        const bx = barX + 0.1;
         // the run-up fan in track red, opening back toward the infield
-        fan(bx, bz, 14, Math.PI * 0.55, Math.PI * 1.45, 0.012, C.track);
+        fan(bx, bz, r, Math.PI * 0.55, Math.PI * 1.45, 0.012, C.track);
+        flat.box(barX + (tongue.from + tongue.to) / 2, 0.005, bz + (tongue.z0 + tongue.z1) / 2, tongue.to - tongue.from, 0.01, tongue.z1 - tongue.z0, C.track);
         // the landing bed: cobalt with a paper band and a darker top
         props.box(bx + 2.2, 0.32, bz, 4, 0.64, 6, C.mat);
         props.box(bx + 2.2, 0.66, bz, 3.9, 0.06, 5.9, C.matTop);
         props.box(bx + 2.2, 0.38, bz, 4.02, 0.12, 6.02, C.paper);
-        // uprights and the striped bar
-        for (const sz of [-3.25, 3.25]) {
-            props.box(bx - 0.1, 1.25, bz + sz, 0.1, 2.5, 0.1, C.steel);
-            props.box(bx - 0.1, 0.03, bz + sz, 0.6, 0.06, 0.6, C.steel);
-        }
-        for (let i = 0; i < 13; i++) props.box(bx - 0.1, 2.0, bz - 3 + i * 0.5, 0.045, 0.045, 0.5, i % 2 ? C.paper : C.red);
+        // (the uprights, the bar and the height board are a BarStand's: they move)
     }
 
     // ---------------------------------------------------------------- shot put (east D)
@@ -174,7 +170,7 @@ export function buildInfield(scene: Scene): InfieldBuild {
         props.box(boxX + 3.6, 0.5, z, 6.02, 0.12, 6.02, C.paper);
         props.box(boxX + 0.25, 0.2, z - 2.1, 0.9, 0.4, 1.8, C.mat);
         props.box(boxX + 0.25, 0.2, z + 2.1, 0.9, 0.4, 1.8, C.mat);
-        // (the uprights, the bar and the height board are the VaultStand's: they move)
+        // (the uprights, the bar and the height board are a BarStand's: they move)
         for (const side of [-1, 1]) {
             flat.box((x0 + boxX) / 2, 0.013, z + side * 0.58, boxX - x0, 0.006, 0.05, C.paper);
             props.box(boxX + 1.1, 0.72, z + side * 2.8, 0.26, 1.35, 0.26, C.butter);

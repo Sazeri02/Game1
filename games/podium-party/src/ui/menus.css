@@ -212,6 +212,7 @@
 .field.swim { --origin: 85% 0%; }
 .field.hammer { --origin: 74% 25%; }
 .field.poleVault { --origin: 88% 8%; }
+.field.highJump { --origin: 62% 108%; }
 .field.dive { --origin: 0% 70%; }
 .field.lucky { --origin: 50% 50%; }
 .field.ceremony { --origin: 50% 20%; }

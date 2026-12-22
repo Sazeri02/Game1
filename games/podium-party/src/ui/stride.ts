@@ -1,7 +1,8 @@
-import { StrideRunner, STAND, WINDOW, type PlantGrade } from "../events/stride";
+import { STAND, WINDOW, type PlantGrade } from "../events/stride";
 import type { Channel, Seat } from "../core/input";
 import { h } from "./dom";
 import { short } from "./glyphs";
+import { t } from "../text/t";
 
 /**
  * The stride ribbon: the athlete's footfalls as a broadcast-graphics ticker. Foot strikes slide in
@@ -11,6 +12,23 @@ import { short } from "./glyphs";
 const PX_PER_SEC = 300;
 const WIDTH = 440;
 const HIT_X = 0.3;
+
+/** Whoever's feet the ticker is showing: a stride, or the high jumper's quickening run. */
+export interface Footfalls {
+    readonly streak: number;
+    readonly window: number;
+    readonly inGroove: boolean;
+    readonly balance: number;
+    readonly lean: number;
+    readonly speed: number;
+    readonly steps: number;
+    readonly cadence: number;
+    /** The last one there is, if the run has an end. */
+    readonly lastBeat?: number;
+    nextBeat(): number;
+    timeTo(beat: number): number;
+    suggested(beat: number): "left" | "right" | "action";
+}
 
 const GRADE_TEXT: Record<PlantGrade, string> = { perfect: "Perfect", good: "Good", early: "Early", late: "Late", miss: "Missed", double: "Alternate" };
 
@@ -139,7 +157,7 @@ export class StrideRibbon {
         this._tagTimer = 0.5;
     }
 
-    public update(dt: number, r: StrideRunner, kmh: string): void {
+    public update(dt: number, r: Footfalls, kmh: string): void {
         if (this._speed.textContent !== kmh) this._speed.textContent = kmh;
         const streak = r.streak >= 3 ? `×${r.streak}` : "";
         if (this._streak.textContent !== streak) this._streak.textContent = streak;
@@ -153,23 +171,24 @@ export class StrideRibbon {
             this._tagTimer -= dt;
             if (this._tagTimer <= 0) this._tag.className = "st-tag";
         }
-        const cad = r.cadence;
         const nextBeat = r.nextBeat();
         const first = Math.floor(r.steps) - 1;
         const horizon = (WIDTH * (1 - HIT_X) + 30) / PX_PER_SEC;
-        for (let b = Math.max(1, first); b <= Math.ceil(r.steps + horizon * cad) + 1; b++) {
-            const t = (b - r.steps) / cad;
-            if (t > horizon || t < -0.55) continue;
+        const last = r.lastBeat ?? Infinity;
+        for (let b = Math.max(1, first); b <= last; b++) {
+            const s = r.timeTo(b);
+            if (s > horizon) break;
+            if (s < -0.55) continue;
             let m = this._markers.get(b);
             if (!m) {
-                m = h("div", { class: "mk" }, h("span", {}));
+                m = h("div", { class: b === last ? "mk last" : "mk" }, h("span", {}));
                 this._markers.set(b, m);
                 this._track.append(m);
             }
             const res = this._results.get(b);
             if (!res) {
                 const side = r.suggested(b);
-                const key = short(side, this._ch);
+                const key = b === last ? t("Jump") : short(side as "left", this._ch);
                 if (m.dataset.side !== side) m.dataset.side = side;
                 if (m.firstChild!.textContent !== key) {
                     m.firstChild!.textContent = key;
@@ -183,11 +202,11 @@ export class StrideRibbon {
                 delete m.dataset.arrow;
                 m.firstChild!.textContent = res === "miss" || res === "double" ? "×" : "";
             }
-            m.style.transform = `translateX(calc(-50% + ${(100 * t * PX_PER_SEC) / WIDTH}cqw))`;
-            m.style.opacity = String(t < -0.3 ? Math.max(0, 1 - (-0.3 - t) / 0.25) : t > horizon - 0.2 ? Math.max(0, (horizon - t) / 0.2) : 1);
+            m.style.transform = `translateX(calc(-50% + ${(100 * s * PX_PER_SEC) / WIDTH}cqw))`;
+            m.style.opacity = String(s < -0.3 ? Math.max(0, 1 - (-0.3 - s) / 0.25) : s > horizon - 0.2 ? Math.max(0, (horizon - s) / 0.2) : 1);
         }
         for (const [b, m] of this._markers) {
-            if ((b - r.steps) / cad < -0.6) {
+            if (r.timeTo(b) < -0.6) {
                 m.remove();
                 this._markers.delete(b);
                 this._results.delete(b);

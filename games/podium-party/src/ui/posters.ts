@@ -94,6 +94,18 @@ const cuts: Record<PosterId, string> = {
         <path d="M303 14H311V230H303Z"/>
         </g>
     `,
+    highJump: `
+        <path d="M60 128H78V170H60ZM253 74H262V134H253Z"/>
+        <path fill="${cream}" d="M56 124L262 73V80L56 133Z"/><path d="M84 117L110 111V118L84 125ZM140 103L164 97V104L140 111ZM192 90L214 85V92L192 98Z"/>
+        <g transform="translate(0 -6)">
+        <path d="M165 47L138 41L117 38L109 41L101 63L91 86L99 91L117 64L122 57L142 66L163 70Z"/>
+        <path d="M168 61L140 63L121 60L113 66L112 88L108 107L117 109L127 83L128 76L150 82L171 78Z"/>
+        <g transform="translate(228 83) rotate(118) scale(-1 1)">${head(0, 0)}</g>
+        ${shirt("M154 44Q178 36 201 50L219 66L212 86L190 77Q174 70 155 77Q148 60 154 44Z", "M176 41L184 43L178 71L170 71Z")}
+        <path d="M205 55L190 37L171 24L163 28L168 35L184 46L194 64Z"/>
+        <path fill="${cream}" d="M91 83L101 90L94 104L85 104L82 98ZM108 103L118 106L114 121L104 122L101 115Z"/>
+        </g>
+    `,
     swim: `
         <path d="M70 112Q130 80 184 90Q199 94 209 109L234 110L274 102L296 108L286 113L266 111L241 128L126 149Z"/>
         <path fill="var(--vest)" d="M67 112L136 91L154 136L110 157L54 140Z"/>
@@ -181,6 +193,7 @@ const inks: Record<PosterId, [string, string, string, string, string, number]> =
     javelin: ["#129a9e", "#a0efbd", "#328979", "#195575", "#18be95", 205],
     swim:    ["#1c92d9", "#8af2ed", "#4475c9", "#214695", "#e24c51", 198],
     poleVault:["#5f8f3a", "#ffe58a", "#3f8263", "#1f5560", "#a4c93f", 118],
+    highJump:["#2f8f5f", "#ffd98a", "#2f7a5c", "#1f4f56", "#ff8f4a", 196],
     hammer:  ["#3d62c9", "#ffa8ba", "#715eb3", "#3b407f", "#629dff", 158],
     dive:    ["#d53c83", "#ffbb8b", "#cf4678", "#823a6f", "#fd5d83", 145],
     archery: ["#8147a1", "#ff9f94", "#874792", "#463879", "#ba6de0", 209],
