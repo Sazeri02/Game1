@@ -1,12 +1,28 @@
 // Steam itself, through steamworks-ffi-node (see docs/steam/steam-library.md for why that one).
 // Loaded only when a build has an app number and Valve's library beside it. Every call answers, and
 // none of them throws: a Steam that has gone away must not take a race with it.
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const SORT = { lowest: 1, highest: 2 };
 const SHOW = { number: 1, milliseconds: 3 };
 const WHICH = { top: 0, around: 1, friends: 2 };
 const KEEP_BEST = 1;
+
+/** Asked to start the game, Valve's library says "yes, just a moment" even where there is no Steam to do it. */
+function installed() {
+    if (process.platform !== "win32") return existsSync(join(homedir(), ".steam/root/steam.sh"));
+    try {
+        const said = execFileSync("reg", ["query", "HKCU\\Software\\Valve\\Steam", "/v", "SteamExe"], { windowsHide: true, timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }).toString();
+        const exe = /REG_SZ\s+(.+)/.exec(said)?.[1].trim();
+        return !!exe && existsSync(exe);
+    } catch {
+        return false;
+    }
+}
 
 export async function realSteam({ appId, sdk, log, release }) {
     const SDK = createRequire(import.meta.url)("steamworks-ffi-node");
@@ -14,7 +30,11 @@ export async function realSteam({ appId, sdk, log, release }) {
     api.setLogger?.({ debug: () => {}, info: () => {}, warn: (...m) => log(`Steam: ${m.join(" ")}`), error: (...m) => log(`Steam: ${m.join(" ")}`) });
     api.setSdkPath(sdk);
     // started from the folder instead of the library: let Steam start it, so the overlay and the cloud are there
-    if (release && api.restartAppIfNecessary(appId)) return { steam: null, restarting: true };
+    if (release && !installed()) log("Steam: not installed on this computer");
+    else if (release && api.restartAppIfNecessary(appId)) {
+        log("Steam: starting the game from the library instead");
+        return { steam: null, restarting: true };
+    }
     if (!api.init({ appId })) {
         log("Steam: not running, or this player does not own the game here; playing without it");
         return { steam: null, restarting: false };

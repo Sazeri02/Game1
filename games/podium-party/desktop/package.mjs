@@ -54,10 +54,10 @@ const native = `@koromix/koffi-${platform}-${arch}`;
 const nativeDir = await fetched(native);
 const parts = [
     [join(here, "node_modules/steamworks-ffi-node"), "steamworks-ffi-node", (f) => /^(package\.json|LICENSE)$/.test(f) || (f.startsWith("dist") && !/\.(map|d\.ts)$/.test(f))],
-    [join(here, "node_modules/koffi"), "koffi", (f) => /^(package\.json|LICENSE\.txt|index\.c?js|indirect\.c?js|src|src.koffi|src.koffi.[^/\\]+\.c?js)$/.test(f)],
+    [join(here, "node_modules/koffi"), "koffi", (f) => /^(package\.json|LICENSE\.txt|index\.c?js|indirect\.c?js|src|src.koffi|src.koffi.[^/\\]+\.c?js|src.koffi.src.static\.c?js)$/.test(f)],
     [nativeDir, native, (f) => !/^musl/.test(f) && !/\.(map|md)$/.test(f)],
 ];
-for (const [from, name, want] of parts) cpSync(from, join(stage, "node_modules", name), { recursive: true, filter: (src) => { const f = relative(from, src); return !f || statSync(src).isDirectory() ? !/^(musl|prebuilds|docs|doc|vendor|lib|scripts|src.koffi.src)/.test(f) : want(f); } });
+for (const [from, name, want] of parts) cpSync(from, join(stage, "node_modules", name), { recursive: true, filter: (src) => { const f = relative(from, src); return !f || statSync(src).isDirectory() ? !/^(musl|prebuilds|docs|doc|vendor|lib|scripts|src.koffi.src.(?!static))/.test(f) : want(f); } });
 
 /** A package from the lock file that npm would not install on this machine, checked against its hash. */
 async function fetched(name) {

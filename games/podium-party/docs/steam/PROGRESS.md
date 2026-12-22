@@ -9,7 +9,7 @@ or **needs a person**.
 - [x] **M0 Safety net.** Fixed Vite, `npm test`, `npm run check`, the probe harnesses, CI, a build switch for test hooks.
 - [x] **M1 Repair.** D1–D14 closed; saves, event errors, pause menu, forecast.
 - [x] **M2 Controller, settings and accessibility.** The whole game on a pad or a keyboard alone, buttons shown as they are printed on the pad, and the settings a Steam game is expected to have.
-- [ ] **M3 Desktop build and Steam.**
+- [x] **M3 Desktop build and Steam.** A Windows build made by one command, saves as files, thirty honours, leaderboards and rich presence through one small layer, credits and licences. The Steam half waits for a real client.
 - [ ] **M4 Performance and load.**
 - [ ] **M5 Store page kit.**
 - [ ] **M6 First ten minutes, and four players.**
@@ -76,12 +76,32 @@ Found while doing it, and fixed:
 
 ## M3: how each "done when" is known
 
-In progress.
+| Done when | How it is known |
+|---|---|
+| The packaged build starts under test, plays an event with the stand-in for Steam, saves, closes and reopens with progress intact | **ran it:** `desktopcheck`, 41 checks on the packaged Linux build, as an unprivileged user with Chromium's sandbox on |
+| The Windows build | **ran it:** made twice from the same sources with the same SHA-256. Its `.exe` starts under Wine, accepts its own seal, loads Valve's library, finds no Steam and goes on. This Wine cannot open an Electron window of any kind, so **needs a person** to see it on Windows |
+| The whole of `npm run check` still passes | **ran it** (see the last full run, below) |
+| A one-page script for a real PC | [confirm-on-your-pc.md](confirm-on-your-pc.md) |
+| About thirty achievements, a third in the first hour, no grind | **ran it:** `firsthour` counts ten in the first eleven minutes when the bot plays well two times out of three. A newcomer will be slower: **needs a person** |
+| Overlay, Deck keyboard, cloud, leaderboards, Remote Play with real Steam | **needs a person**, with the script |
+
+Found while doing it, and fixed:
+
+1. **A white window for a tenth of a second** before the first frame. Filmed at 60 frames a second, found, removed, and now checked. On Windows the cure is different (the window stays transparent until its first frame) and has not been seen working.
+2. **The package left out one file of the Steam library.** Every shipped build would have played without Steam and only the log would have said so.
+3. **With no Steam installed, the game closed without a word**: Valve's library offers to start the game through a Steam that is not there. It now looks first.
+4. **Chromium asked Google for a spelling dictionary** at every start. It is off, and the shell now has no way to the network at all.
+5. **`npm run build` left the engine's own third-party notices out.** Babylon carries TinyEXR and OpenEXR code whose licences have to travel with it; the notices are now collected from the files that ship.
 
 ## Decisions
 
 | When | Decision | Why |
 |---|---|---|
+| M3 | The Steam library is `steamworks-ffi-node` | The other has no leaderboards and has been still for two years: [steam-library.md](steam-library.md) |
+| M3 | Marks set with an assist are not sent to the leaderboards, and say so | A slower clock is there so more people can play, not so they can top a table |
+| M3 | Windows opens full screen by default; borderless is not offered as a third choice | Electron's full screen is already a borderless window |
+| M3 | Only `save-v1.json` syncs | Spare copies and screen settings belong to one computer |
+| M3 | The credits do not name a studio yet | There is no name to print. One line in `src/ui/credits.ts` |
 | M0 | Harnesses run against a built test copy, not the dev server | Faster, and it is what ships minus one switch |
 | M0 | The debug switch is a compile-time constant (`__PP_DEBUG__`) | The hooks are removed from the release, not hidden in it |
 | M1 | A broken field in a save is repaired on its own; the rest is kept | One bad number should not cost a career |
@@ -110,7 +130,9 @@ Frame rates measured by the harnesses use a software renderer and say nothing ab
 - [ ] Playtests: at least five newcomers and two groups of four before the demo, and again before release.
 - [ ] Listen on laptop speakers, desktop speakers and headphones.
 - [ ] Run the benchmark on at least three PCs and a Steam Deck. *Waits for M4.*
-- [ ] Upload builds and confirm the Steam features with the script. *Waits for M3.*
+- [ ] Upload builds and confirm the Steam features with [the one-page script](confirm-on-your-pc.md). Steps 1 to 8 need no app ID. *Ready now.*
+- [ ] Decide what name the game is published under, for the credits and the program's properties.
+- [ ] Hold real pads (Xbox, PlayStation, Switch, Deck): are the buttons right, and does the rumble feel right? *Ready now.*
 - [ ] Choose the capsule art, or hire an illustrator. *Waits for M5.*
 - [ ] Find a native speaker for each language. *Waits for M10.*
 - [ ] Post, answer players, and contact streamers. Set the price and the release date.

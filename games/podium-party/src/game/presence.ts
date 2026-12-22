@@ -11,7 +11,7 @@ export function present(game: Game, id?: EventId, field: Competitor[] = []): voi
     const service = platform.services;
     if (!service) return;
     if (!id) return service.presence("#Menus");
-    const event = `#Event_${id}`;
+    const event = id;
     const ch = game.championship;
     const rival = field.find((c) => c.tourOpponent);
     const humans = field.filter((c) => c.isPlayer).length;

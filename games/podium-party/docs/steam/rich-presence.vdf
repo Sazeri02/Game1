@@ -1,0 +1,24 @@
+"lang"
+{
+	"english"
+	{
+		"tokens"
+		{
+			"#Menus"	"Choosing an event"
+			"#Quick"	"{#Event_%event%}"
+			"#Party"	"{#Event_%event%}, %players% on the sofa"
+			"#Games"	"Summer Games, event %n% of %of%: {#Event_%event%}"
+			"#Tour"	"Rival Tour, against %rival%: {#Event_%event%}"
+			"#Circuit"	"Sunset Circuit: {#Event_%event%}"
+			"#Event_sprint"	"100m Dash"
+			"#Event_longJump"	"Long Jump"
+			"#Event_hurdles"	"110m Hurdles"
+			"#Event_javelin"	"Javelin Throw"
+			"#Event_swim"	"50m Freestyle"
+			"#Event_hammer"	"Hammer Throw"
+			"#Event_poleVault"	"Pole Vault"
+			"#Event_dive"	"10m Platform"
+			"#Event_archery"	"Archery"
+		}
+	}
+}

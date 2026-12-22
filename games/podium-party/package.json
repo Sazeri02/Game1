@@ -1,7 +1,7 @@
 {
     "name": "podium-party",
     "private": true,
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Podium Party - a multi-event summer sports game styled as a 1970s broadcast, built on Babylon.js engine sources with procedurally sculpted athletes.",
     "type": "module",
     "scripts": {
@@ -10,6 +10,7 @@
         "build": "npm run prepare-engine && vite build",
         "build:test": "npm run prepare-engine && vite build --mode test",
         "preview": "node tools/serve.mjs dist",
+        "steam:files": "node tools/steamfiles.mjs",
         "desktop": "node desktop/package.mjs",
         "desktop:check": "npm run build && npm run build:test && node tools/desktopcheck.mjs --no-build",
         "playtest": "npm run build:test && node tools/serve.mjs dist-test --lan --path \"/?playtest=1\"",

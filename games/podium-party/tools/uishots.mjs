@@ -84,7 +84,7 @@ if (process.argv[1]?.endsWith("uishots.mjs")) {
     for (const [width, height] of sizes) {
         for (const [name, run] of Object.entries(SCENES)) {
             if (only && !only.includes(name)) continue;
-            const g = await open({ browser, viewport: { width, height }, query: "manual=1&steam=mock", init: fakePads });
+            const g = await open({ browser, viewport: { width, height }, query: `manual=1&steam=${process.env.STEAM ?? "mock"}`, init: fakePads });
             g.pad = padDriver(g);
             await run(g);
             // the wipe runs on the wall clock

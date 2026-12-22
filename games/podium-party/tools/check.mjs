@@ -39,6 +39,7 @@ const STEPS = [
     { name: "release-scan", what: "no test hooks in the release bundle", run: [node, "tools/release-scan.mjs"] },
     { name: "audit", what: "no critical or high advisories", run: ["npm", "audit", "--audit-level=high"] },
     { name: "audit:desktop", what: "the same for the desktop shell", run: ["npm", "audit", "--audit-level=high", "--prefix", "desktop"] },
+    { name: "steamfiles", what: "Steam is told what the game does", run: [node, "tools/steamfiles.mjs", "--check"] },
     { name: "simulate", what: "stride balance", run: [node, ...TSX, "tools/simulate-stride.ts"] },
     { name: "damagecheck", what: "damaged saves", needs: "built", run: [node, "tools/damagecheck.mjs"] },
     { name: "errorcheck", what: "errors inside events", needs: "built", run: [node, "tools/errorcheck.mjs"] },

@@ -1,5 +1,6 @@
 import { PLAYERS, type Device, type Seat } from "../core/input";
 import type { Game } from "../game/game";
+import { platform } from "../platform";
 import { flagDataUrl, shortName } from "../game/nations";
 import { ICONS, icon } from "./icons";
 import { holding, padGlyph, familyOf, phrase, repaint } from "./glyphs";
@@ -88,6 +89,14 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
         sit(d);
         return true;
     };
+    // somebody on another sofa: Steam sends them the picture and brings back their buttons, as one more pad here
+    const services = platform.services;
+    const far = h("p", { class: "hint far", role: "status" }, "A friend at home can play too: Steam shows them your screen, and their pad turns up here.");
+    const invite = services
+        ? bar("Invite from Steam", () => void services.invite().then((ok) => {
+              far.textContent = ok ? "Asked. When they are in, have them press a button." : "Steam would not open the invitation here. Right-click a friend in Steam and choose Remote Play Together.";
+          }), { slim: true })
+        : null;
     const el = h(
         "div",
         { class: "veil join" },
@@ -98,7 +107,8 @@ export function joinScreen(game: Game, opts: { done: () => void; cancel: () => v
             h("p", {}, "Pick up a pad, or share the keyboard. The first to press a button is player 1."),
             cards,
             h("p", { class: "hint" }, phrase("Changed your mind? {back} gets you up again.")),
-            h("div", { class: "dialog-foot" }, back, go)
+            services ? far : null,
+            h("div", { class: "dialog-foot" }, back, invite, go)
         )
     );
     game.ui.overlay(el, { onBack: () => (seats.length ? rise(seats.length - 1) : leave(false)), focus: back });

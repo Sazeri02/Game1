@@ -164,6 +164,17 @@ export const PICTOGRAMS: Record<EventId, string> = {
 
 /** Interface icons, same construction rule. */
 export const ICONS = {
+    // ---- the honours board
+    spoon: svg(`<ellipse cx="35" cy="31" rx="17" ry="22" transform="rotate(-38 35 31)" fill="currentColor" stroke="none"/><path d="M47 47L83 87" stroke-width="10"/>`),
+    paper: svg(`<path d="M16 18H84V82H16Z" stroke-width="8"/><path d="M29 36H71" stroke-width="13"/><path d="M29 54H46M29 67H46M57 54H71M57 67H71" stroke-width="6"/>`),
+    grid: svg([20, 50, 80].flatMap((x) => [20, 50, 80].map((y) => `<rect x="${x - 11}" y="${y - 11}" width="22" height="22" rx="5" fill="currentColor" stroke="none"/>`)).join("")),
+    stars: svg([[50, 29, 1], [24, 69, 0.86], [76, 69, 0.86]].map(([x, y, k]) => `<path transform="translate(${x} ${y}) scale(${k})" d="M0-24L6.6-8.2L23.8-7L10.7 4.2L14.8 20.9L0 12L-14.8 20.9L-10.7 4.2L-23.8-7L-6.6-8.2Z" fill="currentColor" stroke="none"/>`).join("")),
+    cheer: svg(head(50, 22) + line([[50, 40], [50, 62]]) + line([[50, 41], [27, 30], [18, 9]]) + line([[50, 41], [73, 30], [82, 9]]) + line([[50, 62], [36, 74], [33, 92]]) + line([[50, 62], [64, 74], [67, 92]])),
+    firework: svg(`<path d="M50 38V10M50 62V90M38 50H10M62 50H90M41.5 41.5L22 22M58.5 41.5L78 22M41.5 58.5L22 78M58.5 58.5L78 78" stroke-width="8"/><circle cx="50" cy="50" r="6" fill="currentColor" stroke="none"/>`),
+    cup: svg(`<path d="M29 14H71V38A21 21 0 0 1 29 38Z" fill="currentColor" stroke-width="6"/><path d="M29 21H13V29A17 17 0 0 0 31 45M71 21H87V29A17 17 0 0 1 69 45" stroke-width="7"/><path d="M50 58V76M31 84H69" stroke-width="11"/>`),
+    crown: svg(`<path d="M15 72L11 27L33 47L50 18L67 47L89 27L85 72Z" fill="currentColor" stroke-width="6"/><path d="M17 86H83" stroke-width="9"/>`),
+    hat: svg(`<path d="M31 20H69L66 66H34Z" fill="currentColor" stroke-width="6"/><path d="M12 74H88" stroke-width="12"/>`),
+    crossed: svg(`<path d="M20 90L74 20M80 90L26 20" stroke-width="7"/><path d="M74 14L94 34L76 48L57 32ZM26 14L6 34L24 48L43 32Z" fill="currentColor" stroke-width="4"/>`),
     day: svg('<circle cx="50" cy="50" r="22" fill="currentColor" stroke="none"/><path d="M50 6V15M50 85V94M6 50H15M85 50H94M19 19L25 25M75 75L81 81M19 81L25 75M75 25L81 19" stroke-width="8"/>'),
     dusk: svg('<path fill="currentColor" stroke="none" d="M21 57A29 29 0 0 1 79 57Z"/><path d="M50 7V15M17 20L23 26M83 20L77 26M11 68H89M21 81H79M34 94H66" stroke-width="7"/>'),
     night: svg('<path fill="currentColor" stroke="none" d="M55 6A44 44 0 1 0 94 62A38 38 0 0 1 55 6M78 6Q80 23 95 24Q80 25 78 42Q76 25 61 24Q76 23 78 6"/>'),

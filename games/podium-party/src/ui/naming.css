@@ -45,3 +45,7 @@
     .typewriter, .typewriter .keys { gap: 5px; }
     .naming .field, .typewriter { margin-bottom: 8px; }
 }
+/* Steam's own keyboard is up: the printed one steps aside */
+.by-steam .typewriter { display: none; }
+.by-steam { justify-content: start; }
+.by-steam .naming { margin-top: 7vh; }

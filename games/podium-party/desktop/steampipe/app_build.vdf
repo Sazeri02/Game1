@@ -1,0 +1,21 @@
+"AppBuild"
+{
+	// Put your own numbers in place of APP_ID and DEPOT_ID here and in depot_windows.vdf's name for it.
+	"AppID" "APP_ID"
+	"Desc" "Podium Party VERSION"
+
+	// "1" builds and checks everything without uploading. Set it to "0" when you mean it.
+	"Preview" "1"
+
+	// Leave empty: choose which build is live on the Steamworks website, by hand. A branch name here
+	// (never "default") sets that branch live by itself.
+	"SetLive" ""
+
+	"ContentRoot" "../out/win32-x64"
+	"BuildOutput" "../out/steampipe"
+
+	"Depots"
+	{
+		"DEPOT_ID" "depot_windows.vdf"
+	}
+}

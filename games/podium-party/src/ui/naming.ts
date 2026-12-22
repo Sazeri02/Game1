@@ -1,4 +1,5 @@
 import type { Game } from "../game/game";
+import { platform } from "../platform";
 import { ICONS } from "./icons";
 import { bar } from "./parts";
 import { h } from "./ui";
@@ -70,10 +71,20 @@ export function nameEntry(game: Game, opts: { title: string; value: string; max:
         e.preventDefault();
         e.stopPropagation();
     });
+    const done = bar("That’s the one", keep, { icon: ICONS.check, primary: true, slim: true });
+    /** On a Steam Deck people know Steam's own keyboard: it types into the field, and ours steps aside. */
+    const steamKeys = async () => {
+        const up = await platform.services?.keyboard(field.getBoundingClientRect());
+        if (!field.isConnected) return;
+        el.classList.toggle("by-steam", !!up);
+        if (up) game.ui.setFocus(done, false);
+        field.focus({ preventScroll: true });
+    };
+    const again = platform.services?.deck ? bar("Keyboard", () => void steamKeys(), { slim: true }) : null;
     const el = h(
         "div",
         { class: "veil" },
-        h("div", { class: "panel dialog naming" }, h("h2", {}, opts.title), h("div", { class: "field" }, field, left), keys, h("div", { class: "dialog-foot" }, bar("Cancel", close, { slim: true }), bar("That’s the one", keep, { icon: ICONS.check, primary: true, slim: true })))
+        h("div", { class: "panel dialog naming" }, h("h2", {}, opts.title), h("div", { class: "field" }, field, left), keys, h("div", { class: "dialog-foot" }, bar("Cancel", close, { slim: true }), again, done))
     );
     game.ui.overlay(el, { onBack: close, focus: keys.querySelector<HTMLElement>("[data-letter=Q]") });
     sync();
@@ -83,4 +94,5 @@ export function nameEntry(game: Game, opts: { title: string; value: string; max:
     el.addEventListener("focusin", (e) => {
         if ((e.target as HTMLElement).classList.contains("key")) field.focus({ preventScroll: true });
     });
+    if (again) void steamKeys();
 }

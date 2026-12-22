@@ -77,6 +77,9 @@ async function prepare() {
     // a laptop with two graphics chips should use the one that is there for games
     app.commandLine.appendSwitch("force_high_performance_gpu");
     app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
+    // Chromium has errands of its own (dictionaries, clocks, lists). The game has none, so there is no way out at all
+    app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
+    app.commandLine.appendSwitch("no-proxy-server");
     return { steam, config };
 }
 
@@ -136,6 +139,8 @@ async function run({ steam, config }) {
 
     // ---- nothing on the page needs the network, a camera, a microphone or your whereabouts
     const ses = session.defaultSession;
+    ses.setSpellCheckerEnabled(false);
+    if (process.platform !== "darwin") ses.setSpellCheckerLanguages([]);
     ses.setPermissionRequestHandler((_wc, permission, done) => done(permission === "fullscreen" || permission === "clipboard-sanitized-write"));
     ses.setPermissionCheckHandler((_wc, permission) => permission === "fullscreen" || permission === "clipboard-sanitized-write");
     ses.webRequest.onBeforeRequest((details, done) => done({ cancel: !/^(podium|data|blob|devtools):/.test(details.url) }));

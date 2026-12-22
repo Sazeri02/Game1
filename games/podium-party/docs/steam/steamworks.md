@@ -1,0 +1,106 @@
+# What to type into Steamworks
+
+Written by `tools/steamfiles.mjs` from the game's own data. Do not edit it here: change the game and
+run `npm run steam:files`.
+
+## Achievements (30)
+
+*Steamworks Settings → Stats & Achievements → Achievements.* Set by: client. None is hidden. The two
+pictures for each are in `docs/steam/achievements/`: `ID.png` and `ID-locked.png`. The names and
+descriptions can also be uploaded in one go from `achievements.vdf` once the ids exist.
+
+| API name | Name | Description | First hour |
+|---|---|---|---|
+| `FIRST_EVENT` | On Your Marks | Finish an event | yes |
+| `FIRST_MEDAL` | Room on the Mantelpiece | Win a medal of any colour | yes |
+| `FIRST_GOLD` | The Top Step | Win a gold medal | yes |
+| `SHOWTIME` | It’s Showtime | Light all five bands and call SHOWTIME | yes |
+| `PERSONAL_BEST` | Better Than Yesterday | Beat your own best | yes |
+| `COACH_STAR` | Teacher’s Pet | Earn a star from the coach | yes |
+| `WARM_UP` | Properly Warm | Get through a warm-up without a wobble | yes |
+| `PARTY` | Sofa So Good | Finish an event with a second player | yes |
+| `NO_MARK` | Well, You Were There | Finish an event with nothing to show for it | yes |
+| `LAST` | Somebody Has To | Come last | yes |
+| `KIT` | Kitted Out | Dress your athlete the way you like | yes |
+| `RECORD` | Stop the Presses | Break a game record |  |
+| `ALL_EVENTS` | The Whole Programme | Set a mark in every event |  |
+| `THREE_STARS` | Star Pupil | Earn all three of the coach’s stars in one event |  |
+| `RAIN_GOLD` | Bring a Coat | Win gold in the rain |  |
+| `CLOSE` | By a Vest | Win a race by three hundredths or less |  |
+| `SHOWBOAT` | Unnecessary But Lovely | Play to the crowd in the 100m and win it anyway |  |
+| `REACTION` | Quick Off the Mark | Leave the blocks within 0.140 s of the gun |  |
+| `CLEAN_HURDLES` | Not a Rattle | Win the hurdles without touching one |  |
+| `RIP` | Barely a Ripple | Enter the water without a splash |  |
+| `SIX_METRES` | Six Metres of Nothing | Clear 6.00 m in the pole vault |  |
+| `INNER_TENS` | Ten, Ten, Ten | Shoot three inner 10s in one final |  |
+| `EXTRA_TURN` | One More for Luck | Risk an extra turn in the hammer and still set a mark |  |
+| `GAMES_DONE` | Closing Ceremony | See a Summer Games through to the end |  |
+| `GAMES_WON` | Champion of the Games | Finish top of the medal table |  |
+| `GAMES_WON_HARD` | Against the Good Ones | Finish top of the medal table on Hard or Legend |  |
+| `HAT_TRICK` | Hat-trick | Win three golds in one Summer Games |  |
+| `TOUR_WIN` | Grudge Settled | Win a Rival Tour |  |
+| `CIRCUIT_DONE` | Golden Hour | Finish a Sunset Circuit |  |
+| `CIRCUIT_GOLD` | Red Sky at Night | Take the gold award in a Sunset Circuit |  |
+
+## Stats (6)
+
+*Stats & Achievements → Stats.* All of type INT, set by client, increment only, default 0.
+
+| API name | Display name |
+|---|---|
+| `events_finished` | Events finished |
+| `golds` | Gold medals |
+| `stars` | Coach’s stars |
+| `games_won` | Summer Games won |
+| `rivals_stamped` | Rivals beaten on tour |
+| `circuit_best` | Best Sunset Circuit |
+
+## Leaderboards (9)
+
+*Stats & Achievements → Leaderboards.* The game makes any that are missing the first time somebody
+finishes that event, so nothing has to be typed. To make them by hand, use exactly these. Writes:
+client. Reads: everybody. Only marks set without an assist are sent.
+
+| Name | Community name | Sort | Display |
+|---|---|---|---|
+| `best_sprint` | 100m Dash | Ascending | Milliseconds |
+| `best_longJump` | Long Jump | Descending | Numeric (thousandths) |
+| `best_hurdles` | 110m Hurdles | Ascending | Milliseconds |
+| `best_javelin` | Javelin Throw | Descending | Numeric (thousandths) |
+| `best_swim` | 50m Freestyle | Ascending | Milliseconds |
+| `best_hammer` | Hammer Throw | Descending | Numeric (thousandths) |
+| `best_poleVault` | Pole Vault | Descending | Numeric (thousandths) |
+| `best_dive` | 10m Platform | Descending | Numeric (thousandths) |
+| `best_archery` | Archery | Descending | Numeric (thousandths) |
+
+## Rich presence
+
+*Community → Rich Presence Localization.* Upload `rich-presence.vdf`.
+
+## Steam Cloud
+
+*Application → Steam Cloud.* Auto-Cloud, so there is no code to it.
+
+| Setting | Value |
+|---|---|
+| Byte quota per user | 20 MB |
+| Files per user | 10 |
+| Root | `WinAppDataRoaming` |
+| Subdirectory | `Podium Party/saves` |
+| Pattern | `save-v1.json` |
+| Operating systems | Windows |
+| Recursive | no |
+
+The Steam Deck runs the Windows build through Proton, which keeps the same folder, so this covers it.
+`Podium Party/machine` (window, resolution, graphics) is left out on purpose: it belongs to one screen.
+So are the spare copies in `saves`, which are there to rescue that computer's own file.
+
+## Launch options
+
+*Installation → General.* One, Windows, 64-bit: executable `Podium Party.exe`, no arguments.
+
+## Controller
+
+*Application → Steam Input.* Template: Gamepad. The game reads pads itself and shows the right buttons
+for Xbox, PlayStation, Switch and Deck. In the store questionnaire: full controller support, no
+launcher, text entry by controller, no text under 12 px at 1280 × 800.

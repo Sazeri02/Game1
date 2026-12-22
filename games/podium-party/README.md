@@ -1,4 +1,4 @@
-# Podium Party — Summer Games (beta 0.5)
+# Podium Party — Summer Games (beta 0.6)
 
 ![Off the blocks in the rain](../../docs/screenshots/cover.jpg)
 
@@ -55,6 +55,12 @@ npm run check -- --only savecheck,partycheck
 `npm run check` starts and stops its own servers, prints one table and exits non-zero if anything
 failed; each step's output is kept in `tools/out/check/`. The development server listens on this
 computer only. Use `npm run playtest` to put the game in front of other people.
+
+```bash
+npm ci --prefix desktop      # once: Electron and the Steam library
+npm run desktop              # the Windows build, in desktop/out/win32-x64/
+npm run desktop:check        # package it for this computer, play it, close it, open it again (Linux)
+```
 
 `npm run dev`/`build` first run `scripts/prepare-engine.mjs`, which uses the repository's own
 `packages/dev/buildTools` to generate Babylon's shader modules (`.fx` → `.ts`, git-ignored).
@@ -453,6 +459,32 @@ src/
                 posters.ts, portrait.ts, icons.ts (pictograms + icons), tone.ts (semantic feedback colours)
 ```
 
+### The desktop build
+
+`desktop/` wraps the same web build in Electron. The page keeps its sandbox: it has no Node, is served
+over the game's own `podium://` scheme under a content security policy, and cannot open a window, leave
+for another site or reach the network. What it may ask for (write a save, change the window, talk to
+Steam) goes through one small bridge that checks every question.
+
+```
+desktop/  main.mjs (the shell)   bridge.cjs (what the page may ask)   page.mjs (the scheme and policy)
+          files.mjs (saves on disk, whole or not at all)   window.mjs   log.mjs
+          steam/   index.mjs (Steam, a stand-in, or nothing)   real.mjs   mock.mjs
+          package.mjs (the build)   steampipe/ (uploading it)   art/ (the icon, from tools/icon.mjs)
+src/platform/   index.ts (web or desktop)   services.ts (what a game service can do)   mock.ts   desktop.ts
+```
+
+A player's files are in `%APPDATA%\Podium Party`: `saves/` (which Steam Cloud keeps), `machine/` (this
+screen's own window and graphics settings, which it does not) and `logs/`. A save exported from the
+browser version can be imported in *Settings → Game*.
+
+The game never talks to Steam directly and plays the same without it. See
+[why this Steam library](docs/steam/steam-library.md), [what to type into Steamworks](docs/steam/steamworks.md),
+[how to upload](desktop/steampipe/README.md) and [the one-page script for a real PC](docs/steam/confirm-on-your-pc.md).
+
+Every build writes `THIRD_PARTY_NOTICES.txt` from what is actually in it; the same list is under
+*Settings → Game → Credits*.
+
 ### Babylon.js from source
 
 `vite.config.ts` aliases `core/*`, `materials/*`, `loaders/*` to this repo's `packages/dev/*/src`.
@@ -516,6 +548,7 @@ ponytails swing on springs; landings squash & stretch.
   the player and the input used last. It is kept in `localStorage["pp-playtest"]` and echoed to the
   console. The main menu gains *Save playtest log*, which downloads it as JSON (phones too) and offers
   to clear it for the next player; `node tools/playtest-report.mjs <files>` summarises the files
+* `?steam=mock` or `?steam=deck` — a stand-in for Steam: honours, leaderboards and the Deck's keyboard
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
 
@@ -547,6 +580,9 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/textcheck.mjs` | No text under 12 px at 1280×800 and nothing printed over anything at five window sizes, through every menu and event |
 | `node tools/flashcheck.mjs` | Flashes per second in the brightest moments, counted as WCAG 2.3.1 counts them |
 | `node tools/accessshots.mjs`, `node tools/eyeshots.mjs` | Pictures: each accessibility option before and after; each gauge through colour-blind eyes |
+| `node tools/desktopcheck.mjs` | The packaged game: starts sandboxed, plays an event with a stand-in for Steam, saves, closes and reopens with everything there; refuses scripts, sites, files and the network; recovers a save torn in half |
+| `node tools/steamfiles.mjs --check` | What Steam is told is what the game does |
+| `node tools/firsthour.mjs` | Which honours turn up in a first hour of play |
 | `node tools/partycheck.mjs` | Both players finish all nine events |
 | `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
 | `node tools/gamescheck.mjs` | Two-player Summer Games through the highlight reel, lighting cuts and final standings |

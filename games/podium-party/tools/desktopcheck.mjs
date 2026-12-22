@@ -3,7 +3,7 @@
 // again with everything still there. Then it is asked for things it should refuse.
 //   node tools/desktopcheck.mjs [--no-build] [--shots dir]
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,7 +147,7 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     await app.page.waitForFunction(() => !!window.__game._event, null, { timeout: 90000 });
     await app.step(2);
     const mid = saved("mock-steam.json").presence;
-    check(mid?.status === "#Quick" && mid.tokens.event === "#Event_sprint", `friends can see what they are playing (${JSON.stringify(mid)})`);
+    check(mid?.status === "#Quick" && mid.tokens.event === "sprint", `friends can see what they are playing (${JSON.stringify(mid)})`);
     await app.page.evaluate(() => window.podiumDesktop.steam("pretend", true));
     await sleep(300);
     check(await app.page.evaluate(() => window.__game._paused), "Steam’s overlay pauses the event");
@@ -188,8 +188,9 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     check(saved("saves/save-v1.json").personalBests.sprint === mark, "the time is in saves/save-v1.json");
     check(statSync(join(home, "machine/display-v1.json")).size > 0 && !readFileSync(join(home, "saves/save-v1.json"), "utf8").includes('"resolution"'), "this screen’s own settings are in a file of their own");
 
-    // ---- and again
-    const again = await start();
+    // ---- and again, this time with everything Chromium asks the network for written down
+    const net = join(home, "net.json");
+    const again = await start({ more: [`--log-net-log=${net}`] });
     const seen = await again.page.evaluate(() => ({ pb: window.__game.save.pbs(1).sprint, honours: Object.keys(window.__game.save.data.honours).length, window: window.podiumDesktop.boot.window, preset: window.__game.machine.data.preset, notice: window.__game.save.notice }));
     check(seen.pb === mark && seen.honours > 0 && !seen.notice, `opened again, the time is still ${seen.pb?.toFixed(2)} and ${seen.honours} honours are on the board`);
     check(seen.window === "window" && seen.preset === "medium", "and it is still a window, on medium");
@@ -208,11 +209,17 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     check(/From The Web/.test(web) && saved("saves/save-v1.json").medals.gold === 12, "a save exported from the browser version is taken in");
     check(existsSync(join(home, "saves/save-before-import.json")), "and what it replaced is kept");
 
+    // a week away from the wire: closed properly, so the whole list is there to read
+    check((await quit(again, () => again.page.evaluate(() => window.podiumDesktop.quit()).catch(() => {}))) === 0, "it closes when the page asks");
+    const asked = [...new Set([...readFileSync(net, "utf8").matchAll(/https?:\/\/[^"\s\\]+/g)].map((m) => m[0]))];
+    check(existsSync(net) && asked.length === 0, `nothing in the engine asks the network for anything${asked.length ? `: ${asked.slice(0, 3).join(" ")}` : ""}`);
+    const rough = await start();
+
     // ---- the page falls over: the program says so, and has written it down
     const logged = () => readFileSync(join(home, "logs/desktop.log"), "utf8");
-    const cdp = await again.browser.newBrowserCDPSession();
+    const cdp = await rough.browser.newBrowserCDPSession();
     void cdp.send("Browser.crash").catch(() => {});
-    const died = await Promise.race([again.ended, sleep(4000).then(() => null)]);
+    const died = await Promise.race([rough.ended, sleep(4000).then(() => null)]);
     check(died !== null, "(the program is brought down as roughly as can be)");
     writeFileSync(join(home, "saves/save-v1.json"), readFileSync(join(home, "saves/save-v1.json"), "utf8").slice(0, 900));
     const third = await start();
@@ -241,6 +248,19 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     check(!/stand-in/.test(text), "and cannot be told to use the stand-in");
     app.child.kill("SIGTERM");
     await Promise.race([app.ended, sleep(4000)]);
+    // the Steam library itself is Valve's, and there is no Steam here: but everything up to it has to be in the box
+    const lib = join(dirname(program.release), "resources/steamworks/redistributable_bin/linux64");
+    if (!existsSync(lib)) {
+        mkdirSync(lib, { recursive: true });
+        copyFileSync(join(dirname(program.release), "libffmpeg.so"), join(lib, "libsteam_api.so"));
+        const steam = await start({ channel: "release", attach: false, env: { PODIUM_APP_ID: "480", XDG_CONFIG_HOME: join(home, "steamless") } });
+        await sleep(6000);
+        const said = readFileSync(join(home, "steamless", "Podium Party", "logs/desktop.log"), "utf8");
+        check(steam.exit === null && /SteamAPI/.test(said) && !/Cannot find module/.test(said) && /playing without it/.test(said), "the Steam library loads, finds no Steam, and the game goes on");
+        steam.child.kill("SIGTERM");
+        await Promise.race([steam.ended, sleep(4000)]);
+        rmSync(join(dirname(program.release), "resources/steamworks"), { recursive: true });
+    }
     const node = await new Promise((r) => {
         const p = spawn(program.release, ["-e", "console.log('I am Node')"], { env: { ELECTRON_RUN_AS_NODE: "1", PATH: process.env.PATH }, stdio: ["ignore", "pipe", "ignore"] });
         let out = "";
