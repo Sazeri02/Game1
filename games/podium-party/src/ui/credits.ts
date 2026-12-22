@@ -39,7 +39,8 @@ export function credits(game: Game, back: () => void): void {
                     thanks(t("On the day"), t("The whole field"), t("Every athlete is made up. If you think you know one of them, they would like to hear from you.")),
                     thanks(t("Pictures and sound"), t("Drawn, built and played by the game itself"), t("No scans, no samples, no stock crowd. Even the band is arithmetic.")),
                     thanks(t("The engine"), "Babylon.js", t("And everybody who has worked on it.")),
-                    thanks(t("The lettering"), t("Barlow, by Jeremy Tribby, and Doto, by Óliver Lalan"), t("Used under the SIL Open Font License."))
+                    // (their names: not to be translated)
+                    thanks(t("The lettering"), t("Barlow, by Jeremy Tribby, and Doto, by Óliver Lalan"), t("In other alphabets: {fonts}. All of them under the SIL Open Font License.", { fonts: "Fira Sans, Dela Gothic One, Black Han Sans, Noto Sans" }))
                 ),
                 h("h2", {}, t("In this copy of the game")),
                 list

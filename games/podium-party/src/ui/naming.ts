@@ -4,9 +4,10 @@ import { ICONS } from "./icons";
 import { bar } from "./parts";
 import { h } from "./ui";
 import "./naming.css";
-import { t, tr } from "../text/t";
+import { t } from "../text/t";
 
-const ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", tr("ZXCVBNM-'.")];
+// (letters on keys: not to be translated)
+const ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM-'."];
 
 /**
  * Typing a name with whatever is to hand. A keyboard types straight into the field (Enter keeps it,

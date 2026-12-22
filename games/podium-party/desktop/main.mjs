@@ -136,6 +136,7 @@ async function run({ steam, config }) {
             slots: { ...demoSave(), ...files.all() },
             window: win?.isFullScreen() ? "fullscreen" : "window",
             home,
+            languages: app.getPreferredSystemLanguages(),
             steam: steam && { name: steam.name, player: steam.player, language: steam.language, deck: steam.deck },
             shell: { Electron: process.versions.electron, Chromium: process.versions.chrome, System: `${process.platform} ${osRelease()}`, Steam: steam ? `${steam.name}, app ${config.appId}` : "not connected" },
         };

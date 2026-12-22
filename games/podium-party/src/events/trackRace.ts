@@ -610,7 +610,7 @@ export class TrackRace extends SportEvent {
         await g.replay.play({
             focus: mine.a,
             reel: { event: this.info.id, score: 1 + (oops ? 2.6 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
-            title: `${this.info.name} · ${g.party ? `P${w} ` : ""}${mine.finished && !mine.dq ? mine.time.toFixed(2) : "no time"}`,
+            title: `${say(this.info.name)} · ${g.party ? `P${w} ` : ""}${mine.finished && !mine.dq ? mine.time.toFixed(2) : say("no time")}`,
             sub: cm.pick(lines),
             dist: 9,
             // the cameras stay on the inside of the officials' tents and the photo-finish tower
@@ -887,7 +887,7 @@ export class TrackRace extends SportEvent {
         this.mishap(id, r.c, shot);
         if (!r.c.isPlayer || this.practicing) return;
         this._oops = { at: g.replay.time, r, id };
-        g.hud.popup(`${this._tag(r)}${BLOOPERS[id].name}!`, g.shoutX(r.c), 55, TONE.bad);
+        g.hud.popup(`${this._tag(r)}${say(BLOOPERS[id].name)}!`, g.shoutX(r.c), 55, TONE.bad);
         g.hype.add(-0.5, r.c);
     }
 

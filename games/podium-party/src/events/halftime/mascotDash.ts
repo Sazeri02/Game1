@@ -11,7 +11,7 @@ import type { Mesh } from "../../engine/babylon";
 import type { Tagged } from "../stage";
 import { Round } from "./round";
 import { LEAN, Wobble, raceLines } from "./rules";
-import { t } from "../../text/t";
+import { ordinal, t } from "../../text/t";
 
 const L = EVENTS_LAYOUT.halfTime.dash;
 /** On the back like a beetle for this long, and running for the wrong end for this long (s). */
@@ -311,7 +311,7 @@ export class MascotDash extends Round {
         if (!r.seat) return;
         const place = this._home.length;
         g.audio.perfect();
-        g.hud.popup(["", "1st!", "2nd", "3rd", "4th"][place], g.shoutX(r.c), 56, place === 1 ? TONE.great : TONE.good);
+        g.hud.popup(place === 1 ? `${ordinal(1)}!` : ordinal(place), g.shoutX(r.c), 56, place === 1 ? TONE.great : TONE.good);
         g.hud.custom(`dial${r.seat}`, null);
     }
 

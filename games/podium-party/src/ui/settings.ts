@@ -12,14 +12,16 @@ import { rebinding } from "./rebind";
 import { copyLog } from "./trouble";
 import { h } from "./ui";
 import "./settings.css";
-import { t, tn, tr } from "../text/t";
+import { LANGUAGES } from "../text/languages";
+import { locale, t, tn, tr } from "../text/t";
 
 type Page = "display" | "audio" | "controls" | "access" | "game";
 const PAGES: [Page, string][] = [["display", tr("Display")], ["audio", tr("Audio")], ["controls", tr("Controls")], ["access", tr("Accessibility")], ["game", tr("Game")]];
 let page: Page = "display";
 
 const WINDOWS: Record<WindowMode, string> = { window: tr("Window"), fullscreen: tr("Full screen") };
-const PADS: Record<PadFamily | "auto", string> = { auto: tr("Automatic"), xbox: tr("Xbox"), playstation: tr("PlayStation"), switch: tr("Switch"), deck: tr("Steam Deck") };
+// (the names of other people's machines: not to be translated)
+const PADS: Record<PadFamily, string> = { xbox: "Xbox", playstation: "PlayStation", switch: "Switch", deck: "Steam Deck" };
 
 /**
  * Settings, as a screen from the main menu or as an overlay on the pause menu. `back` says where
@@ -64,12 +66,12 @@ export function settings(game: Game, back: () => void, over = false): void {
                 again();
             }, m.picked === m.preset ? t("Picked for this computer the first time you played here.") : ""),
             slider(t("Resolution"), () => m.resolution, fitted((v) => (m.resolution = v)), { show: (v) => `${Math.round(v * 100)}%`, range: [0.5, 2, 0.05] }),
-            toggle("Shadows", () => m.shadows, picture((v) => (m.shadows = v))),
-            toggle("Ink outlines", () => m.post, picture((v) => ((m.post = v), (m.lens &&= v)))),
-            toggle("Lens", () => m.lens, picture((v) => ((m.lens = v), (m.post ||= v))), "Focus, glow, and reflections on wet ground."),
+            toggle(t("Shadows"), () => m.shadows, picture((v) => (m.shadows = v))),
+            toggle(t("Ink outlines"), () => m.post, picture((v) => ((m.post = v), (m.lens &&= v)))),
+            toggle(t("Lens"), () => m.lens, picture((v) => ((m.lens = v), (m.post ||= v))), t("Focus, glow, and reflections on wet ground.")),
             choice(t("Crowd"), [["simple", t("Simple")], ["full", t("Full")]] as const, () => m.crowd, picture((v) => (m.crowd = v)), t("How many of them get a face when the camera comes close.")),
             choice(t("Smooth edges"), [[1, t("Off")], [2, "2×"], [4, "4×"]] as const, () => m.edges, picture((v) => (m.edges = v))),
-            platform.setSync ? toggle("VSync", () => m.vsync, fitted((v) => (platform.setSync!((m.vsync = v)))), "Takes effect the next time you start the game.") : null,
+            platform.setSync ? toggle(t("VSync"), () => m.vsync, fitted((v) => (platform.setSync!((m.vsync = v)))), t("Takes effect the next time you start the game.")) : null,
             choice(t("Frame cap"), FRAME_CAPS.map((f) => [f, f ? String(f) : t("None")] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
             over || __PP_DEMO__ ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, t("How does it run here?")), bar(t("Benchmark"), () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, t("Two minutes of the heaviest moments, and one file with the numbers."))),
         ],
@@ -82,7 +84,7 @@ export function settings(game: Game, back: () => void, over = false): void {
         ],
         controls: () => [
             rebinding(game),
-            choice(t("Print pad buttons as"), (["auto", ...PAD_FAMILIES] as const).map((f) => [f, PADS[f]] as const), () => m.pad, (v) => {
+            choice(t("Print pad buttons as"), (["auto", ...PAD_FAMILIES] as const).map((f) => [f, f === "auto" ? t("Automatic") : PADS[f]] as const), () => m.pad, (v) => {
                 m.pad = v;
                 game.applyMachine();
                 again();
@@ -95,16 +97,17 @@ export function settings(game: Game, back: () => void, over = false): void {
             choice(t("Speed, playing alone"), SPEEDS.map((v) => [v, v === 1 ? t("Full") : `${Math.round(v * 100)}%`] as const), () => s.speed as (typeof SPEEDS)[number], applied((v) => (s.speed = v)), t("Slows the whole event down. Clocks and marks count the same.")),
             choice(t("Flashing lights"), [[true, t("Full")], [false, t("Reduced")]] as const, () => s.flashes, applied((v) => (s.flashes = v))),
             choice(t("Movement"), [[true, t("Full")], [false, t("Reduced")]] as const, () => s.motion, applied((v) => (s.motion = v)), t("Reduced stops the shaking, the speed lines and the sweeping changes of screen.")),
-            toggle("Camera shake", () => s.cameraShake, applied((v) => (s.cameraShake = v))),
+            toggle(t("Camera shake"), () => s.cameraShake, applied((v) => (s.cameraShake = v))),
             choice(t("Text"), TEXT_SIZES.map((v, i) => [v, [t("As printed"), t("Large"), t("Largest")][i]] as const), () => s.textSize as (typeof TEXT_SIZES)[number], applied((v) => (s.textSize = v))),
-            toggle("High contrast", () => s.contrast, applied((v) => (s.contrast = v))),
-            toggle("Sounds in words", () => s.soundCues, applied((v) => (s.soundCues = v)), "The gun, the whistle and the crowd, written on screen as they happen."),
-            toggle("Mono sound", () => s.mono, applied((v) => (s.mono = v))),
+            toggle(t("High contrast"), () => s.contrast, applied((v) => (s.contrast = v))),
+            toggle(t("Sounds in words"), () => s.soundCues, applied((v) => (s.soundCues = v)), t("The gun, the whistle and the crowd, written on screen as they happen.")),
+            toggle(t("Mono sound"), () => s.mono, applied((v) => (s.mono = v))),
             h("div", { class: "option-row" }, h("span", { class: "label" }, t("Late picture or sound?")), bar(t("Check the timing"), () => open(import("./calibrate"), (p) => p.calibrate(game, () => settings(game, back, over), over)), { slim: true }), h("span", { class: "hint" }, m.displayLag || m.audioLag ? t("Allowing for {n} ms of picture and {audioLag} ms of sound.", { n: m.displayLag, audioLag: m.audioLag }) : t("For televisions and wireless headphones. It takes half a minute."))),
         ],
         game: () => [
-            toggle("Instant replays", () => s.replays, applied((v) => (s.replays = v))),
-            toggle("Pause when the window loses focus", () => s.pauseOnBlur, applied((v) => (s.pauseOnBlur = v))),
+            over ? null : languages(game),
+            toggle(t("Instant replays"), () => s.replays, applied((v) => (s.replays = v))),
+            toggle(t("Pause when the window loses focus"), () => s.pauseOnBlur, applied((v) => (s.pauseOnBlur = v))),
             over ? null : saveTools(game),
             h("div", { class: "option-row" }, h("span", { class: "label" }, t("Something wrong?")), bar(t("Copy details"), () => void copyLog(game), { slim: true }), platform.openLogs ? bar(t("Show the files"), platform.openLogs, { slim: true }) : null, h("span", { class: "hint" }, t("Nothing is sent anywhere. Paste it into a message to us."))),
             over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, t("Who made this?")), bar(t("Credits"), () => open(import("./credits"), (p) => p.credits(game, () => settings(game, back))), { slim: true })),
@@ -133,6 +136,37 @@ export function settings(game: Game, back: () => void, over = false): void {
     const focus = tabs.querySelector<HTMLElement>(".selected");
     if (over) game.ui.overlay(el, { onBack: leave, focus });
     else game.ui.show(el, { onBack: leave, focus });
+}
+
+/** Every language under its own name, with a globe for whoever cannot read the one it is in. */
+function languages(game: Game): HTMLElement {
+    const row = choice(t("Language"), LANGUAGES.map((l) => [l.code, l.name] as const), () => locale, (code) => {
+        if (code === locale) return;
+        game.save.data.settings.language = code;
+        game.save.write();
+        // the boards round the stadium are printed as it is built, so it is built again
+        try {
+            sessionStorage.setItem(BACK_TO_SETTINGS, "1");
+        } catch {
+            // (a page that may keep nothing starts from the front)
+        }
+        location.reload();
+    }, "", ICONS.language);
+    row.classList.add("languages");
+    return row;
+}
+const BACK_TO_SETTINGS = "pp-language";
+
+/** After a change of language: the page it was changed on, to look at it. */
+export function backFromLanguage(game: Game): void {
+    try {
+        if (!sessionStorage.getItem(BACK_TO_SETTINGS)) return;
+        sessionStorage.removeItem(BACK_TO_SETTINGS);
+    } catch {
+        return;
+    }
+    page = "game";
+    settings(game, () => game.home());
 }
 
 /** Taking a career to another computer, or keeping a spare. */

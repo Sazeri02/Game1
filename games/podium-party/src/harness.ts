@@ -9,6 +9,7 @@ import { EVENT_ORDER } from "./game/types";
 import type { Game } from "./game/game";
 import { rivalById, rivalCompetitor } from "./game/rivals";
 import { platform } from "./platform";
+import { inUse } from "./text/t";
 import { EVENTS_LAYOUT } from "./world/layout";
 import * as Screens from "./ui/screens";
 import { feedback } from "./ui/feedback";
@@ -47,6 +48,24 @@ export function installHarness(game: Game): void {
     // (and its engine, so that a picture of week five does not need four weeks of running)
     w.__seasonal = Season;
     w.__daily = Circuit;
+    // what a button says, in English: the harnesses press "Start event" whatever is printed on it
+    const patterns: [RegExp, string][] = [];
+    w.__english = (said: string): string => {
+        const words = inUse();
+        if (!patterns.length)
+            for (const [key, all] of Object.entries(words))
+                for (const text of all.split("¦")) patterns.push([new RegExp(`^${text.split(/\{\w+\}/).map((s) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("(.*)")}$`, "i"), key]);
+        // (what is printed in bits, "Player 2’s pad" beside "Ready", is looked up whole first and in bits after)
+        const one = (s: string): string => {
+            const plain = patterns.filter(([re]) => re.test(s)).sort((a, b) => b[1].replace(/\{\w+\}/g, "").length - a[1].replace(/\{\w+\}/g, "").length)[0];
+            if (!plain) return s;
+            const got = plain[0].exec(s)!.slice(1);
+            let i = 0;
+            const order = (words[plain[1]].split("¦")[0].match(/\{\w+\}/g) ?? []) as string[];
+            return plain[1].replace(/\{\w+\}/g, (blank) => got[order.indexOf(blank)] ?? got[i++] ?? "");
+        };
+        return one(said.trim());
+    };
     game.eventIds = () => EVENT_ORDER.slice();
 
     // a macrotask without a timer's 4 ms floor, for harnesses that play for hours

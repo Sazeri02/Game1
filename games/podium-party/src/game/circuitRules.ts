@@ -226,7 +226,7 @@ export function circuitPoints(day: number, leg: number, { tier, boost, mark }: C
     const value = Number(mark.toFixed(2));
     if (LOW(id) ? value > target : value < target) return 0;
     const rule = ruleOf(day);
-    const easy = targetMark(day, leg, t("Bronze"));
+    const easy = targetMark(day, leg, tr("Bronze"));
     const polish = Math.round(POLISH * Math.min(1, Math.max(0, (value - easy) / (bestMark(day, leg) - easy))));
     return AWARDS[tier] * (rule.worth?.[leg] ?? 1) * (boost ? 2 : 1) + polish;
 }

@@ -4,6 +4,7 @@ import type { TransformNode, Vector3 } from "../engine/babylon";
 import type { Game } from "../game/game";
 import { flagDataUrl, lastName, shortName } from "../game/nations";
 import type { Competitor, EventId } from "../game/types";
+import { shown } from "../text/t";
 
 /** Someone to point out: a seat (0: you, playing alone) and where the top of their head is. */
 export interface Tagged {
@@ -94,7 +95,7 @@ export abstract class Stage<Outcome> {
     /** What the caption of a replay calls them. */
     protected captionName(c: Competitor): string {
         const last = lastName(c.name);
-        return this.game.party && c.isPlayer && !last.startsWith("Player ") ? `P${c.playerIndex} ${last}` : last;
+        return this.game.party && c.isPlayer && !last.startsWith("Player ") ? `P${c.playerIndex} ${last}` : shown(last);
     }
 
     /** Is this competitor player 1 (whose stats and notes count)? */

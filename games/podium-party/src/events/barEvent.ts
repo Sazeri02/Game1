@@ -189,7 +189,7 @@ export abstract class BarEvent extends FieldEvent {
         g.hud.custom("bar", card.el);
         this.naming = true;
         g.hud.hidePrompt();
-        g.hud.touch(["l", "r", "a"], say("SET"));
+        g.hud.touch(["l", "r", "a"], say("DONE"));
         g.commentary.say(g.commentary.pick(lines), 2, 2.4, "babs");
         const since = this.time;
         let held = 0;

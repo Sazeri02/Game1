@@ -11,14 +11,14 @@ import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type EventId, type EventInfo } from "../game/types";
 import { platform } from "../platform";
 import { eventBoard, toMark, type Placing } from "../platform/services";
-import { locale, quiet, shown, t, tr } from "../text/t";
+import { quiet, region, shown, t, tr } from "../text/t";
 import { ICONS, icon, pictogram } from "./icons";
 import { backBar, bar, choice, pageTitle, tabbed } from "./parts";
 import { ghostOf, raceable } from "./ghosts";
 import { medalDots, playQuick } from "./screens";
 import { seatMark } from "./seat";
 import { h } from "./ui";
-import { rich } from "./dom";
+import { asIs, rich } from "./dom";
 import "./settings.css";
 import "./records.css";
 
@@ -125,7 +125,7 @@ function nextTick(game: Game): string {
 
 function honours(game: Game): HTMLElement {
     const board = game.save.data.honours;
-    const date = (at: number) => new Date(at).toLocaleDateString(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "short", year: "numeric" });
+    const date = (at: number) => new Date(at).toLocaleDateString(region(), { day: "numeric", month: "short", year: "numeric" });
     return h(
         "div",
         { class: "honours" },
@@ -209,5 +209,5 @@ function place(game: Game, r: Placing, info: EventInfo): HTMLElement {
         game.players = 1;
         void playQuick(game, info.id, undefined, undefined, g);
     } }, h("span", {}, t("Race")));
-    return h("tr", { class: r.me ? "player" : "" }, h("td", { class: "rk num" }, String(r.rank)), h("td", { class: "who" }, r.name), h("td", { class: "num" }, formatValue(info, toMark(r.score))), g ? h("td", { class: "go" }, race) : null);
+    return h("tr", { class: r.me ? "player" : "" }, h("td", { class: "rk num" }, String(r.rank)), h("td", { class: "who" }, asIs(r.name)), h("td", { class: "num" }, formatValue(info, toMark(r.score))), g ? h("td", { class: "go" }, race) : null);
 }

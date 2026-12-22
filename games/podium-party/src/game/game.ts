@@ -17,7 +17,7 @@ import { EventAborted, type Stage } from "../events/stage";
 import { Hud, UI } from "../ui/ui";
 import { ShowtimePrimer } from "../ui/primer";
 import { learnKeys, setPadFamily, useGlyphs } from "../ui/glyphs";
-import { setTapping, shown, t, tr } from "../text/t";
+import { keepNames, setTapping, shown, t, tr } from "../text/t";
 import { setTextSize } from "../ui/scale";
 import { seatColumn, shoutColumn } from "../ui/tone";
 import { platform } from "../platform";
@@ -39,7 +39,7 @@ import { Film } from "./film";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
 import type { PartyNight } from "./partyNight";
-import { NATIONS, nationByCode, randomName, type Nation } from "./nations";
+import { NATIONS, nationByCode, randomName, UNNAMED, type Nation } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save, type Settings } from "./save";
 import { Machine, type MachineData } from "./machine";
@@ -96,9 +96,8 @@ export class Game {
     public readonly input = new Input();
     public readonly rumble = new Rumble(this.input);
     public readonly audio = new AudioSystem();
-    public readonly save = new Save(platform.store);
     /** This computer's own settings: the window, the picture, how late it all arrives. */
-    public readonly machine = new Machine(platform.store, this.save.display);
+    public readonly machine: Machine;
     /** What has gone wrong on this machine. It stays here until the player copies it out. */
     public readonly log = new ErrorLog(platform.store);
     public readonly honours: Honours;
@@ -220,8 +219,11 @@ export class Game {
     /** The longest step one displayed frame may take (test builds can raise it: ?maxdt=0.25). */
     private readonly _maxDt = __PP_DEBUG__ ? parseFloat(query("maxdt") ?? "0.1") : 0.1;
 
-    constructor(canvas: HTMLCanvasElement) {
+    constructor(canvas: HTMLCanvasElement, public readonly save: Save) {
+        this.machine = new Machine(platform.store, save.display);
         const s = this.machine.data;
+        // (what people have called themselves stays as they wrote it)
+        keepNames(() => [save.data.profile, save.data.profile2, save.data.profile3, save.data.profile4].map((p) => p.name).filter((n) => !UNNAMED.includes(n)));
         if (__PP_DEBUG__ && query("quality") === "low") {
             Object.assign(s, { preset: "custom", post: false, lens: false, shadows: false, crowd: "simple", edges: 4, resolution: 0.5 } satisfies Partial<MachineData>);
         }

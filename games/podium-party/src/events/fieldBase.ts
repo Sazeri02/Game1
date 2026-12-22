@@ -79,7 +79,7 @@ export abstract class FieldEvent extends SportEvent {
     /** Broadcast target lines over the landing area (set by each event). */
     protected lines: FieldLines | null = null;
     /** A mark with its unit, for captions. */
-    protected unit = tr("{n} m");
+    protected unit: string = tr("{n} m");
     protected withUnit(v: number): string {
         return t(this.unit, { n: this.formatMark(v) });
     }
@@ -631,7 +631,7 @@ export abstract class FieldEvent extends SportEvent {
         }
         const lesson = first ? t("That one can go in the bin. Two bands of crowd buy another go, once per event. Keep them instead and they still count towards SHOWTIME.") : undefined;
         const limit = first ? 30 : RETAKE_TIME;
-        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), { player: party, lesson });
+        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${t(this.info.name)} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), { player: party, lesson });
         g.hud.custom("retake", card.el);
         g.hud.touch(["a"], t("RETAKE"));
         const t0 = this.time;

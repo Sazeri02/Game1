@@ -54,9 +54,9 @@ export function slider(label: string, get: () => number, set: (v: number) => voi
 }
 
 /** On / Off, or any short list: the chosen one is filled in. */
-export function choice<T>(label: string, options: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void, hint = ""): HTMLElement {
+export function choice<T>(label: string, options: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void, hint = "", icon = ""): HTMLElement {
     const row = h("div", { class: "option-row", role: "group", "aria-label": label });
-    const render = () => row.replaceChildren(h("span", { class: "label" }, label), ...options.map(([v, text]) => chip(text, get() === v, () => (set(v), render()))), hint ? h("span", { class: "hint" }, hint) : "");
+    const render = () => row.replaceChildren(h("span", { class: "label" }, icon ? h("i", { class: "ico", html: icon }) : null, label), ...options.map(([v, text]) => chip(text, get() === v, () => (set(v), render()))), hint ? h("span", { class: "hint" }, hint) : "");
     render();
     return row;
 }

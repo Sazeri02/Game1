@@ -39,6 +39,8 @@ export interface Platform {
     openStore(): Promise<void>;
     /** Sends what the player wrote on the demo's form to the address in the build. Says whether it arrived. */
     sendFeedback(text: string): Promise<boolean>;
+    /** What the player reads, best first, as a browser spells it. */
+    readonly languages: readonly string[];
     /** Steam, or the stand-in, or nothing. */
     readonly services: Services | null;
     /** The service has opened something over the game, or closed it. */
@@ -57,6 +59,7 @@ export class WebPlatform implements Platform {
     public readonly showFilm = null;
     public readonly services: Services | null = __PP_DEBUG__ && query("steam") ? new MockServices(query("steam") === "deck") : null;
     public readonly about = { Browser: navigator.userAgent };
+    public readonly languages = navigator.languages;
     public onWindow: ((mode: WindowMode) => void) | null = null;
     public onOverlay: ((open: boolean) => void) | null = null;
 

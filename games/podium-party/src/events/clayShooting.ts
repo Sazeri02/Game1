@@ -866,7 +866,7 @@ export class ClayShooting extends SportEvent {
         await g.replay.play({
             focus: r.a,
             reel: { event: this.info.id, score: 1 + (m.fall ? 2.6 : m.worth * 0.22) },
-            title: `${this.info.name} · ${this.captionName(r.c)}${m.fall ? "" : `, ${t(m.title)}`}`,
+            title: `${t(this.info.name)} · ${this.captionName(r.c)}${m.fall ? "" : `, ${t(m.title)}`}`,
             sub: g.commentary.pick(lines),
             air: true,
             from: Math.max(0, m.from),

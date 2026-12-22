@@ -340,7 +340,7 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
         else mainMenu(game);
     };
     const tabs = h("div", { class: "tabs" }, ...SEATS.map((n) => {
-        const tab = chip(n === 1 ? t("You") : `${seatTag(n)} ${shortName(save.profile(n).name)}`, n === which, () => n !== which && athleteEditor(game, onDone, n));
+        const tab = chip(n === 1 ? t("You") : `${seatTag(n)} ${shown(shortName(save.profile(n).name))}`, n === which, () => n !== which && athleteEditor(game, onDone, n));
         tab.setAttribute("aria-label", n === 1 ? t("Your athlete") : t("Player {n}’s athlete", { n }));
         return tab;
     }));
@@ -596,7 +596,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
             h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? (game.party ? seatMark(r.competitor.playerIndex!) : h("span", { class: "stamp you" }, t("You"))) : null),
-            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: t("This was on when the mark was set") }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? t("Record") : "PB"))),
+            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: t("This was on when the mark was set") }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? t("Record") : t("PB")))),
             h("td", { class: "mk" }, lampDigits(r.display))
         );
     });
@@ -703,7 +703,7 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
         "div",
         { class: "res-quote" },
         h("div", { class: "speaker" }, portrait(speaker.competitor.appearance), h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: speaker.competitor.nation.name })),
-        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, tourScore ?? t("You {mine}, {rival} {theirs} head to head", { mine: rec.w, rival: shortName(rv.name), theirs: rec.l })))
+        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${t(rv.nickname)}`), h("div", { class: "h2h" }, tourScore ?? t("You {mine}, {rival} {theirs} head to head", { mine: rec.w, rival: shortName(rv.name), theirs: rec.l })))
     );
 }
 

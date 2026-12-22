@@ -7,7 +7,7 @@ import "./vault.css";
 
 /** What the card says, for a bar that goes up. An event that asks for something else brings its own words. */
 export const HEIGHT_WORDS = { ask: tr("Name your height"), less: tr("Lower"), more: tr("Raise"), set: tr("Set the bar"), fails: tr("Knocks it"), does: tr("Clears it"), done: tr("Cleared"), miss: tr("Missed"), unit: "m", digits: 2, tick: 0.1 };
-export type BarWords = typeof HEIGHT_WORDS;
+export type BarWords = { [K in keyof typeof HEIGHT_WORDS]: (typeof HEIGHT_WORDS)[K] extends string ? string : number };
 
 export interface HeightFlag {
     label: string;

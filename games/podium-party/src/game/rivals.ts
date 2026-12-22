@@ -33,7 +33,7 @@ export interface Rival {
 export const RIVALS: Rival[] = [
     {
         id: "vance",
-        name: tr("Dario Vance"),
+        name: "Dario Vance",
         nation: "USA",
         nickname: tr("The Comet"),
         persona: tr("Quickest out of the blocks on the circuit. Fades if you hang on."),
@@ -45,7 +45,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "okafor",
-        name: tr("Adaeze Okafor"),
+        name: "Adaeze Okafor",
         nation: "NGR",
         nickname: tr("The Diesel"),
         persona: tr("Slow to get going, impossible to stop over the last thirty metres."),
@@ -57,7 +57,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "lund",
-        name: tr("Henrik Lund"),
+        name: "Henrik Lund",
         nation: "SWE",
         nickname: tr("The Professor"),
         persona: tr("Measures everything twice. Has never been seen rattled."),
@@ -69,7 +69,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "wrona",
-        name: tr("Tomasz Wrona"),
+        name: "Tomasz Wrona",
         nation: "POL",
         nickname: tr("The Mountain"),
         persona: tr("Throws like a crane. Runs like one too."),
@@ -81,7 +81,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "ferran",
-        name: tr("Lola Ferrán"),
+        name: "Lola Ferrán",
         nation: "ESP",
         nickname: tr("The Showboat"),
         persona: tr("Brilliant on her day. Celebrates before the line on most of the others."),
@@ -94,7 +94,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "arata",
-        name: tr("Kenji Arata"),
+        name: "Kenji Arata",
         nation: "JPN",
         nickname: tr("The Prodigy"),
         persona: tr("Seventeen, fearless, and better at the end of a Games than the start."),
@@ -106,7 +106,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "duval",
-        name: tr("Marguerite Duval"),
+        name: "Marguerite Duval",
         nation: "FRA",
         nickname: tr("The Veteran"),
         persona: tr("Fourth Games. Knows every trick and most of the officials."),
@@ -118,7 +118,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "whitlock",
-        name: tr("Tane Whitlock"),
+        name: "Tane Whitlock",
         nation: "AUS",
         nickname: tr("The Fish"),
         persona: tr("Grew up in a rock pool. On dry land, a fish out of water."),
@@ -130,7 +130,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "desta",
-        name: tr("Amara Desta"),
+        name: "Amara Desta",
         nation: "ETH",
         nickname: tr("The Metronome"),
         persona: tr("Same rhythm every stride, every stroke, every turn."),
@@ -142,7 +142,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "quintero",
-        name: tr("Rafael Quintero"),
+        name: "Rafael Quintero",
         nation: "COL",
         nickname: tr("The Flyer"),
         persona: tr("Spends more time in the air than on the ground."),
@@ -154,7 +154,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "halvorsen",
-        name: tr("Ingrid Halvorsen"),
+        name: "Ingrid Halvorsen",
         nation: "NOR",
         nickname: tr("The Iceberg"),
         persona: tr("No smile, no nerves, no wasted throws."),
@@ -166,7 +166,7 @@ export const RIVALS: Rival[] = [
     },
     {
         id: "clarke",
-        name: tr("Desmond Clarke"),
+        name: "Desmond Clarke",
         nation: "JAM",
         nickname: tr("The Smile"),
         persona: tr("Loves the crowd, and the crowd loves him right back."),

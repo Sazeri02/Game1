@@ -9,7 +9,7 @@ import { EVENTS_LAYOUT } from "../../world/layout";
 import type { Tagged } from "../stage";
 import { Round } from "./round";
 import { HOP, Hopper, raceLines, type HopCall } from "./rules";
-import { t } from "../../text/t";
+import { ordinal, t } from "../../text/t";
 
 const L = EVENTS_LAYOUT.halfTime.sack;
 const FLOORED = 1.5;
@@ -275,7 +275,7 @@ export class SackRace extends Round {
         const place = this._home.length;
         g.hud.hideRing(String(r.seat));
         g.audio.perfect();
-        g.hud.popup(["", "1st!", "2nd", "3rd", "4th"][place], g.shoutX(r.c), 56, place === 1 ? TONE.great : TONE.good);
+        g.hud.popup(place === 1 ? `${ordinal(1)}!` : ordinal(place), g.shoutX(r.c), 56, place === 1 ? TONE.great : TONE.good);
     }
 
     /** The sack goes from the feet to the waist, wherever those have got to. */

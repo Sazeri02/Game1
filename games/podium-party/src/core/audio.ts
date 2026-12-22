@@ -17,6 +17,19 @@ const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 /** See `comic`. */
 export type ComicNoise = "slideDown" | "slideUp" | "boing" | "splat" | "bonk" | "wobble" | "birds" | "clatter";
 
+/** Writing with a syllable to a letter, and no gaps between the words. */
+const EAST = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const CYRILLIC = "аяэеёиыоую";
+/** A sentence as the booth mumbles it: words with their vowels in plain letters, in whatever language it is printed. */
+export function spoken(text: string): string[] {
+    const low = text.toLowerCase();
+    const words = EAST.test(low) && !/[\uac00-\ud7af]/.test(low)
+        // (three at a time, or up to the next stop)
+        ? (low.match(/[^\s、。，！？…「」『』“”：；]{1,3}[、。，！？…：；]*/gu) ?? []).map((w) => w.replace(/[、，]$/, ",").replace(/。$/, ".").replace(/！$/, "!").replace(/？$/, "?"))
+        : low.split(/\s+/).filter(Boolean).map((w) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[а-яё]/g, (c) => { const at = CYRILLIC.indexOf(c); return at < 0 ? c : "aaeeeiiouu"[at]; }));
+    return words.slice(0, 14);
+}
+
 /** Sounds that tell a player something. Each has a line on screen for whoever cannot hear it. */
 export type SoundCue = "gun" | "horn" | "whistle" | "marker" | "hush" | "drums" | "cheer" | "applause" | "groan" | "chant" | "rattle";
 
@@ -786,7 +799,7 @@ export class AudioSystem {
      */
     public mumble(voice: "ray" | "babs", text: string): void {
         if (!this.ok || this.volumes.booth <= 0) return;
-        const words = text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 14);
+        const words = spoken(text);
         if (!words.length) return;
         const ctx = this._ctx!;
         const start = this.t + 0.014;
@@ -820,9 +833,9 @@ export class AudioSystem {
         const formants = ray
             ? [[680, 1240], [470, 1690], [300, 2010], [460, 960], [327, 793]]
             : [[810, 1440], [580, 1930], [330, 2340], [539, 1170], [370, 970]];
-        const question = /\?$/.test(text);
-        const call = /!$/.test(text);
-        const counts = words.map((word) => Math.min(4, Math.max(1, Math.round(word.length / 3.4))));
+        const question = /[?？]$/.test(text);
+        const call = /[!！]$/.test(text);
+        const counts = words.map((word) => (EAST.test(word) ? Math.min(4, word.replace(/[^\p{L}\d]/gu, "").length || 1) : Math.min(4, Math.max(1, Math.round(word.length / 3.4)))));
         const total = counts.reduce((a, b) => a + b);
         let t = start;
         let n = 0;

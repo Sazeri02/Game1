@@ -10,7 +10,7 @@ import "./rebind.css";
 import { t, tr } from "../text/t";
 
 const JOBS: Record<Button, string> = { left: tr("Run, left foot"), right: tr("Run, right foot"), action: tr("Action"), up: tr("Aim up"), down: tr("Aim down"), showtime: tr("Call SHOWTIME") };
-const SETS: [SetId, string][] = [["solo", tr("Keyboard, alone")], ["left", tr("Shared: left half")], ["right", tr("Shared: right half")], ...PLAYERS.map((p): [SetId, string] => [`pad${p}`, t("Player {n}’s pad", { n: p })])];
+const SETS = (): [SetId, string][] => [["solo", t("Keyboard, alone")], ["left", t("Shared: left half")], ["right", t("Shared: right half")], ...PLAYERS.map((p): [SetId, string] => [`pad${p}`, t("Player {n}’s pad", { n: p })])];
 let shown: SetId | null = null;
 
 /** Changing what the keys and pad buttons do: one row to a job, one box to a button. */
@@ -117,7 +117,7 @@ export function rebinding(game: Game): HTMLElement {
         const set = shown!;
         sets.replaceChildren(
             h("span", { class: "label" }, t("Buttons for")),
-            ...SETS.map(([id, label]) => chip(label, id === set, () => {
+            ...SETS().map(([id, label]) => chip(label, id === set, () => {
                 stop();
                 shown = id;
                 render();

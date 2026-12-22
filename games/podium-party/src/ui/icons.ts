@@ -250,6 +250,7 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
 
 /** Interface icons, same construction rule. */
 export const ICONS = {
+    language: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9.4"/><path d="M2.6 12H21.4M4.4 6.8H19.6M4.4 17.2H19.6M12 2.6C6.8 8 6.8 16 12 21.4M12 2.6C17.2 8 17.2 16 12 21.4"/></svg>`,
     lock: `<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M7.5 11V8a4.5 4.5 0 0 1 9 0v3"/><path fill="currentColor" d="M5 10.5h14V21H5z"/></svg>`,
     /** The bloopers: upside down, up to the shoulders in sand. */
     blooper: svg(line([[8, 86], [92, 86]], 9) + line([[50, 84], [50, 50]], 13) + line([[50, 50], [31, 34], [36, 11]], 11) + line([[50, 50], [70, 38], [80, 14]], 11)),

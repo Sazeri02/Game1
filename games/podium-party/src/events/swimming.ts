@@ -1002,7 +1002,7 @@ export class Swimming extends SportEvent {
         this.mishap(id, s.c, shot);
         if (!s.c.isPlayer || this.practicing) return;
         this._oops = { at: this.game.replay.time, s, id };
-        this.game.hud.popup(`${this._tag(s)}${BLOOPERS[id].name}!`, this._slot(s).x, 52, TONE.bad);
+        this.game.hud.popup(`${this._tag(s)}${t(BLOOPERS[id].name)}!`, this._slot(s).x, 52, TONE.bad);
         this.game.hype.add(-0.4, s.c);
     }
 

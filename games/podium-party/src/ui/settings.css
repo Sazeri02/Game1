@@ -82,3 +82,6 @@
 /* a sheet the pad can read down */
 [data-scroll] { outline: none; }
 [data-scroll].focus { box-shadow: inset 6px 0 0 var(--vermilion); }
+.settings .languages { row-gap: 8px; }
+.settings .languages .label .ico { display: inline-block; width: 1.3em; height: 1.3em; margin: 0 .45em 0 0; vertical-align: -.28em; }
+.settings .languages .chip { margin: 0; padding-block: 6px; }

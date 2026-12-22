@@ -16,7 +16,7 @@ import { GHOSTLY, packGhost, unpackGhost, type Ghost } from "./ghosts";
 import { LIST, NOTES, type Note } from "./notes";
 import { readSeason, type SeasonSave } from "./season/season";
 import { UNLOCKS, got, unlockById, type Unlock } from "./unlocks";
-import { t } from "../text/t";
+import { tr } from "../text/t";
 
 export interface RecordEntry {
     value: number;
@@ -60,6 +60,8 @@ export type Tally = Record<string, { w: number; l: number }>;
 
 /** The player's own choices. What belongs to the machine instead (resolution, lag) is in machine.ts. */
 export interface Settings {
+    /** what the game is printed in, as src/text/languages.ts spells it; empty is whatever Steam or the computer says */
+    language: string;
     time: MoodName;
     /** Quick Play in the rain */
     rain: boolean;
@@ -208,7 +210,7 @@ function defaults(): SaveData {
         profile4: { name: "Player Four", nation: nation4.code, appearance: app4 },
         // to here
         settings: {
-            time: "day", rain: false, difficulty: "normal", replays: true, pauseOnBlur: true,
+            language: "", time: "day", rain: false, difficulty: "normal", replays: true, pauseOnBlur: true,
             master: 1, music: 0.55, sfx: 0.9, crowd: 0.9, booth: 0.9, mono: false,
             rumble: 0.7, bindings: defaultBindings(),
             timing: 0, taps: false, speed: 1, flashes: true, motion: !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches), cameraShake: true, textSize: 1, contrast: false, soundCues: false,
@@ -324,6 +326,7 @@ const SOUND = shape<SaveData>({
     profile3: PROFILE,
     profile4: PROFILE,
     settings: shape<Settings>({
+        language: text(12),
         time: oneOf("day", "dusk", "night"),
         rain: flag,
         difficulty: oneOf(...DIFFICULTIES),
@@ -421,36 +424,36 @@ export function readSave(raw: string): Read {
 /** Friendly names for what was repaired. */
 function describe(bad: string[]): string[] {
     const NAMES: Record<string, string> = {
-        profile: t("an athlete"),
-        profile2: t("an athlete"),
-        profile3: t("an athlete"),
-        profile4: t("an athlete"),
-        settings: t("a setting"),
-        records: t("a record"),
-        personalBests: t("a personal best"),
-        personalBests2: t("a personal best"),
-        personalBests3: t("a personal best"),
-        personalBests4: t("a personal best"),
-        medals: t("the medal count"),
-        championships: t("the Games count"),
-        notes: t("the coach's notes"),
-        ticks: t("Babs’s list"),
-        ghosts: t("a ghost"),
-        rivalry: t("a head to head"),
-        rivalry2: t("a head to head"),
-        rivalry3: t("a head to head"),
-        rivalry4: t("a head to head"),
-        tour: t("a tour stamp"),
-        duel: t("the party duel"),
-        games: t("the Summer Games in progress"),
-        hints: t("the hints"),
-        bloopers: t("the bloopers"),
-        season: t("the Season in progress"),
-        seasons: t("the Season’s record"),
-        have: t("the unlocks"),
-        studio: t("the studio"),
+        profile: tr("an athlete"),
+        profile2: tr("an athlete"),
+        profile3: tr("an athlete"),
+        profile4: tr("an athlete"),
+        settings: tr("a setting"),
+        records: tr("a record"),
+        personalBests: tr("a personal best"),
+        personalBests2: tr("a personal best"),
+        personalBests3: tr("a personal best"),
+        personalBests4: tr("a personal best"),
+        medals: tr("the medal count"),
+        championships: tr("the Games count"),
+        notes: tr("the coach's notes"),
+        ticks: tr("Babs’s list"),
+        ghosts: tr("a ghost"),
+        rivalry: tr("a head to head"),
+        rivalry2: tr("a head to head"),
+        rivalry3: tr("a head to head"),
+        rivalry4: tr("a head to head"),
+        tour: tr("a tour stamp"),
+        duel: tr("the party duel"),
+        games: tr("the Summer Games in progress"),
+        hints: tr("the hints"),
+        bloopers: tr("the bloopers"),
+        season: tr("the Season in progress"),
+        seasons: tr("the Season’s record"),
+        have: tr("the unlocks"),
+        studio: tr("the studio"),
     };
-    return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? t("a detail"))));
+    return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? tr("a detail"))));
 }
 
 export class Save {

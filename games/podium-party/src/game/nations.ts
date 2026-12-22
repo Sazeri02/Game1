@@ -379,7 +379,7 @@ export function shortName(full: string): string {
 }
 
 /** What people are called until they have said (src/game/save.ts), in any language. */
-export const UNNAMED = [tr("Player One"), tr("Player Two"), tr("Player Three"), tr("Player Four")];
+export const UNNAMED: readonly string[] = [tr("Player One"), tr("Player Two"), tr("Player Three"), tr("Player Four")];
 const unnamed = (full: string): boolean => /^Player \w+$/.test(full) || UNNAMED.some((n) => t(n) === full);
 
 /** The surname, for a caption. Somebody who has not given a name is "Player One", not "One". */

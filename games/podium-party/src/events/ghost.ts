@@ -36,7 +36,7 @@ export class GhostFigure {
 
     constructor(private readonly _game: Game, public readonly ghost: Ghost, private readonly _length: number, private readonly _course: Course, kit: "track" | "aquatic") {
         this.name = ghost.name ? shortName(ghost.name) : t("your best");
-        const nation = nationByCode(t("GBR"));
+        const nation = nationByCode("GBR");
         const body = { ...randomAppearance(() => 0.99, nation.kit), hairStyle: ghost.shape.hair, height: ghost.shape.height, build: ghost.shape.build, accessory: "none" as const };
         const a = (this._a = _game.athleteFor({ id: ID, name: this.name, nation, appearance: body, skill: 0, isPlayer: false }));
         a.setKit(kit, { cap: true });

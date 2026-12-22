@@ -36,8 +36,9 @@ export function driver(page) {
         for (let i = 0; i < tries; i++) {
             const hit = await page.evaluate(([src, flags]) => {
                 const re = new RegExp(src, flags);
+                const says = window.__english && document.documentElement.dataset.language !== "en" ? (b) => [...b.childNodes].map((n) => window.__english(n.textContent)).join(" ").replace(/\s+/g, " ").trim() : () => "";
                 const b = [...document.querySelectorAll("#ui > .screen:not(.leaving) button, #ui > .screen:not(.leaving) [data-nav], .intro-card button")]
-                    .filter((b) => re.test((b.getAttribute("aria-label") ?? b.textContent).trim()) || re.test(b.textContent.trim())).pop();
+                    .filter((b) => re.test((b.getAttribute("aria-label") ?? b.textContent).trim()) || re.test(b.textContent.trim()) || re.test(says(b)) || (window.__english && re.test(window.__english((b.getAttribute("aria-label") ?? b.textContent).trim())))).pop();
                 b?.click();
                 return !!b;
             }, [re.source, re.flags]);

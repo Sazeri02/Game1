@@ -2,6 +2,7 @@ import type { Game } from "./game";
 import { platform } from "../platform";
 import type { Board, Placing } from "../platform/services";
 import { t } from "../text/t";
+import { asIs } from "../ui/dom";
 import { h } from "../ui/dom";
 import { ICONS, icon, pictogram } from "../ui/icons";
 import { backBar, choice, pageTitle, tabbed } from "../ui/parts";
@@ -74,7 +75,7 @@ function row(day: number, r: Placing, today: boolean): HTMLElement {
     const legs = today ? unpackCard(r.details) : null;
     return h("tr", { class: r.me ? "player" : "" },
         h("td", { class: "rk num" }, String(r.rank)),
-        h("td", { class: "who" }, r.name),
+        h("td", { class: "who" }, asIs(r.name)),
         h("td", { class: "sc-legs" }, legs
             ? legs.map((l, i) => {
                 const met = circuitPoints(day, i, l) > 0;

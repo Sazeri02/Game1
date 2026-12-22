@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { TIERS, circuitTotal, packCard, ruleOf, targetMark, weekScore } from "../game/circuitRules";
 import { HAIR_STYLES } from "../characters/appearance";
 import { packGhost, unpackGhost } from "../game/ghosts";
@@ -10,7 +11,7 @@ const NAMES = ["Marmalade", "Tin Whistle", "Aunt Doreen", "Left Sock", "The Vica
 export class MockServices implements Services {
     public readonly name = "mock";
     public readonly player = "Player One";
-    public readonly language = "english";
+    public readonly language = query("steamlang") ?? "english";
     public readonly deck: boolean;
     public readonly unlocked: string[] = [];
     public readonly stats: Record<string, number> = {};

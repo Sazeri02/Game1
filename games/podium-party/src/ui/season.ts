@@ -387,7 +387,7 @@ export function seasonPaper(game: Game): void {
             h("div", { class: "asks" }, portrait(rivalCompetitor(rivalById(rival)!, "normal").appearance), h("p", {}, t(q.asks, { rival: surname(rival) }))),
             ...answers,
             s.said
-                ? h("p", { class: "after" }, h("b", {}, t("Babs")), " ", t(REPLIES[s.said][(s.seed + s.week) % 2]), h("small", {}, `${surname(rival)}: ${regardName(s.regard[rival])}`))
+                ? h("p", { class: "after" }, h("b", {}, t("Babs")), " ", t(REPLIES[s.said][(s.seed + s.week) % 2]), h("small", {}, `${surname(rival)}: ${t(regardName(s.regard[rival]))}`))
                 : h("p", { class: "hint" }, t("Kindness makes friends. Cheek makes viewers. Say what you like."))
         );
         onward.classList.toggle("off", !s.said);
@@ -490,7 +490,7 @@ export function seasonPost(game: Game, at?: string): void {
                 settle(id, "open", warm ? arc.friend : arc.foe);
             }, { icon: ICONS.star, primary: true }));
         }
-        letter.prepend(h("header", {}, portrait(rivalCompetitor(rivalById(id)!, "normal").appearance), h("div", {}, h("b", {}, rivalById(id)!.name), h("small", {}, `${rivalById(id)!.nickname} · ${regardName(s.regard[id])}`))));
+        letter.prepend(h("header", {}, portrait(rivalCompetitor(rivalById(id)!, "normal").appearance), h("div", {}, h("b", {}, rivalById(id)!.name), h("small", {}, `${t(rivalById(id)!.nickname)} · ${t(regardName(s.regard[id]))}`))));
         if (answered !== undefined && s.parcels.includes(id) && s.letters[id] >= 3) letter.append(unlockRow(keepsake(id)));
     } else {
         const p = POST[id as keyof typeof POST];
@@ -684,7 +684,7 @@ function seasonEnd(game: Game): void {
                     h("div", {}, h("b", {}, lampDigits(million(S.averageOf(s), slotOf(s).reach))), h("span", {}, t("million watching"))),
                     h("div", {}, h("b", {}, lampDigits(String(s.parcels.length))), h("span", {}, tn(s.parcels.length, "parcel", "parcels")))),
                 viewersEl(s),
-                h("div", { class: "friends" }, ...Object.entries(s.regard).sort((a, b) => b[1] - a[1]).filter(([, n], i, l) => Math.abs(n) >= 1 && (i < 3 || i >= l.length - 2)).map(([id, n]) => h("span", {}, flagOf(game, id), `${surname(id)}: ${regardName(n)}`))),
+                h("div", { class: "friends" }, ...Object.entries(s.regard).sort((a, b) => b[1] - a[1]).filter(([, n], i, l) => Math.abs(n) >= 1 && (i < 3 || i >= l.length - 2)).map(([id, n]) => h("span", {}, flagOf(game, id), `${surname(id)}: ${t(regardName(n))}`))),
                 ...fresh.map(unlockRow),
                 better ? h("p", { class: "line" }, t("There is an offer on the desk: {slot}.", { slot: t(better.name) })) : null
             ),

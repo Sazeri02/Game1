@@ -6,7 +6,7 @@ import { bar, mainMenu, results, tallyMedals } from "../ui/screens";
 import { icon, ICONS, pictogram } from "../ui/icons";
 import { unlockRow } from "../ui/unlocks";
 import { h } from "../ui/ui";
-import { t, tn, tr } from "../text/t";
+import { region, t, tn, tr } from "../text/t";
 import { circuitBoards, dayBoard, weekBoard } from "./circuitBoards";
 import "./circuit.css";
 
@@ -29,7 +29,7 @@ function target(day: number, leg: number, tier: Tier) {
 /** What meeting a target is worth on the day, before anything for style. */
 const worth = (day: number, leg: number, tier: Tier, boost: boolean) => AWARDS[tier] * (ruleOf(day).worth?.[leg] ?? 1) * (boost ? 2 : 1);
 
-export const points = (n: number) => n.toLocaleString("en-GB");
+export const points = (n: number) => n.toLocaleString(region());
 
 async function play(game: Game, card: CircuitSave, tier: Tier, boost: boolean): Promise<void> {
     const { day } = card;
@@ -117,7 +117,7 @@ function refreshDay(game: Game, card: CircuitSave): boolean {
 export function shareText(card: Pick<CircuitSave, "day" | "legs" | "streak">): string {
     const { day, legs } = card;
     const medal: Record<Tier, string> = { Bronze: "🥉", Silver: "🥈", Gold: "🥇" };
-    const date = new Date(day * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+    const date = new Date(day * 86_400_000).toLocaleDateString(region(), { day: "numeric", month: "long", timeZone: "UTC" });
     const lines = legs.map((l, i) => {
         const id = routeOf(day).events[i];
         return `${circuitPoints(day, i, l) ? medal[l.tier] : "▫️"} ${t(EVENT_INFOS[id].name)} ${l.mark === null ? t("no mark") : label(id, l.mark)}${l.boost ? " ×2" : ""}`;
@@ -162,7 +162,7 @@ function show(game: Game, card: CircuitSave): void {
     const total = circuitTotal(card);
     const doubleUsed = !!rule.noDouble || card.legs.some((l) => l.boost);
     const personal = game.save.pbs(1)[id];
-    const date = new Date(day * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    const date = new Date(day * 86_400_000).toLocaleDateString(region(), { day: "numeric", month: "short", timeZone: "UTC" });
     const exit = () => mainMenu(game);
     game.setAttractMode("events");
     game.mood.set(hours[now], 0.65);
@@ -187,7 +187,7 @@ function show(game: Game, card: CircuitSave): void {
         metric(t("Points"), points(total)), metric(t("Today’s best"), card.best === null ? "–" : points(card.best)), metric(t("Days running"), days ? String(days) : "–"));
     const today = h("div", { class: "sc-rule" }, icon(ICONS[rule.icon]), h("strong", {}, t(rule.name)), h("span", {}, t(rule.what)));
     const box = h("section", { class: "sc-picks" });
-    let tier: Tier = t("Silver");
+    let tier: Tier = tr("Silver");
     let boost = false;
     let busy = false;
     const share = done ? bar(t("Copy result"), () => {

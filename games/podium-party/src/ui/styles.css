@@ -1528,6 +1528,8 @@ input[type="range"]::-moz-range-thumb {
     border-radius: 0.03em;
     vertical-align: baseline;
 }
+/* (and the decimal comma: two lamps, the lower one to the left) */
+.lampnum .dp.comma { height: 0.17em; border-radius: 0.03em 0.03em 0.12em 0.03em; box-shadow: -0.03em 0.1em 0 -0.02em currentColor; }
 
 /* ---------------------------------------------------------------- callouts
    One centre slot (see Hud._showCallout). Each kind borrows from a different period object:

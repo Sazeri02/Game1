@@ -1,3 +1,4 @@
+import { fit } from "./fit";
 import { seatAction, type Action, type Button, type Channel, type Input, type MenuAction, type Seat } from "../core/input";
 import type { AudioSystem, SoundCue } from "../core/audio";
 import type { EventInfo, StageId } from "../game/types";
@@ -122,6 +123,7 @@ export class UI {
             el.classList.add("screen");
             if (opts.passthrough) el.classList.add("passthrough");
             this.root.append(el);
+            fit(el);
             this.setFocus(opts.focus ?? (el.querySelector("[data-nav]") as HTMLElement | null), false);
         } else {
             this._focus = null;
@@ -142,6 +144,7 @@ export class UI {
             el.setAttribute("role", "dialog");
             el.setAttribute("aria-modal", "true");
             this.root.append(el);
+            fit(el);
             this.setFocus(opts.focus ?? (el.querySelector("[data-nav]") as HTMLElement | null), false);
         } else if (this._screen) {
             this.setFocus(this._opts.focus && this._screen.contains(this._opts.focus) ? this._opts.focus : (this._screen.querySelector("[data-nav]") as HTMLElement | null), false);

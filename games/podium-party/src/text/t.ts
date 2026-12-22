@@ -14,10 +14,18 @@ const EMPTY: Readonly<Record<string, string>> = {};
 let table = EMPTY;
 /** "en", "de", "zh-Hans"… as a browser spells it. */
 export let locale = "en";
+/** For dates and long numbers: English is British here. */
+export const region = (): string => (locale === "en" ? "en-GB" : locale);
 /** What goes between metres and centimetres. */
 let point = ".";
 /** What people have called themselves. A player called Gold is called Gold everywhere. */
 let names: () => readonly string[] = () => [];
+
+/** The words behind what is on the screen (test builds, so that a harness can find a button in any language). */
+export const inUse = (): Readonly<Record<string, string>> => table;
+
+/** Is it all as it was written? (Not when a pretend language is on.) */
+export const asWritten = (): boolean => table === EMPTY;
 
 /** The language in use. An empty table is English. */
 export function speak(words: Readonly<Record<string, string>>, as = "en"): void {
@@ -36,8 +44,17 @@ const fill = (text: string, vars: Vars) => text.replace(/\{(\w+)\}/g, (blank, na
 export function t(source: string, vars?: Vars): string {
     if (tapping && CUE.test(source)) source = tapWords(source);
     const text = table[source] ?? source;
-    return vars ? fill(text, vars) : text;
+    return vars ? lately(fill(text, vars), source) : lately(text, source);
 }
+
+/** The last few sentences said, and what they were in English: the booth listens for the shape of a call before it answers. */
+const SAID: [string, string][] = [];
+let turn = 0;
+function lately(text: string, source: string): string {
+    if (table !== EMPTY) SAID[turn++ % 24] = [text, source];
+    return text;
+}
+export const inEnglish = (text: string): string => SAID.find(([said]) => said === text)?.[1] ?? text;
 
 // ---- Tap instead of hold: the same instructions, worded for the thumbs that will follow them ----
 
@@ -63,7 +80,7 @@ export const told = (text: string): string => shown(tapping ? tapWords(text) : t
 export const say = t;
 
 /** Marks a sentence in a table of data as one to translate. It is looked up where it is shown. */
-export const tr = (source: string): string => source;
+export const tr = <const S extends string>(source: S): S => source;
 
 /** What to put on the screen for this: a word from a table of data in the language in use, a number with its own sort of point, and anything else as it is. */
 export function shown(value: string | number): string {

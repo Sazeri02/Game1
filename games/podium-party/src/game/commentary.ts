@@ -1,4 +1,4 @@
-import { say, t, tr } from "../text/t";
+import { inEnglish, say, t, tr } from "../text/t";
 import { shortName } from "./nations";
 import type { Game } from "./game";
 import type { Competitor, EventId } from "./types";
@@ -201,7 +201,8 @@ export class Commentary {
         this._game.audio.mumble(voice, text);
         // Ray's big calls get a reaction from the colour man, now and then
         if (voice === "ray" && priority >= 2 && this._clock > this._colourAt) {
-            const mood = MOOD_RULES.find(([, re]) => re.test(text))?.[0];
+            const english = inEnglish(text);
+            const mood = MOOD_RULES.find(([, re]) => re.test(english))?.[0];
             if (mood && Math.random() < (priority >= 3 ? 0.7 : 0.35)) this._react(mood, hold);
         }
     }

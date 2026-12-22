@@ -796,7 +796,7 @@ export class Trampolining extends SportEvent {
         await g.replay.play({
             focus: r.a,
             reel: { event: this.info.id, score: 1 + (m.fall ? 2.7 : m.turns * 0.7) },
-            title: `${this.info.name} · ${this.captionName(r.c)}${m.fall ? "" : `, ${quiet(ROUND[Math.min(m.turns, ROUND.length - 1)])}`}`,
+            title: `${t(this.info.name)} · ${this.captionName(r.c)}${m.fall ? "" : `, ${quiet(ROUND[Math.min(m.turns, ROUND.length - 1)])}`}`,
             sub: g.commentary.pick(lines),
             air: true,
             from: Math.max(0, m.from - 0.5),

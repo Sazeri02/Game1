@@ -19,6 +19,7 @@ import { trait } from "../game/rivals";
 import { Hype } from "../game/hype";
 import type { Controls } from "../core/input";
 import { loud, t, tr } from "../text/t";
+import { FONT_DISPLAY } from "../world/paint";
 
 const AR = EVENTS_LAYOUT.archery;
 const ENDS = 2;
@@ -131,14 +132,14 @@ function buildBackstop(scene: Scene): Mesh {
     // the numbers of the butts, each over its own board
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.font = `italic 900 ${1.15 * m}px "Barlow Condensed", sans-serif`;
+    c.font = `italic 900 ${1.15 * m}px ${FONT_DISPLAY}`;
     for (let i = -1; i <= 1; i++) {
         c.fillStyle = "#f6eedc";
         c.globalAlpha = 0.82;
         c.fillText(String(i + 2), W / 2 + i * 3.2 * m, y(3.05));
         c.globalAlpha = 1;
     }
-    c.font = `italic 900 ${0.86 * m}px "Barlow Condensed", sans-serif`;
+    c.font = `italic 900 ${0.86 * m}px ${FONT_DISPLAY}`;
     c.fillStyle = PALETTE.butter;
     for (const side of [-1, 1]) c.fillText("70 M", W / 2 + side * 6.65 * m, y(1.15));
     // kick board
@@ -424,7 +425,7 @@ export class Archery extends SportEvent {
         await g.replay.play({
             focus: a,
             reel: { event: this.info.id, score: 2.6 },
-            title: `${this.info.name} · ${this.captionName(c)}`,
+            title: `${t(this.info.name)} · ${this.captionName(c)}`,
             sub: BLOOPERS[id].what,
             from: this._oopsAt - 1.2,
             to: this._oopsAt + 2.2,
@@ -460,7 +461,7 @@ export class Archery extends SportEvent {
         g.hud.hidePrompt();
         g.hud.custom("aim", null);
         g.hud.custom("shotclock", null);
-        g.hud.stamp(t("Time"), { sub: t("The clock ran out: that arrow scores a miss"), tone: TONE.bad, ms: 1800 });
+        g.hud.stamp(t("Time’s up"), { sub: t("The clock ran out: that arrow scores a miss"), tone: TONE.bad, ms: 1800 });
         g.audio.aww();
         if (this._archer) this._archer.anim.params.amount = 0;
         s.drop = s.arrow ? s.arrow.position.y : 0;

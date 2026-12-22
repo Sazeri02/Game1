@@ -22,7 +22,7 @@ const APART = [
     /src\/world\//,
 ];
 /** Calls whose words are for the machine. */
-const MACHINE = /^(querySelector|querySelectorAll|closest|matches|getElementById|addEventListener|removeEventListener|createElement|createElementNS|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|removeProperty|getPropertyValue|add|remove|toggle|contains|report|warn|error|log|info|debug|Error|TypeError|RangeError|matchMedia|getContext|toonMaterial|build|DynamicTexture|Mesh|TransformNode|StandardMaterial|Texture|CreateGround|CreatePlane|CreateBox|CreateCylinder|CreateDisc|CreateSphere|CreateTorus|CreateTube|getTransformNodeByName|getMeshByName|play|playBand|playMusic|setExpression|comic|burst|hex|FromHexString|sample|split|join|includes|startsWith|endsWith|indexOf|replace|replaceAll|match|test|exec|getItem|setItem|removeItem|fetch|supports|toBlob|toDataURL|DateTimeFormat|NumberFormat|PluralRules|localeCompare|addUniform|fillStyle|load|register|RegisterMaterialPlugin|MaterialPluginBase|ShaderMaterial|PostProcess|Worker|URL|Function|keyframes|animate|dispatchEvent|KeyboardEvent|CustomEvent|Event|canPlayType|isTypeSupported|clip|pose|overlay|glyph|kitText|raw|logDecision|bump|credit)$/;
+const MACHINE = /^(querySelector|querySelectorAll|closest|matches|getElementById|addEventListener|removeEventListener|createElement|createElementNS|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|removeProperty|getPropertyValue|add|remove|toggle|contains|report|warn|error|log|info|debug|Error|TypeError|RangeError|matchMedia|getContext|toonMaterial|build|DynamicTexture|Mesh|TransformNode|StandardMaterial|Texture|CreateGround|CreatePlane|CreateBox|CreateCylinder|CreateDisc|CreateSphere|CreateTorus|CreateTube|getTransformNodeByName|getMeshByName|play|playBand|playMusic|setExpression|comic|burst|hex|FromHexString|sample|split|join|includes|startsWith|endsWith|indexOf|replace|replaceAll|match|test|exec|getItem|setItem|removeItem|fetch|supports|toBlob|toDataURL|DateTimeFormat|NumberFormat|PluralRules|localeCompare|addUniform|fillStyle|load|register|RegisterMaterialPlugin|MaterialPluginBase|ShaderMaterial|PostProcess|Worker|URL|Function|keyframes|animate|dispatchEvent|KeyboardEvent|CustomEvent|Event|canPlayType|isTypeSupported|clip|pose|overlay|glyph|kitText|raw|logDecision|bump|credit|getExtension)$/;
 /** Calls whose words are for the player, and translated. What is put in by name must be marked too. */
 const SAID = /^(t|say|tr|tn)$/;
 /** Properties whose words are for the machine. */
@@ -48,7 +48,8 @@ function machine(node) {
             const f = ts.isPropertyAccessExpression(up.expression) ? up.expression.name.text : ts.isIdentifier(up.expression) ? up.expression.text : ts.isImportTypeNode(up.expression) ? "import" : up.expression.kind === ts.SyntaxKind.ImportKeyword ? "import" : "";
             if (ts.isIdentifier(up.expression) && SAID.test(f) && (f === "tr" || up.arguments[f === "tn" ? 1 : 0] === at || (f === "tn" && up.arguments[2] === at))) return true;
             if (f === "import") return true;
-            if (MACHINE.test(f) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
+            // (classList.toggle is the browser's; toggle("Shadows") is ours)
+            if (MACHINE.test(f) && !(f === "toggle" && ts.isIdentifier(up.expression)) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
             // the tag of h("div", …)
             if (f === "h" && up.arguments[0] === at) return true;
         }
@@ -92,16 +93,27 @@ function marked(node) {
 export const candidate = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) && readable(node) && !machine(node) && !marked(node);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Looked up while the file is being read, which is before anybody has said which language: it would stay English for good. (`tr` it, and look it up where it is shown.) */
+const early = (node) => {
+    if (!ts.isCallExpression(node) || !/^(t|tn|say|shown|loud|quiet|told|ordinal)$/.test(node.expression.getText())) return false;
+    for (let p = node.parent; p; p = p.parent) if (ts.isFunctionLike(p) || (ts.isPropertyDeclaration(p) && !p.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword))) return false;
+    return true;
+};
 const only = process.argv.slice(2).find((a) => !a.startsWith("--"));
 let total = 0;
 const perFile = [];
+const late = [];
 for (const file of walk(resolve(root, "src"))) {
     const name = relative(root, file);
     if (APART.some((r) => r.test(file)) || (only && !name.includes(only))) continue;
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const found = [];
+    const soon = [];
     const visit = (node) => {
-        if (candidate(node)) {
+        if (early(node)) soon.push([source.getLineAndCharacterOfPosition(node.getStart()).line + 1, node.getText().slice(0, 70)]);
+        // (the rivals' names are written as they write them, in any language)
+        const named = /rivals\.ts$/.test(name) && node.parent && ts.isPropertyAssignment(node.parent) && node.parent.name.getText() === "name";
+        if (candidate(node) && !named) {
             const { line } = source.getLineAndCharacterOfPosition(node.getStart());
             found.push([line + 1, said(node)]);
         }
@@ -110,6 +122,7 @@ for (const file of walk(resolve(root, "src"))) {
     visit(source);
     if (found.length) perFile.push([name, found]);
     total += found.length;
+    for (const [line, text] of soon) late.push(`${name}:${line}: ${text}`);
 }
 perFile.sort((a, b) => b[1].length - a[1].length);
 for (const [name, found] of perFile) {
@@ -117,5 +130,6 @@ for (const [name, found] of perFile) {
     if (!process.argv.includes("--files")) for (const [line, text] of found) console.log(`        ${line}: ${text.replace(/\n/g, "⏎").slice(0, 160)}`);
 }
 console.log(total ? `${total} that no other language would see` : "every word goes through the translator");
-process.exit(total ? 1 : 0);
+if (late.length) console.log(`${late.length} looked up before anybody has chosen a language:\n  ${late.join("\n  ")}`);
+process.exit(total || late.length ? 1 : 0);
 }

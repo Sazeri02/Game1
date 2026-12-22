@@ -24,6 +24,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
     return el;
 }
 
+/** What somebody has called themselves on Steam: never looked up. */
+export const asIs = (text: string): Text => document.createTextNode(text);
+
 /** A sentence with something other than words in it: "Your best {mark}", with the mark in its own box. */
 export function rich(text: string, parts: Record<string, Child>): Child[] {
     return text.split(/(\{\w+\})/).filter(Boolean).map((bit) => (/^\{\w+\}$/.test(bit) && bit.slice(1, -1) in parts ? parts[bit.slice(1, -1)] : document.createTextNode(bit)));

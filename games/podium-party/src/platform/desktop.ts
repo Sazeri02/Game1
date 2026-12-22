@@ -12,6 +12,8 @@ interface Bridge {
         slots: Record<string, string>;
         window: WindowMode;
         home: string;
+        /** what the computer speaks, best first ("de-DE"): the page would only say what its browser was built with */
+        languages?: string[];
         steam: { name: "steam" | "mock"; player: string; language: string; deck: boolean } | null;
         shell: Record<string, string>;
     } | null;
@@ -125,6 +127,7 @@ export class DesktopPlatform implements Platform {
     public readonly setSync = () => {};
     public readonly services: Services | null;
     public readonly about: Record<string, string>;
+    public readonly languages: readonly string[];
     public onWindow: ((mode: WindowMode) => void) | null = null;
     public onOverlay: ((open: boolean) => void) | null = null;
 
@@ -133,6 +136,7 @@ export class DesktopPlatform implements Platform {
         this.store = new FileStore(_bridge);
         this.services = boot.steam ? new SteamServices(_bridge, boot.steam) : null;
         this.about = boot.shell;
+        this.languages = boot.languages ?? navigator.languages;
         this.window = boot.window;
         _bridge.on("window", (mode: WindowMode) => ((this.window = mode), this.onWindow?.(mode)));
         _bridge.on("overlay", (open: boolean) => this.onOverlay?.(open));

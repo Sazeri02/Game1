@@ -1,6 +1,6 @@
 import type { Seat } from "../../core/input";
 import type { RoundId, RoundLine } from "../../game/types";
-import { t } from "../../text/t";
+import { ordinal, t } from "../../text/t";
 
 /** The sums behind the three silly rounds: no scene in here, so they can be tested on their own. */
 
@@ -189,14 +189,12 @@ export function tugSides(seats: readonly Seat[], show = 0): [Seat[], Seat[]] {
 }
 
 // ------------------------------------------------------------------ what it is worth
-const ORDINAL = ["", "1st", "2nd", "3rd", "4th"];
-
 /** A race: a point for every friend you beat, and one more for beating everybody. `order` is seats, first home first (null: a rival). */
 export function raceLines(order: readonly (Seat | null)[]): RoundLine[] {
     const seats = order.filter((s): s is Seat => s !== null);
     return seats.map((seat, i) => {
         const place = order.indexOf(seat) + 1;
-        return { seat, said: ORDINAL[place] ?? t("{n}th", { n: place }), points: seats.length - 1 - i + (place === 1 ? 1 : 0) };
+        return { seat, said: ordinal(place), points: seats.length - 1 - i + (place === 1 ? 1 : 0) };
     });
 }
 

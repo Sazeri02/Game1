@@ -15,7 +15,11 @@ export function leaveOut() {
         transform(code, id) {
             const file = id.split("?")[0].replaceAll("\\", "/");
             // every browser with WebGL 2 reads woff2
-            if (file.includes("/@fontsource/") && file.endsWith(".css")) return code.replace(/,\s*url\([^)]*\.woff\)\s*format\((["'])woff\1\)/g, "");
+            if (/\/@fontsource(-variable)?\//.test(file) && file.endsWith(".css")) {
+                const out = code.replace(/,\s*url\([^)]*\.woff\)\s*format\((["'])woff\1\)/g, "");
+                // a poster face with one weight is that weight at every weight: asked for bold, a browser would smear it
+                return /\/(dela-gothic-one|black-han-sans)\//.test(file) ? out.replace(/font-weight:\s*400/g, "font-weight: 100 900") : out;
+            }
             if (!file.includes("/packages/dev/")) return null;
             let out = code.replace(WGSL, "Promise.resolve({})");
             if (file.endsWith("/textureLoaderManager.ts")) out = out.replace(LOADERS, (_, name) => `await Promise.reject(new Error("${name} is not in this build"))`);

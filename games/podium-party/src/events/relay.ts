@@ -365,7 +365,7 @@ export class Relay extends SportEvent {
             { pick: (v) => ((apart = v), card.set(v)), set: () => (set = true) }
         );
         g.hud.custom("teams", card.el);
-        g.hud.touch(["l", "r", "a"], say("SET"));
+        g.hud.touch(["l", "r", "a"], say("DONE"));
         g.commentary.say(say("One team, or are we settling something?"), 3, 2.6, "babs");
         const t0 = this.time;
         await this.until(() => {
@@ -1303,7 +1303,7 @@ export class Relay extends SportEvent {
     private _blooper(t: Team, b: Body, c: Competitor, id: BlooperId, shot: Parameters<typeof this.mishap>[2] = {}): void {
         const g = this.game;
         this.mishap(id, c, shot);
-        g.hud.popup(`${this._tag(c)}${BLOOPERS[id].name}!`, g.shoutX(c), 55, TONE.bad);
+        g.hud.popup(`${this._tag(c)}${say(BLOOPERS[id].name)}!`, g.shoutX(c), 55, TONE.bad);
         g.hype.add(-0.4, c);
         // the tape stops after the first good one; a dropped baton beats anything
         const rank = (x: BlooperId) => (x === "hotPotato" ? 0 : 1);
@@ -1667,7 +1667,7 @@ export class Relay extends SportEvent {
         await g.replay.play({
             focus: focus.a,
             reel: { event: this.info.id, score: 1 + (oops ? 2.6 : place === 0 ? 2.2 : 0.8) + (clean ? 0.6 : 0) },
-            title: `${this.info.name} · ${this._names(t)}`,
+            title: `${say(this.info.name)} · ${this._names(t)}`,
             sub: cm.pick(lines),
             dist: 9,
             frame: (mode) => {

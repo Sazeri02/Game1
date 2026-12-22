@@ -30,7 +30,7 @@ export class PulseMeter {
             `<path transform="rotate(${i * 9})" d="M0 -51v${i % 5 === 0 ? 5 : 2}" stroke-width="${i % 5 === 0 ? 1.85 : 1}"/>`
         ).join("");
         this.face.innerHTML = `<svg width="100%" height="100%" viewBox="-78 -78 156 156" fill="none"
-            font-family="'Barlow Condensed',sans-serif" font-weight="800" text-anchor="middle">
+            style="font-family:var(--font-display)" font-weight="800" text-anchor="middle">
             <circle r="46" stroke="${paper}" stroke-width="14" opacity=".78"/>
             <circle r="46" stroke="${ink}" stroke-width="12"/>
             <circle r="45" stroke="${good}" stroke-width="8" pathLength="1" transform="rotate(${start * 360 - 90})" stroke-dasharray="${end - start} 1"/>
