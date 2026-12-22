@@ -98,20 +98,47 @@ export function buildHammer(scene: Scene): { ball: Mesh; wire: Mesh; handle: Mes
 /** Recurve bow lying in the XY plane (string along Y), origin at the grip. */
 export function buildBow(scene: Scene): { bow: Mesh; stringTop: Mesh; stringBottom: Mesh } {
     const g = new GeoBuilder();
-    const seg = 14;
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= seg; i++) {
-        const t = i / seg - 0.5;
-        const y = t * 1.35;
-        const x = -0.18 * Math.cos(t * Math.PI) + 0.05 * Math.pow(Math.abs(t * 2), 6);
-        pts.push([x, y]);
+    // One section carried along the bow's own curve: a stout dark riser, limbs that thin and flatten
+    // as they go, and tips that turn back toward the target. (The string meets them at y = ±0.675.)
+    const SEG = 44;
+    const at = (t: number): [number, number] => [-0.18 * Math.cos(t * Math.PI) + 0.05 * Math.pow(Math.abs(t * 2), 6), t * 1.35];
+    const RED: [number, number, number] = [0.894, 0.278, 0.184];
+    const PAPER: [number, number, number] = [0.968, 0.93, 0.835];
+    const BUTTER: [number, number, number] = [0.98, 0.76, 0.23];
+    const paint = (k: number) => (k < 0.075 ? BUTTER : k < 0.24 ? DARK : k < 0.27 ? PAPER : k > 0.955 ? DARK : RED);
+    const rings: number[][] = [];
+    const from = g.indices.length;
+    for (let i = 0; i <= SEG; i++) {
+        const t = i / SEG - 0.5;
+        const [x, y] = at(t);
+        const [xa, ya] = at(t - 0.004);
+        const [xb, yb] = at(t + 0.004);
+        const len = Math.hypot(xb - xa, yb - ya);
+        // across the curve, in the plane of the bow
+        const nx = (yb - ya) / len;
+        const ny = -(xb - xa) / len;
+        const k = Math.abs(t * 2);
+        const riser = k < 0.24 ? 1 : 0;
+        const thick = riser ? 0.024 - 0.007 * Math.cos((k / 0.24) * Math.PI * 2) * (k < 0.12 ? 1 : 0.4) : 0.0135 - 0.0062 * ((k - 0.24) / 0.76);
+        const deep = riser ? 0.021 : 0.027 - 0.013 * ((k - 0.24) / 0.76);
+        // each colour starts on an edge of its own, so the paint has a line and not a blend
+        for (const c of i === 0 || i === SEG ? [paint(k)] : [paint(Math.abs((t - 0.5 / SEG) * 2)), paint(Math.abs((t + 0.5 / SEG) * 2))]) {
+            rings.push([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => g.vertex(x + nx * thick * a, y + ny * thick * a, deep * b, c)));
+        }
     }
-    for (let i = 0; i < seg; i++) {
-        const [x0, y0] = pts[i];
-        const [x1, y1] = pts[i + 1];
-        const c: [number, number, number] = Math.abs(i - seg / 2) < 1.5 ? DARK : [0.894, 0.278, 0.184];
-        g.box((x0 + x1) / 2, (y0 + y1) / 2, 0, 0.04, Math.hypot(x1 - x0, y1 - y0) + 0.01, 0.035, c);
-    }
+    for (let i = 0; i < rings.length - 1; i += 2) for (let q = 0; q < 4; q++) g.quad(rings[i][q], rings[i][(q + 1) % 4], rings[i + 1][(q + 1) % 4], rings[i + 1][q]);
+    for (const r of [rings[0], rings[rings.length - 1]]) g.quad(r[0], r[1], r[2], r[3]);
+    // outward from the nearest point of the curve
+    g.orient((x, y, z) => {
+        const [cx] = at(Math.max(-0.5, Math.min(0.5, y / 1.35)));
+        return [x - cx, Math.abs(y) > 0.674 ? y * 0.2 : 0, z];
+    }, from);
+    // the stabiliser out in front, and the sight above the hand
+    const [rx] = at(0);
+    g.tube([rx - 0.02, -0.075, 0], [rx - 0.46, -0.095, 0], 0.0075, new Color3(...DARK), 0.006, 6);
+    g.tube([rx - 0.44, -0.094, 0], [rx - 0.5, -0.097, 0], 0.019, new Color3(...BUTTER), 0.019, 8);
+    g.box(rx - 0.05, 0.13, 0.02, 0.075, 0.012, 0.012, DARK);
+    g.box(rx - 0.085, 0.13, 0.03, 0.01, 0.05, 0.028, RED);
     const bow = hero(g.build("bow", scene, toonMaterial(scene, "propVC", {})));
     const smat = toonMaterial(scene, "string", { color: hex(PALETTE.paper), unlit: true });
     const mk = (name: string) => {

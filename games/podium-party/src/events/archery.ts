@@ -260,7 +260,7 @@ export class Archery extends SportEvent {
             `END ${this._end} / ${ENDS}`,
             this._standings().map((c) => {
                 const last = this._last.get(c.id);
-                return { flag: this.flag(c), name: this.short(c), value: String(this._total(c)), last: last === undefined ? undefined : last === 0 ? "M" : `+${last}`, me: c.isPlayer, active: c === this._shot?.c && this._shot.phase !== "done" };
+                return { flag: this.flag(c), name: this.short(c), value: String(this._total(c)), last: last === undefined ? undefined : last === 0 ? "M" : `+${last}`, me: c.isPlayer, seat: this.seatOf(c), active: c === this._shot?.c && this._shot.phase !== "done" };
             })
         );
     }
@@ -306,6 +306,8 @@ export class Archery extends SportEvent {
                         await this.wait(0.8);
                     }
                     up = me;
+                    await g.introduceShowtime(me);
+                    this.sofa?.ask(me, { title: `Player ${me.playerIndex} · arrow ${k + 1}`, low: "8 or less", high: "9 or 10" }, (v) => v >= 9);
                     const sc = await this._playerArrow(me, k + 1);
                     const list = this._scores.get(me.id) ?? [];
                     list.push(sc);
@@ -413,6 +415,7 @@ export class Archery extends SportEvent {
         s.phase = "hit";
         s.t = 0;
         s.score = 0;
+        this.sofa?.settle(0);
         g.audio.lull(0);
         g.hud.hidePrompt();
         g.hud.custom("aim", null);
@@ -664,6 +667,7 @@ export class Archery extends SportEvent {
         // the nocked shaft, on the string at full draw: it leaves from there
         this._updateString(a);
         s.phase = "flight";
+        this.sofa?.lock();
         s.t = 0;
         s.showtime = g.hype.active;
         g.audio.lull(0);
@@ -699,6 +703,7 @@ export class Archery extends SportEvent {
         s.t = 0;
         const r = Math.hypot(s.impact.x, s.impact.y);
         s.score = ringScore(r);
+        this.sofa?.settle(s.score);
         const arrow = s.arrow!;
         this._loosed.length = 0;
         arrow.position.copyFrom(s.to.add(new Vector3(-0.65, 0, 0)));

@@ -2,11 +2,19 @@ import type { Game } from "../game/game";
 import { query } from "../debug";
 import { bar, dialog } from "./parts";
 
+/** Nothing on record: this is somebody's first evening. */
+export function newcomer(game: Game): boolean {
+    const { hints, personalBests, medals, games } = game.save.data;
+    // the harnesses step straight into the menus unless they came to look at this
+    if (__PP_DEBUG__ && query("first") !== "1" && (query("manual") || query("bot"))) return false;
+    return !hints.includes("debut") && !games && !Object.keys(personalBests).length && !(medals.gold + medals.silver + medals.bronze);
+}
+
 /**
  * Said once, before anything has flashed. Camera flashes, fireworks and SHOWTIME are kept under three
  * flashes a second even at full strength (tools/flashcheck.mjs), but that is a guideline, not a promise.
  */
-export function flashNote(game: Game, always = false): void {
+export function flashNote(game: Game, always = false, then?: () => void): void {
     const save = game.save;
     // the harnesses step straight into the game unless they came to look at this
     const skip = __PP_DEBUG__ && query("notes") !== "1" && !!(query("manual") || query("bot"));
@@ -16,6 +24,7 @@ export function flashNote(game: Game, always = false): void {
         save.data.settings.flashes = full;
         game.applySettings();
         game.ui.overlay(null);
+        then?.();
     };
     dialog(
         game,

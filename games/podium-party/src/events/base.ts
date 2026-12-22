@@ -6,6 +6,7 @@ import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
 import { flagDataUrl, shortName } from "../game/nations";
 import { NOTES } from "../game/notes";
+import { Sofa } from "../game/sofa";
 import { Drill, DRILLS } from "../game/warmup";
 import { TONE, seatTag } from "../ui/tone";
 import { formatValue, isBetter, rankRows, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
@@ -43,6 +44,8 @@ export abstract class SportEvent {
     private _finished = false;
 
     /** The event stays on screen behind the results, but input belongs to the menu. */
+    /** What the others do while one of them is up (parties, in the events that take turns). */
+    protected readonly sofa: Sofa | null = this.game.party && !this.together ? new Sofa(this.game) : null;
     /** Whatever helped at any point in this event: the results say so, once and plainly. */
     public readonly assists = new Set<string>();
 
@@ -122,6 +125,11 @@ export abstract class SportEvent {
      * A human's turn starts: returns their controls and hands them the on-screen buttons (in a
      * party's turn-based events the one touch screen belongs to whoever is up).
      */
+    /** Whose badge to print by a name: nobody's, unless there is more than one of you. */
+    protected seatOf(c: Competitor): Seat | undefined {
+        return this.game.party ? c.playerIndex : undefined;
+    }
+
     protected take(c: Competitor): Controls {
         this.game.hud.touchChannel = this.game.party && c.playerIndex ? c.playerIndex : 0;
         return this.game.controls(c);
@@ -209,6 +217,7 @@ export abstract class SportEvent {
         if (this._aborted) return;
         this.time += dt;
         this.tick(dt);
+        this.sofa?.update(realDt);
         for (let i = this._waiters.length - 1; i >= 0; i--) {
             const w = this._waiters[i];
             w.remaining -= w.real ? realDt : dt;
@@ -253,6 +262,13 @@ export abstract class SportEvent {
     protected async showIntro(): Promise<void> {
         if (this.game.brisk) return;
         const rec = this.game.save.record(this.info.id);
+        // the first visit is for one idea; the notes and the records can wait until the second
+        const met = `met-${this.info.id}`;
+        const fresh = !this.game.save.data.hints.includes(met) && this.game.save.pbs(1)[this.info.id] === undefined && !this.game.input.bot;
+        if (!this.game.save.data.hints.includes(met)) {
+            this.game.save.data.hints.push(met);
+            this.game.save.write();
+        }
         const pb = this.game.save.pbs(1)[this.info.id];
         const mark = (v: number | undefined) => (v !== undefined ? formatValue(this.info, v) : "–");
         const pbs = this.game.party ? SEATS.slice(0, this.game.players).map((s) => `P${s} ${mark(this.game.save.pbs(s)[this.info.id])}`).join(" · ") : pb !== undefined ? mark(pb) : "";
@@ -266,7 +282,7 @@ export abstract class SportEvent {
         const target = this.field.find((c) => c.tourOpponent);
         const goal = this.field.find((c) => c.circuitGoal)?.circuitGoal;
         const intro = goal ? { ...this.info, tagline: `Sunset Circuit · ${goal}` } : target ? { ...this.info, tagline: `Rival Tour · Finish ahead of ${target.name}` } : this.info;
-        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best");
+        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best", fresh);
         await this.wait(0.3, true);
         if (warmable && queryWarm) warm = true;
         await this.until(() => go || warm || this.game.input.pressed("action") || this.game.input.pressed("confirm") || (warmable && this.game.input.pressed("up")));
@@ -471,7 +487,7 @@ export abstract class SportEvent {
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1), better: personalBest && before !== undefined ? 1 : 0 };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
         this._finished = true;
-        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats });
+        this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right });
     }
 }
 

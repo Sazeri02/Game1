@@ -35,7 +35,11 @@ export function joinScreen(game: Game, opts: { done: (players: number) => void; 
 
     const leave = (ok: boolean) => {
         input.onJoinPress = null;
-        if (ok) input.seat(seats);
+        if (ok) {
+            input.seat(seats);
+            // a new sofa, a new evening (the same one coming back to their Games carries on)
+            if (!opts.need) game.freshEvening();
+        }
         game.ui.overlay(null);
         if (ok) opts.done(seats.length);
         else opts.cancel();
@@ -75,7 +79,7 @@ export function joinScreen(game: Game, opts: { done: (players: number) => void; 
             })
         );
         const full = seats.length >= (opts.need ?? 2);
-        go.querySelector("span")!.textContent = full ? `Play, ${["two", "three", "four"][seats.length - 2]} of you` : "Everybody ready";
+        go.querySelector(":scope > span:last-child")!.textContent = full ? `Ready, ${["both", "all three", "all four"][seats.length - 2]} of us` : "Everybody ready";
         go.classList.toggle("off", !full);
         go.disabled = !full;
         go.toggleAttribute("data-nav", full);

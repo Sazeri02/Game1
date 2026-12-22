@@ -24,8 +24,9 @@ import { seatTag } from "./tone";
 import { SEATS, type Seat } from "../core/input";
 import { caps, phrase, worded } from "./glyphs";
 import { joinScreen } from "./join";
+import type { EveningLine } from "../game/evening";
 import { records as recordsPage } from "./records";
-import { flashNote } from "./firstRun";
+import { flashNote, newcomer } from "./firstRun";
 import mark from "./wordmark.svg";
 
 export { bar, pageTitle } from "./parts";
@@ -123,6 +124,7 @@ export function title(game: Game): void {
             onclick: (e: MouseEvent) => {
                 game.audio.unlock();
                 if (!(e.target as Element).closest("button")) game.audio.select();
+                if (newcomer(game)) return void firstRace(game);
                 game.audio.playMusic("menu");
                 mainMenu(game);
             },
@@ -134,6 +136,34 @@ export function title(game: Game): void {
     game.ui.show(el, { focus: start });
     saveNotice(game);
     flashNote(game);
+}
+
+/**
+ * The opening race: straight from the title to the track, with no menu in between and only the beat to
+ * learn (events/debut.ts). It counts like any other race.
+ */
+export async function firstRace(game: Game): Promise<void> {
+    game.save.data.hints.push("debut");
+    game.save.write();
+    game.players = 1;
+    const outcome = await game.runEvent("sprint", game.makeField(), { debut: true, rain: false, again: () => void firstRace(game), onQuit: () => mainMenu(game) });
+    if (!outcome) return;
+    tallyMedals(game, outcome);
+    results(game, outcome, {
+        onContinue: async () => {
+            game.endEvent();
+            await game.runCeremony(outcome);
+            await game.ui.fadeOut();
+            game.enterMenus();
+            mainMenu(game);
+            game.ui.fadeIn();
+            game.ui.toast(`That is the beat. ${capital(number(EVENT_ORDER.length))} events are built on it, in any order you like`, 5200);
+        },
+        onRetry: () => {
+            game.endEvent();
+            void firstRace(game);
+        },
+    });
 }
 
 export function mainMenu(game: Game): void {
@@ -598,7 +628,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             actions.circuit ? h("div", { class: "circuit-score" }, icon(ICONS.dusk), actions.circuit) : null,
             h("table", { class: "standings", "aria-label": "Event results" }, ...rows),
             h("div", { class: "res-extra" }, notesEl, quote),
-            h("div", { class: "foot" }, progress, actions.onRetry ? bar("Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
+            h("div", { class: "foot" }, progress, actions.onRetry ? bar(game.party ? "Rematch" : "Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     if (o.newRecord) game.audio.record();
@@ -611,7 +641,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
 }
 
 function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElement | null {
-    if (game.party) return duelLine(game, o);
+    if (game.party) return eveningStrip(game, o);
     const me = o.playerRow;
     const winner = o.rows[0];
     let speaker: ResultRow | undefined;
@@ -641,18 +671,21 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
     );
 }
 
-/** Party results: the evening's running score, and for two players their duel over all time. */
-function duelLine(game: Game, o: EventOutcome): HTMLElement | null {
-    if (game.players > 2) return null;
-    const d = game.save.data.duel[o.eventId];
-    const all = game.save.duelTotal;
-    if (!d) return null;
-    const p1 = shortName(game.save.data.profile.name);
-    const p2 = shortName(game.save.data.profile2.name);
+/** Party results: what tonight's score made of it, and for two players their duel over all time. */
+function eveningStrip(game: Game, o: EventOutcome): HTMLElement {
+    const night = game.tonight;
+    const last = night.events[night.events.length - 1];
+    const why = (l: EveningLine) => [l.beaten && `${l.beaten} for who you beat`, l.medal && `${l.medal} for a medal`, l.calls && `${l.calls} for the best calls`].filter(Boolean).join(", ") || "Nothing this time";
+    const d = game.players === 2 ? game.save.data.duel[o.eventId] : undefined;
     return h(
         "div",
-        { class: "res-quote" },
-        h("div", {}, h("div", { class: "who" }, "Party duel"), h("div", { class: "h2h" }, `${EVENT_INFOS[o.eventId].name}: ${p1} ${d.p1}, ${p2} ${d.p2}`), h("div", { class: "h2h" }, `Every event: ${p1} ${all.p1}, ${p2} ${all.p2}`))
+        { class: "evening" },
+        h("div", { class: "nh" }, night.events.length > 1 ? `This evening, after ${number(night.events.length)} events` : "This evening"),
+        ...night.table().map(({ seat, points, place }) => {
+            const l = last?.event === o.eventId ? last.lines.find((x) => x.seat === seat) : undefined;
+            return h("div", { class: `ev-row${place === 1 && points ? " first" : ""}` }, seatMark(seat), h("span", { class: "nm" }, shortName(game.seatProfile(seat).name)), h("span", { class: "why" }, l ? why(l) : ""), h("em", {}, l ? `+${l.points}` : ""), h("b", {}, lampDigits(String(points))));
+        }),
+        d ? h("div", { class: "h2h" }, `The two of you over ${EVENT_INFOS[o.eventId].name.toLowerCase()}, all time: ${d.p1} – ${d.p2}`) : null
     );
 }
 
@@ -935,7 +968,7 @@ export function howToPlay(game: Game): void {
                 return h("div", { class: "how-row" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto")), h("strong", {}, info.name), h("span", { class: "hint", style: { fontSize: "var(--t0)" } }, info.tagline), h("div", {}, ...info.controls.map((c) => h("div", { class: "row", style: { marginTop: "6px" } }, caps(c.keys), phrase(c.text)))));
             })
         ),
-        h("div", { class: "row actions" }, backBar(() => mainMenu(game)))
+        h("div", { class: "row actions" }, backBar(() => mainMenu(game)), bar("Run the opening race", () => void firstRace(game), { icon: ICONS.play, slim: true }))
     );
     game.ui.show(el, { onBack: () => mainMenu(game) });
 }

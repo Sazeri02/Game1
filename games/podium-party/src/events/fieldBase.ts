@@ -109,6 +109,33 @@ export abstract class FieldEvent extends SportEvent {
     /** The commentator's lines over the broadcast replay of a human attempt. */
     protected replayLines: { ok: string[]; foul: string[] } = { ok: ["Another look at that."], foul: ["Let's see where that went wrong."] };
 
+    /** Off for an event that puts its own question to the sofa, at its own moment. */
+    protected sofaAsks = true;
+
+    /** What this attempt is up against: their own best so far, or the middle of the field's. */
+    protected bookLine(c: Competitor): number {
+        const own = this.best(c);
+        if (isFinite(own)) return own;
+        const all = this.field.flatMap((o) => this.marks.get(o.id) ?? []).filter((v) => isFinite(v)).sort((a, b) => a - b);
+        return all.length ? all[all.length >> 1] : NaN;
+    }
+
+    /** Puts the attempt to whoever isn't up. */
+    private _askSofa(c: Competitor): void {
+        const line = this.bookLine(c);
+        if (!this.sofa || !this.sofaAsks || !isFinite(line)) return;
+        const who = c.isPlayer ? `Player ${c.playerIndex}` : this.short(c);
+        this.sofa.ask(c, { title: `${who} · ${this.formatMark(line)}${this.unitSuffix}`, low: "Under", high: "Over" }, (v) => v > line, c.isPlayer);
+    }
+
+    /** The mark is known: the sofa's calls are marked, and now and then the booth has a word for them. */
+    private _settleSofa(v: number): void {
+        const right = this.sofa?.settle(v);
+        if (!right) return;
+        const cm = this.game.commentary;
+        if (right.length === 1 && Math.random() < 0.4) this.game.fx.later(2.4, () => cm.say(cm.pick([`Player ${right[0]} called that one.`, `Player ${right[0]} knows their athletics.`]), 1, 2, "babs"));
+    }
+
     /** Simulated mark for an AI competitor (NaN = foul). */
     protected abstract simulate(c: Competitor): number;
     /** Live attempt; resolves with the mark (NaN = foul). */
@@ -166,7 +193,7 @@ export abstract class FieldEvent extends SportEvent {
     protected showBoard(): void {
         this.game.hud.leaderboard(
             `ROUND ${this.round} / ${this.rounds}`,
-            this.standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: (this.marks.get(c.id) ?? []).length ? this.formatMark(this.best(c)) : "—", me: c.isPlayer, active: c === this._up }))
+            this.standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: (this.marks.get(c.id) ?? []).length ? this.formatMark(this.best(c)) : "—", me: c.isPlayer, seat: this.seatOf(c), active: c === this._up }))
         );
     }
 
@@ -394,6 +421,7 @@ export abstract class FieldEvent extends SportEvent {
                 // the flight starts: record it, launch the ghost alongside, pin the rival's release
                 this._flight = [];
                 this._flightT0 = this.time;
+                this.sofa?.lock();
                 if (this._ghost) {
                     this._ghost.mesh.setEnabled(true);
                     this._ghost.dots.setEnabled(true);
@@ -446,7 +474,9 @@ export abstract class FieldEvent extends SportEvent {
                 this.round > 1 && pool.length >= 3 && isFinite(mine)
                     ? pool.slice().sort((a, b) => Math.abs((this.best(a) || -99) - mine) - Math.abs((this.best(b) || -99) - mine))[0]
                     : null;
-            const live = [showcase, chaser].filter((c): c is Competitor => !!c);
+            // (three or four on the sofa are the show: one rival is seen, once, to set the scene)
+            const crowded = this.game.players > 2;
+            const live = (crowded ? [this.round === 1 ? showcase : null] : [showcase, chaser]).filter((c): c is Competitor => !!c);
             const elsewhere: { c: Competitor; v: number; why: "bust" | "lead" }[] = [];
             let lead = Math.max(-Infinity, ...this.field.map((c) => this.best(c)).filter((x) => isFinite(x)));
             for (const c of ai) {
@@ -470,7 +500,9 @@ export abstract class FieldEvent extends SportEvent {
                 this.prepareLines(rv);
                 if (this.lines) this._startPip(rv);
                 this._watch(rv);
+                this._askSofa(rv);
                 const v = await this._watchRival(() => this.attempt(rv, true));
+                this._settleSofa(v);
                 this._watch(null);
                 // a foul never flew: no inset
                 if (this._pip?.obs) this._closePip();
@@ -490,15 +522,19 @@ export abstract class FieldEvent extends SportEvent {
                 this.game.hud.standingsCompact(true);
                 this._watch(me);
                 this.verdict = "";
+                await this.game.introduceShowtime(me);
+                this._askSofa(me);
                 let v = await this.attempt(me, false);
                 this._logAttempt(me, v, false);
                 if (await this._offerRetake(me, v)) {
                     // a clean take: fresh lines and the ghost back on its mark
                     this.prepareLines(me);
                     this.verdict = "";
+                    this._askSofa(me);
                     v = await this.attempt(me, false);
                     this._logAttempt(me, v, true);
                 }
+                this._settleSofa(v);
                 this._callMark(me, v);
                 this.addMark(me, v);
                 this._up = null;
@@ -575,14 +611,22 @@ export abstract class FieldEvent extends SportEvent {
         g.hud.hidePrompt();
         let take = false;
         let keep = false;
-        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), { player: party });
+        // the very first offer waits for an answer, and explains itself
+        const first = !ctl.bot && !g.brisk && !g.save.data.hints.includes("retake");
+        if (first) {
+            g.save.data.hints.push("retake");
+            g.save.write();
+        }
+        const lesson = first ? `That one can go in the bin. ${Math.round(RETAKE_COST) === 2 ? "Two" : RETAKE_COST} bands of crowd buy another go, once per event. Keep them instead and they still count towards SHOWTIME.` : undefined;
+        const limit = first ? 30 : RETAKE_TIME;
+        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), { player: party, lesson });
         g.hud.custom("retake", card.el);
         g.hud.touch(["a"], "RETAKE");
         const t0 = this.time;
         this.offering = true;
         await this.until(() => {
             const age = this.time - t0;
-            card.setTime(1 - age / RETAKE_TIME);
+            card.setTime(1 - age / limit);
             if (ctl.bot) {
                 take = BOT_RETAKE;
                 return age > (BOT_RETAKE ? 1.4 : 0.4);
@@ -590,7 +634,7 @@ export abstract class FieldEvent extends SportEvent {
             // a short grace so a mashing thumb doesn't spend the crowd's goodwill by accident
             if (age > 0.45 && ctl.pressed("action")) take = true;
             if (age > 0.45 && ctl.pressed("right")) keep = true;
-            return take || keep || age > RETAKE_TIME;
+            return take || keep || age > limit;
         });
         this.offering = false;
         g.hud.custom("retake", null);
@@ -615,7 +659,9 @@ export abstract class FieldEvent extends SportEvent {
      */
     protected async replayAttempt(c: Competitor, v: number, extra: Partial<ReplayRequest> = {}): Promise<void> {
         const g = this.game;
-        if (!c.isPlayer || !g.replay.hasTake) {
+        // with three or four of them, only what they will want to see again: a disaster, or a new leader
+        const seen = g.players < 3 || !isFinite(v) || this.standings()[0] === c;
+        if (!c.isPlayer || !seen || !g.replay.hasTake) {
             g.replay.cancel();
             return;
         }
@@ -633,7 +679,7 @@ export abstract class FieldEvent extends SportEvent {
             reel: { event: this.info.id, score },
             title: `${this.info.name} · ${g.party ? `P${c.playerIndex} ` : ""}${c.name.split(" ").slice(-1)[0]}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
             sub: cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
-            last: 8,
+            last: g.players > 2 ? 5 : 8,
             ...this.replayExtra,
             ...extra,
         });

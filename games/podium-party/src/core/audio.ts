@@ -369,6 +369,21 @@ export class AudioSystem {
         if (this.ok) this._audience?.react("aww", 1.48, 0.8);
     }
 
+    /** What each seat has brought to wave about: a rattle, a horn, a cowbell and a kazoo. */
+    public noisemaker(seat: number): void {
+        if (!this.ok) return;
+        const t = this.t;
+        const out = pan(this._ctx!, this._sfx, this._side(seat));
+        const bend = 0.94 + Math.random() * 0.12;
+        if (seat === 1) for (let i = 0; i < 6; i++) this._burst(0.028, 0.16, "bandpass", 1900 * bend, 1300, out, t + i * 0.03, 3);
+        else if (seat === 2) for (const f of [311, 392]) this._tone(f * bend, 0.24, "sawtooth", 0.05, out, t, f * bend * 0.97, 0.02);
+        else if (seat === 3) for (const [f, v] of [[587, 0.12], [845, 0.08], [1420, 0.035]]) this._tone(f * bend, 0.22, "square", v * 0.6, out, t, undefined, 0.002);
+        else {
+            this._tone(262 * bend, 0.17, "sawtooth", 0.06, out, t, 349 * bend, 0.02);
+            this._burst(0.17, 0.05, "bandpass", 700, 1100, out, t, 6);
+        }
+    }
+
     // ------------------------------------------------------------------ sfx
     public gun(): void {
         this.onCue?.("gun");

@@ -166,6 +166,11 @@ export class Hype {
         return this._ready(this._seats[this._seat]);
     }
 
+    public readyFor(c: Competitor): boolean {
+        const s = this._s(c);
+        return !!s && this._ready(s);
+    }
+
     private _ready(s: Stripe): boolean {
         return s.showtime <= 0 && s.value >= Hype.MAX - 1e-6;
     }
@@ -182,7 +187,8 @@ export class Hype {
         s.peak = Math.max(s.peak, s.value);
         if (Math.floor(s.value) > Math.floor(before)) s.flash = 0.5;
         const save = this._game.save;
-        if (amount > 0 && !save.data.hints.includes("crowd")) {
+        // (the opening race has one idea in it, and this is not it)
+        if (amount > 0 && !this._game.debut && !save.data.hints.includes("crowd")) {
             save.data.hints.push("crowd");
             save.write();
             // after the call that earned it (a stamp in the same lane) has cleared

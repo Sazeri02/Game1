@@ -103,3 +103,36 @@
 .home-plate b { font: italic 800 var(--t3) var(--font-display); }
 /* you, on your own among eight of them */
 .seat-tag b { position: absolute; transform: translate(-50%, -100%); padding: 1px 9px 2px; background: var(--paper); color: var(--ink); font: italic 800 max(14px, var(--t0)) var(--font-display); text-transform: uppercase; }
+
+/* ---- the sofa's slip: over or under, and a tick or a cross */
+.sofa { position: absolute; left: 18px; top: calc(33 * var(--vh)); display: flex; flex-direction: column; gap: 4px; width: 292px; animation: pip-in 0.24s ease-out both; }
+.sofa-head { display: flex; align-items: baseline; gap: 10px; padding: 4px 12px 5px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-sm); }
+.sofa-head small { font-size: var(--t-1); font-weight: 700; opacity: 0.75; }
+.sofa-head b { font: italic 800 var(--t1) var(--font-display); white-space: nowrap; }
+.sofa-row { display: grid; grid-template-columns: 34px 1fr 1fr 24px; align-items: center; min-height: 36px; padding: 2px 8px; background: #14132df0; color: var(--paper); border-left: 5px solid var(--seat); font-weight: 700; font-size: var(--t0); white-space: nowrap; }
+.sofa-row .seat-mark { font-size: 17px; }
+.sofa-row > span:not(.seat-mark) { display: flex; align-items: center; gap: 6px; padding: 2px 5px; }
+.sofa-row .keycap { font-size: 14px; }
+.sofa-row.low .sofa-low, .sofa-row.high .sofa-high { background: var(--paper); color: var(--ink); }
+.sofa-row.low .sofa-high, .sofa-row.high .sofa-low { opacity: 0.38; }
+.sofa.locked .sofa-row:not(.low, .high) { opacity: 0.55; }
+.sofa-mark { font: 800 20px var(--font-display); text-align: center; }
+.sofa-row.right .sofa-mark { color: var(--butter); }
+.sofa-row.right { background: #1c5a52; }
+.sofa-foot { display: flex; align-items: center; gap: 8px; padding: 3px 10px; background: #14132dcc; color: var(--paper); font-size: var(--t-1); font-weight: 600; width: max-content; }
+.sofa-foot .keycap { font-size: 13px; }
+.hud:has(.dive-sheet, .bar-card, .rt) .sofa { opacity: 0; }
+
+/* ---- tonight's score on the results board */
+.evening { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.evening .ev-row { display: grid; grid-template-columns: 30px 5.6em minmax(0, 1fr) 2.4em 2.6em; align-items: center; gap: 8px; }
+.evening .ev-row .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evening .ev-row .why { font-size: var(--t-1); opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evening .ev-row em { font: italic 800 var(--t1) var(--font-display); color: var(--butter); }
+.evening .ev-row b { text-align: right; font-size: var(--t2); }
+.evening .ev-row.first b { color: var(--butter); }
+.evening .h2h { font-size: var(--t-1); opacity: 0.85; }
+.leaderboard .lb-row .seat-mark { width: 24px; height: 22px; margin: -2px 0; font-size: 14px; display: grid; place-items: center; }
+.leaderboard .lb-row > .seat-mark:nth-child(2) { flex: none; }
+/* a hint that comes up as a replay begins stays out of the replay's corner */
+.hud.replaying ~ .toast { top: 84px; }

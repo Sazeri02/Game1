@@ -11,7 +11,7 @@ export class RetakeCard {
     public readonly el: HTMLElement;
     private readonly _fill = h("i", { class: "rt-fill" });
 
-    constructor(scene: string, take: number, bands: number, cost: number, onTake: () => void, onKeep: () => void, opts: { player?: Seat } = {}) {
+    constructor(scene: string, take: number, bands: number, cost: number, onTake: () => void, onKeep: () => void, opts: { player?: Seat; lesson?: string } = {}) {
         const ch = opts.player ?? 0;
         const pips: HTMLElement[] = [];
         for (let i = 0; i < 5; i++) {
@@ -27,6 +27,7 @@ export class RetakeCard {
                 h("div", { class: "rt-row" }, h("span", {}, "DIRECTOR'S CALL"), h("span", {}, `TAKE ${take}`)),
                 h("b", { class: "rt-big" }, "RETAKE?"),
                 h("div", { class: "rt-row rt-scene" }, h("span", {}, scene), h("span", { class: "rt-pips" }, ...pips)),
+                opts.lesson ? h("p", { class: "rt-lesson" }, opts.lesson) : null,
                 h("div", { class: "rt-keys" }, h("span", {}, cap("action", ch), bands >= 5 ? `Roll it again: spends your SHOWTIME` : `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, cap("right", ch), "Keep it")),
                 h("div", { class: "rt-time" }, this._fill)
             )

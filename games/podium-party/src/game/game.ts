@@ -14,6 +14,7 @@ import { Glide, settle, TICK, Ticker } from "../core/ticks";
 import { createEvent, water } from "../events/registry";
 import { EventAborted, type SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
+import { ShowtimePrimer } from "../ui/primer";
 import { learnKeys, setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
 import { setTextSize } from "../ui/scale";
 import { seatColumn, shoutColumn } from "../ui/tone";
@@ -39,6 +40,7 @@ import { Honours } from "./honours";
 import { present } from "./presence";
 import { Hype } from "./hype";
 import { Replay } from "./replay";
+import { Evening } from "./evening";
 import { Commentary } from "./commentary";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
@@ -55,6 +57,8 @@ export interface EventOptions {
     again?: () => void;
     /** after a breakdown, where quitting would have cost something (default: as onQuit) */
     onBroken?: () => void;
+    /** the very first race anybody runs (events/debut.ts) */
+    debut?: boolean;
     /** the luck of the draw: the same number is the same wind, the same rivals, the same slips */
     luck?: number;
 }
@@ -175,6 +179,8 @@ export class Game {
     private _ceremony: Ceremony | null = null;
     private _attract: Attract | null = null;
     private _paused = false;
+    /** SHOWTIME being introduced for the first time: the world holds still behind the card. */
+    private _primer: { card: ShowtimePrimer; done: (called: boolean) => void } | null = null;
     private _menuActive = true;
     private _last = performance.now();
     private _clock = 0;
@@ -383,7 +389,7 @@ export class Game {
             await settle();
         }
         this.audio.ago = 0;
-        const share = this._paused || this._hitStop > 0 ? 0 : ticker.owed / TICK;
+        const share = this._still || this._hitStop > 0 ? 0 : ticker.owed / TICK;
         this._glide.lead(share);
         this.cam.share = share;
         this._show(realDt);
@@ -409,7 +415,7 @@ export class Game {
 
         // hit-stop: the world holds for a few frames (slow motion's easing and timer with it, so a
         // frozen frame never changes what happens next), the camera and UI keep living
-        const held = this._hitStop > 0 && !this._paused;
+        const held = this._hitStop > 0 && !this._still;
         if (!held) {
             // slow motion easing
             if (this._slowTimer > 0) {
@@ -419,15 +425,15 @@ export class Game {
             this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
             if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
         }
-        let dt = this._paused ? 0 : live * this.timeScale;
+        let dt = this._still ? 0 : live * this.timeScale;
         if (held) {
             this._hitStop -= realDt;
             dt = 0;
         }
-        this.fx.setTimeScale(this._paused ? 0 : this.timeScale * speed);
+        this.fx.setTimeScale(this._still ? 0 : this.timeScale * speed);
         if (this._event?.canPause && !this._paused) this._noteAssists(this._event);
         this._sinceFlash += realDt;
-        this.fx.update(this._hitStop > 0 || this._paused ? 0 : realDt);
+        this.fx.update(this._hitStop > 0 || this._still ? 0 : realDt);
         this.ui.hud.tick(realDt);
         this.honours.update(realDt);
 
@@ -441,11 +447,12 @@ export class Game {
         for (const hook of Array.from(this.frameHooks)) hook(realDt);
         // a broadcast replay drives the recorded athletes itself: the event's script is parked
         const replaying = this.replay.playing;
-        this.audio.setPerspective(this.timeScale, this._paused, replaying);
-        if (replaying && !this._paused) this.replay.update(realDt);
-        const steps = this._event && !this._paused && !replaying ? Math.max(1, Math.round(this.fastForward)) : 1;
+        if (this._primer && !this._paused && this._primer.card.update(realDt)) this._closePrimer();
+        this.audio.setPerspective(this.timeScale, this._still, replaying);
+        if (replaying && !this._still) this.replay.update(realDt);
+        const steps = this._event && !this._still && !replaying ? Math.max(1, Math.round(this.fastForward)) : 1;
         for (let k = 0; k < steps; k++) {
-            if (!this._paused && !replaying) {
+            if (!this._still && !replaying) {
                 this._event?.update(dt, live);
                 this._ceremony?.update(dt, realDt);
                 this._attract?.update(dt, realDt);
@@ -486,9 +493,9 @@ export class Game {
         this.sky.update(dt);
         this.mood?.update(realDt);
         this._syncLights();
-        this.cam.update(this._paused ? 0 : realDt * Math.max(1, this.fastForward));
+        this.cam.update(this._still ? 0 : realDt * Math.max(1, this.fastForward));
         this.replay.late();
-        this._tagPlayers(!replaying && !this._paused);
+        this._tagPlayers(!replaying && !this._still);
         const print = this.renderer.print;
         if (print) {
             const lens = print.lens;
@@ -592,7 +599,7 @@ export class Game {
      * It is scheduled sample-accurately once it comes inside the audio lookahead, once per `key`.
      */
     public beat(key: string, ahead: number, play: (at: number) => void): void {
-        if (this._paused || this._hitStop > 0 || this.replay.playing || ahead < 0) return;
+        if (this._still || this._hitStop > 0 || this.replay.playing || ahead < 0) return;
         this.audio.cue(key, ahead, this.timeScale * this.speed * Math.max(1, this.fastForward), play);
     }
 
@@ -679,8 +686,23 @@ export class Game {
         return { name: p.name || `Player ${seat}`, nation: nationByCode(p.nation) };
     }
 
+    /** This is somebody's very first race. */
+    public get debut(): boolean {
+        return !!this._options.debut;
+    }
+
     /** How many are playing on this screen (1 to 4). */
     public players = 1;
+    private _tonight: Evening | null = null;
+    /** The running score between the people on the sofa: a new one when their number changes. */
+    public get tonight(): Evening {
+        if (this._tonight?.players !== this.players) this._tonight = new Evening(this.players);
+        return this._tonight;
+    }
+    /** Somebody new has sat down, or they want to start again. */
+    public freshEvening(): void {
+        this._tonight = null;
+    }
     /** True while more than one is. */
     public get party(): boolean {
         return this.players > 1;
@@ -703,7 +725,10 @@ export class Game {
 
     /** Input for a human competitor: solo players use every key; party players their own set. */
     public controls(c: Competitor): Controls {
-        const ch = (this.party && c.playerIndex ? c.playerIndex : 0) as Channel;
+        return this.controlsOf(this.party && c.playerIndex ? c.playerIndex : 0);
+    }
+
+    public controlsOf(ch: Channel): Controls {
         let ctl = this._controls.get(ch);
         if (!ctl) {
             ctl = new Controls(this.input, ch);
@@ -819,7 +844,9 @@ export class Game {
         this._crowdBefore = this.hype.snapshot();
         deal(opts.luck);
         try {
-            return await this._runEvent(id, field, opts.time ?? this.eventTime, opts.rain ?? this.rainOn(id));
+            const out = await this._runEvent(id, field, opts.time ?? this.eventTime, opts.rain ?? this.rainOn(id));
+            if (this.party) this.tonight.add(out);
+            return out;
         } catch (e) {
             if (!(e instanceof EventAborted)) await this._recover(EVENT_INFOS[id].name, e, opts);
             return null;
@@ -964,6 +991,7 @@ export class Game {
     /** Called after results to clean up the event scene. */
     public endEvent(): void {
         if (this._paused) this.resume();
+        if (this._primer) this._primer = null;
         this._options = {};
         this.hud.circuitGoal = "";
         this.replay.cancel();
@@ -1055,6 +1083,48 @@ export class Game {
     public resume(): void {
         this._paused = false;
         this.ui.overlay(null);
+    }
+
+    /** Nothing in the world moves: paused, or SHOWTIME is being explained. */
+    private get _still(): boolean {
+        return this._paused || !!this._primer;
+    }
+
+    /**
+     * The first time a stripe is full and its owner has a moment, everything stops while SHOWTIME is
+     * explained and offered. Resolves at once on every other occasion.
+     */
+    public introduceShowtime(c: Competitor): Promise<void> {
+        const hints = this.save.data.hints;
+        if (this._primer || hints.includes("showtime") || this.brisk || this.input.bot || !this.hype.readyFor(c)) return Promise.resolve();
+        hints.push("showtime");
+        this.save.write();
+        const seat = this.party ? (c.playerIndex ?? 1) : 0;
+        const card = new ShowtimePrimer(this, seat);
+        this.hud.custom("primer", card.el);
+        this.audio.select();
+        this.input.resetMash();
+        return new Promise((done) => {
+            this._primer = {
+                card,
+                done: (called) => {
+                    if (called) this.hype.trigger(seat);
+                    done();
+                },
+            };
+        });
+    }
+
+    private _closePrimer(): void {
+        const p = this._primer;
+        if (!p) return;
+        this._primer = null;
+        this.hud.custom("primer", null);
+        this.input.resetMash();
+        this.audio.select();
+        // back in gently: the beat has to be found again
+        this.timeScale = 0.3;
+        p.done(p.card.called);
     }
 
     /** The highlight reel keeps nothing from an attempt that did not count. */

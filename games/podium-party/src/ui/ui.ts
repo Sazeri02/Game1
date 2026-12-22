@@ -389,6 +389,8 @@ interface LbRow {
     name: string;
     value: string;
     me?: boolean;
+    /** in a party: whose row it is */
+    seat?: Seat;
     active?: boolean;
     /** the last score added (e.g. an archer's latest arrow), shown beside the total */
     last?: string;
@@ -978,7 +980,7 @@ export class Hud {
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
         if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
         lb.append(h("h4", {}, compact ? `${focus > 2 ? "Medal line" : focus > 0 ? "To beat" : "Leading"} · ${title}` : title));
-        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
+        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
     }
 
     public hideLeaderboard(): void {
@@ -995,11 +997,11 @@ export class Hud {
         this._remove("lt");
     }
 
-    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = [], onWarm?: () => void, pbLabel = "Your best"): void {
+    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = [], onWarm?: () => void, pbLabel = "Your best", fresh = false): void {
         this._remove("intro");
         const card = h(
             "div",
-            { class: "intro-card panel", role: "dialog", "aria-label": info.name },
+            { class: `intro-card panel${fresh ? " fresh" : ""}`, role: "dialog", "aria-label": info.name },
             h("div", { class: `field ${info.id}`, style: { background: info.color } },
                 poster(info.id),
                 h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? "Aquatics" : "Stadium"),
@@ -1009,9 +1011,9 @@ export class Hud {
                 "div",
                 { class: "body" },
                 h("h2", {}, info.name),
-                h("div", { class: "tag" }, info.tagline),
+                fresh ? h("p", { class: "idea" }, info.idea) : h("div", { class: "tag" }, info.tagline),
                 ...info.controls.map((c) => h("div", { class: "ctrl" }, caps(c.keys), phrase(c.text))),
-                notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
+                notes.length && !fresh ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
                 h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
                 h(
                     "div",

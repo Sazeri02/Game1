@@ -248,6 +248,8 @@ export class PoleVault extends FieldEvent {
         return this._potential(c) + noise() * 0.17 * (1 - 0.35 * nerve) - slip;
     }
 
+    protected override sofaAsks = false;
+
     protected simulate(c: Competitor): number {
         const bar = this._rivalBar(c);
         this._asked.set(c.id, bar);
@@ -380,6 +382,8 @@ export class PoleVault extends FieldEvent {
         const bar = this.practicing ? PRACTICE_BAR : human ? await this._name(c) : this._rivalBar(c);
         this._asked.set(c.id, bar);
         this._stand.raise(bar);
+        // the height is named: now the sofa can say what it thinks of it
+        if (!this.practicing) this.sofa?.ask(c, { title: `${human ? `Player ${c.playerIndex}` : this.short(c)} · ${bar.toFixed(2)} m`, low: "Knocks it", high: "Clears it" }, () => true, human);
 
         // a higher bar wants a longer pole and a higher grip, and the mark goes back with it
         const hip = a.dims.legLength * 1.05;
@@ -828,6 +832,7 @@ export class PoleVault extends FieldEvent {
     private _letGo(v: Vaulter): void {
         const g = this.game;
         v.phase = "fly";
+        this.sofa?.lock();
         v.t = 0;
         v.from.copyFrom(v.hips);
         v.peak = Math.max(v.worth + BELLY, v.hips.y + 0.05);
@@ -969,6 +974,7 @@ export class PoleVault extends FieldEvent {
     private _balk(v: Vaulter, verdict: string): void {
         const g = this.game;
         v.phase = "balk";
+        this.sofa?.lock();
         v.t = 0;
         v.cleared = false;
         this.verdict = verdict;

@@ -62,9 +62,40 @@ export const SCENES = {
     settingsControlsPad: async (g) => (await SCENES.settingsControls(g), await g.press(/^Player 2’s pad$/)),
     settingsAccess: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Accessibility$/)),
     calibrate: async (g) => (await SCENES.settingsAccess(g), await g.press(/^Check the timing$/), await g.step(0.2), await g.press(/^Test the picture$/), await g.step(1.4)),
-    join: async (g) => (await menu("eventSelect")(g), await g.step(0.2), await g.press(/^Two-player party$/), await g.step(0.2), await g.page.keyboard.press("KeyA"), await g.step(0.2)),
-    joinFull: async (g) => (await SCENES.join(g), await g.pad.plug(0, "DualSense Wireless Controller (Vendor: 054c)"), await g.step(0.1), await g.pad.tap("A"), await g.step(0.2)),
+    join: async (g) => (await menu("eventSelect")(g), await g.step(0.2), await g.press(/^Party$/), await g.step(0.2), await g.page.keyboard.press("KeyA"), await g.step(0.2)),
+    joinFull: async (g) => (await SCENES.join(g), await g.page.keyboard.press("ArrowUp"), await g.step(0.2), await g.pad.plug(0, "DualSense Wireless Controller (Vendor: 054c)"), await g.pad.plug(1), await g.step(0.1), await g.pad.tap("A"), await g.pad.tap("A", 1), await g.step(0.2)),
+    quickPlayFour: async (g) => (await SCENES.joinFull(g), await g.press(/^Ready/), await g.step(0.4)),
+    resultsFour: async (g) => {
+        await g.page.evaluate(() => {
+            const w = window.__game;
+            w.players = 4;
+            const [a, b, c, d, ...rest] = w.makeField();
+            const run = (order, calls, id) => w.tonight.add({ eventId: id, calls, rows: order.map((x, i) => ({ competitor: x, rank: i + 1, value: 8.6 - i * 0.11, display: (8.6 - i * 0.11).toFixed(2) })) });
+            run([b, rest[0], a, c, rest[1], d, rest[2], rest[3]], undefined, "sprint");
+            const rows = [c, rest[0], a, rest[1], d, b, rest[2], rest[3]].map((x, i) => ({ competitor: x, rank: i + 1, value: 8.6 - i * 0.11, display: (8.6 - i * 0.11).toFixed(2), note: i === 2 ? "PB" : undefined }));
+            const o = { eventId: "longJump", rows, playerRow: rows[2], newRecord: false, personalBest: true, stats: {}, calls: [0, 2, 4, 1, 3] };
+            w.tonight.add(o);
+            window.__screens.results(w, o, { onContinue() {}, onRetry() {} });
+        });
+        await g.step(1);
+    },
     flashNote: async (g) => { await g.page.evaluate(() => window.__screens.flashNote(window.__game, true)); },
+    // the first time things happen: an event met, five bands lit, a second take offered
+    introFresh: async (g) => (await event("poleVault")(g), await g.until(() => !!document.querySelector(".intro-card")), await g.step(0.5)),
+    showtimeFirst: async (g) => {
+        await event("longJump")(g);
+        await g.press(/^Step up/);
+        await g.until(() => window.__game._event._up);
+        await g.page.evaluate(() => { const w = window.__game; const me = w._event.field.find((c) => c.isPlayer); w.hype.add(5, me); void w.introduceShowtime(me); });
+        await g.step(1);
+    },
+    retakeFirst: async (g) => {
+        await event("longJump")(g);
+        await g.press(/^Step up/);
+        await g.until(() => window.__game._event._up);
+        await g.page.evaluate(() => { const w = window.__game; const e = w._event; const me = e.field.find((c) => c.isPlayer); w.hype.add(3.2, me); void e._offerRetake(me, NaN); });
+        await g.step(2.6);
+    },
     settingsAudio: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Audio$/)),
     settingsGame: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Game$/)),
     championshipStart: menu("championshipStart"),

@@ -214,6 +214,14 @@ export class Diving extends FieldEvent {
         return list.length ? list.reduce((s, v) => s + (isFinite(v) ? v : 0), 0) : NaN;
     }
 
+    /** One dive against another: their own average, or the middle of the field's. */
+    protected override bookLine(c: Competitor): number {
+        const own = this.marks.get(c.id) ?? [];
+        const all = own.length ? own : this.field.flatMap((o) => this.marks.get(o.id) ?? []);
+        const scored = all.map((v) => (isFinite(v) ? v : 0)).sort((a, b) => a - b);
+        return scored.length ? Math.round(own.length ? scored.reduce((a, b) => a + b, 0) / scored.length : scored[scored.length >> 1]) : NaN;
+    }
+
     protected override formatMark(v: number): string {
         return isFinite(v) ? v.toFixed(2) : "0.00";
     }
@@ -505,6 +513,7 @@ export class Diving extends FieldEvent {
         d.showtime = d.c.isPlayer && g.hype.active;
         if (d.showtime) this._targetChip(d);
         d.phase = "air";
+        this.sofa?.lock();
         d.t = 0;
         d.a.groundY = null;
         a.pivotHeight = a.dims.legLength * 1.05;

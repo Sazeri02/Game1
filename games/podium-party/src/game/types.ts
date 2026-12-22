@@ -44,6 +44,8 @@ export interface EventOutcome {
     personalBest: boolean;
     /** Player-1 performance stats (reaction, perfect take-offs, peak hype...) for coach's notes. */
     stats: Record<string, number>;
+    /** How many of the others' attempts each seat called correctly from the sofa, by seat number. */
+    calls?: readonly number[];
 }
 
 export interface EventInfo {
@@ -52,6 +54,8 @@ export interface EventInfo {
     short: string;
     venue: "stadium" | "pool";
     tagline: string;
+    /** The one thing to know, for somebody who has never played it. */
+    idea: string;
     controls: { keys: string[]; text: string }[];
     better: "low" | "high";
     unit: "time" | "distance" | "points";
@@ -100,6 +104,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "100m",
         venue: "stadium",
         tagline: "Eight lanes, one gun, about ten seconds.",
+        idea: "Your feet keep the beat. Tap each one as it lands.",
         controls: [
             { keys: ["left", "right"], text: "Tap on the beat: your feet are the metronome" },
             { keys: ["action"], text: "Hold to lean out of the blocks, let go in the bright band. Dip at the line" },
@@ -116,6 +121,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Hurdles",
         venue: "stadium",
         tagline: "Ten barriers. Find the rhythm between them.",
+        idea: "Three strides, then jump. Two metres out is the place.",
         controls: [
             { keys: ["left", "right"], text: "Tap on the beat to run" },
             { keys: ["action"], text: "Jump just before each hurdle" },
@@ -132,6 +138,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Long Jump",
         venue: "stadium",
         tagline: "Hit the board, hold the angle, land deep.",
+        idea: "Take off from the board. Early gives away distance, late gives away the jump.",
         controls: [
             { keys: ["left", "right"], text: "Tap on the beat down the runway; plant the take-off on a beat" },
             { keys: ["hold action"], text: "Take off at the board, release at ~45°" },
@@ -149,6 +156,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Javelin",
         venue: "stadium",
         tagline: "Carry it in fast and let it go high.",
+        idea: "Speed throws it, but the angle keeps it up. Let go at 40 degrees.",
         controls: [
             { keys: ["left", "right"], text: "Tap on the beat to run up; plant the block step on a beat" },
             { keys: ["hold action"], text: "Before the line: hold, release at ~40°" },
@@ -165,6 +173,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Hammer",
         venue: "stadium",
         tagline: "Four turns, then send it down the sector.",
+        idea: "Give it a pull each time it swings through the bottom. Four pulls, then let go.",
         controls: [
             { keys: ["action"], text: "Tap at the bottom on each of the first four turns" },
             { keys: ["action"], text: "Then tap at the top to release or at the bottom for an extra turn" },
@@ -181,6 +190,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Vault",
         venue: "stadium",
         tagline: "Name your height. Then go and get it.",
+        idea: "Plant the pole, wait until it is bent double, then go up with it.",
         controls: [
             { keys: ["left", "right"], text: "Set the bar, then tap on the beat down the runway" },
             { keys: ["action"], text: "Plant at the mark, tap again when the pole is bent double" },
@@ -198,6 +208,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Swim",
         venue: "pool",
         tagline: "Two lengths flat out. Stroke in time, flip at the wall, hold it home.",
+        idea: "One stroke each time the ring comes round. Rushing only makes splashes.",
         controls: [
             { keys: ["action"], text: "Dive on the horn, then breathe when the bubble flashes" },
             { keys: ["left", "right"], text: "Alternate in time with the stroke ring" },
@@ -214,6 +225,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Diving",
         venue: "pool",
         tagline: "Ten metres up. Spin hard, open late, slip in clean.",
+        idea: "Tuck and you spin. Stretch out and you stop. Do it when the water says OPEN.",
         controls: [
             { keys: ["hold action"], text: "After declaring, hold again. Let go at the top of the spring ring" },
             { keys: ["hold action"], text: "Hold to tuck in the air. Let go on OPEN" },
@@ -232,6 +244,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         short: "Archery",
         venue: "stadium",
         tagline: "Seventy metres, six arrows, mind the wind.",
+        idea: "Mind the wind, then let go between two heartbeats.",
         controls: [
             { keys: ["hold action"], text: "Draw the bow, release to shoot" },
             { keys: ["left", "right", "up", "down"], text: "Aim (or use the mouse / touch drag)" },

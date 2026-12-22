@@ -525,6 +525,7 @@ export class Swimming extends SportEvent {
         if (this._state !== "race" && this._state !== "post") return;
         const raceT = this.time - this._horn;
         this._pace?.update(raceT);
+        for (const s of this._swimmers) if (s.c.isPlayer && s.phase === "swim" && s.x < TOUCH_X - 12) void g.introduceShowtime(s.c);
         for (const s of this._swimmers) this._update(s, dt, raceT);
         if (this._touches.length) {
             this._touches.sort((a, b) => a.time - b.time);
@@ -1086,7 +1087,7 @@ export class Swimming extends SportEvent {
         }
         g.hud.leaderboard(
             "TOUCH",
-            this._finishOrder.map((x) => ({ flag: this.flag(x.c), name: this.short(x.c), value: x.time.toFixed(2), me: x.c.isPlayer }))
+            this._finishOrder.map((x) => ({ flag: this.flag(x.c), name: this.short(x.c), value: x.time.toFixed(2), me: x.c.isPlayer, seat: this.seatOf(x.c) }))
         );
     }
 }

@@ -694,7 +694,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     border-top: 3px solid var(--ink-3);
 }
 
-.res-notes .nh {
+.res-notes .nh, .evening .nh {
     font: italic 800 var(--t1)/1.15 var(--font-display);
     text-transform: uppercase;
     color: var(--paper);
@@ -2563,6 +2563,13 @@ input[type="range"]::-moz-range-thumb {
     margin: 4px 0 14px;
     font-size: var(--t1);
     color: var(--ink-3);
+}
+
+/* the first visit: one idea, said once, in type you cannot miss */
+.intro-card .idea {
+    margin: 8px 0 18px;
+    font: 700 var(--t2)/1.25 var(--font-body);
+    text-wrap: balance;
 }
 
 .intro-card .ctrl {
