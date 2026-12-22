@@ -4,6 +4,7 @@ import { IK_STRIDE, Pose, type Limb } from "./pose";
 import { BATON } from "./baton";
 import { HALF_TIME } from "./halftime";
 import { HIGH_JUMP } from "./highJump";
+import { TRAMPOLINE } from "./trampoline";
 import { PARTY_PIECES, type PartyPiece } from "./partyPieces";
 import { PRATFALLS } from "./pratfalls";
 import { SIDES, TAU, abs, arm, clamp01, cos, hipsRest, keyed, leg, max, min, plantFeet, pow, seg, sideSign, sin, smooth, stand, torso, type BodyDims, type Clip, type ClipFn, type Side } from "./shape";
@@ -926,6 +927,7 @@ export const CLIPS = {
     ...BATON,
     ...HALF_TIME,
     ...HIGH_JUMP,
+    ...TRAMPOLINE,
     ...PARTY_PIECES,
 } satisfies Record<string, Clip>;
 

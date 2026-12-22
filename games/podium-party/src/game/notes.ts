@@ -56,6 +56,11 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "clap", text: "Jump on the ninth clap", check: (o) => stat(o, "perfectJumps") >= 1 },
         { id: "quick", text: "Ask for quicker claps, and still clear the bar", check: (o) => stat(o, "quickClears") >= 1 },
     ],
+    trampoline: [
+        { id: "score", text: "Score 45 in one routine", check: (o) => mark(o) >= 45 },
+        { id: "three", text: "Three times round, and down on your feet", check: (o) => stat(o, "triples") + stat(o, "quads") >= 1 },
+        { id: "clean", text: "Go round on all ten bounces without falling over", check: (o) => stat(o, "cleanRoutine") >= 1 },
+    ],
     dive: [
         { id: "score", text: "Score 240 over three dives", check: (o) => mark(o) >= 240 },
         { id: "rip", text: "Rip an entry: no splash at all", check: (o) => stat(o, "rips") >= 1 },
@@ -127,6 +132,11 @@ export const LIST: Record<EventId, [Note, Note, Note]> = {
         { id: "high", text: "Clear 2.44 m", check: (o) => mark(o) >= 2.439 },
         { id: "whole", text: "Three perfect arches and three perfect kicks", check: (o) => stat(o, "perfectArches") >= 3 && stat(o, "perfectKicks") >= 3 },
         { id: "flying", text: "Clear 2.40 m off the quickest claps", check: (o) => stat(o, "flyingClears") >= 1 },
+    ],
+    trampoline: [
+        { id: "score", text: "Score 70 in one routine", check: (o) => mark(o) >= 70 },
+        { id: "gold", text: "Eight landings in the gold in one routine", check: (o) => stat(o, "golds") >= 8 },
+        { id: "four", text: "Four times round. You will need the crowd", check: (o) => stat(o, "quads") + stat(o, "quints") >= 1 },
     ],
     dive: [
         { id: "score", text: "Score 280 over three dives", check: (o) => mark(o) >= 280 },

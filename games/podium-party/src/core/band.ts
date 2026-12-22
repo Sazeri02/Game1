@@ -18,7 +18,7 @@ import { sample } from "./sampleBank";
 export type Request = "strut" | "onAir" | "goodnight" | "conga";
 export const REQUESTS: readonly Request[] = ["strut", "onAir", "goodnight", "conga"];
 export type SongName = "menu" | "results" | "ceremony" | "finale" | Request;
-export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "highJump" | "dive" | "archery" | "relay" | "halfTime" | "highlights";
+export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "highJump" | "trampoline" | "dive" | "archery" | "relay" | "halfTime" | "highlights";
 
 type Score = SongName | ThemeName;
 type Melody = SunsetNote[][];
@@ -402,6 +402,22 @@ const THEMES: Record<Score, Theme> = {
         clav: [6, 11, 14],
         brass: [0, 14],
         seed: 97,
+    },
+    // up, and up, and round: it bounces, and the bass is the bed
+    trampoline: {
+        bpm: 118,
+        swing: 0.24,
+        root: 50,
+        prog: [[0, "9"], [5, "9"], [0, "9"], [7, "sus"]],
+        scale: [0, 2, 4, 7, 9, 12, 14],
+        base: 0.36,
+        lift: 0.62,
+        kick: [0, 6, 8],
+        snare: [4, 12],
+        bass: [[0, 3, 8, 11], [0, 6, 8, 14], [0, 3, 6, 8, 12]],
+        clav: [2, 7, 10, 15],
+        brass: [0, 10],
+        seed: 113,
     },
     // suspense on the tower: suspended chords, space
     dive: {

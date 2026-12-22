@@ -385,6 +385,16 @@ export class AudioSystem {
     }
 
     /** The noises that go with falling over: an effects cupboard of a slide whistle, a spring, and a wet sponge. */
+    public boing(up: number, vol: number): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, 0.05);
+        const base = 86 + 70 * up;
+        // the springs take the strain, and then the bed gives it all back
+        this._warble(base, base * (1.7 + 0.9 * up), 0.34 + 0.2 * up, "triangle", vol * 0.5, 13, 26, out, this.t);
+        this._burst(0.12, vol * 0.24, "bandpass", 1500 + 900 * up, 700, out, this.t, 3);
+        this._burst(0.2, vol * 0.1, "bandpass", 3600, 2200, out, this.t + 0.03, 9);
+    }
+
     public comic(kind: ComicNoise): void {
         if (!this.ok) return;
         const t = this.t;

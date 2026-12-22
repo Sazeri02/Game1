@@ -104,6 +104,16 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
         line([[52, 55], [59, 33], [55, 12]]) +
         line([[52, 55], [71, 47], [73, 27]])
     ),
+    // folded up small, half way round, over the bed
+    trampoline: svg(
+        line([[8, 78], [30, 83], [50, 85], [70, 83], [92, 78]], 6) +
+        line([[17, 81], [11, 95]], 5) +
+        line([[83, 81], [89, 95]], 5) +
+        head(69, 49) +
+        line([[60, 55], [44, 56], [33, 42]]) +
+        line([[33, 42], [55, 33], [40, 17]]) +
+        line([[60, 55], [64, 38], [50, 22]])
+    ),
     // backwards over it: head down on the far side, heels still to come
     highJump: svg(
         line([[4, 62], [96, 62]], 6) +

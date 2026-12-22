@@ -109,6 +109,8 @@ export const EVENTS_LAYOUT = {
     poleVault: { z: -TRACK.radius + 6.5, runwayStartX: -26, boxX: 14 },
     /** at the finish end, inside the bend: a fan to curve in on, and a tongue behind it for the first strides */
     highJump: { barX: TRACK.straight / 2 + 22.9, z: 9, fan: 14, tongue: { from: -18.4, to: -11.5, z0: 3.2, z1: 5.6 } },
+    /** four beds in a row, long side to the grandstand (they are only there while somebody is on them) */
+    trampoline: { x: -2, z: 11 },
     archery: { x: -40, z: -24, targetX: 30 },
     podium: { x: 32, z: TRACK.radius - 14 },
     /** the Half-time Show has the middle of the grass to itself */

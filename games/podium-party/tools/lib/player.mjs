@@ -64,6 +64,20 @@ export function scriptedPlayer() {
     };
     let beat2 = null;
 
+    /** Ten bounces: press at the bottom, hold for as many turns as there is air for, let go feet down, steer for `to`. */
+    const bounce = (r, { to = 0, turns = null, extra = 0 } = {}) => {
+        const b = r.b;
+        const key = `${b.n}${b.landings.length}`;
+        if (r.home >= 0 || b.phase === "down" || b.phase === "done") return void (hold("action", false), hold("left", false), hold("right", false));
+        if (b.toBottom <= hand() + TICK && !b.pressed && b.n < 10) once(`press${key}`, () => hold("action", true));
+        if (b.phase !== "air") return;
+        const most = turns ?? Math.max(1, [0.95, 1.56, 2.22, 2.88, 3.6].filter((s) => b.air > s).length);
+        if (b.spinning && b.ifOpened() >= most * 2 * Math.PI - 0.12 + extra + hand() * 8) once(`open${key}`, () => hold("action", false));
+        else if (!b.spinning && b.t > 0.1 && b.air - b.t < 0.42) hold("action", false);
+        const drift = b.x + b.vx * Math.max(0, b.air - b.t) - to;
+        hold("left", drift > 0.12);
+        hold("right", drift < -0.12);
+    };
     const PLAY = {
         race(e) {
             const r = e._runners.find((x) => x.c.isPlayer);
@@ -179,6 +193,10 @@ export function scriptedPlayer() {
             } else if (j.phase === "fly") hold("action", j.u >= 0.36 && j.u < 0.665);
             else hold("action", false);
         },
+        trampoline(e) {
+            if (e._phase !== "go") return void (done.clear(), hold("action", false), hold("left", false), hold("right", false), e._phase === "post" && nudge("action", 1.1));
+            bounce(e._mine[0]);
+        },
         dive(e, d) {
             if (d.phase === "stand") return void (done.clear(), hold("action", d.ready));
             if (d.phase === "spring") return hold("action", d.ring < 0.82);
@@ -269,6 +287,14 @@ export function scriptedPlayer() {
             e._phase === "race" && t.started && t.leg < 3 && t.swap.stage === "wait" && !e._done.has(`ran${t.i}`) && (run(t.pilots[0].legs), handover(t).gap < 22.5 && once(`ran${t.leg}`, () => tap("action")), true),
     };
 
+    const midAir = (e, r = e._mine?.[0]) => e._phase === "go" && r.home < 0 && !r.b.landings.some((l) => l.fall);
+    Object.assign(WRONG, {
+        tumbleDryer: (e, r = e._mine?.[0]) => midAir(e) && r.b.n > 1 && (bounce(r, { turns: 1, extra: 1.7 }), true),
+        headFirst: (e, r = e._mine?.[0]) => midAir(e) && r.b.n > 1 && (bounce(r, { turns: 1, extra: 3.2 }), true),
+        mindTheGap: (e, r = e._mine?.[0]) => midAir(e) && r.b.n > 1 && (bounce(r, { to: 1.55 }), true),
+        nextDoor: (e, r = e._mine?.[0]) => midAir(e) && r.b.n > 1 && (bounce(r, { to: 2.6 }), true),
+    });
+
     const act = () => {
         const e = g._event;
         if (!e) return;
@@ -278,6 +304,7 @@ export function scriptedPlayer() {
         if (e.offering) return nudge("right", 0.6);
         if (e.naming || document.querySelector(".divesheet, .ds-dive")) return nudge("action", 0.8);
         if (document.querySelector(".team-card")) return nudge("action", 0.8);
+        if (e._riders) return wrong?.(e) || PLAY.trampoline(e);
         if (e._teams) return wrong?.(e) || PLAY.relay(e);
         if (e._runners) return wrong?.(e) || PLAY.race(e);
         if (e._swimmers) return wrong?.(e) || PLAY.swim(e);

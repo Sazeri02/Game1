@@ -9,6 +9,7 @@ import { PoleVault } from "./poleVault";
 import { Archery } from "./archery";
 import { HighJump } from "./highJump";
 import { Relay } from "./relay";
+import { Trampolining } from "./trampoline";
 
 /** Nobody needs the pool to reach the title, so it is not in the way of it. */
 export const water = () => import("./water");
@@ -30,6 +31,8 @@ export async function createEvent(id: EventId, game: Game, field: Competitor[]):
             return new Hammer(game, info, field);
         case "highJump":
             return new HighJump(game, info, field);
+        case "trampoline":
+            return new Trampolining(game, info, field);
         case "poleVault":
             return new PoleVault(game, info, field);
         case "swim":

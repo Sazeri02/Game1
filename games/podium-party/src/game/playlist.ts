@@ -1,7 +1,7 @@
 import { EVENT_ORDER, type EventId, type StageId } from "./types";
 
 /** Everybody at once and over in a minute: what a party night opens with, closes with, and gets its breath back in. */
-export const TOGETHER: readonly EventId[] = ["sprint", "hurdles", "swim", "relay"];
+export const TOGETHER: readonly EventId[] = ["sprint", "hurdles", "swim", "trampoline", "relay"];
 
 /**
  * How long a stage lasts for two, three and four players who watch every replay, in seconds.
@@ -12,6 +12,7 @@ export const LENGTH: Readonly<Record<StageId, readonly [number, number, number]>
     longJump: [192, 147, 204],
     hurdles: [43, 43, 45],
     javelin: [200, 150, 189],
+    trampoline: [90, 90, 90],
     highJump: [198, 164, 195],
     swim: [48, 47, 48],
     hammer: [198, 136, 169],

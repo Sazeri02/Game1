@@ -166,6 +166,22 @@ export const DRILLS: Record<EventId, DrillSpec> = {
             cold: ["SWALLOWED THE POOL", "The pool is no shorter. You are no drier."],
         },
     },
+    trampoline: {
+        mode: "hold",
+        title: "ROUND, AND STOP",
+        coach: "Hold to go round. Let go to stop. The bit in between is the sport.",
+        reps: 3,
+        period: [1.3, 0.95],
+        centers: [0.72, 0.84, 0.78],
+        half: 0.07,
+        keys: ["hold action"],
+        prompt: "Hold {action}, let go in the gold",
+        verdict: {
+            tight: ["FEET FIRST", "Every time. The bed is almost disappointed."],
+            ok: ["NEARLY UPRIGHT", "Which is what they say about the pier."],
+            cold: ["SPIN CYCLE", "Forty degrees, no pre-wash."],
+        },
+    },
     dive: {
         mode: "hold",
         title: "HOLD THE TUCK",

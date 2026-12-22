@@ -150,6 +150,27 @@ export const BLOOPERS = {
         what: "Arched. Stayed arched. Rocked.",
         lines: ["You can stop bending now, {name}.", "{name} has set! Somebody fetch a fruit bowl.", "Back and forth, back and forth. Very soothing, {name}."],
     },
+    // ------------------------------------------------------------------ trampoline
+    tumbleDryer: {
+        event: "trampoline", name: "Tumble dryer", noise: "wobble",
+        what: "Went in on a hot wash. Came out a size smaller.",
+        lines: ["{name} is in with the towels!", "Round and round {name} goes. Has anybody got change for the machine?", "That is forty minutes on synthetics, that is."],
+    },
+    headFirst: {
+        event: "trampoline", name: "Head and shoulders", noise: "boing",
+        what: "Three bounces on the top of the head, arms folded, as if it were the plan.",
+        lines: ["{name} is bouncing on their HAIR!", "Upside down, arms folded. {name} has decided to own it.", "I have seen it done with a stick. Never without."],
+    },
+    mindTheGap: {
+        event: "trampoline", name: "Mind the gap", noise: "slideDown",
+        what: "One leg stayed on the trampoline. The other one went to see what was under it.",
+        lines: ["{name} has gone between the springs!", "Half of {name} is still competing.", "Mind the gap, {name}. Oh. Too late to mind it."],
+    },
+    nextDoor: {
+        event: "trampoline", name: "Next door", noise: "slideUp",
+        what: "Ran out of trampoline. Used somebody else's.",
+        lines: ["{name} has gone next door!", "{name} is popping round. They were not expecting company.", "That is not your trampoline, {name}!"],
+    },
     // ------------------------------------------------------------------ 50 m freestyle
     earlyBird: {
         event: "swim", name: "Early bird", noise: "splat",

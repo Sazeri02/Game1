@@ -106,6 +106,19 @@ const cuts: Record<PosterId, string> = {
         <path fill="${cream}" d="M91 83L101 90L94 104L85 104L82 98ZM108 103L118 106L114 121L104 122L101 115Z"/>
         </g>
     `,
+    trampoline: `
+        <path fill="${cream}" d="M64 143H262L272 152H54Z"/><path d="M54 151H272V159H54ZM75 158H84L70 176H61ZM242 158H251L265 176H256Z"/>
+        <path stroke="currentColor" stroke-width="3" fill="none" d="M72 159Q163 178 254 159"/>
+        <path fill="none" stroke="${cream}" stroke-width="3" d="M99 118A74 74 0 0 1 104 32M226 32A74 74 0 0 1 231 118"/>
+        <g transform="translate(172 66) rotate(-116) scale(1.12)">
+        <path d="M-15 7L-8 -9L12 -13L41 -41L54 -36L52 -25L17 11L-2 16Z"/>
+        <path d="M42 -40L55 -33L50 -6L46 14L36 14L36 -6Z"/>
+        <path fill="${cream}" d="M35 12L47 12L62 21L61 27L34 25Z"/>
+        ${head(12, -68, 8, true)}
+        ${shirt("M-15 8L-17 -12L-9 -46Q4 -56 18 -49L22 -40L13 -12L12 -2Q-2 12 -15 8Z", "M-17 -14L14 -18L12 -9L-17 -4Z")}
+        <path d="M-4 -44Q2 -50 9 -46L28 -26L52 -17L57 -11L52 -7L22 -17Z"/>
+        </g>
+    `,
     swim: `
         <path d="M70 112Q130 80 184 90Q199 94 209 109L234 110L274 102L296 108L286 113L266 111L241 128L126 149Z"/>
         <path fill="var(--vest)" d="M67 112L136 91L154 136L110 157L54 140Z"/>
@@ -194,6 +207,7 @@ const inks: Record<PosterId, [string, string, string, string, string, number]> =
     swim:    ["#1c92d9", "#8af2ed", "#4475c9", "#214695", "#e24c51", 198],
     poleVault:["#5f8f3a", "#ffe58a", "#3f8263", "#1f5560", "#a4c93f", 118],
     highJump:["#2f8f5f", "#ffd98a", "#2f7a5c", "#1f4f56", "#ff8f4a", 196],
+    trampoline:["#e2654a", "#ffe19a", "#9a4a72", "#4a2c60", "#2ab7a4", 163],
     hammer:  ["#3d62c9", "#ffa8ba", "#715eb3", "#3b407f", "#629dff", 158],
     dive:    ["#d53c83", "#ffbb8b", "#cf4678", "#823a6f", "#fd5d83", 145],
     archery: ["#8147a1", "#ff9f94", "#874792", "#463879", "#ba6de0", 209],
