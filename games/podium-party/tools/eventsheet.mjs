@@ -26,7 +26,7 @@ const SHEETS = {
         { rain: true, time: "dusk", shots: [{ say: "In the rain", when: "j.c.isPlayer&&j.phase==='run'", later: 1.6 }] },
     ],
     trampoline: [
-        { shots: [{ say: "The card", when: "!!document.querySelector('.intro-card')", later: 0.8 }, { say: "Going round", when: "e._phase==='go'&&j.b.n>2&&j.home<0", later: 0.5 }, { say: "On the cross, or not", when: "e._phase==='go'&&j.b.landings.length>3", later: 0.12 }, { say: "The scores", when: "e._phase==='post'", later: 1.4 }, { say: "The replay", when: `${RECAP}60` }] },
+        { shots: [{ say: "The card", when: "!!document.querySelector('.intro-card')", later: 0.8 }, { say: "Going round", when: "e._phase==='go'&&j.b.n>2&&j.home<0", later: 0.5 }, { say: "On the cross, or not", when: "e._phase==='go'&&j.b.landings.length>3", later: 0.12 }, { say: "The replay", when: `${RECAP}60` }, { say: "The scores", when: "e._phase==='post'&&!g.replay.playing&&!!document.querySelector('.mark-plate, .mark')", later: 0.6 }] },
         WENT("tumbleDryer"), WENT("headFirst"), WENT("mindTheGap"), WENT("nextDoor"),
         { players: 4, shots: [{ say: "Four players", when: "e._phase==='go'&&j.b.n>2&&j.home<0", later: 0.45 }] },
         { rain: true, time: "dusk", shots: [{ say: "In the rain", when: "e._phase==='go'&&j.b.n>1&&j.home<0", later: 0.5 }] },
@@ -38,7 +38,7 @@ const SHEETS = {
         { rain: true, time: "dusk", shots: [{ say: "In the rain", when: "j.human&&j.l.phase==='stand'", later: 0.9 }] },
     ],
     clays: [
-        { shots: [{ say: "The card", when: "!!document.querySelector('.intro-card')", later: 0.8 }, { say: "One at a time", when: "e._phase==='go'&&e._range.phase==='fly'&&e._range.clays[0].t>.2", later: 0.1 }, { say: "Two with one shot", when: "e._part==='pairs'&&j.s.twos>0", later: 0.06 }, { say: "A gold one", when: "e._part==='flurry'&&e._range.clays.some(c=>c.gold&&c.t>.25)", later: 0.1 }, { say: "The end", when: "e._phase==='post'&&e._part==='flurry'&&!g.replay.playing&&!!document.querySelector('.mark-plate, .mark')", later: 0.6 }, { say: "The replay", when: `${RECAP}45` }] },
+        { shots: [{ say: "The card", when: "!!document.querySelector('.intro-card')", later: 0.8 }, { say: "One at a time", when: "e._phase==='go'&&e._range.phase==='fly'&&e._range.clays[0].t>.2", later: 0.1 }, { say: "Two with one shot", when: "e._part==='pairs'&&j.s.twos>0", later: 0.06 }, { say: "The replay", when: `${RECAP}45` }, { say: "A gold one", when: "e._part==='flurry'&&e._range.clays.some(c=>c.gold&&c.t>.25)", later: 0.1 }, { say: "The end", when: "e._phase==='post'&&e._part==='flurry'&&!g.replay.playing&&!!document.querySelector('.mark-plate, .mark')", later: 0.6 }] },
         WENT("bothBarrels"), WENT("rubberDuck", 0.7), WENT("handDelivered", 0.6), WENT("allTheWayRound", 0.7),
         { players: 4, shots: [{ say: "Four players", when: "e._part==='pairs'&&e._phase==='go'&&e._range.phase==='fly'&&e._range.clays[0].t>.15", later: 0.1 }] },
         { rain: true, time: "dusk", shots: [{ say: "In the rain", when: "e._phase==='go'&&e._range.phase==='fly'&&e._range.pull>1&&e._range.clays[0].t>.2", later: 0.1 }] },
