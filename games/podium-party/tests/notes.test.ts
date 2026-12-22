@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOTES, TOTAL_STARS, UNLOCKS } from "../src/game/notes";
+import { NOTES, TOTAL_STARS } from "../src/game/notes";
 import { EVENT_INFOS, EVENT_ORDER, type EventId, type EventOutcome } from "../src/game/types";
 
 const outcome = (eventId: EventId, value: number, rank: number, stats: Record<string, number> = {}) =>
@@ -27,11 +27,4 @@ test("a world-beating mark earns the marks-based notes", () => {
     assert.ok(NOTES.sprint[0].check(best("sprint")));
     assert.ok(NOTES.sprint[1].check(best("sprint")));
     for (const id of ["hurdles", "longJump", "javelin", "swim", "hammer", "poleVault", "dive", "archery"] as const) assert.ok(NOTES[id][0].check(best(id)), id);
-});
-
-test("unlocks climb, and the last is within reach", () => {
-    const at = UNLOCKS.map((u) => u.stars);
-    assert.deepEqual(at, [...at].sort((a, b) => a - b));
-    assert.ok(at[at.length - 1] <= TOTAL_STARS);
-    assert.equal(new Set(UNLOCKS.map((u) => u.id)).size, UNLOCKS.length);
 });

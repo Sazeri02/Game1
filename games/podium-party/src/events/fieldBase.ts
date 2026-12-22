@@ -67,7 +67,13 @@ export abstract class FieldEvent extends SportEvent {
         if (!c) for (const o of this.field) this.ath(o).lookAt(null);
     }
     protected readonly marks = new Map<string, number[]>();
-    protected rounds = 3;
+    protected get rounds(): number {
+        return this.game.house.attempts ?? 3;
+    }
+    /** How many of them everybody gets, for the badge. */
+    protected goes(three: string, one: string): string {
+        return this.rounds === 1 ? one : three;
+    }
     protected round = 0;
     /** Broadcast target lines over the landing area (set by each event). */
     protected lines: FieldLines | null = null;
@@ -462,6 +468,7 @@ export abstract class FieldEvent extends SportEvent {
 
     /** Runs all rounds. */
     protected async runRounds(): Promise<void> {
+        this.stats.goes = this.rounds;
         const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
         for (this.round = 1; this.round <= this.rounds; this.round++) {
             const ai = this.field.filter((c) => !c.isPlayer);
@@ -489,7 +496,7 @@ export abstract class FieldEvent extends SportEvent {
                 this.addMark(c, v);
             }
             this.showBoard();
-            this.game.hud.slate(this.round === this.rounds ? "Final round" : `Round ${this.round}`, this.round === this.rounds ? "" : `of ${this.rounds}`, 1400);
+            this.game.hud.slate(this.rounds === 1 ? "One go each" : this.round === this.rounds ? "Final round" : `Round ${this.round}`, this.round === this.rounds ? "" : `of ${this.rounds}`, 1400);
             if (this.round > 1) {
                 const top = this.standings()[0];
                 const cm = this.game.commentary;
@@ -785,7 +792,7 @@ export abstract class FieldEvent extends SportEvent {
         const wa = this.ath(winner);
         wa.teleport(spot, 0);
         wa.lookAt(null);
-        wa.play(clip, { fade: 0.25 });
+        wa.play(winner.appearance.party ?? clip, { fade: 0.25 });
         wa.setExpression("joy");
         this.field.forEach((c, i) => {
             if (c === winner) return;

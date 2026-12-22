@@ -412,7 +412,7 @@ export function lerp(a: number, b: number, t: number): number {
 
 /** Difficulty scaling for AI marks (0 = easy .. 1 = hard). */
 export function difficultyFactor(game: Game): number {
-    const d = game.save.data.settings.difficulty;
+    const d = game.difficulty;
     return d === "easy" ? 0 : d === "hard" ? 1 : d === "legend" ? 1.25 : 0.5;
 }
 

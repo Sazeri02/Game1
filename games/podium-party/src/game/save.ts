@@ -1,5 +1,8 @@
 import { ACCESSORIES, HAIR_STYLES, randomAppearance, rng, type Appearance } from "../characters/appearance";
+import { CELEBRATIONS } from "../anim/clips";
+import { PARTY_PIECE_IDS } from "../anim/partyPieces";
 import { KIT_PATTERNS } from "../characters/sculpt/body";
+import { FOOTWEAR, VESTS } from "../characters/wardrobe";
 import { NATIONS, nationByCode } from "./nations";
 import { BUTTONS, defaultBindings, type Bindings, type Keys, type PadButtons, type Seat } from "../core/input";
 import type { MachineData } from "./machine";
@@ -9,7 +12,9 @@ import { colour, count, dict, flag, list, number, oneOf, rule, shape, text, whol
 import { BrowserStore, type Store } from "./store";
 import type { MoodName } from "../world/mood";
 import { isBlooper, type BlooperId } from "./bloopers";
-import { NOTES, UNLOCKS, type Note, type Unlock } from "./notes";
+import { NOTES, type Note } from "./notes";
+import { readSeason, type SeasonSave } from "./season/season";
+import { UNLOCKS, got, unlockById, type Unlock } from "./unlocks";
 
 export interface RecordEntry {
     value: number;
@@ -132,7 +137,15 @@ export interface SaveData {
     bloopers: string[];
     /** The honours board: when each achievement was won (achievements.ts). */
     honours: Record<string, number>;
-    career: { events: number };
+    career: { events: number; parties: number };
+    /** The Season in progress, if any (season/season.ts). */
+    season: SeasonSave | null;
+    /** Every Season so far: weeks on the air; finished and won, by slot; the best average; whose parcels have come. */
+    seasons: { weeks: number; finished: number[]; won: number[]; best: number; parcels: string[] };
+    /** Things unlocked that the player has been told about (unlocks.ts). */
+    have: string[];
+    /** How the broadcast is dressed: the picture, the band's tune, what the crowd brings, what the booth talks about. */
+    studio: { look: string; song: string; crowd: string; booth: string[] };
 }
 
 const FULL_KEY = "podium-party-save-v1";
@@ -211,7 +224,11 @@ function defaults(): SaveData {
         hints: [],
         bloopers: [],
         honours: {},
-        career: { events: 0 },
+        career: { events: 0, parties: 0 },
+        season: null,
+        seasons: { weeks: 0, finished: [0, 0, 0, 0], won: [0, 0, 0, 0], best: 0, parcels: [] },
+        have: [],
+        studio: { look: "", song: "", crowd: "", booth: [] },
     };
 }
 
@@ -232,13 +249,16 @@ const LOOK = shape<Appearance>(
         shorts: colour,
         shoes: colour,
         shoeAccent: colour,
+        footwear: oneOf(...FOOTWEAR),
+        vest: oneOf(...VESTS),
+        party: oneOf(...CELEBRATIONS, ...PARTY_PIECE_IDS),
         accessory: oneOf(...ACCESSORIES),
         accessoryColor: colour,
         build: number(0, 1),
         height: number(0.8, 1.2),
         kitPattern: oneOf(...KIT_PATTERNS),
     },
-    ["portrait", "kitPattern"]
+    ["portrait", "kitPattern", "footwear", "vest", "party"]
 );
 const PROFILE = shape<SaveData["profile"]>({ name: text(24), nation: NATION, appearance: LOOK });
 const MARKS = dict<number>(EVENTS, number(0, 1e6) as Check<number | undefined>);
@@ -266,6 +286,15 @@ const CHECKPOINT = whole<GamesCheckpoint>(
         (g) => !!g.field && g.field.length >= 2 && g.field.every((c) => !!c.id && !!c.nation && !!c.appearance?.skin) && g.field.some((c) => c.isPlayer) && Array.isArray(g.results) && g.results.every((r) => !!r.eventId && Array.isArray(r.rows)) && g.results.length <= Math.max(EVENT_ORDER.length, g.events?.length ?? 0)
     )
 );
+/** A season is whole or it is not there. (The Games at the end of it has its own check.) */
+const SEASON: Check<SeasonSave | null> = (v, _def, bad) => {
+    if (v === null || v === undefined) return null;
+    const s = readSeason(v);
+    if (!s) return bad(""), null;
+    s.games = s.games ? CHECKPOINT(s.games, null as any, () => bad("games")) : null;
+    return s;
+};
+const SLOTS4 = rule(list(count as Check<any>, 4), (l) => l.length === 4) as Check<number[]>;
 const KEYS = shape<Keys>(Object.fromEntries(BUTTONS.map((b) => [b, list(text(24, /^[A-Za-z0-9]+$/) as Check<any>, 4)])) as any);
 const LAYOUT = shape<PadButtons>(Object.fromEntries(BUTTONS.map((b) => [b, list(number(0, 31) as Check<any>, 8)])) as any);
 const PADS: Check<Bindings["pads"]> = (v, def, bad) => {
@@ -327,7 +356,11 @@ const SOUND = shape<SaveData>({
     hints: list(text(40) as Check<any>, 100) as Check<any>,
     bloopers: list(text(24) as Check<any>, 200) as Check<any>,
     honours: dict<number>(/^[A-Z0-9_]{2,40}$/, number(0) as Check<any>) as Check<any>,
-    career: shape({ events: count }),
+    career: shape({ events: count, parties: count }),
+    season: SEASON,
+    seasons: shape({ weeks: count, finished: SLOTS4, won: SLOTS4, best: number(0, 400), parcels: list(text(20) as Check<any>, 40) as Check<any> }),
+    have: list(text(24) as Check<any>, 200) as Check<any>,
+    studio: shape({ look: text(24), song: text(24), crowd: text(24), booth: list(text(24) as Check<any>, 20) as Check<any> }),
 });
 
 /** What happened to the save on the way in, for the player to be told once. */
@@ -398,6 +431,10 @@ function describe(bad: string[]): string[] {
         games: "the Summer Games in progress",
         hints: "the hints",
         bloopers: "the bloopers",
+        season: "the Season in progress",
+        seasons: "the Season’s record",
+        have: "the unlocks",
+        studio: "the studio",
     };
     return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? "a detail")));
 }
@@ -603,14 +640,24 @@ export class Save {
         return Object.values(this.data.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
     }
 
-    public unlocked(id: Unlock["id"]): boolean {
-        const u = UNLOCKS.find((x) => x.id === id);
-        return !!u && this.stars >= u.stars;
+    /** Whether something has been earned. Things that were never locked are not in the table. */
+    public unlocked(id: string): boolean {
+        const u = unlockById(id);
+        return !u || got(this.data, u);
+    }
+
+    /** What has been earned and not mentioned yet, a few at a time: the rest keep until next time. */
+    public claim(most = 2): Unlock[] {
+        const fresh = UNLOCKS.filter((u) => !this.data.have.includes(u.id) && got(this.data, u)).slice(0, most);
+        if (fresh.length) {
+            this.data.have.push(...fresh.map((u) => u.id));
+            this.write();
+        }
+        return fresh;
     }
 
     /** Checks an outcome against the event's notes; returns the notes earned for the first time. */
-    public earnNotes(o: EventOutcome): { notes: Note[]; unlocks: Unlock[] } {
-        const before = this.stars;
+    public earnNotes(o: EventOutcome): Note[] {
         const earned: Note[] = [];
         for (const n of NOTES[o.eventId]) {
             if (this.hasNote(o.eventId, n.id)) continue;
@@ -625,10 +672,8 @@ export class Save {
                 earned.push(n);
             }
         }
-        const after = this.stars;
-        const unlocks = UNLOCKS.filter((u) => u.stars > before && u.stars <= after);
         if (earned.length) this.write();
-        return { notes: earned, unlocks };
+        return earned;
     }
 
     /** Who sits in a seat: seat 1 is the owner of this save, the others are its guests. */

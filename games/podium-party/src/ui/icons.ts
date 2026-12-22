@@ -15,8 +15,8 @@ function svg(body: string, extra = ""): string {
 const head = (x: number, y: number, r = 9.5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
 const line = (pts: [number, number][], w = W) => `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" stroke-width="${w}"/>`;
 
-/** Everything with a corner badge: the stages, and the end of a party night. */
-export type BadgeId = StageId | "party";
+/** Everything with a corner badge: the stages, the end of a party night and the end of a meeting. */
+export type BadgeId = StageId | "party" | "season";
 
 export const PICTOGRAMS: Record<BadgeId, string> = {
     // The negative spaces between the arms and the knees survive at scorebug size.
@@ -135,6 +135,18 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
     ),
     // a very large head on a small pair of legs
     // a sofa, with three good seats and nobody watching the telly
+    // a television set, ears up, with somebody winning on it
+    season: svg(
+        line([[50, 30], [30, 6]], 6) +
+        line([[50, 30], [72, 9]], 6) +
+        `<rect x="9" y="30" width="82" height="56" rx="9" fill="none" stroke-width="9"/>` +
+        head(47, 47, 6) +
+        line([[33, 47], [47, 60], [61, 47]], 6) +
+        line([[47, 60], [47, 76]], 7) +
+        line([[78, 45], [78, 46]], 8) +
+        line([[78, 60], [78, 61]], 8) +
+        line([[26, 93], [74, 93]], 6)
+    ),
     party: svg(
         head(26, 27) + head(50, 21) + head(74, 27) +
         `<g fill="currentColor" stroke="none"><path d="M19 42H81V62H19Z"/><path d="M4 47A8 8 0 0 1 20 47V64H80V47A8 8 0 0 1 96 47V80H4Z"/><path d="M12 84H22V93H12ZM78 84H88V93H78Z"/></g>`
@@ -192,6 +204,7 @@ export const PICTOGRAMS: Record<BadgeId, string> = {
 
 /** Interface icons, same construction rule. */
 export const ICONS = {
+    lock: `<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M7.5 11V8a4.5 4.5 0 0 1 9 0v3"/><path fill="currentColor" d="M5 10.5h14V21H5z"/></svg>`,
     /** The bloopers: upside down, up to the shoulders in sand. */
     blooper: svg(line([[8, 86], [92, 86]], 9) + line([[50, 84], [50, 50]], 13) + line([[50, 50], [31, 34], [36, 11]], 11) + line([[50, 50], [70, 38], [80, 14]], 11)),
     film: svg(`<g fill="currentColor" stroke="none"><circle cx="30" cy="28" r="17"/><circle cx="62" cy="24" r="13"/><path d="M10 46H70V86H10Z"/><path d="M74 58L94 46V86L74 74Z"/></g>`),

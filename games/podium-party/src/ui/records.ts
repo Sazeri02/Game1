@@ -3,7 +3,8 @@ import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { honourMark } from "../game/honours";
 import { flagDataUrl, nationByCode, shortName } from "../game/nations";
-import { TOTAL_STARS, UNLOCKS } from "../game/notes";
+import { TOTAL_STARS } from "../game/notes";
+import { UNLOCKS } from "../game/unlocks";
 import { RIVALS } from "../game/rivals";
 import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type EventId, type EventInfo } from "../game/types";
@@ -91,7 +92,7 @@ function career(game: Game): (HTMLElement | null)[] {
             "div",
             { class: "star-track" },
             h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach’s notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${save.stars} of ${TOTAL_STARS}`)),
-            h("div", { class: "track" }, ...UNLOCKS.map((u) => h("div", { class: `step${save.stars >= u.stars ? " got" : ""}` }, h("div", { class: "n" }, String(u.stars)), h("div", { class: "t" }, u.name))))
+            h("div", { class: "track" }, ...UNLOCKS.filter((u) => u.track === "stars").map((u) => h("div", { class: `step${save.stars >= u.need ? " got" : ""}` }, h("div", { class: "n" }, String(u.need)), h("div", { class: "t" }, u.name))))
         ),
         met.length
             ? h(

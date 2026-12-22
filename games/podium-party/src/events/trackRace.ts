@@ -481,7 +481,7 @@ export class TrackRace extends SportEvent {
         await this.until(() => {
             if (celebrate && moves < 4) {
                 const ctl = g.controls(mine!.c);
-                const pick: ClipName | null = ctl.pressed("left") ? "celebrateFlex" : ctl.pressed("right") ? "celebrateDance" : ctl.pressed("action") ? (moves % 2 ? "celebrateJump" : "celebrateAirplane") : null;
+                const pick: ClipName | null = ctl.pressed("left") ? "celebrateFlex" : ctl.pressed("right") ? "celebrateDance" : ctl.pressed("action") ? (moves % 2 ? "celebrateJump" : mine!.c.appearance.party ?? "celebrateAirplane") : null;
                 if (pick) {
                     const a = mine!.a;
                     // stop jogging it out and turn to the cameras, so the move is not overridden
@@ -1447,7 +1447,8 @@ export class TrackRace extends SportEvent {
             r.turnTo = 1.2 + (chance() - 0.5) * 0.5;
             const rank = this._finishOrder.indexOf(r);
             if (rank === 0) {
-                a.play(CELEBRATIONS[Math.floor(chance() * CELEBRATIONS.length)], { fade: 0.4 });
+                const any = CELEBRATIONS[Math.floor(chance() * CELEBRATIONS.length)];
+                a.play(r.c.appearance.party ?? any, { fade: 0.4 });
                 a.setExpression("joy");
             } else if (rank < 3) {
                 a.play(chance() < 0.5 ? "celebrateJump" : "celebrateFlex", { fade: 0.4 });

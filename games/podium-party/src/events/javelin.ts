@@ -141,7 +141,7 @@ export class Javelin extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(JV.lineX - 6, 4, JV.z + 12), target: new Vector3(JV.lineX + 20, 0, JV.z), fov: 0.85 }, true);
-        g.hud.badge(this.info, "Final, three attempts");
+        g.hud.badge(this.info, this.goes("Final, three attempts", "Final, one attempt"));
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);

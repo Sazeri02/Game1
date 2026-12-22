@@ -339,7 +339,7 @@ export class Archery extends SportEvent {
         const winner = this._standings()[0];
         const wa = this.ath(winner);
         wa.anim.overlay("bow", null, { fade: 0.2 });
-        wa.play("celebrateFlex", { fade: 0.3 });
+        wa.play(winner.appearance.party ?? "celebrateFlex", { fade: 0.3 });
         wa.setExpression("joy");
         g.cam.shot({ position: wa.position.add(new Vector3(2.5, 1.4, 3)), target: wa.position.add(new Vector3(0, 1, 0)), fov: 0.7 });
         g.audio.cheer(1, 3);

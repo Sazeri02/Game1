@@ -1,3 +1,5 @@
+import * as Season from "./game/season/season";
+import { seasonGo } from "./ui/season";
 import { Capture } from "./capture";
 import { query } from "./debug";
 import { EVENT_ORDER } from "./game/types";
@@ -24,13 +26,20 @@ declare module "./game/game" {
 export function installHarness(game: Game): void {
     const w = window as unknown as Record<string, unknown>;
     w.__game = game;
-    w.__screens = { ...Screens, partyHub, ...(__PP_DEMO__ ? { fullGame, feedback } : {}) };
+    w.__screens = { ...Screens, partyHub, seasonGo, ...(__PP_DEMO__ ? { fullGame, feedback } : {}) };
     w.__platform = platform;
     w.__layout = EVENTS_LAYOUT;
     const capture = new Capture(game);
     w.__capture = capture;
     if (query("capture")) capture.byHand();
     w.__cast = (id: string) => rivalCompetitor(rivalById(id)!, "normal");
+    // a season with luck of the harness's own choosing
+    w.__season = (game: Game, slot: number, seed: number) => {
+        game.save.data.season = Season.newSeason(slot, seed, { nation: game.save.data.profile.nation });
+        seasonGo(game);
+    };
+    // (and its engine, so that a picture of week five does not need four weeks of running)
+    w.__seasonal = Season;
     game.eventIds = () => EVENT_ORDER.slice();
 
     // a macrotask without a timer's 4 ms floor, for harnesses that play for hours

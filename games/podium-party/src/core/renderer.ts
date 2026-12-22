@@ -152,6 +152,14 @@ export class Renderer {
         // The print pass is the whole look (ink lines + paper grade). Without ink there is no geometry
         // buffer, and so no lens either: only the paper grade and smooth edges.
         this.print = new PrintPass(this.scene, this.camera, { ink: q.post, lens: q.lens, samples: q.edges });
+        this.print.broadcast = this._broadcast;
+    }
+
+    private _broadcast = 0;
+    /** Which broadcast look the picture has (engine/look.ts). It outlives a change of settings. */
+    public set broadcast(look: number) {
+        this._broadcast = look;
+        if (this.print) this.print.broadcast = look;
     }
 
     public addShadowCaster(m: AbstractMesh): void {

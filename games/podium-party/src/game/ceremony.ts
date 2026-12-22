@@ -254,9 +254,9 @@ export class Ceremony {
         g.cameraFlashes(80, 2.5);
         g.audio.cheer(1, 3);
         steps.forEach((team, i) =>
-            team.forEach((a) => {
+            team.forEach((a, k) => {
                 a.lookAt(null);
-                a.play(i === 0 ? "celebrateJump" : "clap", { fade: 0.3 });
+                a.play(i === 0 ? this._top[0][k]?.appearance.party ?? "celebrateJump" : "clap", { fade: 0.3 });
             })
         );
         g.stadium.crowd.cheer(1.1, 0.4);

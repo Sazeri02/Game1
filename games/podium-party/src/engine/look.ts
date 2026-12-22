@@ -108,6 +108,71 @@ float bit(float bits, float f) {
     return mod(floor(bits / f), 2.0);
 }
 
+// Broadcast looks: the finished picture, printed or transmitted some other way. They are earned
+// (game/unlocks.ts) and chosen in the studio; 0 is the house style.
+uniform float broadcast;
+vec3 inkOver(vec3 sheet, vec3 ink, float cover) {
+    return sheet * mix(vec3(1.0), ink, clamp(cover, 0.0, 1.0));
+}
+float screenDot(vec2 p, float angle, float size, float cover) {
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 q = mat2(c, s, -s, c) * p / size;
+    float d = length(fract(q) - 0.5);
+    float r = sqrt(clamp(cover, 0.0, 1.0)) * 0.72;
+    return smoothstep(r + 0.09, r - 0.09, d);
+}
+vec3 broadcastLook(vec3 col, vec2 pp) {
+    float L = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 paper = vec3(0.985, 0.945, 0.86);
+    if (broadcast < 1.5) {
+        // two inks: a warm plate for what is lit and red, a dark one for the drawing, overprinted
+        float warm = clamp((col.r - col.b) * 1.35 + 0.1, 0.0, 1.0);
+        float cool = clamp((1.0 - L) * 1.35 - warm * 0.42 - 0.12, 0.0, 1.0);
+        vec3 sheet = inkOver(paper, vec3(1.0, 0.38, 0.24), mix(warm, screenDot(pp, 0.79, 4.2, warm), 0.5));
+        return inkOver(sheet, vec3(0.1, 0.17, 0.5), mix(cool, screenDot(pp, 0.26, 4.2, cool), 0.45) + smoothstep(0.24, 0.08, L));
+    }
+    if (broadcast < 2.5) {
+        // worn tape: the colour smears off the drawing, and a tired head leaves its mark now and then
+        float line = floor(pp.y / 1.5);
+        float t = gradeParams.w;
+        float band = smoothstep(0.045, 0.0, abs(fract(vUV.y + t * 0.031) - 0.5) - 0.02);
+        float jump = (hash(vec2(line, floor(t * 12.0))) - 0.5) * 0.006 * band;
+        vec3 a = texture2D(PICTURE, vUV + vec2(texel.x * 5.0 + jump, 0.0)).rgb;
+        vec3 b = texture2D(PICTURE, vUV - vec2(texel.x * 3.0 - jump, 0.0)).rgb;
+        vec3 smear = vec3(a.r, mix(a.g, b.g, 0.5), b.b);
+        vec3 chroma = smear - dot(smear, vec3(0.299, 0.587, 0.114));
+        vec3 tape = vec3(L * 0.93 + 0.045) + chroma * 1.02;
+        tape += (hash(vec2(floor(pp.x / 2.0), line) + floor(t * 12.0)) - 0.5) * (0.05 + 0.1 * band);
+        return tape * (0.965 + 0.035 * sin(pp.y * 4.2)) + band * 0.035;
+    }
+    if (broadcast < 3.5) {
+        // the old set: one gun, a curved tube and four hundred and five lines
+        vec2 q = vUV * 2.0 - 1.0;
+        float tube = 1.0 - 0.5 * smoothstep(0.75, 1.7, length(q * vec2(1.0, 0.92)));
+        float g = pow(clamp(L * 1.12, 0.0, 1.0), 0.92);
+        g = mix(g, g * g * (3.0 - 2.0 * g), 0.55) * tube;
+        g *= 0.93 + 0.07 * sin(pp.y * 3.14159);
+        return mix(vec3(0.035, 0.045, 0.07), vec3(0.93, 0.98, 1.0), g);
+    }
+    if (broadcast < 4.5) {
+        // a postcard that has been in a window since the summer it was bought
+        vec3 faded = mix(vec3(L), col, 0.66);
+        faded = mix(vec3(0.3, 0.2, 0.26), vec3(1.0, 0.955, 0.83), pow(clamp(faded, 0.0, 1.0), vec3(0.86, 0.94, 1.1)));
+        float grain = screenDot(pp, 0.5, 2.7, 1.0 - L);
+        float sun = smoothstep(0.75, 0.0, length((vUV - vec2(0.94, 0.96)) * vec2(1.3, 1.0)));
+        return mix(faded, faded * 0.9, grain * 0.45) + vec3(0.2, 0.09, 0.01) * sun;
+    }
+    // sunset print: ink, plum, red, orange, sun, paper
+    float k = clamp((L - 0.04) * 1.12, 0.0, 1.0) * 5.0;
+    vec3 c = mix(vec3(0.085, 0.06, 0.2), vec3(0.36, 0.13, 0.4), smoothstep(0.0, 1.0, k));
+    c = mix(c, vec3(0.83, 0.2, 0.24), smoothstep(1.0, 2.0, k));
+    c = mix(c, vec3(0.96, 0.49, 0.2), smoothstep(2.0, 3.0, k));
+    c = mix(c, vec3(1.0, 0.78, 0.33), smoothstep(3.0, 4.0, k));
+    c = mix(c, paper, smoothstep(4.0, 5.0, k));
+    return mix(c, col, 0.2);
+}
+
 void main(void) {
     // the sheet, in "720p pixels" so the texture is the same at any resolution
     vec2 pp = vUV * vec2(texel.y / texel.x, 1.0) * 720.0;
@@ -246,6 +311,7 @@ void main(void) {
     col += tooth * gradeParams.z;
     // flash: the sheet blown out to paper for an instant (gun, records)
     col = mix(col, paperColor * 1.04, pressParams.w);
+    if (broadcast > 0.5) col = clamp(broadcastLook(col, pp), 0.0, 1.0);
     gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -299,6 +365,10 @@ export function paletteColor(hex: string): Color3 {
  * colour grade. With ink on, the lens (lens.ts) sits in front of it and hands it a finished picture
  * plus two bloom plates, and a last pass smooths the edges. The first pass in the chain owns MSAA.
  */
+/** The other ways to print it, by the names they are earned under. */
+export type Broadcast = "twoInks" | "wornTape" | "oldSet" | "postcard" | "sunsetPrint";
+export const BROADCASTS: readonly Broadcast[] = ["twoInks", "wornTape", "oldSet", "postcard", "sunsetPrint"];
+
 export class PrintPass {
     public readonly postProcess: PostProcess;
     /** The lens in front of the plate (null with post-processing off). */
@@ -328,6 +398,8 @@ export class PrintPass {
     public lineColour = 0.42;
     /** Paper haze behind athletes on busy grounds (0 disables it). */
     public haze = 0.3;
+    /** Which broadcast look the finished picture gets (0 is the house style). */
+    public broadcast = 0;
     /** Bloom, close to the source and spilling wide. */
     public glow = { tight: 0.5, wide: 0.62 };
     /** Split toning: shadows and highlights each lean towards a colour. */
@@ -374,7 +446,7 @@ export class PrintPass {
         const pp = new PostProcess(
             "print",
             "printPass",
-            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "inkParams2", "inkParams3", "glowParams", "shadowTint", "lightTint"],
+            ["texel", "inkParams", "inkColor", "paperColor", "gradeParams", "extraParams", "pressParams", "inkParams2", "inkParams3", "glowParams", "shadowTint", "lightTint", "broadcast"],
             ["depthSampler", "normalSampler", "idSampler", "sceneSampler", "tightSampler"],
             lens ? LensStack.WIDE_RATIO : 1,
             camera,
@@ -411,6 +483,7 @@ export class PrintPass {
             effect.setFloat4("inkParams", width, 1, 1, gb?.normalsAreUnsigned ? 1 : 0);
             effect.setColor3("inkColor", this.inkColor);
             effect.setColor3("paperColor", this.paperColor);
+            effect.setFloat("broadcast", this.broadcast);
             effect.setFloat4("gradeParams", this.paperStrength, this.saturation, this.grain, this._time);
             effect.setFloat4("extraParams", this.vignette, hasInk ? 1 : 0, 45, 260);
             const px = Math.max(1, h / 720);

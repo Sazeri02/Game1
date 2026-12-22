@@ -358,7 +358,7 @@ export class PoleVault extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(VAULT.boxX - 7, 3.6, VAULT.z + 11), target: new Vector3(VAULT.barX - 1, 2.9, VAULT.z), fov: 0.85 }, true);
-        g.hud.badge(this.info, "Final, three attempts");
+        g.hud.badge(this.info, this.goes("Final, three attempts", "Final, one attempt"));
         await this.showIntro();
         await this.runRounds();
         g.hud.hidePrompt();

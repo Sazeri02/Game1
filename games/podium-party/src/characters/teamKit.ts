@@ -2,6 +2,7 @@ import { Color3, DynamicTexture, Texture, type Scene } from "../engine/babylon";
 import { NATIONS, type Nation } from "../game/nations";
 import { FONT_DISPLAY } from "../world/paint";
 import type { Appearance } from "./appearance";
+import { paintVest } from "./wardrobe";
 
 /**
  * Each team has two cut pieces of jersey, front and back. The artwork is drawn in
@@ -14,13 +15,21 @@ const ink = "#141634";
 const gold = "#ffb83f";
 
 export function teamFabric(scene: Scene, app: Appearance, code?: string): DynamicTexture | null {
+    if (app.vest) {
+        const vest = app.vest;
+        return printed(scene, "vest-" + vest, (c, rear) => paintVest(c, vest, rear));
+    }
     // A saved explicit pattern or custom palette stays under the player's control.
     if (app.kitPattern) return null;
     const team = NATIONS.find((n) =>
         (!code || n.code === code) &&
         n.kit.top === app.top && n.kit.accent === app.topAccent && n.kit.shorts === app.shorts);
     if (!team) return null;
-    const fabric = new DynamicTexture("jersey-" + team.code, { width: 512, height: 256 }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+    return printed(scene, "jersey-" + team.code, (c, rear) => screenPrint(c, team, rear));
+}
+
+function printed(scene: Scene, name: string, paint: (c: CanvasRenderingContext2D, rear: boolean) => void): DynamicTexture {
+    const fabric = new DynamicTexture(name, { width: 512, height: 256 }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
     fabric.wrapU = fabric.wrapV = Texture.CLAMP_ADDRESSMODE;
     const c = fabric.getContext() as unknown as CanvasRenderingContext2D;
     for (const rear of [false, true]) {
@@ -31,7 +40,7 @@ export function teamFabric(scene: Scene, app: Appearance, code?: string): Dynami
         c.beginPath();
         c.rect(-192, -140, 384, 384);
         c.clip();
-        screenPrint(c, team, rear);
+        paint(c, rear);
         c.restore();
     }
     fabric.update(true);

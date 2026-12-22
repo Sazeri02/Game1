@@ -135,7 +135,8 @@ export const rule =
             sound = false;
             bad(w);
         });
-        if (!sound || ok(got)) return got;
-        bad("");
+        // (what was mended has to satisfy it as well: a list of four with a bad one dropped is three)
+        if (got !== undefined && got !== null && ok(got)) return got;
+        if (sound) bad("");
         return def;
     };

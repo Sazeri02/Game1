@@ -1,3 +1,4 @@
+import { t, tr } from "../text/t";
 import { shortName } from "./nations";
 import type { Game } from "./game";
 import type { Competitor, EventId } from "./types";
@@ -42,6 +43,41 @@ const BANTER: Record<EventId, [string, string][]> = {
     archery: [["Seventy metres, six arrows, and a flag that won't sit still.", "The flag's got the best seat in the house."], ["Total silence, please, for the archers.", "We'll try. Ray's contractually unable."]],
     relay: [["One lap, four legs, three exchanges, one baton.", "And somebody always forgets the last part."], ["Teamwork, Babs! Trust, timing, togetherness.", "I had a relay partner once. We exchange cards at Christmas, not batons."]],
 };
+/** Longer stories, told an instalment at a time to anybody who has earned them (game/unlocks.ts). */
+export type Story = "holidays" | "silver" | "canals";
+export const STORIES: Record<Story, [ray: string, babs: string][]> = {
+    holidays: [
+        [tr("I have booked my holiday, Babs. A fortnight, by the sea."), tr("You work by the sea, Ray.")],
+        [tr("The brochure says the hotel is five minutes from the beach."), tr("Everything is, if you fall down the right hill.")],
+        [tr("They have written to say the pool is being repaired."), tr("Did they say which decade?")],
+        [tr("I went last year. Seven days of rain and one of soup."), tr("I had the postcard. It had run.")],
+        [tr("There was a donkey, Babs. We had an understanding."), tr("It was tied to you for most of the Tuesday.")],
+        [tr("I won a goldfish at the fair!"), tr("It has outlived two of your marriages to that radio.")],
+        [tr("This year I am taking a coat, a torch and a tin-opener."), tr("That is not a holiday. That is an expedition.")],
+        [tr("They have cancelled. The hotel has slid into the sea."), tr("Five minutes, then. They were quite right.")],
+    ],
+    silver: [
+        [tr("People ask about the first silver, Babs."), tr("People ask about the two hundredths of a second in front of it.")],
+        [tr("And what do you tell them?"), tr("That I blinked. I still have the photograph. I had it enlarged.")],
+        [tr("The second silver, four years on. Was it easier?"), tr("It was raining, I had a cold, and I was winning until the cold got there first.")],
+        [tr("Where do you keep them?"), tr("One is holding a door open. It has never once let the door go. I respect that.")],
+        [tr("And the third? You never speak about the third."), tr("I dived for the line and won it. They measured the wrong nose.")],
+        [tr("They measured the wrong nose!"), tr("There was an inquiry. My nose gave evidence.")],
+        [tr("Would you swap all three for one gold?"), tr("Every morning until about eleven. Then I have a biscuit.")],
+        [tr("Three silvers, though, Babs. Nobody else has that."), tr("Nobody else has kept coming back to check, Ray.")],
+    ],
+    canals: [
+        [tr("The Controller has sent me a book about canals."), tr("He sent me two. I think they are breeding.")],
+        [tr("Did you know the summit pound on the old Harbour Cut leaks a million gallons a day?"), tr("I did not, and I was so happy.")],
+        [tr("A horse could pull thirty tons on a canal, Babs. Two on a road."), tr("What did the horse say about it?")],
+        [tr("They dug forty miles by hand. With spades!"), tr("Nobody stopped them? Nobody walked past and said anything?")],
+        [tr("The lock keeper at Lower Dawdle won a prize for his marigolds."), tr("Now that I would watch.")],
+        [tr("I have been to see one. It was very calm."), tr("You rang me from it. You were in it.")],
+        [tr("There is a tunnel where they lay on their backs and walked the boat along the roof!"), tr("That is the first one of these I have enjoyed.")],
+        [tr("The Controller is asking whether we would present it."), tr("Six o’clock on a Sunday. Bring a flask. I have already said yes.")],
+    ],
+};
+
 /** When it rains on the stadium: the booth would like it noted that they are also outdoors. */
 const RAIN_BANTER: [string, string][] = [
     ["The heavens have opened, Babs, and nobody has moved from their seat!", "They're stuck to them, Ray."],
@@ -118,8 +154,20 @@ export class Commentary {
         this._colourAt = this._clock + 12;
     }
 
+    /** The stories the booth has been asked for, and how far it has got with each. */
+    public stories: readonly Story[] = [];
+    private readonly _told: Partial<Record<Story, number>> = {};
+
     /** Pre-event two-hander; in a party game, half the time the booth talks about you lot. */
     public banter(id: EventId): void {
+        if (this.stories.length && Math.random() < 0.55) {
+            // the next instalment of whichever is furthest behind
+            const story = [...this.stories].sort((a, b) => (this._told[a] ?? 0) - (this._told[b] ?? 0))[0];
+            const k = this._told[story] ?? 0;
+            this._told[story] = k + 1;
+            const [ray, babs] = STORIES[story][k % STORIES[story].length];
+            return this.exchange(t(ray), t(babs), 3.9);
+        }
         const pair = this.pick(this._game.wet && Math.random() < 0.8 ? RAIN_BANTER : id === "relay" && this._game.party ? TEAM_BANTER : this._game.party && Math.random() < 0.5 ? (this._game.players > 2 ? CROWDED_BANTER : PARTY_BANTER) : BANTER[id]);
         this.exchange(pair[0], pair[1]);
     }

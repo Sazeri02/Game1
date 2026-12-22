@@ -5,7 +5,7 @@
 import { seatColumn } from "../ui/tone";
 import { BroadcastMix, gain, pan, type Venue } from "./acoustics";
 import { Audience } from "./audience";
-import { Band, type SongName, type ThemeName } from "./band";
+import { Band, type Request, type SongName, type ThemeName } from "./band";
 import { Foley } from "./foley";
 import { SUNSET_BPM, SUNSET_MELODY } from "./sunset";
 import { prepareSamples, sample } from "./sampleBank";
@@ -850,7 +850,15 @@ export class AudioSystem {
 
     // ------------------------------------------------------------------ the broadcast band
     /** The studio and live scores share a single transport. A result can outlive its event. */
+    /** What the front of the programme plays instead of the Sunset Circuit, if anything. */
+    public request: Request | null = null;
+
+    public get song(): SongName | null {
+        return this._song;
+    }
+
     public playMusic(song: SongName | null): void {
+        if (song === "menu" && this.request) song = this.request;
         if (this._song === song) return;
         this._song = song;
         if (song) this._bandWant = null;

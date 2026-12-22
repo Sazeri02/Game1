@@ -1626,7 +1626,8 @@ export class Relay extends SportEvent {
         const place = this._order.indexOf(t);
         const a = b.a;
         if (place === 0) {
-            a.play(CELEBRATIONS[Math.floor(chance() * CELEBRATIONS.length)], { fade: 0.4 });
+            const any = CELEBRATIONS[Math.floor(chance() * CELEBRATIONS.length)];
+            a.play(b.c.appearance.party ?? any, { fade: 0.4 });
             a.setExpression("joy");
         } else if (place === 1) {
             a.play("celebrateFlex", { fade: 0.4 });

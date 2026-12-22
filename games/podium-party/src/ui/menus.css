@@ -141,6 +141,7 @@
 .editor-foot .bar { min-height: 42px; }
 .editor h3 { text-transform: uppercase; letter-spacing: .02em; }
 .chip.locked { color: var(--ink-3); border-style: dashed; }
+.chip.locked .ico { flex: none; width: 1em; height: 1em; }
 .chip .star { width: 14px; height: 14px; color: var(--gold); }
 .editor .swatch { width: 36px; height: 36px; }
 

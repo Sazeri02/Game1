@@ -69,12 +69,18 @@ export class Honours {
         this._tell();
     }
 
+    /** A Season has got to the end of its Games. */
+    public season(won: boolean): void {
+        this.award("SEASON_DONE");
+        this.games(won);
+        if (won) this.award("SEASON_WON");
+    }
+
     /** The mark goes up on the world's board, if there is one and nothing was helping. */
     public async post(o: EventOutcome): Promise<{ rank: number; before: number; improved: boolean } | null> {
         const me = o.playerRow;
         if (!platform.services || !me || !isFinite(me.value) || me.assist) return null;
-        const { settings } = this._game.save.data;
-        return platform.services.submit(eventBoard(o.eventId, EVENT_INFOS[o.eventId].better === "low"), toScore(me.value), [["easy", "normal", "hard", "legend"].indexOf(settings.difficulty), this._game.wet ? 1 : 0]);
+        return platform.services.submit(eventBoard(o.eventId, EVENT_INFOS[o.eventId].better === "low"), toScore(me.value), [["easy", "normal", "hard", "legend"].indexOf(this._game.difficulty), this._game.wet ? 1 : 0]);
     }
 
     /** What an older save, or one from the browser, had already earned before there was a board. */

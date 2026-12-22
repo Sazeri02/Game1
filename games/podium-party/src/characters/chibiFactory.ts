@@ -13,6 +13,8 @@ import type { Appearance } from "./appearance";
 import { bezier, capsule as capsuleGeo, catmullRom, euler, fromTo, Geo, mergeGeometries, mergeVertices, Part, sphere, tangent, torus, type Curve, type PartMaterial } from "./kit";
 import { sculptHead, type HeadMesh } from "./sculpt/head";
 import { faceLook, portraitFor } from "./portrait";
+import { headKeepsake, shellNecklace, wristWatch } from "./keepsakes";
+import { HATS } from "./wardrobe";
 import { BODY, JOINT_NAMES, JOINT_PARENT, type FaceNodeName, type JointName } from "./rig";
 
 type ColorFn = (p: Vector3) => Color3;
@@ -240,6 +242,30 @@ function lens(rx: number, ry: number, dark = false): Geo {
     return shape.clone();
 }
 
+/** One eye of a pair of star-shaped sunglasses: a fat pink frame round a dark lens. */
+function starFrame(side: number): Geo {
+    const at = (i: number, r: number, z: number): [number, number, number] => {
+        const a = (i / 10) * Math.PI * 2 + side * 0.09;
+        const k = i % 2 ? 0.6 : 1;
+        return [Math.sin(a) * r * k, Math.cos(a) * r * k, z];
+    };
+    const ring = (r0: number, z0: number, r1: number, z1: number, colour: string) => {
+        const p: number[] = [];
+        const idx: number[] = [];
+        for (let i = 0; i < 10; i++) {
+            const v = p.length / 3;
+            p.push(...at(i, r0, z0), ...at(i + 1, r0, z0), ...at(i, r1, z1), ...at(i + 1, r1, z1));
+            idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+        }
+        return finish(Geo.from(p, idx).computeVertexNormals(), colour);
+    };
+    return mergeGeometries([
+        ring(0.112, -0.006, 0.112, 0.012, "#c93a68"), ring(0.112, 0.012, 0.084, 0.018, "#ff5f8f"),
+        ring(0.084, 0.018, 0.078, 0.01, "#ffd1de"), ring(0.078, 0.01, 0.0001, 0.018, "#2a1c3a"),
+        finish(ellipsoid(0.017, 0.006, 0.002, 10, 5).place([-0.02, 0.022, 0.0175], [0, 0, 0.6]), "#fff9ec"),
+    ]);
+}
+
 /** The elastic terminates at the rim, leaving the glass clear both on the forehead and in use. */
 function goggleStrap(centre: Vector3, radius: number, up: boolean): Geo {
     const pos: number[] = [];
@@ -352,7 +378,10 @@ export interface BuiltCharacter {
 }
 
 /** Builds one athlete (scene-free: the bridge makes the Babylon nodes). */
-export function buildChibi(app: Appearance): BuiltCharacter {
+export function buildChibi(wants: Appearance): BuiltCharacter {
+    // tall hair is combed flat under a hat
+    const flat: Partial<Record<Appearance["hairStyle"], Appearance["hairStyle"]>> = { spiky: "crop", mohawk: "crop", afro: "crop", curly: "crop", buns: "bob", ponytail: "long" };
+    const app = HATS.includes(wants.accessory) ? { ...wants, hairStyle: flat[wants.hairStyle] ?? wants.hairStyle } : wants;
     const h = app.height;
     const w = 0.92 + app.build * 0.22;
 
@@ -905,6 +934,12 @@ export function buildChibi(app: Appearance): BuiltCharacter {
             headwear.push(finish(line.place(centre, place), i ? "#ffd127" : "#f24b26"));
         }
     }
+    headwear.push(...headKeepsake({
+        accessory: app.accessory, centre: HC, R, surface: (d) => headShape.surface(d), finish,
+        hair: app.hairStyle === "afro" ? 1.41 : app.hairStyle === "curly" ? 1.24 : app.hairStyle === "bald" ? 1.03 : 1.14,
+    }));
+    if (app.accessory === "shells") joints.chest.add(bodyPart("shells", shellNecklace(finish, h, w)));
+    if (app.accessory === "watch") joints.handL.add(bodyPart("watch", wristWatch(finish, w)));
     if (headwear.length) joints.head.add(bodyPart("headwearMesh", mergeGeometries(headwear)));
 
     // ---------------- swim kit: a fitted cap (hair tucked in) and goggles pushed up on it ----------------
@@ -1023,8 +1058,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
     // Painted and worn details share anchors. Both temples follow the skull to the ears.
     const look = faceLook(app);
     const eyewear: Geo[] = [];
-    const tinted = app.accessory === "shades";
-    const enamel = tinted ? "#282038" : app.accessoryColor;
+    const star = app.accessory === "filmShades";
+    const tinted = app.accessory === "shades" || star;
+    const enamel = star ? "#ff5f8f" : tinted ? "#282038" : app.accessoryColor;
     for (const side of [1, -1] as const) {
         const dir = new Vector3(side * Math.sin(look.eyeX / R), Math.tan(look.eyeY / R), Math.cos(look.eyeX / R));
         const eye = faceNode(side === 1 ? "eyeL" : "eyeR", joints.head, dir, -0.012);
@@ -1032,7 +1068,9 @@ export function buildChibi(app: Appearance): BuiltCharacter {
         goggles.visible = false;
         eye.add(goggles);
         if (app.accessory === "glasses" || tinted) {
-            const frame = tinted
+            const frame = star
+                ? starFrame(side)
+                : tinted
                 ? lens(0.072, 0.059, true)
                 : finish(torus(0.069, 0.008, 8, 32).scale(1, 0.948, 1), enamel);
             const centre = eye.position.add(dir.scale(0.026));

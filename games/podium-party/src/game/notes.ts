@@ -1,8 +1,8 @@
 import type { EventId, EventOutcome } from "./types";
 
 /**
- * Coach's notes: three goals per event. Each earns a star once, forever. Stars unlock kit and,
- * at the top of the track, the Legend rivals. The notes are written as a coach would say them -
+ * Coach's notes: three goals per event. Each earns a star once, forever. Stars unlock things to wear
+ * and, further on, the Legend rivals (unlocks.ts). The notes are written as a coach would say them -
  * they also teach the event's deeper mechanics (the board, the rhythm, the crowd).
  */
 export interface Note {
@@ -29,7 +29,7 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
     longJump: [
         { id: "dist", text: "Jump 7.80 m", check: (o) => mark(o) >= 7.8 },
         { id: "board", text: "Hit a perfect board", check: (o) => stat(o, "perfectBoards") >= 1 },
-        { id: "clean", text: "Three jumps, no fouls", check: (o) => isFinite(mark(o)) && stat(o, "fouls") === 0 },
+        { id: "clean", text: "Three jumps, no fouls", check: (o) => isFinite(mark(o)) && stat(o, "fouls") === 0 && stat(o, "goes") !== 1 },
     ],
     javelin: [
         { id: "dist", text: "Throw past 80 m", check: (o) => mark(o) >= 80 },
@@ -67,21 +67,5 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "time", text: "Run under 38.50", check: (o) => mark(o) < 38.5 },
     ],
 };
-
-/** Rewards along the star track. */
-export interface Unlock {
-    stars: number;
-    id: "shades" | "goldSpikes" | "laurel" | "sweatbands" | "legend";
-    name: string;
-    what: string;
-}
-
-export const UNLOCKS: Unlock[] = [
-    { stars: 3, id: "shades", name: "Shades", what: "accessory" },
-    { stars: 6, id: "goldSpikes", name: "Gold spikes", what: "spikes" },
-    { stars: 10, id: "sweatbands", name: "Sweatbands", what: "accessory" },
-    { stars: 14, id: "laurel", name: "Laurel wreath", what: "accessory" },
-    { stars: 18, id: "legend", name: "Legend rivals", what: "difficulty" },
-];
 
 export const TOTAL_STARS = 3 * Object.keys(NOTES).length;

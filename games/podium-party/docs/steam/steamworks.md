@@ -3,7 +3,7 @@
 Written by `tools/steamfiles.mjs` from the game's own data. Do not edit it here: change the game and
 run `npm run steam:files`.
 
-## Achievements (30)
+## Achievements (33)
 
 *Steamworks Settings → Stats & Achievements → Achievements.* Set by: client. None is hidden. The two
 pictures for each are in `docs/steam/achievements/`: `ID.png` and `ID-locked.png`. The names and
@@ -39,6 +39,9 @@ descriptions can also be uploaded in one go from `achievements.vdf` once the ids
 | `GAMES_WON_HARD` | Against the Good Ones | Finish top of the medal table on Hard or Legend |  |
 | `HAT_TRICK` | Hat-trick | Win three golds in one Summer Games |  |
 | `TOUR_WIN` | Grudge Settled | Win a Rival Tour |  |
+| `SEASON_DONE` | Still on the Air | See a Season through to the Summer Games |  |
+| `SEASON_WON` | The Toast of the Coast | Win the Summer Games at the end of a Season |  |
+| `PARCEL` | First Class Post | Open a parcel from a rival |  |
 | `CIRCUIT_DONE` | Golden Hour | Finish a Sunset Circuit |  |
 | `CIRCUIT_GOLD` | Red Sky at Night | Take the gold award in a Sunset Circuit |  |
 

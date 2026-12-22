@@ -14,7 +14,10 @@ import { Foley } from "./foley";
 import { SUNSET_BPM, SUNSET_BASS, SUNSET_CHORDS, SUNSET_MELODY, type SunsetNote } from "./sunset";
 import { sample } from "./sampleBank";
 
-export type SongName = "menu" | "results" | "ceremony" | "finale";
+/** Four more for the front of the programme, under the names they are earned by (game/unlocks.ts). */
+export type Request = "strut" | "onAir" | "goodnight" | "conga";
+export const REQUESTS: readonly Request[] = ["strut", "onAir", "goodnight", "conga"];
+export type SongName = "menu" | "results" | "ceremony" | "finale" | Request;
 export type ThemeName = "sprint" | "hurdles" | "longJump" | "javelin" | "swim" | "hammer" | "poleVault" | "dive" | "archery" | "relay" | "halfTime" | "highlights";
 
 type Score = SongName | ThemeName;
@@ -44,6 +47,9 @@ interface Theme {
     seed: number;
     /** Written top line for the studio cues, intervals above the tonic. */
     melody?: Melody;
+    /** Who has the tune (a trumpet, unless it says otherwise), and where the congas fall. */
+    lead?: "piano";
+    congas?: number[];
 }
 
 // The studio broadcasts share the same players. The opening and closing cues
@@ -113,6 +119,129 @@ const THEMES: Record<Score, Theme> = {
         kick: [0, 4, 8, 12],
         brass: [0, 6, 10],
         seed: 131,
+    },
+    // Promenade Strut: hands in pockets, nowhere to be. A twelve-bar that has been to the seaside.
+    strut: {
+        ...STUDIO,
+        bpm: 104,
+        swing: 0.3,
+        root: 55,
+        prog: [[0, "9"], [5, "9"], [0, "9"], [0, "7"], [5, "9"], [5, "9"], [0, "9"], [9, "7"], [2, "m9"], [7, "9"], [0, "9"], [7, "7"]],
+        base: 0.5,
+        kick: [0, 7, 8],
+        snare: [4, 12],
+        bass: [[0, 4, 8, 12, 14], [0, 3, 6, 8, 12], [0, 4, 8, 11, 14]],
+        clav: [2, 6, 10, 14],
+        brass: [],
+        congas: [3, 6, 11, 14],
+        melody: [
+            [[0, 4, 1.6], [2, 7, 1.6], [4, 9, 3], [8, 7, 1.6], [10, 4, 1.6], [12, 3, 1.4], [14, 4, 1.6]],
+            [[0, 0, 3], [6, 9, 1.5], [8, 5, 4]],
+            [[0, 4, 1.6], [2, 7, 1.6], [4, 9, 3], [8, 12, 3], [12, 9, 1.6], [14, 7, 1.6]],
+            [[0, 10, 6], [8, 9, 1.6], [10, 7, 1.6], [12, 4, 3]],
+            [[0, 5, 1.6], [2, 9, 1.6], [4, 12, 3], [8, 9, 1.6], [10, 5, 1.6], [12, 3, 3]],
+            [[2, 5, 1.6], [4, 9, 1.6], [6, 12, 4], [12, 14, 1.4], [14, 15, 1.4]],
+            [[0, 16, 4], [6, 12, 1.6], [8, 9, 3], [12, 7, 3]],
+            [[0, 13, 5], [8, 9, 1.6], [10, 7, 1.6], [12, 4, 3]],
+            [[0, 5, 3], [4, 9, 3], [8, 12, 3], [12, 9, 3]],
+            [[0, 11, 3], [4, 9, 1.6], [6, 7, 3], [12, 5, 1.6], [14, 2, 1.6]],
+            [[0, 0, 5], [8, 4, 1.4], [10, 7, 1.4], [12, 12, 3]],
+            [[0, 11, 2], [4, 7, 2], [8, 14, 4]],
+        ],
+        seed: 211,
+    },
+    // Ten Weeks on Air: a title sequence with a lot of helicopters in it
+    onAir: {
+        ...STUDIO,
+        bpm: 132,
+        swing: 0,
+        root: 48,
+        prog: [[0, "maj7"], [9, "m9"], [5, "maj7"], [7, "sus"], [0, "maj7"], [4, "m7"], [5, "maj7"], [7, "7"], [9, "m7"], [4, "m7"], [5, "maj7"], [0, "maj7"], [2, "m9"], [7, "9"], [0, "maj7"], [7, "sus"]],
+        base: 0.72,
+        kick: [0, 4, 8, 12],
+        snare: [4, 12],
+        bass: [[0, 2, 6, 8, 10, 14], [0, 3, 6, 8, 11, 14]],
+        clav: [2, 3, 6, 10, 11, 14],
+        brass: [0, 3, 6],
+        melody: [
+            [[0, 7, 2.6], [3, 12, 2.6], [6, 16, 5], [12, 14, 1.6], [14, 12, 1.6]],
+            [[0, 16, 2.6], [3, 12, 2.6], [6, 9, 7]],
+            [[0, 9, 2.6], [3, 12, 2.6], [6, 17, 5], [12, 16, 1.6], [14, 14, 1.6]],
+            [[0, 12, 2.6], [3, 14, 9]],
+            [[0, 7, 2.6], [3, 12, 2.6], [6, 16, 5], [12, 17, 1.6], [14, 16, 1.6]],
+            [[0, 19, 2.6], [3, 16, 2.6], [6, 11, 7]],
+            [[0, 12, 2], [2, 14, 2], [4, 16, 3], [8, 17, 3], [12, 12, 3]],
+            [[0, 11, 2.6], [3, 14, 2.6], [6, 17, 3], [10, 19, 5]],
+            [[0, 21, 5], [6, 19, 1.6], [8, 16, 6]],
+            [[0, 19, 5], [6, 16, 1.6], [8, 11, 6]],
+            [[0, 17, 5], [6, 16, 1.6], [8, 12, 6]],
+            [[0, 16, 3], [4, 12, 3], [8, 7, 6]],
+            [[0, 9, 2.6], [3, 12, 2.6], [6, 17, 7]],
+            [[0, 11, 2.6], [3, 14, 2.6], [6, 19, 7]],
+            [[0, 16, 2], [3, 14, 2], [6, 12, 8]],
+            [[4, 7, 1.4], [6, 9, 1.4], [8, 11, 1.4], [10, 12, 1.4], [12, 14, 3]],
+        ],
+        seed: 223,
+    },
+    // Goodnight, Harbour: the closedown, before the little white dot
+    goodnight: {
+        ...STUDIO,
+        bpm: 69,
+        swing: 0,
+        root: 53,
+        prog: [[0, "maj7"], [4, "m7"], [5, "maj7"], [5, "m7"], [0, "maj7"], [9, "m7"], [2, "m9"], [7, "sus"], [0, "maj7"], [4, "m7"], [5, "maj7"], [5, "m7"], [4, "m7"], [9, "7"], [2, "m9"], [7, "7"]],
+        base: 0.24,
+        kick: [0, 10],
+        snare: [],
+        bass: [[0, 8], [0, 6, 8]],
+        clav: [],
+        brass: [],
+        lead: "piano",
+        melody: [
+            [[0, 7, 6], [6, 9, 2], [8, 12, 7]],
+            [[0, 11, 6], [6, 7, 2], [8, 4, 7]],
+            [[0, 9, 6], [6, 12, 2], [8, 16, 7]],
+            [[0, 15, 6], [6, 14, 2], [8, 12, 7]],
+            [[0, 7, 6], [6, 9, 2], [8, 12, 5], [13, 14, 2.6]],
+            [[0, 16, 8], [10, 12, 5]],
+            [[0, 14, 4], [4, 12, 4], [8, 9, 7]],
+            [[0, 12, 6], [8, 11, 7]],
+            [[0, 7, 6], [6, 9, 2], [8, 12, 7]],
+            [[0, 11, 6], [6, 14, 2], [8, 19, 7]],
+            [[0, 17, 6], [6, 16, 2], [8, 12, 7]],
+            [[0, 8, 6], [6, 12, 2], [8, 17, 7]],
+            [[0, 16, 6], [6, 14, 2], [8, 11, 7]],
+            [[0, 13, 6], [8, 9, 7]],
+            [[0, 5, 4], [4, 9, 4], [8, 12, 4], [12, 14, 4]],
+            [[0, 12, 5], [6, 11, 9]],
+        ],
+        seed: 227,
+    },
+    // Conga for One: nobody else got up
+    conga: {
+        ...STUDIO,
+        bpm: 126,
+        swing: 0.05,
+        root: 57,
+        prog: [[0, "m7"], [7, "7"], [7, "7"], [0, "m7"], [5, "m7"], [0, "m7"], [7, "7"], [0, "m7"]],
+        base: 0.66,
+        kick: [0, 4, 8, 11],
+        snare: [11],
+        bass: [[0, 4, 8, 11], [0, 3, 6, 8, 11]],
+        clav: [2, 6, 10, 14],
+        brass: [11],
+        congas: [0, 2, 3, 4, 6, 8, 10, 11, 14],
+        melody: [
+            [[0, 12, 1.6], [2, 12, 1.6], [4, 15, 1.6], [6, 12, 1.6], [8, 10, 1.6], [11, 7, 3.4]],
+            [[0, 11, 1.6], [2, 11, 1.6], [4, 14, 1.6], [6, 11, 1.6], [8, 8, 1.6], [11, 7, 3.4]],
+            [[0, 11, 1.6], [2, 11, 1.6], [4, 14, 1.6], [6, 17, 1.6], [8, 14, 1.6], [11, 11, 3.4]],
+            [[0, 12, 1.6], [2, 10, 1.6], [4, 7, 1.6], [6, 3, 1.6], [8, 5, 1.6], [11, 7, 3.4]],
+            [[0, 17, 3], [4, 15, 1.6], [6, 12, 1.6], [8, 8, 1.6], [11, 5, 3.4]],
+            [[0, 15, 3], [4, 12, 1.6], [6, 10, 1.6], [8, 7, 1.6], [11, 3, 3.4]],
+            [[0, 14, 1.6], [2, 11, 1.6], [4, 8, 1.6], [6, 7, 1.6], [8, 5, 1.6], [11, 4, 3.4]],
+            [[0, 3, 1.6], [2, 5, 1.6], [4, 7, 1.6], [8, 12, 1.4], [11, 12, 1.4]],
+        ],
+        seed: 229,
     },
     // tight, forward, a sprint start: Dm7 - G9 - Dm7 - A7
     sprint: {
@@ -552,7 +681,7 @@ export class Band {
             for (const [step, iv, len] of notes) {
                 if (s !== step) continue;
                 const n = th.root + 12 + iv;
-                if (this._name === "results") {
+                if (this._name === "results" || th.lead === "piano") {
                     this._piano(n, t, len * sd, 0.12, this._bus);
                     this._kit.play("glass", 0.08, t, ratio(n - 74), 0, this._left, len * sd);
                 } else {
@@ -561,6 +690,8 @@ export class Band {
                 }
             }
         }
+
+        if (th.congas?.includes(s)) this._kit.play(s % 4 === 0 ? "conga" : "slap", s % 4 === 0 ? 0.17 : 0.12, t, s % 8 === 6 ? 1.2 : 0.94, 0, s % 2 ? this._left : this._right);
 
         // The coastal players tag each event in its own register. During full
         // draw and other quiet moments the pulse is left clear for the athlete.

@@ -220,11 +220,11 @@ export function rivalCompetitor(r: Rival, difficulty: Difficulty): Competitor {
  * Sets each rival's strength for an event: difficulty base + their aptitude for this event
  * (+ growth over a Games, + what they make of the rain). Anonymous competitors keep their skill.
  */
-export function prepareFieldFor(field: Competitor[], event: EventId, difficulty: Difficulty, eventsPlayed = 0, wet = false): void {
+export function prepareFieldFor(field: Competitor[], event: EventId, difficulty: Difficulty, eventsPlayed = 0, wet = false, form: Readonly<Record<string, number>> = {}): void {
     for (const c of field) {
         const r = c.rival;
         if (!r || c.isPlayer) continue;
-        const s = base(difficulty) + (r.aptitude[event] ?? 0) * 0.8 + (r.growth ?? 0) * eventsPlayed + (wet ? (r.wet ?? 0) - 0.03 : 0) + (chance() - 0.5) * 0.06;
+        const s = base(difficulty) + (r.aptitude[event] ?? 0) * 0.8 + (r.growth ?? 0) * eventsPlayed + (wet ? (r.wet ?? 0) - 0.03 : 0) + (form["*"] ?? 0) + (form[r.id] ?? 0) + (chance() - 0.5) * 0.06;
         c.skill = Math.max(0, Math.min(difficulty === "legend" ? 1 : 0.97, s));
     }
 }

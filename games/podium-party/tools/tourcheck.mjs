@@ -45,7 +45,8 @@ try {
     assert.equal(await screen.locator("h1").innerText().then((v) => v.toLowerCase()), "adaeze okafor");
     await press("Dario Vance");
     // once round every event that isn't the opener or the decider
-    for (let i = 0; i < 7; i++) {
+    const switches = await page.evaluate(() => window.__game.eventIds().length - 2);
+    for (let i = 0; i < switches; i++) {
         const labels = await screen.locator(".tour-leg strong").allTextContents();
         assert.equal(new Set(labels).size, 3);
         assert.equal(labels[0], "100m");

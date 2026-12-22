@@ -140,7 +140,7 @@ export class Hype {
     public windowFor(c: Competitor | null): number {
         const s = this._s(c);
         if (!s) return this._game.wet ? Hype.SLICK : 1;
-        const own = TIMING[this._game.save.data.settings.timing];
+        const own = TIMING[this._game.save.data.settings.timing] * (this._game.house.window ?? 1);
         return Math.min(2.5, (s.showtime > 0 ? 1.4 : 1) * own) * (this._game.wet ? Hype.SLICK : 1);
     }
 
@@ -182,7 +182,7 @@ export class Hype {
         const s = this._seats[i];
         if (s.showtime > 0 && amount > 0) return; // burning: the stripe only goes down
         const before = s.value;
-        if (amount > 0 && this._game.wet && !this._settling) amount *= Hype.DOWNPOUR;
+        if (amount > 0 && !this._settling) amount *= (this._game.wet ? Hype.DOWNPOUR : 1) * (this._game.house.gain ?? 1);
         s.value = Math.max(0, Math.min(Hype.MAX, s.value + amount));
         s.peak = Math.max(s.peak, s.value);
         if (Math.floor(s.value) > Math.floor(before)) s.flash = 0.5;
@@ -272,7 +272,7 @@ export class Hype {
     /** New event: keep half the momentum in a Games, start cold otherwise. */
     public beginEvent(carry: boolean): void {
         for (const s of this._seats) {
-            s.value = carry ? s.value * 0.5 : 0;
+            s.value = Math.min(Hype.MAX, (carry ? s.value * 0.5 : 0) + (this._game.house.start ?? 0));
             s.peak = s.value;
             s.showtime = 0;
             s.showtimes = 0;
@@ -314,6 +314,13 @@ export class Hype {
                 }
                 const ctl = g.input;
                 if (ctl.pressed(i === 0 ? "showtime" : seatAction(i, "showtime")) || (ctl.bot && i <= 1 && !BOT_HOLD)) this.trigger(i);
+            }
+            // a house that forgets: a little goes every minute, until the stripe is full
+            const fade = g.house.fade;
+            if (fade && s.showtime <= 0 && s.value > 0 && !this._ready(s) && g.eventId) {
+                const was = Math.ceil(s.value * 20);
+                s.value = Math.max(0, s.value - (fade / 60) * dt);
+                dirty ||= Math.ceil(s.value * 20) !== was;
             }
             if (s.flash > 0) {
                 s.flash -= dt;

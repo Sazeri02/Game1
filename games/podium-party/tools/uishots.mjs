@@ -38,6 +38,42 @@ const night = async (g, done) => {
     await g.step(0.5);
 };
 
+/** A season `weeks` old, with the luck of this harness: runs through the engine, not the stadium. */
+const season = (weeks, then = () => {}) => async (g) => {
+    await g.page.evaluate(([weeks, then]) => {
+        const w = window.__game;
+        const S = window.__seasonal;
+        const who = { nation: w.save.data.profile.nation };
+        const s = (w.save.data.season = S.newSeason(1, 1976, who));
+        let n = 7;
+        const luck = () => ((n = (n * 16807) % 2147483647) / 2147483647);
+        const run = (i, close = true) => {
+            const m = S.enter(s, i);
+            while (!S.meetingOver(s)) {
+                const { rivals } = S.stillIn(s);
+                const order = rivals.slice().sort(() => luck() - 0.5);
+                order.splice(Math.floor(luck() * 4), 0, "you");
+                const rank = order.indexOf("you") + 1;
+                S.bank(s, order, { event: m.events[s.legs.length], rank, of: order.length, blank: false, close: luck() < 0.3, record: luck() < 0.06, best: luck() < 0.3, showtimes: luck() < 0.5 ? 1 : 0, peak: 4, showboat: luck() < 0.2, bloopers: luck() < 0.3 ? 1 : 0, wet: false });
+            }
+            if (close) S.closeMeeting(s);
+        };
+        const post = () => {
+            S.openPost(s);
+            while (s.time > 0 && s.post.length) S.reply(s, s.post[0], s.letters[s.post[0]] === 2 ? "open" : luck() < 0.6 ? "yes" : "no");
+        };
+        for (let k = 0; k < weeks; k++) {
+            if (s.offer) S.answerSponsor(s, luck() < 0.6);
+            run(k % 3);
+            S.say(s, ["kind", "cheeky", "plain"][k % 3]);
+            post();
+            S.nextWeek(s, who);
+        }
+        new Function("S", "s", "run", "w", then)(S, s, run, w);
+        window.__screens.seasonGo(w);
+    }, [weeks, `(${then})(S, s, run, w)`]);
+};
+
 /** Each scene gets the page at the title, does what it needs, and is photographed at the end. */
 const menu = (name, ...rest) => (g) => g.page.evaluate(([n, r]) => window.__screens[n](window.__game, ...r), [name, rest]);
 const event = (id, seconds = 1) => async (g) => {
@@ -55,6 +91,32 @@ export const SCENES = {
     mainMenu: menu("mainMenu"),
     quickPlay: menu("eventSelect"),
     editor: menu("athleteEditor"),
+    editorKit: async (g) => (await menu("athleteEditor")(g), await g.step(0.3), await g.page.evaluate(() => { const at = document.querySelector(".editor .panel"); at.scrollTop = at.scrollHeight; })),
+    studio: async (g) => (await menu("athleteEditor")(g), await g.step(0.3), await g.press(/^The studio$/)),
+    seasonSlots: async (g) => (await menu("mainMenu")(g), await g.step(0.3), await g.press(/^The Season/)),
+    seasonDesk: season(4, (S, s) => { s.offer = null; }),
+    seasonPhone: season(3, (S, s) => { s.offer = "pickles"; }),
+    seasonMeeting: season(4, (S, s, run) => { s.offer = null; const m = S.enter(s, 2); while (s.legs.length < 2) S.bank(s, ["you", ...m.field], { event: m.events[s.legs.length], rank: 1, of: 8, blank: false, close: false, record: false, best: true, showtimes: 1, peak: 5, showboat: false, bloopers: 0, wet: false }); }),
+    seasonPaper: season(5, (S, s, run) => { s.offer = null; run(1); }),
+    seasonSaid: season(6, (S, s, run) => { s.offer = null; run(2); S.say(s, "cheeky"); }),
+    seasonPost: season(6, (S, s, run) => { s.offer = null; run(0); S.say(s, "kind"); S.openPost(s); }),
+    seasonInvite: season(9),
+    seasonEnding: season(9, (S, s, run, w) => { S.finish(s, 1); w.save.data.seasons.finished[1] = 1; }),
+    // the fullest a results board gets: viewers, a best, three notes and two things earned
+    seasonResults: async (g) => {
+        await g.page.evaluate(() => {
+            const w = window.__game;
+            w.save.data.career.events = 60;
+            const f = w.makeField();
+            const rows = f.map((x, i) => ({ competitor: x, rank: i + 1, value: 100 - i * 1.7, display: `${(100 - i * 1.7).toFixed(2)} m`, note: i ? "91.02 X 90.17" : "99.12 97.40 100.00, PB", assist: i ? undefined : "House rules" }));
+            const o = { eventId: "javelin", rows, playerRow: rows[0], newRecord: true, personalBest: true, stats: { angleError: 0.4, showtimes: 1, best: 100, perfects: 9 }, bloopers: [] };
+            const el = document.createElement("div");
+            el.className = "circuit-score watched";
+            el.innerHTML = "<b>5.9 million watching</b><span>SHOWTIME +1.8</span><span>A win +1.4</span><span>A crowd in voice +0.6</span><span class='minus'>That again? −0.8</span>";
+            window.__screens.results(w, o, { strip: el, onContinue() {} });
+        });
+        await g.step(1);
+    },
     records: async (g) => {
         await g.page.evaluate(() => { const d = window.__game.save.data; d.rivalry = { vance: { w: 4, l: 2 }, okafor: { w: 1, l: 5 }, lund: { w: 3, l: 3 } }; d.personalBests.sprint = 9.91; });
         await menu("records")(g);
@@ -165,6 +227,8 @@ if (process.argv[1]?.endsWith("uishots.mjs")) {
             await g.page.waitForTimeout(500);
             await g.step(0.8, true);
             await g.page.screenshot({ path: `${out}/${name}-${size}.png` });
+            const over = await g.page.evaluate(() => [...document.querySelectorAll("#ui > .screen:not(.leaving) .board, #ui > .screen:not(.leaving).programme, #ui > .screen:not(.leaving) .row.actions")].map((e) => [e.className, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < -1).map(([c, r]) => `.${c.split(" ").join(".")} runs from ${Math.round(r.top)} to ${Math.round(r.bottom)}`));
+            if (over.length) console.log(`  OFF THE PAGE: ${over.join("; ")}`);
             if (g.errors.length) console.log(`${name} at ${width}: ${g.errors[0]}`);
             await g.context.close();
             console.log(`${name}-${size}.png`);

@@ -1,7 +1,17 @@
 import { Vector3 } from "../engine/babylon";
-import { ACCESSORIES, GOLD_SPIKES, HAIR_COLORS, HAIR_STYLES, LOCKED_ACCESSORIES, SHOE_COLORS, SKIN_TONES, type Accessory, type HairStyle } from "../characters/appearance";
+import { ACCESSORIES, FREE_ACCESSORIES, GOLD_SPIKES, HAIR_COLORS, HAIR_STYLES, SHOE_COLORS, SKIN_TONES, type HairStyle } from "../characters/appearance";
+import { ACCESSORY_NAMES, FOOTWEAR, FOOTWEAR_NAMES, VESTS, VEST_NAMES, type Footwear, type Vest } from "../characters/wardrobe";
+import { CELEBRATIONS, type Celebration } from "../anim/clips";
+import { PARTY_PIECE_IDS } from "../anim/partyPieces";
 import { platform } from "../platform";
-import { NOTES, TOTAL_STARS, UNLOCKS, type Unlock } from "../game/notes";
+import { NOTES, TOTAL_STARS } from "../game/notes";
+import { WEEKS } from "../game/season/season";
+import { SLOTS } from "../game/season/story";
+import { UNLOCKS } from "../game/unlocks";
+import { seasonFinale, seasonGamesSoFar, seasonGo, seasonLeave, seasonStart } from "./season";
+import { t } from "../text/t";
+import { choiceRow, unlockRow } from "./unlocks";
+import { studio } from "./studio";
 import type { Game } from "../game/game";
 import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
 import { Championship } from "../game/championship";
@@ -175,6 +185,7 @@ export function mainMenu(game: Game): void {
     const p = game.playerCompetitor();
     const m = game.save.data.medals;
     const saved = game.save.data.games;
+    const season = game.save.data.season;
     const mode = (label: string, detail: string, mark: keyof typeof ICONS, run: () => void) => {
         const b = bar(label, run, { icon: ICONS[mark], primary: mark === "podium" });
         b.classList.add("mode", mark);
@@ -199,6 +210,7 @@ export function mainMenu(game: Game): void {
                 { class: "menu" },
                 first,
                 saved ? mode("New Summer Games", "Start a new championship", "podium", () => championshipStart(game)) : null,
+                __PP_DEMO__ ? null : season ? mode(t("Resume the Season"), t("Week {n} of {of} · {slot}", { n: season.week, of: WEEKS, slot: t(SLOTS[season.slot].name) }), "paper", () => seasonGo(game)) : mode(t("The Season"), t("Ten weeks on the air · Solo"), "paper", () => seasonStart(game)),
                 mode("Party night", __PP_DEMO__ ? "Three events and a mascot dash · 2–4 players" : "Seven events and a half-time show · 2–4 players", "players", () => partyStart(game)),
                 mode("Quick play", "Pick an event · 1–4 players", "stopwatch", () => eventSelect(game)),
                 mode("Sunset Circuit", "Daily score attack · Solo", "dusk", () => sunsetCircuit(game)),
@@ -238,7 +250,11 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
         game.honours.award("KIT");
         game.refreshPlayer(which);
         game.setAttractMode("editor", which);
+        // a celebration is shown as it is chosen
+        if (show && show !== "any") game.athleteFor(game.human(which)).play(show, { fade: 0.2, restart: true });
+        show = null;
     };
+    let show: Celebration | "any" | null = null;
     const swatchRow = (colors: string[], current: () => string, set: (c: string) => void) => {
         const row = h("div", { class: "swatches" });
         const render = () => {
@@ -265,29 +281,8 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
         render();
         return row;
     };
-    const chipRow = <T extends string>(items: readonly T[], current: () => T, set: (v: T) => void, label: (v: T) => string = (v) => v, lock: (v: T) => number = () => 0) => {
-        const row = h("div", { class: "option-row" });
-        const render = () => {
-            row.innerHTML = "";
-            for (const it of items) {
-                const stars = lock(it);
-                const c = chip(label(it), current() === it, () => {
-                    if (stars) return locked(stars);
-                    set(it);
-                    render();
-                    rebuild();
-                });
-                if (stars) {
-                    c.classList.add("locked");
-                    c.innerHTML = "";
-                    c.append(h("span", {}, label(it)), icon(ICONS.star, "ico star"), h("span", {}, String(stars)));
-                }
-                row.append(c);
-            }
-        };
-        render();
-        return row;
-    };
+    const chipRow = <T extends string>(items: readonly T[], current: () => T, set: (v: T) => void, label: (v: T) => string = (v) => v, earned?: (v: T) => string | null) =>
+        choiceRow(game, { items, on: (v) => current() === v, set: (v) => (set(v), rebuild()), label, earned });
     const flags = h("div", { class: "flag-grid" });
     const renderFlags = () => {
         flags.innerHTML = "";
@@ -330,17 +325,8 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
     const buildSlider = slider("Build", () => app.build, (v) => (app.build = v), { done: rebuild });
     const heightSlider = slider("Height", () => (app.height - 0.92) / 0.16, (v) => (app.height = 0.92 + v * 0.16), { done: rebuild });
     const hairLabel: Record<HairStyle, string> = { crop: "Crop", spiky: "Spiky", ponytail: "Ponytail", bob: "Bob", afro: "Afro", buns: "Buns", mohawk: "Mohawk", long: "Long", curly: "Curly", bald: "Bald" };
-    const accLabel: Record<Accessory, string> = { none: "None", headband: "Headband", glasses: "Glasses", wristbands: "Wristbands", shades: "Shades", sweatbands: "Sweatbands", laurel: "Laurel" };
-    // earned kit: locked items show how many stars they need
-    const need = (id: Unlock["id"]) => UNLOCKS.find((u) => u.id === id)!.stars;
-    const lockedAcc = (a: Accessory) => {
-        const id = LOCKED_ACCESSORIES[a];
-        return id && !save.unlocked(id) ? need(id) : 0;
-    };
-    const locked = (stars: number) => {
-        game.audio.bad();
-        game.ui.toast(`Earn ${stars} stars from the coach's notes to unlock this`);
-    };
+    const pieces: Record<Celebration, string> = { celebrateJump: t("Jump"), celebrateFlex: t("Flex"), celebrateAirplane: t("Aeroplane"), celebrateDance: t("Two-step"), robot: t("The robot"), bow: t("Take a bow"), guitar: t("Air guitar"), meantIt: t("I meant that"), tea: t("Tea break") };
+    type Party = Celebration | "any";
     const done = () => {
         save.write();
         game.refreshPlayer(which);
@@ -371,14 +357,20 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
             swatchRow(HAIR_COLORS, () => app.hair, (c) => (app.hair = c)),
             h("h3", {}, "Eyelashes"),
             chipRow(["yes", "no"] as const, () => (app.lashes ? "yes" : "no"), (v) => (app.lashes = v === "yes"), (v) => (v === "yes" ? "On" : "Off")),
-            h("h3", {}, "Spikes"),
-            swatchRow(save.unlocked("goldSpikes") ? [...SHOE_COLORS, GOLD_SPIKES] : SHOE_COLORS, () => app.shoes, (c) => (app.shoes = c)),
-            h("h3", {}, "Accessory"),
-            chipRow(ACCESSORIES, () => app.accessory, (v) => (app.accessory = v), (v) => accLabel[v], lockedAcc),
+            h("h3", {}, t("Vest")),
+            chipRow<Vest | "nation">(["nation", ...VESTS], () => app.vest ?? "nation", (v) => (app.vest = v === "nation" ? undefined : v), (v) => (v === "nation" ? t("Your nation’s") : t(VEST_NAMES[v])), (v) => (v === "nation" ? null : v)),
+            h("h3", {}, t("On your feet")),
+            chipRow<Footwear | "spikes">(["spikes", ...FOOTWEAR], () => app.footwear ?? "spikes", (v) => (app.footwear = v === "spikes" ? undefined : v), (v) => (v === "spikes" ? t("Spikes") : t(FOOTWEAR_NAMES[v])), (v) => (v === "spikes" ? null : v)),
+            h("div", { style: { height: "10px" } }),
+            swatchRow(save.unlocked("goldSpikes") ? [...SHOE_COLORS, GOLD_SPIKES] : SHOE_COLORS, () => app.shoes, (c) => ((app.shoes = c), (app.footwear = undefined))),
+            h("h3", {}, t("Accessory")),
+            chipRow(ACCESSORIES, () => app.accessory, (v) => (app.accessory = v), (v) => t(ACCESSORY_NAMES[v]), (v) => (FREE_ACCESSORIES.includes(v) ? null : v)),
+            h("h3", {}, t("When you win")),
+            chipRow<Party>(["any", ...CELEBRATIONS, ...PARTY_PIECE_IDS], () => app.party ?? "any", (v) => ((app.party = v === "any" ? undefined : v), (show = v)), (v) => (v === "any" ? t("Whatever feels right") : pieces[v]), (v) => ((PARTY_PIECE_IDS as string[]).includes(v) ? v : null)),
             h("h3", {}, "Shape"),
             buildSlider,
             heightSlider,
-            h("div", { class: "row editor-foot", "data-sticky": true }, bar("Done", done, { icon: ICONS.check, primary: true }))
+            h("div", { class: "row editor-foot", "data-sticky": true }, bar(t("The studio"), () => (save.write(), studio(game, done)), { icon: ICONS.film }), bar("Done", done, { icon: ICONS.check, primary: true }))
         )
     );
     game.ui.show(el, { onBack: done, focus: flags.querySelector("img.selected") as HTMLElement });
@@ -565,7 +557,7 @@ export function tallyMedals(game: Game, o: EventOutcome): void {
 // ======================================================================================
 // Results: the broadcast results board
 // ======================================================================================
-export function results(game: Game, o: EventOutcome, actions: { onContinue: () => void; onRetry?: () => void; tourScore?: string; circuit?: string }): void {
+export function results(game: Game, o: EventOutcome, actions: { onContinue: () => void; onRetry?: () => void; tourScore?: string; circuit?: string; /** a line about more than the event */ strip?: HTMLElement }): void {
     const info = EVENT_INFOS[o.eventId];
     game.hud.clear();
     game.audio.playMusic("results");
@@ -603,26 +595,27 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     // coach's notes: what was earned today, what is still to do
     const earned = game.save.earnNotes(o);
     game.honours.event(o);
+    const fresh = game.save.claim(o.bloopers?.length ? 1 : 2);
     const notesEl = h(
         "div",
         { class: "res-notes" },
         h("div", { class: "nh" }, "Coach's notes"),
         ...NOTES[o.eventId].map((n) => {
-            const fresh = earned.notes.includes(n);
+            const isNew = earned.includes(n);
             const done = game.save.hasNote(o.eventId, n.id);
-            return h("div", { class: `note-row${done ? " done" : ""}${fresh ? " fresh" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text), fresh ? h("span", { class: "stamp pb" }, "New") : null);
+            return h("div", { class: `note-row${done ? " done" : ""}${isNew ? " fresh" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text), isNew ? h("span", { class: "stamp pb" }, "New") : null);
         }),
         ...(o.bloopers ?? []).map((id) => h("div", { class: "unlock blooper" }, icon(ICONS.blooper, "ico star"), h("span", {}, `New blooper: ${BLOOPERS[id].name}`), h("small", {}, `${game.save.data.bloopers.indexOf(id) + 1} of ${BLOOPER_IDS.length}`))),
-        ...earned.unlocks.map((u) => h("div", { class: "unlock" }, icon(ICONS.star, "ico star"), h("span", {}, `${u.name} unlocked (${u.what})`)))
+        ...fresh.map(unlockRow)
     );
-    if (earned.notes.length) game.audio.perfect();
+    if (earned.length || fresh.length) game.audio.perfect();
     // a word from the rival who matters most in this result
     const quote = rivalQuote(game, o, actions.tourScore);
     const stars = game.save.stars;
-    const next = UNLOCKS.find((u) => stars < u.stars);
+    const next = UNLOCKS.find((u) => u.track === "stars" && stars < u.need);
     const progress = h("div", { class: "star-progress" },
         icon(ICONS.star),
-        h("span", {}, h("b", {}, `${stars} / ${TOTAL_STARS}`), next ? `${next.name} at ${next.stars} stars` : "All rewards unlocked"),
+        h("span", {}, h("b", {}, `${stars} / ${TOTAL_STARS}`), next ? t("{thing} at {n} stars", { thing: t(next.name), n: next.need }) : t("All rewards unlocked")),
         h("div", { class: "progress" }, h("div", { style: { width: `${100 * stars / TOTAL_STARS}%` } }))
     );
     const cont = bar("Continue", once(() => actions.onContinue()), { icon: ICONS.next, primary: true });
@@ -644,7 +637,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
                 me && isFinite(me.value) && !game.party ? h("div", { class: "final-mark" }, lampDigits(me.display),
                     h("small", {}, info.unit === "time" ? "Your time" : info.unit === "distance" ? "Your mark" : "Your score")) : null
             ),
-            actions.circuit ? h("div", { class: "circuit-score" }, icon(ICONS.dusk), actions.circuit) : null,
+            actions.circuit ? h("div", { class: "circuit-score" }, icon(ICONS.dusk), actions.circuit) : (actions.strip ?? null),
             h("table", { class: "standings", "aria-label": "Event results" }, ...rows),
             h("div", { class: "res-extra" }, notesEl, quote),
             h("div", { class: "foot" }, progress, filmReplay(game, o.eventId, () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar(game.party ? "Rematch" : "Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
@@ -770,7 +763,7 @@ function resumeChampionship(game: Game): void {
     championshipHub(game);
 }
 
-function medalTableEl(ch: Championship): HTMLElement {
+export function medalTableEl(ch: Championship): HTMLElement {
     const table = h("table", { class: "medal-table" });
     table.append(h("tr", { class: "head" }, h("td", {}, ""), h("td", { class: "nm" }, "Nation"), h("td", {}, h("span", { class: "medal-dot gold", title: "Gold" })), h("td", {}, h("span", { class: "medal-dot silver", title: "Silver" })), h("td", {}, h("span", { class: "medal-dot bronze", title: "Bronze" }))));
     ch.medalTable().forEach((r, i) =>
@@ -858,9 +851,11 @@ export function championshipHub(game: Game): void {
 }
 
 function confirmQuit(game: Game): void {
+    const ch = game.championship;
     const leave = (abandon: boolean) => {
         game.ui.overlay(null);
         if (abandon) game.save.checkpoint(null);
+        if (ch?.season) seasonLeave(game);
         // The checkpoint stores standings. Release the live pose buffers and
         // prop clones now, as a resumed Games starts a fresh highlight reel.
         game.reel.clear();
@@ -875,12 +870,12 @@ function confirmQuit(game: Game): void {
             "div",
             { class: "panel dialog" },
             h("h2", {}, "Leave the Summer Games?"),
-            h("p", {}, "The Games save after every event. Resume from the main menu or abandon this run to start again."),
+            h("p", {}, ch?.season ? t("The Season saves after every event. It will all be here when you come back.") : "The Games save after every event. Resume from the main menu or abandon this run to start again."),
             h(
                 "div",
                 { class: "row", style: { justifyContent: "flex-end", gap: "26px" } },
                 stay,
-                bar("Abandon", () => leave(true), { slim: true }),
+                ch?.season ? null : bar("Abandon", () => leave(true), { slim: true }),
                 bar("Save and leave", () => leave(false), { primary: true, slim: true })
             )
         )
@@ -895,12 +890,13 @@ async function playChampionship(game: Game): Promise<void> {
     // keep the players' looks in sync with the editor
     for (const s of ch.humans) ch.field[s - 1] = game.human(s);
     game.players = ch.humans.length;
-    const outcome = await game.runEvent(id, ch.field, { again: () => void playChampionship(game) });
+    const outcome = await game.runEvent(id, ch.field, { again: () => void playChampionship(game), house: ch.season && { level: ch.season.level } });
     if (!outcome) return;
     ch.record(outcome);
     tallyMedals(game, outcome);
     // checkpoint after every result: a closed tab or a crash resumes from the next event
-    game.save.checkpoint(ch.checkpoint(game));
+    if (ch.season) seasonGamesSoFar(game, ch.checkpoint(game));
+    else game.save.checkpoint(ch.checkpoint(game));
     if (Array.from(ch.results.values()).filter((r) => r.playerRow?.rank === 1 && isFinite(r.playerRow.value)).length >= 3) game.honours.award("HAT_TRICK");
     results(game, outcome, {
         onContinue: async () => {
@@ -922,6 +918,7 @@ export function championshipFinal(game: Game): void {
     const table = ch.medalTable();
     const myRank = table.findIndex((r) => r.isPlayer) + 1;
     const top = table[myRank - 1];
+    if (ch.season) return seasonFinale(game, myRank);
     if (myRank === 1 && !ch.party) game.save.data.championships.won++;
     game.honours.games(myRank === 1);
     // the Games is over: nothing left to resume

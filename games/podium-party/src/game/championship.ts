@@ -4,7 +4,7 @@ import { rivalById } from "./rivals";
 import type { GamesCheckpoint } from "./save";
 import type { MoodName } from "../world/mood";
 import { SEATS, type Seat } from "../core/input";
-import { EVENT_INFOS, EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
+import { EVENT_INFOS, EVENT_ORDER, type Competitor, type Difficulty, type EventId, type EventOutcome } from "./types";
 
 export interface MedalRow {
     nation: Nation;
@@ -56,7 +56,8 @@ export class Championship {
     /** The closing highlight reel has run. */
     public reelShown = false;
 
-    constructor(game: Game, from?: GamesCheckpoint) {
+    /** `season`: the Games at the end of one, with the field that earned it and the strength it is run at. */
+    constructor(game: Game, from?: GamesCheckpoint | null, public readonly season?: { field: Competitor[]; level: Difficulty }) {
         this.party = from ? from.party : game.party;
         if (from) {
             // a Games resumed from its checkpoint: the same field, the results so far
@@ -72,7 +73,7 @@ export class Championship {
             this.showers.push(...(from.showers ?? []).filter((id) => this.events.includes(id)));
         } else {
             this.showers.push(...forecast(this.events));
-            this.field = game.makeField();
+            this.field = season?.field ?? game.makeField();
         }
         this.humans = SEATS.slice(0, Math.max(1, this.field.filter((c) => c.isPlayer).length));
     }
@@ -81,7 +82,7 @@ export class Championship {
     public checkpoint(game: Game): GamesCheckpoint {
         return {
             party: this.party,
-            difficulty: game.save.data.settings.difficulty,
+            difficulty: this.season?.level ?? game.save.data.settings.difficulty,
             events: this.events.slice(),
             field: this.field.map((c) => ({ id: c.id, name: c.name, nation: c.nation.code, appearance: c.appearance, isPlayer: c.isPlayer, skill: c.skill, playerIndex: c.playerIndex, rival: c.rival?.id })),
             results: this.events

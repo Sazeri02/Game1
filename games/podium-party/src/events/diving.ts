@@ -257,7 +257,7 @@ export class Diving extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(TOWER.edgeX + 12, 6, 13), target: new Vector3(TOWER.x + 2, 6, 0), fov: 0.8 }, true);
-        g.hud.badge(this.info, "Final, three dives");
+        g.hud.badge(this.info, this.goes("Final, three dives", "Final, one dive"));
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);
@@ -918,7 +918,7 @@ export class Diving extends FieldEvent {
         wa.setVisible(true);
         wa.teleport(spot, 0.2);
         wa.groundY = POOL.deckY;
-        wa.play("celebrateAirplane", { fade: 0.25 });
+        wa.play(winner.appearance.party ?? "celebrateAirplane", { fade: 0.25 });
         wa.setExpression("joy");
         this.field.forEach((c, i) => {
             if (c === winner) return;

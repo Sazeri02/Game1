@@ -129,7 +129,7 @@ export class LongJump extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(LJ.boardX + 6, 3.5, LJ.z + 11), target: new Vector3(LJ.boardX - 4, 0.6, LJ.z), fov: 0.8 }, true);
-        g.hud.badge(this.info, "Final, three attempts");
+        g.hud.badge(this.info, this.goes("Final, three attempts", "Final, one attempt"));
         await this.showIntro();
         await this.runRounds();
         g.hud.hidePrompt();

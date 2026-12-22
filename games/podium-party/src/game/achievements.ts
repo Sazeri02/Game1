@@ -65,6 +65,9 @@ export const ACHIEVEMENTS = [
     { id: "GAMES_WON_HARD", name: "Against the Good Ones", what: "Finish top of the medal table on Hard or Legend", mark: "crown" },
     { id: "HAT_TRICK", name: "Hat-trick", what: "Win three golds in one Summer Games", mark: "hat" },
     { id: "TOUR_WIN", name: "Grudge Settled", what: "Win a Rival Tour", mark: "crossed" },
+    { id: "SEASON_DONE", name: "Still on the Air", what: "See a Season through to the Summer Games", mark: "paper" },
+    { id: "SEASON_WON", name: "The Toast of the Coast", what: "Win the Summer Games at the end of a Season", mark: "crown" },
+    { id: "PARCEL", name: "First Class Post", what: "Open a parcel from a rival", mark: "star" },
     { id: "CIRCUIT_DONE", name: "Golden Hour", what: "Finish a Sunset Circuit", mark: "dusk" },
     { id: "CIRCUIT_GOLD", name: "Red Sky at Night", what: "Take the gold award in a Sunset Circuit", mark: "night" },
 ] as const satisfies readonly Achievement[];
@@ -72,7 +75,7 @@ export const ACHIEVEMENTS = [
 export type AchievementId = (typeof ACHIEVEMENTS)[number]["id"];
 
 /** For things the demo has only a corner of. A three-event Games does not make a champion of anybody. */
-const LATER: readonly string[] = ["ALL_EVENTS", "GAMES_DONE", "GAMES_WON", "GAMES_WON_HARD", "HAT_TRICK", "TOUR_WIN", "CIRCUIT_DONE", "CIRCUIT_GOLD"];
+const LATER: readonly string[] = ["ALL_EVENTS", "GAMES_DONE", "GAMES_WON", "GAMES_WON_HARD", "HAT_TRICK", "TOUR_WIN", "SEASON_DONE", "SEASON_WON", "PARCEL", "CIRCUIT_DONE", "CIRCUIT_GOLD"];
 /** The ones that can be won here. */
 export const HONOURS: readonly Achievement[] = __PP_DEMO__ ? (ACHIEVEMENTS as readonly Achievement[]).filter((a) => !LATER.includes(a.id)) : ACHIEVEMENTS;
 

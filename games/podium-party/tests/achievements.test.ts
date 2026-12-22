@@ -10,8 +10,9 @@ const event = (eventId: EventId, rank: number, value: number, stats: Record<stri
 };
 const all = ACHIEVEMENTS as readonly Achievement[];
 
-test("the board is about thirty long, and every name and id is its own", () => {
-    assert.equal(all.length, 30);
+test("the board has the size Steam was told, and every name and id is its own", () => {
+    // (docs/steam/achievements.md is made from this list: npm run steam:files)
+    assert.equal(all.length, 33);
     assert.equal(new Set(all.map((a) => a.id)).size, all.length);
     assert.equal(new Set(all.map((a) => a.name)).size, all.length);
     for (const a of all) {

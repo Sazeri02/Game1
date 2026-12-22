@@ -21,13 +21,14 @@ import { seatColumn, shoutColumn } from "../ui/tone";
 import { platform } from "../platform";
 import * as Screens from "../ui/screens";
 import { partyHub } from "../ui/partyNight";
-import { PALETTE } from "../engine/look";
+import { REQUESTS } from "../core/band";
+import { BROADCASTS, PALETTE } from "../engine/look";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
 import { loadFonts } from "../world/paint";
 import { MoodDirector, type MoodName } from "../world/mood";
 import type { Pool } from "../world/pool";
-import { Crowd } from "../world/crowd";
+import { Crowd, HANDOUTS } from "../world/crowd";
 import { hangSamples } from "../world/samples";
 import { Attract, type AttractMode } from "./attract";
 import type { Bill, Ceremony } from "./ceremony";
@@ -46,8 +47,9 @@ import { present } from "./presence";
 import { Hype } from "./hype";
 import { Replay } from "./replay";
 import { Evening } from "./evening";
-import { Commentary } from "./commentary";
-import { EVENT_INFOS, HALF_TIME, stageInfo, type Competitor, type EventId, type EventOutcome, type ShowOutcome, type StageId } from "./types";
+import { Commentary, STORIES, type Story } from "./commentary";
+import type { House } from "./season/house";
+import { EVENT_INFOS, HALF_TIME, stageInfo, type Competitor, type Difficulty, type EventId, type EventOutcome, type ShowOutcome, type StageId } from "./types";
 
 export type Venue = "stadium" | "pool";
 
@@ -66,6 +68,10 @@ export interface EventOptions {
     debut?: boolean;
     /** the luck of the draw: the same number is the same wind, the same rivals, the same slips */
     luck?: number;
+    /** what is different about the rules tonight (the Season, the daily) */
+    house?: House;
+    /** one of a string of events: the crowd stays warm, and the reel is being cut */
+    running?: boolean;
 }
 
 const SEAT_NAMES = ["", "Player", "Player Two", "Player Three", "Player Four"];
@@ -150,7 +156,7 @@ export class Game {
 
     /** Playing through a running order (the Games, a party night): the crowd stays warm and the reel is being cut. */
     public get onProgramme(): boolean {
-        return !!(this.championship ?? this.partyNight);
+        return !!(this.championship ?? this.partyNight) || !!this._options.running;
     }
 
     private _syncLights(): void {
@@ -287,6 +293,7 @@ export class Game {
         await step();
         progress(0.7, "Athletes warming up");
         await step();
+        this.applyStudio();
         this._attract = new Attract(this);
         this._attract.enter();
         progress(0.9, "Mixing the inks");
@@ -594,7 +601,7 @@ export class Game {
     // ------------------------------------------------------------------ assists
     /** How fast time runs: the player's own choice when playing alone, never in a party. */
     public get speed(): number {
-        return this._event && !this.party ? this.save.data.settings.speed : 1;
+        return this._event ? (this.party ? 1 : this.save.data.settings.speed) * (this.house.pace ?? 1) : 1;
     }
 
     /** How far behind the game the picture is that a player is reacting to (game seconds). */
@@ -605,7 +612,8 @@ export class Game {
     /** What is helping, for the results. */
     private _noteAssists(event: Stage<unknown>): void {
         if (this.save.data.settings.timing > 0) event.assists.add("Kinder timing");
-        if (this.speed < 1) event.assists.add("Slower time");
+        if (this.save.data.settings.speed < 1 && !this.party) event.assists.add("Slower time");
+        if ((this.house.window ?? 1) > 1 || (this.house.gain ?? 1) > 1) event.assists.add("House rules");
     }
 
     /** A pulse to this competitor's pad, if a person with a pad is behind them. */
@@ -675,6 +683,25 @@ export class Game {
         for (const id of Array.from(this._athletes.keys())) if (!keep.has(id)) this.disposeAthlete(id);
     }
 
+    /** The programme as it has been asked for: how it is printed, what is played, given out and talked about. */
+    public applyStudio(): void {
+        const { save } = this;
+        const s = save.data.studio;
+        const mine = <T extends string>(all: readonly T[], id: string) => ((all as readonly string[]).includes(id) && save.unlocked(id) ? (id as T) : null);
+        const look = mine(BROADCASTS, s.look);
+        this.renderer.broadcast = look ? BROADCASTS.indexOf(look) + 1 : 0;
+        const crowd = mine(HANDOUTS, s.crowd);
+        this.stadium.crowd.handOut(crowd);
+        this.pool?.crowd.handOut(crowd);
+        this.commentary.stories = (Object.keys(STORIES) as Story[]).filter((id) => s.booth.includes(id) && save.unlocked(id));
+        const song = mine(REQUESTS, s.song);
+        if (song === this.audio.request) return;
+        const playing = this.audio.song;
+        const front = playing === "menu" || (!!playing && playing === this.audio.request);
+        this.audio.request = song;
+        if (front) this.audio.playMusic("menu");
+    }
+
     /** The human in a seat, dressed for their nation. */
     public human(seat: Seat): Competitor {
         const p = this.save.profile(seat);
@@ -703,6 +730,16 @@ export class Game {
     public seatProfile(seat: Seat): { name: string; nation: Nation } {
         const p = this.save.profile(seat);
         return { name: p.name || `Player ${seat}`, nation: nationByCode(p.nation) };
+    }
+
+    /** What is different about the rules of the event that is on. */
+    public get house(): House {
+        return this._options.house ?? {};
+    }
+
+    /** How strong the field is: the player's own choice, unless the programme has decided it. */
+    public get difficulty(): Difficulty {
+        return this.house.level ?? this.save.data.settings.difficulty;
     }
 
     /** This is somebody's very first race. */
@@ -764,7 +801,7 @@ export class Game {
     public makeOpponents(count: number, seed = Math.floor(Math.random() * 1e9)): Competitor[] {
         // the named cast first; anonymous athletes only fill gaps
         const avoid = this.humans().map((c) => c.nation.code);
-        const cast = pickRivals(count, seed, avoid).map((rv) => rivalCompetitor(rv, this.save.data.settings.difficulty));
+        const cast = pickRivals(count, seed, avoid).map((rv) => rivalCompetitor(rv, this.difficulty));
         if (cast.length >= count) return cast;
         return [...cast, ...this._anonymous(count - cast.length, seed, cast.map((c) => c.nation.code))];
     }
@@ -775,7 +812,7 @@ export class Game {
         const pool = NATIONS.filter((n) => !ours.includes(n.code) && !taken.includes(n.code));
         const picks: Competitor[] = [];
         const used = new Set<number>();
-        const diff = this.save.data.settings.difficulty;
+        const diff = this.difficulty;
         const base = diff === "easy" ? 0.2 : diff === "hard" ? 0.62 : diff === "legend" ? 0.76 : 0.42;
         while (picks.length < count) {
             const i = Math.floor(r() * pool.length);
@@ -816,6 +853,7 @@ export class Game {
             this.pool = new Pool(this.scene);
             this._lastNight = -1;
             this._syncLights();
+            this.applyStudio();
             await this.scene.whenReadyAsync();
         }
         this.venue = v;
@@ -874,7 +912,7 @@ export class Game {
 
     private _runEvent(id: EventId, field: Competitor[], time: MoodName, rain: boolean): Promise<EventOutcome> {
         return this._stage(id, field, time, rain, () => {
-            prepareFieldFor(field, id, this.save.data.settings.difficulty, (this.championship ?? this.partyNight)?.index ?? 0, this.wet);
+            prepareFieldFor(field, id, this.difficulty, (this.championship ?? this.partyNight)?.index ?? 0, this.wet, this.house.form);
             return createEvent(id, this, field);
         });
     }
@@ -938,6 +976,10 @@ export class Game {
         // (from here on it is ours to clear away, whatever happens to it)
         this._staged = ev;
         ev.build();
+        if (this.house.heads) {
+            const { fancyDress } = await import("../world/fancyDress");
+            this._heads = fancyDress(this.scene, field.filter((c) => !c.isPlayer).map((c) => this.athleteFor(c)));
+        }
         await this.renderer.ready();
         this._staged = null;
         this._event = ev;
@@ -960,6 +1002,8 @@ export class Game {
 
     // ------------------------------------------------------------------ when something breaks
     private _badFrames = 0;
+    /** Takes the foam heads off again. */
+    private _heads: (() => void) | null = null;
 
     /** A frame threw. The event it belongs to ends there (runEvent recovers); anything else carries on. */
     private _frameBroke(error: unknown): void {
@@ -1041,6 +1085,8 @@ export class Game {
         if (this._paused) this.resume();
         if (this._primer) this._primer = null;
         this._options = {};
+        this._heads?.();
+        this._heads = null;
         this.hud.circuitGoal = "";
         this.replay.cancel();
         this.stadium.showMarkers(null);
@@ -1074,6 +1120,11 @@ export class Game {
         const table = this.tonight.table();
         const steps = [...new Set(table.map((r) => r.place))].map((place) => table.filter((r) => r.place === place).map((r) => this.partyNight!.field[r.seat - 1]));
         await this._podium(steps.slice(0, 3), { id: "party", name: "Party night", color: PALETTE.rose }, steps[3]?.[0]);
+    }
+
+    /** The end of a meeting of the Season. A pair shares a step. */
+    public async runMeetingCeremony(top: Competitor[][], name: string): Promise<void> {
+        await this._podium(top, { id: "season", name, color: PALETTE.teal });
     }
 
     private async _podium(top: Competitor[][], bill: Bill, spoon?: Competitor): Promise<void> {
