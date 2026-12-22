@@ -12,6 +12,32 @@ const sizes = opt("sizes", "1920x1080,1280x800").split(",").map((s) => s.split("
 const out = resolve(opt("out", "tools/out/ui"));
 mkdirSync(out, { recursive: true });
 
+/** A party night with four of them, some way through it: what was scored so far is made up. */
+const night = async (g, done) => {
+    await SCENES.partyNight(g);
+    await g.press(/^Start the evening$/);
+    await g.page.evaluate((done) => {
+        const w = window.__game;
+        const n = w.partyNight;
+        w.brisk = "all";
+        w.input.bot = 4;
+        n.stages.splice(0, 99, "sprint", "longJump", "archery", "halfTime", "swim", "dive", "hammer", "relay");
+        const place = (id, k) => {
+            const field = n.field.slice();
+            const order = [...field.slice(k % 4, 4), ...field.slice(0, k % 4), ...field.slice(4)];
+            return { eventId: id, calls: [0, 2, 1, 3, 1], rows: order.map((c, i) => ({ competitor: c, rank: i + 1, value: 10 - i * 0.3, display: (10 - i * 0.3).toFixed(2) })) };
+        };
+        const show = { rounds: [["Mascot Dash", [4, 2, 1, 0]], ["Tug of War", [2, 2, 0, 0]], ["Sack Race", [1, 4, 0, 2]]].map(([name, p]) => ({ id: "x", name, lines: p.map((points, i) => ({ seat: i + 1, points, said: points ? `${points} points` : "Nothing" })) })) };
+        for (const [i, id] of n.stages.slice(0, done).entries()) {
+            if (id === "halfTime") w.tonight.addShow(show);
+            else w.tonight.add(place(id, i), i === 7);
+            n.index++;
+        }
+        window.__screens.partyHub(w);
+    }, done);
+    await g.step(0.5);
+};
+
 /** Each scene gets the page at the title, does what it needs, and is photographed at the end. */
 const menu = (name, ...rest) => (g) => g.page.evaluate(([n, r]) => window.__screens[n](window.__game, ...r), [name, rest]);
 const event = (id, seconds = 1) => async (g) => {
@@ -85,6 +111,13 @@ export const SCENES = {
         });
         await g.step(1);
     },
+    showCard: async (g) => { await g.page.evaluate(() => { const w = window.__game; w.players = 4; void w.runShow({ luck: 1976 }); }); await g.until(() => !!document.querySelector(".intro-card")); await g.step(0.5); },
+    showResults: async (g) => { await night(g, 3); await g.press(/^Next:/); await g.until(() => !!document.querySelector(".show-results"), { seconds: 240, each: 0.5 }); await g.step(0.5); },
+    partyNight: async (g) => (await SCENES.quickPlayFour(g), await menu("mainMenu")(g), await g.step(0.4), await g.press(/^Party night/), await g.step(0.4)),
+    partyHub: (g) => night(g, 5),
+    partyLast: (g) => night(g, 7),
+    partyLeave: async (g) => (await night(g, 2), await g.press(/^Call it a night$/), await g.step(0.3)),
+    partyFinal: async (g) => { await night(g, 8); await g.until(() => !!document.querySelector(".programme.final"), { seconds: 200, each: 0.5 }); await g.step(1); },
     flashNote: async (g) => { await g.page.evaluate(() => window.__screens.flashNote(window.__game, true)); },
     // the first time things happen: an event met, five bands lit, a second take offered
     introFresh: async (g) => (await event("poleVault")(g), await g.until(() => !!document.querySelector(".intro-card")), await g.step(0.5)),
@@ -104,6 +137,7 @@ export const SCENES = {
     },
     settingsAudio: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Audio$/)),
     settingsGame: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Game$/)),
+    startOver: async (g) => (await SCENES.settingsGame(g), await g.press(/^Start over$/)),
     championshipStart: menu("championshipStart"),
     forecast: games,
     pause: async (g) => (await event("sprint")(g), await g.page.evaluate(() => window.__game.pause())),
@@ -119,6 +153,8 @@ export const SCENES = {
 if (process.argv[1]?.endsWith("uishots.mjs")) {
     const browser = await launch();
     for (const [width, height] of sizes) {
+        // (named by width, and by height too when two of the same width are asked for)
+        const size = sizes.filter(([w]) => w === width).length > 1 ? `${width}x${height}` : width;
         for (const [name, run] of Object.entries(SCENES)) {
             if (only && !only.includes(name)) continue;
             const g = await open({ browser, viewport: { width, height }, query: `manual=1&steam=${process.env.STEAM ?? "mock"}`, init: fakePads });
@@ -128,10 +164,10 @@ if (process.argv[1]?.endsWith("uishots.mjs")) {
             await g.page.waitForFunction(() => !window.__game._recovering && !document.querySelector(".wipe.on"), null, { timeout: 20000 });
             await g.page.waitForTimeout(500);
             await g.step(0.8, true);
-            await g.page.screenshot({ path: `${out}/${name}-${width}.png` });
+            await g.page.screenshot({ path: `${out}/${name}-${size}.png` });
             if (g.errors.length) console.log(`${name} at ${width}: ${g.errors[0]}`);
             await g.context.close();
-            console.log(`${name}-${width}.png`);
+            console.log(`${name}-${size}.png`);
         }
     }
     await browser.close();

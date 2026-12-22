@@ -1,7 +1,8 @@
 import type { Game } from "../game/game";
 import { FRAME_CAPS, presetOf, type Preset } from "../game/machine";
-import { SPEEDS, TEXT_SIZES, type Assist } from "../game/save";
+import { SPEEDS, TEXT_SIZES, type Assist, type SaveData } from "../game/save";
 import { EVENT_INFOS, type EventId } from "../game/types";
+import { SEATS } from "../core/input";
 import { PAD_FAMILIES, type PadFamily } from "../core/keyNames";
 import { platform, type WindowMode } from "../platform";
 import { caps, phrase } from "./glyphs";
@@ -147,13 +148,42 @@ function saveTools(game: Game): HTMLElement {
         h("span", { class: "label" }, "Your save"),
         bar("Export", () => exportSave(game), { slim: true }),
         bar("Import", () => file.click(), { slim: true }),
+        bar("Start over", () => confirmStartOver(game), { slim: true }),
         file,
-        h("span", { class: "hint" }, "Keep a copy, or carry your career to another computer.")
+        h("span", { class: "hint" }, "Keep a copy, carry your career to another computer, or begin a new one.")
     );
 }
 
 function exportSave(game: Game): void {
     handOver(game, `podium-party-save-${new Date().toISOString().slice(0, 10)}.json`, game.save.exportText());
+}
+
+/** Another career takes over from the one in play. */
+function become(game: Game, data: SaveData): void {
+    game.championship = null;
+    game.partyNight = null;
+    game.party = false;
+    game.save.adopt(data);
+    game.honours.refresh();
+    for (const seat of SEATS) game.refreshPlayer(seat);
+    game.freshEvening();
+    game.applySettings();
+}
+
+function confirmStartOver(game: Game): void {
+    const close = () => game.ui.overlay(null);
+    const go = () => {
+        become(game, game.save.blank());
+        close();
+        game.front();
+    };
+    dialog(
+        game,
+        "Start over from nothing?",
+        ["Medals, stars, records, kit and names all go, for everybody on this computer. Your settings stay.", "We will keep one copy of the career you have now, just in case. Export it first if you know you want it back."],
+        [bar("Keep mine", close, { primary: true, slim: true }), bar("Start over", go, { slim: true })],
+        close
+    );
 }
 
 /** Shows whose career is in the file before it replaces the one in play. */
@@ -167,14 +197,7 @@ export function confirmImport(game: Game, text: string): void {
     const { data } = got;
     const stars = Object.values(data.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
     const use = () => {
-        game.championship = null;
-        game.partyNight = null;
-        game.party = false;
-        game.save.adopt(data);
-        game.honours.refresh();
-        game.refreshPlayer(1);
-        game.refreshPlayer(2);
-        game.applySettings();
+        become(game, data);
         close();
         settings(game, () => game.home());
         game.ui.toast("That career is yours now", 3000);

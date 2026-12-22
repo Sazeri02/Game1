@@ -230,6 +230,20 @@ test("export and import carry a career across, and keep what was replaced", () =
     assert.deepEqual(other.inspect(JSON.stringify({ podiumParty: "save", data: { ...career(), version: 99 } })), { error: "newer" });
 });
 
+test("starting over empties the career, keeps the settings and one copy of what was there", () => {
+    career();
+    const s = new Save();
+    s.data.settings.master = 0.25;
+    s.write();
+    s.adopt(s.blank());
+    const after = new Save().data;
+    assert.equal(after.medals.gold, 0);
+    assert.deepEqual(after.personalBests, {});
+    assert.deepEqual(after.hints, []);
+    assert.equal(after.settings.master, 0.25);
+    assert.ok([...store.map.values()].some((v) => v.includes('"gold":42')));
+});
+
 test("whatever is done to the file, the game gets a save it can use", () => {
     const text = JSON.stringify(career());
     const nonsense = [null, 7, -1, "x", [], {}, true, 1e99, [null], { a: null }];

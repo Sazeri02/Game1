@@ -12,6 +12,11 @@
 .party-night .options-bar { padding: 7px 20px; background: #17162ff2; color: var(--paper); border-bottom: 4px solid; border-image: var(--stripe-h) 1; }
 .party-night .options-bar .chip:not(.selected) { background: #39365a; color: var(--paper); }
 
+/* the start screen has a strip more to fit in than the ones between events */
+.party-night.doors .hub .ticket .field { flex-basis: min(calc(7.4 * var(--vh)), calc(8 * var(--vw))); }
+.party-night.doors .hub .panel { padding: 10px 14px; gap: 7px; }
+.party-night.doors .options-bar { padding-block: 4px; }
+
 /* ---- who is on the sofa, and what things are worth */
 .sofa-list { display: flex; flex-direction: column; gap: 5px; }
 .sl-row { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-left: 6px solid var(--seat); background: #0000000f; font-size: var(--t0); }

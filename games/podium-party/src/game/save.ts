@@ -486,6 +486,11 @@ export class Save {
         return got;
     }
 
+    /** A career nobody has started. The settings are about the person and the room, so they stay. */
+    public blank(): SaveData {
+        return { ...defaults(), settings: this.data.settings };
+    }
+
     /** Replaces everything with an inspected save. What was there is kept in a slot of its own. */
     public adopt(data: SaveData): void {
         const now = this._store.read(KEY);

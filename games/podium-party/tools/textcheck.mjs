@@ -99,6 +99,32 @@ const look = async (page, where) => {
     for (const [what, size, text] of found) if (!small.has(what)) small.set(what, `${where}: ${what} is ${size} px ("${text}")`);
     return found.length;
 };
+/** Every button of a menu is on the screen, at each window size, or in a list that scrolls to it. */
+const lost = new Map();
+const reach = async (page, where) => {
+    let n = 0;
+    for (const [w, h] of SIZES) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(60);
+        const found = await page.evaluate(() => {
+            const out = [];
+            for (const b of document.querySelectorAll("#ui button")) {
+                if (b.closest(".leaving, .out, [hidden], .hud") || !b.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+                const r = b.getBoundingClientRect();
+                if (r.top >= -2 && r.left >= -2 && r.bottom <= innerHeight + 2 && r.right <= innerWidth + 2) continue;
+                let p = b.parentElement;
+                while (p && !(/auto|scroll/.test(getComputedStyle(p).overflowY + getComputedStyle(p).overflowX) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1))) p = p.parentElement;
+                // (a whole page that scrolls is a page that does not fit)
+                if (!p || p.id === "ui" || p.clientHeight > innerHeight * 0.96) out.push(b.textContent.trim().slice(0, 24));
+            }
+            return out;
+        });
+        if (found.length) lost.set(`${where} at ${w}x${h}`, found.join(", "));
+        n += found.length;
+    }
+    await page.setViewportSize({ width, height });
+    return n;
+};
 /** Animations over: a word that is still growing into place is not small. */
 const still = (page) => page.evaluate(() => { for (const a of document.getAnimations()) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); });
 
@@ -111,31 +137,35 @@ if (!opt("events", "")) {
         await g.step(0.3);
         await still(g.page);
         bad += await look(g.page, name);
+        bad += await reach(g.page, name);
         await g.context.close();
     }
     check(!bad, `${Object.keys(SCENES).length} menu screens`);
 }
-const g = await open({ browser, viewport: { width, height }, query: "manual=1&bot=2&quality=low&maxdt=0.25" });
-const all = await g.page.evaluate(() => window.__game.eventIds());
+const g = await open({ browser, viewport: { width, height }, query: "manual=1&bot=4&quality=low&maxdt=0.25" });
+const all = [...(await g.page.evaluate(() => window.__game.eventIds())), "halfTime"];
 const events = opt("events", "")?.split(",").filter(Boolean);
 for (const id of args.includes("--menus") ? [] : events.length ? events : all) {
-    for (const party of [false, true]) {
-        await g.page.evaluate(([id, party]) => {
+    for (const players of [1, 2, 4]) {
+        if (id === "halfTime" && players < 2) continue;
+        const who = players > 1 ? ` (${players} players)` : "";
+        await g.page.evaluate(([id, players]) => {
             const w = window.__game;
-            w.party = party;
+            w.players = players;
+            w.input.seat(["keysLeft", "keysRight", "pad0", "pad1"].slice(0, players));
             window.__out = null;
-            void w.runEvent(id, [w.playerCompetitor(), ...(party ? [w.human(2)] : []), ...w.makeOpponents(party ? 6 : 7, 3)]).then((o) => {
+            void (id === "halfTime" ? w.runShow() : w.runEvent(id, w.makeField())).then((o) => {
                 window.__out = o ?? "none";
-                if (o) window.__screens.results(w, o, { onContinue: () => {} });
+                if (o?.rows) window.__screens.results(w, o, { onContinue: () => {}, onRetry: () => {} });
             });
-        }, [id, party]);
+        }, [id, players]);
         await g.page.waitForFunction(() => !!window.__game._event, null, { timeout: 90000 });
         let bad = 0;
         let t = 0;
         for (; t < 700 && !(await g.page.evaluate(() => window.__out)); t++) {
             await still(g.page);
-            bad += await look(g.page, `${id}${party ? " (party)" : ""}`);
-            bad += await lay(g.page, `${id}${party ? " (party)" : ""} at ${t} s`);
+            bad += await look(g.page, id + who);
+            bad += await lay(g.page, `${id}${who} at ${t} s`);
             // past the intro card, and past whatever is waiting for a press
             if (t % 3 === 2) await g.page.evaluate(() => { document.querySelector(".intro-card .bar.primary")?.click(); });
             if (t % 4 === 3) await g.page.keyboard.press("Space");
@@ -144,11 +174,12 @@ for (const id of args.includes("--menus") ? [] : events.length ? events : all) {
         await g.step(0.4);
         await still(g.page);
         bad += await look(g.page, `${id} results`);
-        check(!bad && t < 700, `${id}${party ? ", two players" : ""}: ${t} looks`);
+        check(!bad && t < 700, `${id}${who}: ${t} looks`);
         await g.page.evaluate(() => { window.__game.endEvent(); window.__game.enterMenus(); });
         await g.step(0.5);
     }
 }
+for (const [where, what] of lost) console.log(`       ${where}: off the screen: ${what}`);
 for (const line of small.values()) console.log(`       ${line}`);
 for (const line of clashes.values()) console.log(`       ${line}`);
 check(clashes.size === 0, `${pieces} pieces of the broadcast looked at, ${clashes.size} pairs printed over each other at ${SIZES.map((x) => x.join("x")).join(", ")}`);

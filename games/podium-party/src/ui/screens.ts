@@ -968,7 +968,9 @@ export function howToPlay(game: Game): void {
                 h("div", {}, h("strong", {}, "The crowd"), h("p", {}, phrase("The stripe under the event name is the crowd. Perfect starts, take-offs, boards, releases and strokes light it up; fouls cool it down. Light all five bands and SHOWTIME is yours to call with {showtime}, or a tap on the stripe. For eight seconds every timing window is kinder. Save it for when it matters."))),
                 h("div", {}, h("strong", {}, "Showboating"), h("p", {}, phrase("Clear of the field late in the 100m? Hold {action} to play to the crowd. They love it, but you slow down, and the rivals know it."))),
                 h("div", {}, h("strong", {}, "Your rivals"), h("p", {}, "The same faces turn up everywhere, and they compete the way they talk. The Comet starts fast and fades; The Diesel finishes like a train. Records keeps the score between you.")),
-                h("div", {}, h("strong", {}, "Coach's notes"), h("p", {}, "Every event has three goals. Each one earns a star, and stars unlock kit and, eventually, the Legend rivals."))
+                h("div", {}, h("strong", {}, "Coach's notes"), h("p", {}, "Every event has three goals. Each one earns a star, and stars unlock kit and, eventually, the Legend rivals.")),
+                h("div", {}, h("strong", {}, "Company"), h("p", {}, "Up to four can play on one screen, on pads and either half of the keyboard. Races are side by side; for the rest you take turns, and whoever is waiting calls the mark. Party night picks the events for you, with a Half-time Show in the middle.")),
+                h("div", {}, h("strong", {}, "Proof"), h("p", {}, "Any replay can be saved as a film, from the results board. So can the highlights at the end of a Summer Games or a party night."))
             ),
             ...EVENT_ORDER.map((id) => {
                 const info = EVENT_INFOS[id];

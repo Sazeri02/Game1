@@ -156,7 +156,7 @@ function propose(game: Game, night = new PartyNight(game, game.lastNight ?? unde
     const go = bar("Start the evening", begin, { icon: ICONS.next, primary: true });
     const el = h(
         "div",
-        { class: "programme schedule party-night" },
+        { class: "programme schedule party-night doors" },
         pageTitle("Party night", `${capital(number(night.events))} events and a show, about ${night.minutes(game.players)} minutes`),
         h(
             "div",

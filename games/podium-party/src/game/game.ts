@@ -481,7 +481,8 @@ export class Game {
                 this.replay.capture(dt);
             }
             this.stadium.update(dt);
-            if (this._event && !replaying) {
+            // (the Half-time Show has nothing to spend it on)
+            if (this._event?.eventId && !replaying) {
                 this.hype.update(dt);
                 this.audio.setBandHype(this.hype.level / Hype.MAX, this.hype.anyActive);
             }
@@ -932,7 +933,7 @@ export class Game {
         this.hud.el.dataset.light = time;
         this.hud.wet = this.wet;
         const ev = await create();
-        this.hype.beginEvent(this.onProgramme);
+        if (id !== "halfTime") this.hype.beginEvent(this.onProgramme);
         this.commentary.beginEvent(id === "halfTime" ? null : id);
         // (from here on it is ours to clear away, whatever happens to it)
         this._staged = ev;
@@ -1119,6 +1120,11 @@ export class Game {
     /** The main menu. */
     public home(): void {
         Screens.mainMenu(this);
+    }
+
+    /** Back to the very front of the programme. */
+    public front(): void {
+        Screens.title(this);
     }
 
     public get eventActive(): boolean {

@@ -48,7 +48,7 @@ const STEPS = [
     { name: "devicecheck", what: "the whole game on a pad, then on a keyboard", needs: "built", run: [node, "tools/devicecheck.mjs"] },
     { name: "mousecheck", what: "menus with a mouse alone", needs: "built", run: [node, "tools/mousecheck.mjs"] },
     { name: "glyphshots", what: "each pad's own buttons", needs: "built", run: [node, "tools/glyphshots.mjs"] },
-    { name: "textcheck", what: "nothing under 12 px, nothing printed over anything", needs: "built", run: [node, "tools/textcheck.mjs"], minutes: 30 },
+    { name: "textcheck", what: "nothing under 12 px, nothing printed over anything", needs: "built", run: [node, "tools/textcheck.mjs"], minutes: 60 },
     { name: "flashcheck", what: "under three flashes a second", needs: "built", run: [node, "tools/flashcheck.mjs"], minutes: 45 },
     { name: "controlscheck", what: "each player's own keys", needs: "built", run: [node, "tools/controlscheck.mjs"] },
     { name: "savecheck", what: "checkpoint and resume", needs: "built", run: [node, "tools/savecheck.mjs"] },
