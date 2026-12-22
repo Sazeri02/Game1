@@ -15,6 +15,29 @@ const SETTLE = 900;
 /** Longer than this is not a frame but a hitch: a tab in the background, an event loading (ms). */
 const HITCH = 250;
 
+/**
+ * Holds the picture to a chosen number of frames a second on a screen that offers more. The next frame
+ * is due on a fixed timetable rather than so long after the last, or a 60 frame cap on a 144 Hz screen
+ * would wait for every third refresh and come out at 48.
+ */
+export class Cap {
+    private _due = 0;
+
+    /** Whether to draw at `now` (ms). `fps` 0 is no cap. */
+    public open(now: number, fps: number): boolean {
+        if (fps <= 0) {
+            this._due = now;
+            return true;
+        }
+        const period = 1000 / fps;
+        // (a refresh that is a hair early is the one that was meant)
+        if (now < this._due - 1.2) return false;
+        // back from a pause or a hitch: start the timetable again from here
+        this._due = now - this._due > period ? now + period : this._due + period;
+        return true;
+    }
+}
+
 export class Pace {
     /** 0 the full picture .. 3 the coarsest. */
     public level = 0;

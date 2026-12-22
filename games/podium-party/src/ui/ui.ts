@@ -212,6 +212,7 @@ export class UI {
         for (const [action, dx, dy] of NAV) {
             if (!this._nav(action)) continue;
             if (dx && this._focus && this._nudge(this._focus, dx)) continue;
+            if (dy && this._focus && this._turn(this._focus, dy)) continue;
             this.move(dx, dy);
         }
         if ((i.pressed("ok") || i.pressed("confirm")) && this._focus && root.contains(this._focus)) {
@@ -238,6 +239,16 @@ export class UI {
     }
 
     private _repeat = Infinity;
+
+    /** Up and down on a sheet too long for the screen read on through it, until there is no more. */
+    private _turn(el: HTMLElement, dy: number): boolean {
+        if (!("scroll" in el.dataset)) return false;
+        const left = dy > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+        if (left < 2) return false;
+        el.scrollTop += dy * Math.min(left, Math.max(60, el.clientHeight * 0.22));
+        this._audio.blip(1.1);
+        return true;
+    }
 
     /** Left and right on a slider move it rather than the focus. */
     private _nudge(el: HTMLElement, dx: number): boolean {
@@ -274,6 +285,11 @@ export class UI {
         if (!w.classList.contains("on")) return;
         w.classList.remove("on");
         w.classList.add("off");
+    }
+
+    /** The picture is changing. */
+    public get wiping(): boolean {
+        return this._fade.classList.contains("on");
     }
 
     public toast(text: string | HTMLElement, ms = 2200): void {
@@ -430,7 +446,16 @@ export class Hud {
     /** Set by the game: called by the on-screen pause button. */
     public onPause: (() => void) | null = null;
 
-    /** Small on-screen pause button (useful on touch devices). */
+    private _hidePause: (() => void) | null = null;
+
+    /** The mouse moved during an event: the pause button comes up for a moment, for a hand with no Esc key. */
+    public mouseMoved(): void {
+        this.pauseButton(true);
+        this._hidePause?.();
+        this._hidePause = this._after(() => this.pauseButton(false), 2500);
+    }
+
+    /** Small on-screen pause button: always there on a touch screen, called up by moving a mouse. */
     public pauseButton(show: boolean): void {
         if (!show) {
             this._remove("pause");
@@ -854,7 +879,8 @@ export class Hud {
             el.innerHTML = `<svg viewBox="-112 -112 224 150" width="100%" height="100%">
                 <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="${TONE.ink}" stroke-width="34"/>
                 <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="#3a3050" stroke-width="22" stroke-dasharray="6 4"/>
-                <path class="zone" fill="none" stroke="${TONE.good}" stroke-width="22" stroke-dasharray="6 4"/>
+                <path class="edge" fill="none" stroke="${TONE.ink}" stroke-width="40"/>
+                <path class="zone" fill="none" stroke="${TONE.good}" stroke-width="32"/>
                 <line class="needle" x1="0" y1="0" x2="-92" y2="0" stroke="${TONE.paper}" stroke-width="8" stroke-linecap="square"/>
                 <circle r="13" fill="${TONE.bad}" stroke="${TONE.ink}" stroke-width="5"/>
                 <rect x="-112" y="10" width="96" height="30" fill="${TONE.ink}"/>
@@ -866,7 +892,10 @@ export class Hud {
         const a0 = ((180 - (idealDeg - tolerance)) * Math.PI) / 180;
         const a1 = ((180 - (idealDeg + tolerance)) * Math.PI) / 180;
         const p = (a: number) => `${Math.cos(a) * 100} ${-Math.sin(a) * 100}`;
+        // (the window is solid and wider than the scale it sits on, so it reads without its colour)
         g.querySelector(".zone")!.setAttribute("d", `M ${p(a0)} A 100 100 0 0 1 ${p(a1)}`);
+        const lip = 0.035;
+        g.querySelector(".edge")!.setAttribute("d", `M ${p(a0 + lip)} A 100 100 0 0 1 ${p(a1 - lip)}`);
         const na = ((180 - angleDeg) * Math.PI) / 180;
         const needle = g.querySelector(".needle")!;
         needle.setAttribute("x2", String(Math.cos(na) * 92));
@@ -997,13 +1026,6 @@ export class Hud {
         });
     }
 
-    public flash(): void {
-        const f = this._part("flash", () => h("div", { class: "flash" }));
-        f.classList.remove("go");
-        void f.offsetWidth;
-        f.classList.add("go");
-    }
-
     /** Circular rhythm meter: a pointer travelling round with a target window. */
     public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false, key = "", xPct = 50, bonus?: readonly [number, number]): void {
         const r = this._part(`ring${key}`, () => {
@@ -1012,8 +1034,8 @@ export class Hud {
             el.innerHTML = `<svg width="170" height="170" viewBox="-85 -85 170 170">
                 <circle r="64" fill="${TONE.ink}" stroke="${TONE.ink}" stroke-width="22"/>
                 <circle r="64" fill="none" stroke="#433960" stroke-width="14" stroke-dasharray="6 4"/>
-                <path class="bonus" fill="none" stroke="#ffac3f" stroke-width="16"/>
-                <path class="win" fill="none" stroke="${TONE.good}" stroke-width="16"/>
+                <path class="bonus" fill="none" stroke="#ffac3f" stroke-width="22" stroke-dasharray="4 3"/>
+                <path class="win" fill="none" stroke="${TONE.good}" stroke-width="22"/>
                 <circle class="dot" r="11" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="4"/>
                 <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" font-family="'Barlow Condensed', sans-serif"></text>
             </svg>`;

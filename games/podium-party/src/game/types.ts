@@ -101,7 +101,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         tagline: "Eight lanes, one gun, about ten seconds.",
         controls: [
             { keys: ["left", "right"], text: "Tap on the beat: your feet are the metronome" },
-            { keys: ["action"], text: "Hold to lean out of the blocks, let go in the gold. Dip at the line" },
+            { keys: ["action"], text: "Hold to lean out of the blocks, let go in the bright band. Dip at the line" },
         ],
         better: "low",
         unit: "time",

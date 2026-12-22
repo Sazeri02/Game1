@@ -1,5 +1,5 @@
 import type { Button, Channel, Input, Seat } from "../core/input";
-import { keyName, padFamily, padName, type PadFamily } from "../core/keyNames";
+import { keyName, learnLayout, padFamily, padName, type PadFamily } from "../core/keyNames";
 import { h } from "./dom";
 import "./glyphs.css";
 
@@ -21,6 +21,12 @@ let tapping = false;
 export function useGlyphs(from: Input): void {
     input = from;
     input.onDevice.add(repaint);
+    learnKeys();
+}
+
+/** Asks whose keyboard this is, so that a French player is shown Q where an English one has A. */
+export function learnKeys(): void {
+    void learnLayout().then(repaint);
 }
 
 export function setPadFamily(f: PadFamily | "auto"): void {

@@ -10,6 +10,8 @@
         "build": "npm run prepare-engine && vite build",
         "build:test": "npm run prepare-engine && vite build --mode test",
         "preview": "node tools/serve.mjs dist",
+        "desktop": "node desktop/package.mjs",
+        "desktop:check": "npm run build && npm run build:test && node tools/desktopcheck.mjs --no-build",
         "playtest": "npm run build:test && node tools/serve.mjs dist-test --lan --path \"/?playtest=1\"",
         "typecheck": "node scripts/typecheck.mjs",
         "test": "node tools/test.mjs",

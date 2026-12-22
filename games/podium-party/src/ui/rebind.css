@@ -3,7 +3,7 @@
 .settings .rebind .rb-sets { border: 0; padding: 4px 6px 12px; gap: 8px; }
 .settings .rebind .rb-sets .label { display: none; }
 .settings .rebind .rb-sets .chip { padding: 6px 10px; font-size: 17px; }
-.rb-row { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 4px 6px; border-top: 1px solid var(--paper-3); }
+.rb-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 2px 6px; border-top: 1px solid var(--paper-3); }
 .rb-row .label { width: 34%; font-weight: 700; font-size: var(--t1); line-height: 1.15; }
 .rb-box {
     display: inline-flex;

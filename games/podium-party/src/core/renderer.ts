@@ -89,6 +89,12 @@ export class Renderer {
         window.addEventListener("resize", () => this.engine.resize());
     }
 
+    /** The graphics chip and driver as they describe themselves, for an error report. */
+    public describe(): string {
+        const { renderer, version } = this.engine.getInfo();
+        return `${renderer} (${version})`;
+    }
+
     /** Share of the screen's own pixels to draw (never less than half a pixel a side). */
     public setResolution(share: number): void {
         const dpr = Math.min(window.devicePixelRatio || 1, 2) * share;

@@ -4,8 +4,8 @@
 //   npm run check -- --only savecheck,partycheck
 //   npm run check -- --skip memorycheck
 // Prints one table at the end and exits non-zero if anything failed. Logs: tools/out/check/.
-import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,14 @@ const quick = args.includes("--quick");
 const node = process.execPath;
 const TSX = ["--import", "./tests/setup.mjs", "--import", "tsx"];
 
+/** Why the packaged game cannot be tried on this machine, if it cannot. */
+function noDesktop() {
+    if (process.platform !== "linux") return "the packaged game is tried on Linux";
+    if (!existsSync(resolve(root, "desktop/node_modules/electron"))) return "needs `npm ci --prefix desktop`";
+    if (["Xvfb", "ffmpeg", "setpriv"].some((c) => spawnSync("which", [c]).status !== 0)) return "needs Xvfb, ffmpeg and setpriv";
+    return null;
+}
+
 /** needs: "built" the served test build, "dev" the dev server. known: fails until that milestone. */
 const STEPS = [
     { name: "typecheck", what: "types", run: [node, "scripts/typecheck.mjs"] },
@@ -30,15 +38,22 @@ const STEPS = [
     { name: "build:test", what: "test build", run: ["npm", "run", "build:test"] },
     { name: "release-scan", what: "no test hooks in the release bundle", run: [node, "tools/release-scan.mjs"] },
     { name: "audit", what: "no critical or high advisories", run: ["npm", "audit", "--audit-level=high"] },
+    { name: "audit:desktop", what: "the same for the desktop shell", run: ["npm", "audit", "--audit-level=high", "--prefix", "desktop"] },
     { name: "simulate", what: "stride balance", run: [node, ...TSX, "tools/simulate-stride.ts"] },
     { name: "damagecheck", what: "damaged saves", needs: "built", run: [node, "tools/damagecheck.mjs"] },
     { name: "errorcheck", what: "errors inside events", needs: "built", run: [node, "tools/errorcheck.mjs"] },
     { name: "padcheck", what: "menus with a pad alone", needs: "built", run: [node, "tools/padcheck.mjs"] },
+    { name: "devicecheck", what: "the whole game on a pad, then on a keyboard", needs: "built", run: [node, "tools/devicecheck.mjs"] },
+    { name: "mousecheck", what: "menus with a mouse alone", needs: "built", run: [node, "tools/mousecheck.mjs"] },
+    { name: "glyphshots", what: "each pad's own buttons", needs: "built", run: [node, "tools/glyphshots.mjs"] },
+    { name: "textcheck", what: "nothing under 12 px, nothing printed over anything", needs: "built", run: [node, "tools/textcheck.mjs"], minutes: 30 },
+    { name: "flashcheck", what: "under three flashes a second", needs: "built", run: [node, "tools/flashcheck.mjs"], minutes: 45 },
     { name: "controlscheck", what: "each player's own keys", needs: "built", run: [node, "tools/controlscheck.mjs"] },
     { name: "savecheck", what: "checkpoint and resume", needs: "built", run: [node, "tools/savecheck.mjs"] },
     { name: "tourcheck", what: "Rival Tour", needs: "built", run: [node, "tools/tourcheck.mjs"] },
     { name: "gamescheck", what: "two-player Summer Games", needs: "built", run: [node, "tools/gamescheck.mjs"] },
     { name: "circuitcheck", what: "Sunset Circuit", needs: "built", run: [node, ...TSX, "tools/circuitcheck.mjs"] },
+    { name: "desktopcheck", what: "the packaged game: play, save, close, reopen", cannot: noDesktop, run: [node, "tools/desktopcheck.mjs", "--no-build"], minutes: 15 },
     { name: "partycheck", what: "every event with a party", needs: "built", run: [node, "tools/partycheck.mjs"], minutes: 20 },
     { name: "memorycheck", what: "36 events and 27 quits without a leak", needs: "built", run: [node, "tools/memorycheck.mjs"], minutes: 45 },
     { name: "audio-check", what: "the mix", needs: "dev", run: [node, "tools/audio-check.mjs"] },
@@ -63,13 +78,19 @@ function run(step, env) {
     });
 }
 
-const steps = STEPS.filter((s) => (only ? only.includes(s.name) : !(quick && s.needs)) && !skip.includes(s.name));
+const steps = STEPS.filter((s) => (only ? only.includes(s.name) : !(quick && (s.needs || s.cannot))) && !skip.includes(s.name));
 const results = [];
 let site = null;
 let dev = null;
 const started = Date.now();
 try {
     for (const step of steps) {
+        const cannot = step.cannot?.();
+        if (cannot) {
+            results.push({ ...step, state: "skip", seconds: 0, why: cannot });
+            console.log(`${step.name} ... not run: ${cannot}`);
+            continue;
+        }
         const env = {};
         if (step.needs === "built") {
             site ??= await serve(resolve(root, "dist-test"));
@@ -99,11 +120,11 @@ try {
     dev?.child.kill();
 }
 
-const LABEL = { pass: "pass", fixed: "pass (was a known defect: drop its `known` mark)", FAIL: "FAIL", known: "known defect, due in " };
+const LABEL = { pass: "pass", fixed: "pass (was a known defect: drop its `known` mark)", FAIL: "FAIL", known: "known defect, due in ", skip: "NOT RUN: " };
 console.log(`\n${"check".padEnd(15)}${"what it covers".padEnd(38)}${"time".padStart(7)}  result`);
 console.log("-".repeat(78));
-for (const r of results) console.log(`${r.name.padEnd(15)}${r.what.padEnd(38)}${`${r.seconds.toFixed(0)} s`.padStart(7)}  ${LABEL[r.state]}${r.state === "known" ? r.known : ""}`);
+for (const r of results) console.log(`${r.name.padEnd(15)}${r.what.padEnd(38)}${`${r.seconds.toFixed(0)} s`.padStart(7)}  ${LABEL[r.state]}${r.state === "known" ? r.known : (r.why ?? "")}`);
 console.log("-".repeat(78));
 const failed = results.filter((r) => r.state === "FAIL").length;
-console.log(`${results.length} checks, ${failed} failed, ${results.filter((r) => r.state === "known").length} known defects, ${((Date.now() - started) / 60000).toFixed(1)} minutes`);
+console.log(`${results.length} checks, ${failed} failed, ${results.filter((r) => r.state === "known").length} known defects, ${results.filter((r) => r.state === "skip").length} not run, ${((Date.now() - started) / 60000).toFixed(1)} minutes`);
 process.exit(failed ? 1 : 0);

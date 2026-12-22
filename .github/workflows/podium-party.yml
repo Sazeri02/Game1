@@ -41,6 +41,7 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
+      - run: npm ci --prefix desktop --ignore-scripts
       - run: npm run check -- --quick
 
   browser:
@@ -55,5 +56,7 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
+      - run: npm ci --prefix desktop
+      - run: sudo apt-get install -y --no-install-recommends xvfb ffmpeg
       # the runner's own Chrome draws with SwiftShader, as the harnesses expect
       - run: npm run check -- ${ONLY:+--only "build:test,$ONLY"}

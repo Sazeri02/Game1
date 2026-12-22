@@ -63,7 +63,10 @@ async function playLeg(game: Game, index: number, series: Series): Promise<void>
     tallyMedals(game, outcome);
     series.points.push(tourPoint(outcome));
     const { won, lost } = scoreOf(series);
-    if (won === 2) stamp(game, rv);
+    if (won === 2) {
+        stamp(game, rv);
+        game.honours.award("TOUR_WIN");
+    }
     results(game, outcome, {
         tourScore: `You ${won} – ${lost} ${rv.name}`,
         onContinue: async () => {

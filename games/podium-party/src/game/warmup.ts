@@ -78,7 +78,7 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         centers: [0.5, 0.5, 0.5],
         half: 0.065,
         keys: ["hold action"],
-        prompt: "Hold {action}, let go in the gold",
+        prompt: "Hold {action}, let go in the bright band",
         verdict: {
             tight: ["BOARD FOUND", "Toe on the line, not over it."],
             ok: ["NEARLY", "The board is exactly where you left it."],
@@ -94,7 +94,7 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         centers: [0.44, 0.5, 0.4],
         half: 0.06,
         keys: ["hold action"],
-        prompt: "Hold {action}, let go in the gold",
+        prompt: "Hold {action}, let go in the bright band",
         verdict: {
             tight: ["ARM LOOSE", "Shoulder: warm. Ego: also warm."],
             ok: ["GETTING THERE", "Close enough. The wind will do the rest."],

@@ -37,7 +37,7 @@ const KEY = "podium-party-display-v1";
 export const defaultMachine = (): MachineData => ({ window: "window", preset: "high", ...PRESETS.high, vsync: true, cap: 0, displayLag: 0, audioLag: 0, pad: "auto" });
 
 const SOUND: Check<MachineData> = shape<MachineData>({
-    window: oneOf("window", "borderless", "fullscreen"),
+    window: oneOf("window", "fullscreen"),
     preset: oneOf("low", "medium", "high", "ultra", "custom"),
     resolution: number(0.3, 2),
     shadows: flag,

@@ -120,6 +120,9 @@ export interface SaveData {
     games: GamesCheckpoint | null;
     /** One-time hints already shown. */
     hints: string[];
+    /** The honours board: when each achievement was won (achievements.ts). */
+    honours: Record<string, number>;
+    career: { events: number };
 }
 
 const KEY = "podium-party-save-v1";
@@ -174,6 +177,8 @@ function defaults(): SaveData {
         duel: {},
         games: null,
         hints: [],
+        honours: {},
+        career: { events: 0 },
     };
 }
 
@@ -281,6 +286,8 @@ const SOUND = shape<SaveData>({
     duel: dict<{ p1: number; p2: number }>(EVENTS, shape({ p1: count, p2: count }) as Check<any>) as Check<any>,
     games: CHECKPOINT,
     hints: list(text(40) as Check<any>, 100) as Check<any>,
+    honours: dict<number>(/^[A-Z0-9_]{2,40}$/, number(0) as Check<any>) as Check<any>,
+    career: shape({ events: count }),
 });
 
 /** What happened to the save on the way in, for the player to be told once. */
@@ -469,6 +476,12 @@ export class Save {
         if (this._sound !== null) this._store.write(PREVIOUS, this._sound);
         if (this._store.write(KEY, next)) this._sound = next;
         else if (!this.notice) this.notice = { kind: "unwritable" };
+    }
+
+    /** The store said yes and found out later that it could not (a file on a full disk). */
+    public couldNotWrite(): void {
+        this._sound = null;
+        this.notice ??= { kind: "unwritable" };
     }
 
     public get nation() {

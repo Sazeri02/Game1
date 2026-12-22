@@ -48,6 +48,10 @@ await page.keyboard.press("Enter");
 await adv(2);
 await press(/^Summer Games$/);
 await press(/Two-player party/);
+// the join screen: whoever presses first is player 1
+await page.keyboard.press("KeyA");
+await page.keyboard.press("ArrowLeft");
+await press(/Everybody ready/);
 await press(/Begin the Games/);
 const ok = await page.evaluate((ev) => {
     const ch = window.__game.championship;

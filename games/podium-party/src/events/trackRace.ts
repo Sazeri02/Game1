@@ -578,7 +578,7 @@ export class TrackRace extends SportEvent {
         g.impact("medium", { flash: true, stop: false });
         hud.cue("GO!", 3, 800, true);
         g.fx.burst("smoke", new Vector3(sx - 2, 1.6, TRACK.radius + TRACK.lanes * TRACK.laneWidth + 2), 25, 0.2);
-        this._racePrompt(this._hurdles ? "Jump in gold. Hold and release over the bar to skim" : "Alternate on the beat. Hold {action} to lean, release in gold");
+        this._racePrompt(this._hurdles ? "Jump in the bright band. Hold and release over the bar to skim" : "Alternate on the beat. Hold {action} to lean, let go in the bright band");
         hud.touch(["l", "r", "a"], this._hurdles ? "JUMP" : "LEAN");
         // race camera
         g.cam.follow(() => this._raceShot(), false, 3.5, 6);

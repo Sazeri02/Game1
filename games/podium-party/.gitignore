@@ -3,3 +3,5 @@ dist
 dist-test
 tools/out/
 tools/hq/
+desktop/out
+desktop/steamworks

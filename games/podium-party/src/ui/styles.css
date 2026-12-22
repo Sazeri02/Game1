@@ -716,7 +716,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
 }
 
 .board .note-row .stamp {
-    font-size: 11px;
+    font-size: 13px;
     padding: 0 6px 1px;
 }
 
@@ -817,7 +817,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
         justify-content: flex-end;
         padding-right: 7px;
     }
-    .results table.standings .stamp { font-size: 11px; padding: 1px 4px; margin-left: 4px; }
+    .results table.standings .stamp { font-size: 12px; padding: 1px 4px; margin-left: 4px; }
     .rank { width: 26px; height: 26px; font-size: 17px; }
     .res-extra { grid-template-columns: 1fr; gap: 12px; padding: 10px; }
     .res-quote q { font-size: 20px; }
@@ -2820,26 +2820,6 @@ input[type="range"]::-moz-range-thumb {
     }
 }
 
-.flash {
-    position: absolute;
-    inset: 0;
-    background: var(--paper);
-    opacity: 0;
-}
-
-.flash.go {
-    animation: flash 0.32s ease-out both;
-}
-
-@keyframes flash {
-    from {
-        opacity: 0.85;
-    }
-    to {
-        opacity: 0;
-    }
-}
-
 .ring-meter {
     position: absolute;
     bottom: var(--ring-b);
@@ -3078,7 +3058,6 @@ input[type="range"]::-moz-range-thumb {
 :root[data-flashes="less"] .showtime-lines > i.f1,
 :root[data-flashes="less"] .hud-hype .seg,
 :root[data-flashes="less"] .hud-hype .fill { animation: none; }
-:root[data-flashes="less"] .flash { display: none; }
 
 /* ---------------------------------------------------------------- narrow screens */
 @container ui (max-width: 760px) {
@@ -3523,6 +3502,7 @@ input[type="range"]::-moz-range-thumb {
 
 .stride .zone.perfect {
     background: rgb(245 197 74 / 62%);
+    border-inline: 2px solid var(--butter);
 }
 
 .stride .line {
@@ -3671,7 +3651,8 @@ input[type="range"]::-moz-range-thumb {
     background: var(--butter);
     font-weight: 900;
 }
-.st-streak:empty { display: none; }
+.st-streak:empty,
+.st-speed:empty { display: none; }
 
 .st-speed {
     margin-left: auto;
@@ -3711,12 +3692,17 @@ input[type="range"]::-moz-range-thumb {
     bottom: 0;
 }
 
+/* a band says what it is by its print as well as its colour: the good part stands proud of the bar,
+   too far is hatched like a road barrier */
 .stride .st-lean .sweet {
+    top: -4px;
+    bottom: -4px;
     background: var(--butter);
+    box-shadow: 0 0 0 2px var(--ink);
 }
 
 .stride .st-lean .danger {
-    background: var(--vermilion);
+    background: repeating-linear-gradient(135deg, var(--vermilion) 0 5px, var(--ink) 5px 9px);
 }
 
 .stride .st-lean .cur {
@@ -4344,6 +4330,11 @@ input[type="range"]::-moz-range-thumb {
     pointer-events: none;
 }
 
+/* on a short screen it stands on the angle gauge instead of slipping behind it */
+@container ui (max-height: 780px) and (min-width: 700px) {
+    .aero { top: auto; bottom: calc(var(--ring-b) + 242px); }
+}
+
 .aero-left {
     display: flex;
     flex-direction: column;
@@ -4394,7 +4385,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .aero-strip .stall {
-    background: var(--vermilion);
+    background: repeating-linear-gradient(135deg, var(--vermilion) 0 6px, var(--ink) 6px 10px);
 }
 
 .aero-strip .zero {

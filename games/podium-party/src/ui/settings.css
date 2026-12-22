@@ -78,3 +78,7 @@
 }
 
 .hud[data-device="touch"] .not-touch { display: none; }
+
+/* a sheet the pad can read down */
+[data-scroll] { outline: none; }
+[data-scroll].focus { box-shadow: inset 6px 0 0 var(--vermilion); }

@@ -8,12 +8,12 @@ import { FX } from "../core/fx";
 import { Controls, Input, type Channel, type Seat } from "../core/input";
 import { Rumble, type Pulse } from "../core/rumble";
 import { Renderer, SUN } from "../core/renderer";
-import { Pace } from "../core/pace";
+import { Cap, Pace } from "../core/pace";
 import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import { EventAborted, type SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
-import { setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
+import { learnKeys, setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
 import { setTextSize } from "../ui/scale";
 import { platform } from "../platform";
 import * as Screens from "../ui/screens";
@@ -32,6 +32,8 @@ import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save, type Settings } from "./save";
 import { Machine } from "./machine";
 import { ErrorLog } from "./log";
+import { Honours } from "./honours";
+import { present } from "./presence";
 import { Hype } from "./hype";
 import { Replay } from "./replay";
 import { Commentary } from "./commentary";
@@ -59,6 +61,9 @@ export function bibNumber(c: Competitor): string {
     return String(100 + (h % 800));
 }
 
+/** A finger is the main way of pointing here. */
+const TOUCH = matchMedia("(pointer: coarse)");
+
 export class Game {
     public readonly renderer: Renderer;
     public readonly input = new Input();
@@ -68,7 +73,8 @@ export class Game {
     /** This computer's own settings: the window, the picture, how late it all arrives. */
     public readonly machine = new Machine(platform.store, this.save.display);
     /** What has gone wrong on this machine. It stays here until the player copies it out. */
-    public readonly log = new ErrorLog();
+    public readonly log = new ErrorLog(platform.store);
+    public readonly honours: Honours;
     public readonly ui: UI;
     public readonly cam: CameraDirector;
     public readonly fx: FX;
@@ -173,6 +179,7 @@ export class Game {
         this.cam = new CameraDirector(this.renderer.camera);
         this.fx = new FX(this.renderer.scene);
         this.hype = new Hype(this);
+        this.honours = new Honours(this);
         this.commentary = new Commentary(this);
         this.replay = new Replay(this);
         useGlyphs(this.input);
@@ -191,9 +198,23 @@ export class Game {
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) this.pause();
         });
+        window.addEventListener("focus", () => learnKeys());
         window.addEventListener("blur", () => {
             if (this.save.data.settings.pauseOnBlur) this.pause();
         });
+        // Steam has opened something over the game: whoever did it cannot see the track
+        platform.onOverlay = (open) => {
+            if (open) this.pause();
+        };
+        platform.onWindow = (mode) => {
+            document.documentElement.dataset.window = mode;
+            if (this.machine.data.window === mode) return;
+            this.machine.data.window = mode;
+            this.machine.write();
+        };
+        platform.store.onFailed = () => this.save.couldNotWrite();
+        this.log.describe = () => ({ ...platform.about, Graphics: this.renderer.describe(), Window: `${innerWidth} by ${innerHeight}, ${platform.window}` });
+        document.documentElement.dataset.window = platform.window;
         this.input.onPadLost = (seat) => this.pause(`${this.party ? `Player ${seat}’s pad` : "The pad"} has gone. Plug it back in and press any button, or carry on without it.`);
     }
 
@@ -234,12 +255,14 @@ export class Game {
     }
 
     // ------------------------------------------------------------------ main loop
+    private readonly _cap = new Cap();
+
     private _frame(): void {
         const now = performance.now();
         const took = now - this._last;
-        // a frame cap sits out the refreshes it does not need (with a little slack, or 60 on a 60 Hz screen would miss every other one)
+        // a frame cap sits out the refreshes it does not need
         const cap = this.machine.data.cap;
-        if (cap > 0 && took < 1000 / cap - 1.5 && !this.manualTime) return;
+        if (!this.manualTime && !this._cap.open(now, cap)) return;
         const realDt = Math.min(this._maxDt, took / 1000);
         this._last = now;
         if (this.manualTime) return;
@@ -299,8 +322,10 @@ export class Game {
         }
         this.fx.setTimeScale(this._paused ? 0 : this.timeScale * speed);
         if (this._event?.canPause && !this._paused) this._noteAssists(this._event);
-        this.fx.update(this._hitStop > 0 ? 0 : realDt);
+        this._sinceFlash += realDt;
+        this.fx.update(this._hitStop > 0 || this._paused ? 0 : realDt);
         this.ui.hud.tick(realDt);
+        this.honours.update(realDt);
 
         if (this._event?.canPause && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
             this.pause();
@@ -374,16 +399,18 @@ export class Game {
             seconds *= 2;
         }
         for (let i = 0; i < count; i++) {
-            setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
+            this.fx.later(Math.random() * seconds, () => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01));
         }
         // the photographers' pit fires off a rattle of its own
         const lenses = this.stadium.photoLenses;
         for (let i = 0; i < Math.ceil(count / 6); i++) {
-            setTimeout(() => this.fx.burst("flash", lenses[(Math.random() * lenses.length) | 0], 1, 0.01), Math.random() * seconds * 600);
+            this.fx.later(Math.random() * seconds * 0.6, () => this.fx.burst("flash", lenses[(Math.random() * lenses.length) | 0], 1, 0.01));
         }
     }
 
     private _hitStop = 0;
+    /** Seconds since the picture last flashed white. */
+    private _sinceFlash = 9;
 
     /**
      * Game feel for a decisive moment: a few frames of hit-stop, a punch-in of the lens, a jolt
@@ -401,7 +428,11 @@ export class Game {
             this.cam.shake(0.025 + 0.04 * s, 0.12 + 0.12 * s);
             if (print) print.slip = Math.max(print.slip, 1 + 3.5 * s);
         }
-        if (print && opts.flash && flashes) print.flash = Math.max(print.flash, 0.35 + 0.3 * s);
+        // the sheet goes to paper twice a second at the very most, however well anybody is playing
+        if (print && opts.flash && flashes && this._sinceFlash >= 0.55) {
+            print.flash = Math.max(print.flash, 0.35 + 0.3 * s);
+            this._sinceFlash = 0;
+        }
     }
 
     // ------------------------------------------------------------------ assists
@@ -597,6 +628,7 @@ export class Game {
     // ------------------------------------------------------------------ flow
     public enterMenus(): void {
         this._menuActive = true;
+        present(this);
         if (this._attract) this._attract.enter();
         this.audio.playMusic("menu");
         this.audio.setCrowd(0.15);
@@ -634,6 +666,7 @@ export class Game {
         this._attract?.exit();
         this._menuActive = false;
         this.ui.show(null);
+        present(this, id, field);
         this.wet = rain && EVENT_INFOS[id].venue === "stadium";
         this.fx.wet = this.wet;
         this.mood.set(time, 0, this.wet);
@@ -664,7 +697,7 @@ export class Game {
         this.commentary.beginEvent(id);
         this._event = ev;
         ev.start();
-        if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);
+        if (TOUCH.matches) this.hud.pauseButton(true);
         this.ui.fadeIn();
         return ev.done;
     }
@@ -694,6 +727,9 @@ export class Game {
             if (!e.error) return;
             this.log.report("A stray error", e.error);
             this._rescue(e.error);
+        });
+        window.addEventListener("pointermove", (e) => {
+            if (e.pointerType === "mouse" && !TOUCH.matches && this._event?.canPause && !this._paused && (e.movementX || e.movementY)) this.hud.mouseMoved();
         });
         window.addEventListener("unhandledrejection", (e) => {
             this.log.report("A stray promise", e.reason);
@@ -804,11 +840,13 @@ export class Game {
         Screens.mainMenu(this);
     }
 
-    /** Closes the program: only where there is a desktop to go back to. */
-    public quitToDesktop: (() => void) | null = null;
-
     public get eventActive(): boolean {
         return !!this._event;
+    }
+
+    /** Somebody is competing, or on the podium: not the time to interrupt. */
+    public get competing(): boolean {
+        return !!this._event?.canPause || !!this._ceremony || this.reel.running || this.ui.wiping;
     }
 
     // ------------------------------------------------------------------ pause

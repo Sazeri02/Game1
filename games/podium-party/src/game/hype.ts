@@ -181,7 +181,7 @@ export class Hype {
             save.write();
             // after the call that earned it (a stamp in the same lane) has cleared
             const event = this._game.eventId;
-            setTimeout(() => event === this._game.eventId && this._game.ui.toast(worded({ keyboard: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", gamepad: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", touch: "The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME" }), 5200), 1700);
+            this._game.fx.later(1.7, () => event === this._game.eventId && this._game.ui.toast(worded({ keyboard: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", gamepad: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", touch: "The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME" }), 5200));
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
         this._render();
@@ -211,6 +211,7 @@ export class Hype {
         g.audio.cheer(0.7, 1.5);
         g.stadium.crowd.cheer(0.9, 0.3);
         s.chant = 0;
+        g.audio.onCue?.("chant");
         if (!s.readyHinted) {
             s.readyHinted = true;
             const who = i > 0 ? `Player ${i}` : "";
@@ -229,6 +230,7 @@ export class Hype {
         s.showtimes++;
         g.hud.banner("SHOWTIME", { sub: seat > 0 ? `The crowd is carrying Player ${seat}` : "The crowd is carrying you", ms: 1600 });
         g.impact("heavy", { flash: true, stop: false });
+        g.rumble.play("showtime", seat as 0 | 1 | 2);
         g.commentary.say(g.commentary.pick(["Listen to this crowd!", "The whole stadium is on its feet!", "They're loving this!"]), 3);
         g.audio.cheer(1.3, 4);
         g.audio.fanfare("gold");

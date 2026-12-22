@@ -1,0 +1,26 @@
+/* A slip pushed under the door: something has gone up on the honours board. */
+.honour-slip {
+    position: absolute;
+    z-index: 40;
+    right: 26px;
+    top: 22px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: min(430px, calc(90 * var(--vw)));
+    padding: 10px 20px 10px 10px;
+    background: var(--paper);
+    color: var(--ink);
+    border: var(--rule);
+    border-left: 9px solid var(--butter);
+    box-shadow: var(--shadow-sm);
+    pointer-events: none;
+    animation: slip-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.honour-slip .ico { flex: none; display: grid; place-items: center; width: 54px; height: 54px; padding: 9px; background: var(--butter); box-shadow: inset 0 0 0 2px var(--ink); }
+.honour-slip .ico svg { width: 100%; height: 100%; }
+.honour-slip small { display: block; font-size: 14px; font-weight: 700; color: #a8321d; }
+.honour-slip strong { display: block; font: italic 800 25px/1.05 var(--font-display); }
+.honour-slip span:not(.ico) { display: block; font-size: 16px; line-height: 1.2; }
+@keyframes slip-in { from { transform: translateX(60px); opacity: 0; } }
+:root[data-motion="less"] .honour-slip { animation: none; }

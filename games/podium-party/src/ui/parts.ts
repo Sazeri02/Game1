@@ -53,6 +53,21 @@ export function choice<T>(label: string, options: readonly (readonly [T, string]
 
 export const toggle = (label: string, get: () => boolean, set: (v: boolean) => void, hint = "") => choice(label, [[true, "On"], [false, "Off"]] as const, get, set, hint);
 
+/** Tabs across the top of a sheet, over a body that `draw` fills. `show` turns to a page, or prints it again. */
+export function tabbed<P extends string>(pages: readonly (readonly [P, string])[], draw: (to: P) => (HTMLElement | null)[]): { tabs: HTMLElement; body: HTMLElement; show: (to: P) => void } {
+    const body = h("div", { class: "set-body" });
+    const show = (to: P) => {
+        body.replaceChildren(...draw(to).filter((e): e is HTMLElement => !!e));
+        body.scrollTop = 0;
+        for (const b of tabs.querySelectorAll<HTMLElement>("[role=tab]")) {
+            b.classList.toggle("selected", b.dataset.page === to);
+            b.setAttribute("aria-selected", String(b.dataset.page === to));
+        }
+    };
+    const tabs = h("div", { class: "set-tabs", role: "tablist" }, ...pages.map(([id, label]) => h("button", { class: "chip", role: "tab", "data-nav": true, "data-page": id, onclick: () => show(id) }, h("span", {}, label))));
+    return { tabs, body, show };
+}
+
 /** A box over whatever is on screen. The first button is where the focus starts; `onBack` is Esc and B. */
 export function dialog(game: Game, title: string, body: (string | HTMLElement)[], buttons: HTMLButtonElement[], onBack?: () => void): void {
     const focus = buttons.find((b) => b.classList.contains("primary")) ?? buttons[0];

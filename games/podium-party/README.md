@@ -79,8 +79,13 @@ Use Node.js 20.19+ on the 20.x line or Node.js 22.12+.
 | Celebrate (top three in a race) | `←` / `→` / `Space` | `A` / `B` / `X` | L / R / ACTION |
 | Pause | `Esc` / `P` | Start | pause button |
 
-**2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
-Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Sprint, hurdles and swimming are
+Those are the keys and buttons as they come. *Settings → Controls* changes any of them, for each player
+and for each half of a shared keyboard, and warns before one is taken from another job. Every prompt
+prints the button in your hand: key caps, or Xbox, PlayStation, Switch and Deck glyphs. A mouse alone
+works every menu, and moving it during an event brings up a pause button.
+
+**Two-player party (Quick Play or the Summer Games → Two-player party):** a join screen seats whoever
+presses first, on any mix of pads and the two halves of a keyboard: `A` `D` + `W` and `←` `→` + `↑`. Sprint, hurdles and swimming are
 head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
 *My Athlete → Player 2*. Each player has a hype stripe of their own: what you earn, you spend, on
 your own SHOWTIME (left / right `Shift`) or your own Director's Retake (P1 answers on `W` / `D`, P2 on
@@ -190,7 +195,7 @@ ambient sound and music follow the same clock.
 
 | Event | How it plays |
 |---|---|
-| **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the gold is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
+| **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the bright band is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the bright band, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
 | **110m Hurdles** | Tap on the beat to run. The `1-2-3-UP` pips count your strides between barriers: hold the **3-stride rhythm** for a speed and hype streak. `Space` to jump: hold through the jump and let go over the bar to **skim** it; hold too long and the trail leg drags it down. |
 | **Long Jump** | 3 rounds on a 26 m runway. Run on the beat; over the last three strides the **board finder** shows where your foot will strike, and three clean micro-steps give the *penultimate drop*. Plant on the board *and* on a beat (a clean run-up tops out at 11.4 m/s), hold `Space` for the angle (~45°). In the air, alternate `←`/`→` for the **hitch-kick**, then `Space` for **Legs out!** |
 | **Pole Vault** | 3 attempts, and before each you **name your own height**: anything above your best so far, up to 6.60 m. Clear it and that is your mark, so each round is a bet on yourself. Run up on the beat and plant with your foot on the tape. On the pole there are two moments: tap when it is **bent double** to swing upside down, and again as it **snaps straight** to fly. Speed, plant, swing and release each add or cost centimetres, and the bar asks only whether the sum was enough. A brush can leave it rattling on its pegs. Equal heights go to whoever knocked fewer bars down. |
@@ -215,7 +220,7 @@ mashing is slower than running to the beat. The beat quickens as you accelerate 
 per second), so you keep re-finding the groove.
 
 * **Lean** (`Space`, sprint only): hold it out of the blocks to drive hard, then **let go while the
-  cursor is in the gold band**. Let go early and you give up acceleration; hold on and you
+  cursor is in the bright band**. Let go early and you give up acceleration; hold on and you
   pitch onto your face (a faceplant costs about two and a half seconds).
 * **Groove**: eight clean plants in a row light the ribbon and add a little top speed.
 * **Hurdles**: clearing one resets your footfalls, so you land and find the beat again.
@@ -247,7 +252,7 @@ are done, and a partner who sits it out times out after a few seconds.
 | --- | --- | --- |
 | 100 m | *Build the cadence* | alternate feet on a beat that keeps speeding up |
 | Hurdles | *Three to the hurdle* | three strides, then SPACE, over and over |
-| Long jump | *Find the board* | hold, let go in the gold (the 45° release) |
+| Long jump | *Find the board* | hold, let go in the bright band (the 45° release) |
 | Pole vault | *Plant, invert, fly* | tap as the marker crosses a window that keeps moving |
 | Javelin | *The throwing arm* | hold, release near 40°; the window wanders |
 | Hammer | *The swing* | one tap as the marker crosses a window that keeps moving |
@@ -384,7 +389,12 @@ The frames appear in `tools/out/games`. The gallery uses `reel-b.jpg` and `final
   shoes, accessory (headband / glasses / wristbands), build and height. Kit colours follow your nation.
 * **Records** — game records (seeded with real-world marks), personal bests, career medals and the
   coach's-notes star track.
-* **Settings** — volumes, shadows, post-processing, camera shake, resolution.
+* **Settings** — *Display* (window, resolution, quality, frame cap), *Audio* (separate crowd and booth
+  levels), *Controls* (every key and button, vibration), *Accessibility* and *Game*.
+* **Accessibility** — kinder timing in three steps, taps instead of holds, a slower game when playing
+  alone, less flashing, less movement, larger text, a high-contrast broadcast, sounds in words, mono
+  sound, and a timing test that learns how late your screen and speakers are. Help is noted on the
+  results, never charged for. No cue is told by colour alone.
 
 Progress (profile, records, PBs, medals, settings) is saved in `localStorage`. Each player's profile keeps
 its own personal bests and head-to-heads, and a Summer Games is checkpointed when it begins and after
@@ -514,15 +524,14 @@ Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?
 
 ## Verification
 
-Run these commands from `games/podium-party`. The motion check bundles the game’s own source
-aliases and exercises the rig, stride, board contact and timing at 24, 30, 60, 120 and 144 Hz.
+`npm run check` runs everything below, with its own servers, and prints one table (`-- --quick` skips
+the browser). To run pieces by hand, from `games/podium-party`:
 
 ```bash
 npm run typecheck
 npm run build
 npm run simulate:stride
-npx esbuild tools/motioncheck.ts --bundle --platform=node --outfile=/tmp/pp-motioncheck.cjs
-node /tmp/pp-motioncheck.cjs
+npm test
 ```
 
 Start `npm run dev` in another terminal for the browser checks. They look for Chrome or Chromium on
@@ -532,6 +541,12 @@ server address. Audio checks and the development line-up use source modules and 
 | Command | Coverage |
 | --- | --- |
 | `node tools/controlscheck.mjs` | Player ownership of inputs and turns |
+| `node tools/devicecheck.mjs` | A Quick Play, a Summer Games event, a rename and a volume change with only a pad, then with only a keyboard, and no button on screen the player is not holding |
+| `node tools/mousecheck.mjs` | The menus with a mouse alone |
+| `node tools/glyphshots.mjs` | The prompts for a keyboard and four kinds of pad, checked and photographed |
+| `node tools/textcheck.mjs` | No text under 12 px at 1280×800 and nothing printed over anything at five window sizes, through every menu and event |
+| `node tools/flashcheck.mjs` | Flashes per second in the brightest moments, counted as WCAG 2.3.1 counts them |
+| `node tools/accessshots.mjs`, `node tools/eyeshots.mjs` | Pictures: each accessibility option before and after; each gauge through colour-blind eyes |
 | `node tools/partycheck.mjs` | Both players finish all nine events |
 | `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
 | `node tools/gamescheck.mjs` | Two-player Summer Games through the highlight reel, lighting cuts and final standings |

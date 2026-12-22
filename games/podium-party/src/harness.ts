@@ -1,5 +1,6 @@
 import { EVENT_ORDER } from "./game/types";
 import type { Game } from "./game/game";
+import { platform } from "./platform";
 import * as Screens from "./ui/screens";
 
 declare module "./game/game" {
@@ -17,6 +18,7 @@ export function installHarness(game: Game): void {
     const w = window as unknown as Record<string, unknown>;
     w.__game = game;
     w.__screens = Screens;
+    w.__platform = platform;
     game.eventIds = () => EVENT_ORDER.slice();
 
     // a macrotask without a timer's 4 ms floor, for harnesses that play for hours

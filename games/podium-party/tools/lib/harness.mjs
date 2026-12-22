@@ -18,6 +18,12 @@ export async function open({ query = "manual=1&bot=1&quality=low", viewport = { 
         await page.evaluate(() => window.__game.audio.unlock());
     };
     await boot();
+    const drive = driver(page);
+    return { browser, context, page, errors, boot, ...drive };
+}
+
+/** The ways to work a page that is already open: step the game, read the screen, press a button. */
+export function driver(page) {
     const step = (s, render = false) => page.evaluate(([s, r]) => window.__game.advance(s, 1 / 30, r), [s, render]);
     /** What the active screen (or the overlay above it) says. */
     const text = () => page.evaluate(() => {
@@ -47,7 +53,7 @@ export async function open({ query = "manual=1&bot=1&quality=low", viewport = { 
         }
         return false;
     };
-    return { browser, context, page, errors, boot, step, text, labels, press, until };
+    return { step, text, labels, press, until };
 }
 
 /** Counts and prints checks; `done` ends the process with the right exit code. */

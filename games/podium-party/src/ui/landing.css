@@ -267,8 +267,8 @@
     color: var(--ink);
 }
 
-:root:not(:fullscreen) .quick-controls .full .ico:last-child,
-:root:fullscreen .quick-controls .full .ico:first-child {
+:root:not([data-window="fullscreen"]) .quick-controls .full .ico:last-child,
+:root[data-window="fullscreen"] .quick-controls .full .ico:first-child {
     display: none;
 }
 
@@ -532,7 +532,7 @@
     .main-menu .menu:has(> .bar:nth-child(9)) .mode { min-height: clamp(42px, calc(7.4 * var(--vh)), 90px); }
     .main-menu .menu .bar.focus { transform: skewX(var(--slant)); }
     .main-menu .menu .bar.focus::before, .main-menu .dusk .coast { display: none; }
-    .main-menu .menu .mode [data-detail]::after { font-size: clamp(11px, calc(2.85 * var(--vw)), 16px); letter-spacing: 0; }
+    .main-menu .menu .mode [data-detail]::after { font-size: clamp(12px, calc(2.85 * var(--vw)), 16px); letter-spacing: 0; }
     .main-menu .menu .bar:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
     .main-menu .pass {
         position: static;

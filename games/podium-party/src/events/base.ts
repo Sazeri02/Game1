@@ -429,6 +429,7 @@ export abstract class SportEvent {
                 if (this.game.venue === "stadium") this.game.stadium.crowd.cardStunt({ kind: "record" }, 6);
             }
         }
+        const before = this.game.save.pbs(1)[info.id];
         if (playerRow && isFinite(playerRow.value)) {
             personalBest = this.game.save.submitPB(info.id, playerRow.value);
             if (personalBest && playerRow.note !== "WR" && !playerRow.note?.includes("WR")) playerRow.note = playerRow.note ? `${playerRow.note}, PB` : "PB";
@@ -440,7 +441,7 @@ export abstract class SportEvent {
         // a win warms the winner's crowd (in a party, whichever player won it)
         for (const r of out) if (r.competitor.isPlayer && r.rank === 1 && isFinite(r.value)) hype.add(1, r.competitor);
         const p1 = playerRow?.competitor ?? this.field.find((c) => this.isP1(c)) ?? null;
-        const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1) };
+        const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1), better: personalBest && before !== undefined ? 1 : 0 };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
         this._finished = true;
         this._resolve({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats });

@@ -8,7 +8,7 @@ or **needs a person**.
 
 - [x] **M0 Safety net.** Fixed Vite, `npm test`, `npm run check`, the probe harnesses, CI, a build switch for test hooks.
 - [x] **M1 Repair.** D1–D14 closed; saves, event errors, pause menu, forecast.
-- [ ] **M2 Controller, settings and accessibility.**
+- [x] **M2 Controller, settings and accessibility.** The whole game on a pad or a keyboard alone, buttons shown as they are printed on the pad, and the settings a Steam game is expected to have.
 - [ ] **M3 Desktop build and Steam.**
 - [ ] **M4 Performance and load.**
 - [ ] **M5 Store page kit.**
@@ -54,6 +54,29 @@ Fixed as they were found:
 7. **A hint about the crowd could pop up over the next screen**, because its timer outlived the event.
 
 Looked for and not found: any other object that outlives its event (`memorycheck` now also quits every event at three different moments), and any other promise nobody waits for (`npm run typecheck` now refuses them).
+
+## M2: how each "done when" is known
+
+| Done when | How it is known |
+|---|---|
+| Quick Play, a Summer Games event, a rename and a volume change on a pad alone, then on a keyboard alone | **ran it:** `devicecheck`, 20 checks. The mouse alone: `mousecheck`, 16 |
+| The right buttons for each device | **ran it:** `glyphshots` photographs keyboard, Xbox, PlayStation, Switch and Deck, and checks a French keyboard shows Z and Q where W and A would be. The pads are simulated: **needs a person** to hold real ones |
+| No text under 12 px at 1280×800 | **ran it:** `textcheck` measured 34,000 pieces of text over 27 menus and every event, alone and with a party, at 1280×800; it also looks for one thing printed over another at 1280×720, 1920×1080, 2560×1080 and 3840×2160 |
+| A before and after for every accessibility option | **ran it:** `accessshots` writes the pairs to `tools/out/access`; all were looked at |
+
+Found while doing it, and fixed:
+
+1. **The flash that blanked the scoreboard.** One CSS rule meant for the camera flash also caught the hype stripe and the javelin's air gauge, and made them vanish for a moment.
+2. **White screens in a row.** Two perfect hits close together could flash the whole screen more than three times a second. There is now one limiter that everything bright goes through; `flashcheck` counts them.
+3. **The frame cap of 60 gave 48** on a 144 Hz screen.
+4. **A mouse alone could not pause.**
+5. **The keyboard's own letters were never asked for**, so every keyboard was shown as American.
+6. **The javelin's flight panel covered the angle gauge** at 1280×720.
+7. **Long pages could not be scrolled with a pad** (How to play, the licences).
+
+## M3: how each "done when" is known
+
+In progress.
 
 ## Decisions
 

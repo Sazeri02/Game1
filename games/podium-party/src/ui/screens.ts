@@ -1,5 +1,6 @@
 import { Vector3 } from "../engine/babylon";
 import { ACCESSORIES, GOLD_SPIKES, HAIR_COLORS, HAIR_STYLES, LOCKED_ACCESSORIES, SHOE_COLORS, SKIN_TONES, type Accessory, type HairStyle } from "../characters/appearance";
+import { platform } from "../platform";
 import { NOTES, TOTAL_STARS, UNLOCKS, type Unlock } from "../game/notes";
 import type { Game } from "../game/game";
 import { Championship } from "../game/championship";
@@ -20,6 +21,7 @@ import { saveNotice } from "./trouble";
 import { h, lampDigits } from "./ui";
 import { caps, phrase, worded } from "./glyphs";
 import { joinScreen } from "./join";
+import { records as recordsPage } from "./records";
 import { flashNote } from "./firstRun";
 import mark from "./wordmark.svg";
 
@@ -67,19 +69,15 @@ function quickControls(game: Game): HTMLElement {
     // A toggle replaces its glyph during the click. Stop it here so the title's
     // tap-anywhere handler cannot mistake the detached SVG for the playfield.
     const controls = h("div", { class: "quick-controls", onclick: (e: MouseEvent) => e.stopPropagation() }, audio);
-    if (!document.fullscreenEnabled) return controls;
+    if (!platform.windowModes.length) return controls;
     controls.append(h("button", {
         "data-nav": true,
         class: "full",
         "aria-label": "Toggle full screen",
         title: "Toggle full screen",
         onclick: async () => {
-            try {
-                if (document.fullscreenElement) await document.exitFullscreen();
-                else await document.documentElement.requestFullscreen();
-            } catch {
-                game.ui.toast("Full screen is unavailable");
-            }
+            const want = platform.window === "window" ? "fullscreen" : "window";
+            if ((await platform.setWindow(want)) !== want) game.ui.toast("Full screen is unavailable");
         },
     }, icon(ICONS.fullscreen), icon(ICONS.window)));
     return controls;
@@ -98,7 +96,7 @@ function programmeStrip(): HTMLElement {
     );
 }
 
-function medalDots(gold: number, silver: number, bronze: number): HTMLElement {
+export function medalDots(gold: number, silver: number, bronze: number): HTMLElement {
     const one = (kind: string, n: number, label: string) => h("span", { title: label, "aria-label": `${n} ${label}` }, h("span", { class: `medal-dot ${kind}` }), String(n));
     return h("div", { class: "medal-counts" }, one("gold", gold, "Gold"), one("silver", silver, "Silver"), one("bronze", bronze, "Bronze"));
 }
@@ -171,6 +169,7 @@ export function mainMenu(game: Game): void {
                 bar("Records", () => records(game), { icon: ICONS.records }),
                 bar("How to play", () => howToPlay(game), { icon: ICONS.help }),
                 bar("Settings", () => settings(game), { icon: ICONS.settings }),
+                platform.quit ? bar("Quit", platform.quit, { icon: ICONS.flag }) : null,
                 PLAYTEST ? bar(`Save playtest log · ${playtestRows().length}`, () => (savePlaytestLog(), mainMenu(game)), { icon: ICONS.records, slim: true }) : null
             ),
             h(
@@ -198,6 +197,7 @@ export function athleteEditor(game: Game, onDone?: () => void, which: 1 | 2 = 1)
     const app = prof.appearance;
     const rebuild = () => {
         save.write();
+        game.honours.award("KIT");
         game.refreshPlayer(which);
         game.setAttractMode("editor", which);
     };
@@ -548,6 +548,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     const medalColor = me && isFinite(me.value) && me.rank <= 3 && !game.party ? ["var(--gold)", "var(--silver)", "var(--bronze)"][me.rank - 1] : "var(--paper)";
     // coach's notes: what was earned today, what is still to do
     const earned = game.save.earnNotes(o);
+    game.honours.event(o);
     const notesEl = h(
         "div",
         { class: "res-notes" },
@@ -596,6 +597,11 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     );
     if (o.newRecord) game.audio.record();
     game.ui.show(el, { focus: cont });
+    // where that puts them in the world, if anybody out there is keeping count
+    void game.honours.post(o).then((r) => {
+        if (!r?.improved || !r.rank || !el.isConnected) return;
+        el.querySelector(".flags")!.append(h("span", { class: "stamp world" }, `${ordinal(r.rank)} in the world`));
+    });
 }
 
 function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElement | null {
@@ -842,6 +848,7 @@ async function playChampionship(game: Game): Promise<void> {
     tallyMedals(game, outcome);
     // checkpoint after every result: a closed tab or a crash resumes from the next event
     game.save.checkpoint(ch.checkpoint(game));
+    if (Array.from(ch.results.values()).filter((r) => r.playerRow?.rank === 1 && isFinite(r.playerRow.value)).length >= 3) game.honours.award("HAT_TRICK");
     results(game, outcome, {
         onContinue: async () => {
             game.endEvent();
@@ -860,6 +867,7 @@ export function championshipFinal(game: Game): void {
     const myRank = table.findIndex((r) => r.isPlayer) + 1;
     const top = table[myRank - 1];
     if (myRank === 1 && !ch.party) game.save.data.championships.won++;
+    game.honours.games(myRank === 1);
     // the Games is over: nothing left to resume
     game.save.checkpoint(null);
     game.audio.playMusic("finale");
@@ -886,63 +894,8 @@ export function championshipFinal(game: Game): void {
 // ======================================================================================
 // Records, how to play, settings, pause
 // ======================================================================================
-/** Player 1's score against every rival met so far. */
-function headToHeads(game: Game): HTMLElement | null {
-    const met = RIVALS.map((r) => ({ r, ...(game.save.rivals(1)[r.id] ?? { w: 0, l: 0 }) })).filter((x) => x.w + x.l > 0);
-    if (!met.length) return null;
-    return h(
-        "div",
-        { class: "h2h-list", "aria-label": "Head to head against your rivals" },
-        h("strong", {}, "You against"),
-        ...met.map(({ r, w, l }) => h("span", { class: w > l ? "up" : w < l ? "down" : "" }, h("img", { class: "flag", src: flagDataUrl(nationByCode(r.nation)), alt: "" }), shortName(r.name), h("b", {}, `${w}–${l}`)))
-    );
-}
-
-/** Where the mark to beat came from, before anyone in the game had beaten it. */
-const SEED_LABEL: Record<EventInfo["seed"], string> = { world: "Real-world mark", house: "House mark", perfect: "A perfect score" };
-
 export function records(game: Game): void {
-    const showP2 = Object.keys(game.save.pbs(2)).length > 0;
-    const duel = game.save.duelTotal;
-    const rows = EVENT_ORDER.map((id) => {
-        const info = EVENT_INFOS[id];
-        const rec = game.save.record(id);
-        const pb = game.save.pbs(1)[id];
-        const pb2 = game.save.pbs(2)[id];
-        const holder = rec.name && rec.name !== "World Record" ? shortName(rec.name) : SEED_LABEL[info.seed];
-        return h(
-            "tr",
-            {},
-            h("td", { style: { width: "46px" } }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto"))),
-            h("td", {}, info.name),
-            h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${holder} · ${rec.assist.toLowerCase()}` : holder)),
-            h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(info, pb)) : h("span", { class: "hint" }, "Not yet")),
-            showP2 ? h("td", {}, pb2 !== undefined ? h("span", { class: "num" }, formatValue(info, pb2)) : h("span", { class: "hint" }, "Not yet")) : null
-        );
-    });
-    const m = game.save.data.medals;
-    const c = game.save.data.championships;
-    const el = h(
-        "div",
-        { class: "programme records" },
-        pageTitle("Records"),
-        h(
-            "div",
-            { class: "panel" },
-            h("table", { class: "ledger compact" }, h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), h("th", {}, showP2 ? `${shortName(game.save.data.profile.name)} (P1)` : "Your best"), showP2 ? h("th", {}, `${shortName(game.save.data.profile2.name)} (P2)`) : null), ...rows),
-            headToHeads(game),
-            duel.p1 + duel.p2 > 0 ? h("div", { class: "row", style: { marginTop: "8px", gap: "12px" } }, h("strong", {}, "Party duels"), h("span", { class: "num" }, `P1 ${duel.p1} – ${duel.p2} P2`)) : null,
-            h("div", { class: "row", style: { marginTop: "10px", gap: "20px" } }, h("strong", {}, "Career medals"), medalDots(m.gold, m.silver, m.bronze), h("div", { class: "spacer" }), h("span", {}, `Games won ${c.won} of ${c.played}`)),
-            h(
-                "div",
-                { class: "star-track" },
-                h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach's notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${game.save.stars} of ${TOTAL_STARS}`)),
-                h("div", { class: "track" }, ...UNLOCKS.map((u) => h("div", { class: `step${game.save.stars >= u.stars ? " got" : ""}` }, h("div", { class: "n" }, String(u.stars)), h("div", { class: "t" }, u.name))))
-            ),
-            h("div", { class: "row", style: { marginTop: "12px", paddingLeft: "10px" } }, backBar(() => mainMenu(game)))
-        )
-    );
-    game.ui.show(el, { onBack: () => mainMenu(game) });
+    recordsPage(game, () => mainMenu(game));
 }
 
 export function howToPlay(game: Game): void {
@@ -952,7 +905,7 @@ export function howToPlay(game: Game): void {
         pageTitle("How to play"),
         h(
             "div",
-            { class: "panel scroll", tabindex: 0 },
+            { class: "panel scroll", tabindex: 0, "data-nav": true, "data-scroll": true },
             h("p", { class: "how-lead" }, worded({
                 keyboard: "{left} and {right} are your feet, {action} is the action button and {pause} pauses.",
                 gamepad: "{left} and {right} are your feet, and so are the triggers and the D-pad. {action} is the action button and {pause} pauses.",
@@ -989,7 +942,7 @@ export function pause(game: Game, why?: string, at = "Resume"): void {
         bar("Settings", () => settingsPage(game, back("Settings"), true), { icon: ICONS.settings }),
         bar("Controls", () => controlsCard(game, back("Controls"), game.eventId), { icon: ICONS.help }),
         bar("Quit event", () => void game.quitEvent(), { icon: ICONS.back }),
-        game.quitToDesktop ? bar("Quit to desktop", () => game.quitToDesktop!(), { icon: ICONS.flag }) : null,
+        platform.quit ? bar("Quit to desktop", platform.quit, { icon: ICONS.flag }) : null,
     ].filter((b): b is HTMLButtonElement => !!b);
     const el = h("div", { class: "veil pause" }, wordmark(true), why ? h("p", { class: "why", role: "alert" }, why) : null, h("div", { class: "menu" }, ...items));
     game.ui.overlay(el, { onBack: () => game.resume(), focus: items.find((b) => b.textContent === at) ?? items[0] });

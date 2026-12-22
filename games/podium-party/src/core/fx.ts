@@ -412,6 +412,12 @@ export class FX {
 
     /** Advances the ring-outs (game time). */
     public update(dt: number): void {
+        if (this._due.length) {
+            for (const d of this._due) d.in -= dt;
+            const now = this._due.filter((d) => d.in <= 0);
+            this._due = this._due.filter((d) => d.in > 0);
+            for (const d of now) d.fn();
+        }
         for (const r of this._rings) {
             if (!r.mesh.isEnabled()) continue;
             r.age += dt * this._timeScale;
@@ -430,14 +436,18 @@ export class FX {
     /** A volley of fireworks bursting above a point over the next couple of seconds. */
     public fireworks(center: Vector3, count = 6, spread = 60): void {
         for (let i = 0; i < count; i++) {
-            setTimeout(
-                () => {
-                    const p = center.add(new Vector3((Math.random() - 0.5) * spread, Math.random() * 15, (Math.random() - 0.5) * spread));
-                    this.burst("firework", p, 260, 0.3, 1);
-                },
-                i * 380 + Math.random() * 200
-            );
+            this.later(i * 0.38 + Math.random() * 0.2, () => {
+                const p = center.add(new Vector3((Math.random() - 0.5) * spread, Math.random() * 15, (Math.random() - 0.5) * spread));
+                this.burst("firework", p, 260, 0.3, 1);
+            });
         }
+    }
+
+    private _due: { in: number; fn: () => void }[] = [];
+
+    /** Something to happen in a moment, on the game's own clock: it waits while the game is paused. */
+    public later(seconds: number, fn: () => void): void {
+        this._due.push({ in: seconds, fn });
     }
 
     /** Slows/speeds every particle system with the game's time scale. */

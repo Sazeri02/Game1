@@ -32,7 +32,7 @@
     --grain: none;
 }
 :root[data-contrast="high"] .prompt,
-:root[data-contrast="high"] .caption .txt,
+:root[data-contrast="high"] .caption,
 :root[data-contrast="high"] .hud-badge,
 :root[data-contrast="high"] .hud-clock,
 :root[data-contrast="high"] .stride .st-track { background: var(--ink); outline: 3px solid var(--paper); }

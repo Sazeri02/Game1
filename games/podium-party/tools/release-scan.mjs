@@ -10,8 +10,9 @@ const quoted = (name) => new RegExp("[\"'`]" + name + "[\"'`]");
 const MARKS = [
     ["window.__game", /__game/],
     ["window.__screens", /__screens/],
+    ["the stand-in for Steam", /Aunt Doreen/],
     ["URL flags (?name=value)", /URLSearchParams\(location\.search\)/],
-    ...["bot", "manual", "maxdt", "greed", "sheet", "playtest"].map((n) => [`?${n}=`, quoted(n)]),
+    ...["bot", "manual", "maxdt", "greed", "sheet", "playtest", "steam"].map((n) => [`?${n}=`, quoted(n)]),
 ];
 
 /** Every script in a build, joined. */

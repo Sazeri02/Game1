@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, transformWithEsbuild, type Plugin } from "vite";
+import { notices } from "./scripts/notices.mjs";
 
 // The game consumes the Babylon.js engine straight from this repository's sources
 // (packages/dev/*/src) instead of a published npm build, so engine changes made in this
@@ -72,7 +73,7 @@ export default defineConfig(({ command, mode }) => ({
         __PP_VERSION__: JSON.stringify(version),
     },
     oxc: false,
-    plugins: [babylonDecoratorLowering(), stubOptionalPeers()],
+    plugins: [babylonDecoratorLowering(), stubOptionalPeers(), notices()],
     resolve: {
         alias: {
             core: enginePackage("core"),

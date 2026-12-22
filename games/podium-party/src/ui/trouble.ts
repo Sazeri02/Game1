@@ -1,5 +1,6 @@
 import type { Game } from "../game/game";
 import type { SaveNotice } from "../game/save";
+import { platform } from "../platform";
 import { ICONS } from "./icons";
 import { bar, dialog } from "./parts";
 import { h } from "./ui";
@@ -9,10 +10,8 @@ import { h } from "./ui";
 /** Puts the log on the clipboard; if the browser will not have it, shows it to be copied by hand. */
 export async function copyLog(game: Game): Promise<void> {
     const text = game.log.text();
-    try {
-        await navigator.clipboard.writeText(text);
-        game.ui.toast("Copied. Paste it into your message to us", 3200);
-    } catch {
+    if (await platform.copy(text)) game.ui.toast("Copied. Paste it into your message to us", 3200);
+    else {
         const box = h("textarea", { class: "log-text", readonly: true, "aria-label": "The log" }, text);
         dialog(game, "The log", ["Select it all and copy it.", box], [bar("Done", () => game.ui.overlay(null), { icon: ICONS.check, primary: true, slim: true })], () => game.ui.overlay(null));
         box.select();

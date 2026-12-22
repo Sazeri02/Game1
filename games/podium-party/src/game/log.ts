@@ -1,3 +1,5 @@
+import { BrowserStore, type Store } from "./store";
+
 /**
  * The game's own notebook of things that went wrong. It stays on the player's machine: nothing is
  * ever sent. "Copy details" puts it on the clipboard for a bug report.
@@ -20,9 +22,9 @@ export class ErrorLog {
     /** What the report should say about the machine and the game. */
     public describe: () => Record<string, string> = () => ({});
 
-    constructor() {
+    constructor(private readonly _store: Store = new BrowserStore()) {
         try {
-            const old = JSON.parse(localStorage.getItem(KEY) ?? "[]") as LogEntry[];
+            const old = JSON.parse(_store.read(KEY) ?? "[]") as LogEntry[];
             if (Array.isArray(old)) this.entries.push(...old.filter((e) => e && typeof e.message === "string").slice(-KEEP));
         } catch {
             // no notebook, or a torn page: start a new one
@@ -47,11 +49,8 @@ export class ErrorLog {
     }
 
     private _write(): void {
-        try {
-            localStorage.setItem(KEY, JSON.stringify(this.entries));
-        } catch {
-            // still in memory
-        }
+        // (if it cannot be written, it is still in memory)
+        this._store.write(KEY, JSON.stringify(this.entries));
     }
 
     /** The whole report as text. */

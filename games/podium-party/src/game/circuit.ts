@@ -36,6 +36,8 @@ async function play(game: Game, card: CircuitSave, tier: Tier, boost: boolean): 
     // count it twice, allow a missed double back, or erase a championship.
     tallyMedals(game, outcome);
     game.save.write();
+    if (card.legs.length === 3) game.honours.award("CIRCUIT_DONE");
+    if (card.legs.length === 3 && total >= thresholds[2]) game.honours.award("CIRCUIT_GOLD");
     results(game, outcome, {
         circuit: `${tier} ${score ? "met" : "missed"} · +${score} pts · ${total} total`,
         onContinue: async () => {

@@ -7,8 +7,9 @@ import { platform, type WindowMode } from "../platform";
 import { calibrate } from "./calibrate";
 import { caps, phrase } from "./glyphs";
 import { ICONS, pictogram } from "./icons";
-import { backBar, bar, choice, dialog, pageTitle, slider, toggle } from "./parts";
+import { backBar, bar, choice, dialog, pageTitle, slider, tabbed, toggle } from "./parts";
 import { rebinding } from "./rebind";
+import { credits } from "./credits";
 import { copyLog } from "./trouble";
 import { h } from "./ui";
 import "./settings.css";
@@ -17,7 +18,7 @@ type Page = "display" | "audio" | "controls" | "access" | "game";
 const PAGES: [Page, string][] = [["display", "Display"], ["audio", "Audio"], ["controls", "Controls"], ["access", "Accessibility"], ["game", "Game"]];
 let page: Page = "display";
 
-const WINDOWS: Record<WindowMode, string> = { window: "Window", borderless: "Borderless", fullscreen: "Full screen" };
+const WINDOWS: Record<WindowMode, string> = { window: "Window", fullscreen: "Full screen" };
 const PADS: Record<PadFamily | "auto", string> = { auto: "Automatic", xbox: "Xbox", playstation: "PlayStation", switch: "Switch", deck: "Steam Deck" };
 
 /**
@@ -37,11 +38,10 @@ export function settings(game: Game, back: () => void, over = false): void {
         m.preset = presetOf(m);
         game.applyMachine();
     };
-    const body = h("div", { class: "set-body" });
     const pages: Record<Page, () => (HTMLElement | null)[]> = {
         display: () => [
             platform.windowModes.length
-                ? choice("Window", platform.windowModes.map((w) => [w, WINDOWS[w]] as const), () => m.window, (v) => {
+                ? choice("Window", platform.windowModes.map((w) => [w, WINDOWS[w]] as const), () => platform.window, (v) => {
                       m.window = v;
                       // the window may refuse, or be changed by a key: print what it actually did
                       void platform.setWindow(v).then((got) => {
@@ -95,19 +95,15 @@ export function settings(game: Game, back: () => void, over = false): void {
             toggle("Instant replays", () => s.replays, applied((v) => (s.replays = v))),
             toggle("Pause when the window loses focus", () => s.pauseOnBlur, applied((v) => (s.pauseOnBlur = v))),
             over ? null : saveTools(game),
-            h("div", { class: "option-row" }, h("span", { class: "label" }, "Something wrong?"), bar("Copy details", () => void copyLog(game), { slim: true }), h("span", { class: "hint" }, "Nothing is sent anywhere. Paste it into a message to us.")),
+            h("div", { class: "option-row" }, h("span", { class: "label" }, "Something wrong?"), bar("Copy details", () => void copyLog(game), { slim: true }), platform.openLogs ? bar("Show the files", platform.openLogs, { slim: true }) : null, h("span", { class: "hint" }, "Nothing is sent anywhere. Paste it into a message to us.")),
+            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "Who made this?"), bar("Credits", () => credits(game, () => settings(game, back)), { slim: true })),
         ],
     };
-    const show = (to: Page) => {
+    const { tabs, body, show } = tabbed(PAGES, (to) => {
         page = to;
         game.input.capture = null;
-        body.replaceChildren(...pages[to]().filter((e): e is HTMLElement => !!e));
-        body.scrollTop = 0;
-        for (const b of tabs.querySelectorAll<HTMLElement>("[role=tab]")) {
-            b.classList.toggle("selected", b.dataset.page === to);
-            b.setAttribute("aria-selected", String(b.dataset.page === to));
-        }
-    };
+        return pages[to]();
+    });
     /** Prints the page again after one choice changed others on it, leaving the focus where it was. */
     const again = () => {
         const items = () => Array.from(body.querySelectorAll<HTMLElement>("[data-nav]"));
@@ -121,7 +117,6 @@ export function settings(game: Game, back: () => void, over = false): void {
         game.input.capture = null;
         back();
     };
-    const tabs = h("div", { class: "set-tabs", role: "tablist" }, ...PAGES.map(([id, label]) => h("button", { class: "chip", role: "tab", "data-nav": true, "data-page": id, onclick: () => show(id) }, h("span", {}, label))));
     show(page);
     const el = h("div", { class: "programme settings" }, pageTitle("Settings"), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(leave))));
     const focus = tabs.querySelector<HTMLElement>(".selected");
@@ -170,6 +165,7 @@ export function confirmImport(game: Game, text: string): void {
         game.championship = null;
         game.party = false;
         game.save.adopt(data);
+        game.honours.refresh();
         game.refreshPlayer(1);
         game.refreshPlayer(2);
         game.applySettings();

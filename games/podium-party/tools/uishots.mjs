@@ -33,6 +33,23 @@ export const SCENES = {
         await g.page.evaluate(() => { const d = window.__game.save.data; d.rivalry = { vance: { w: 4, l: 2 }, okafor: { w: 1, l: 5 }, lund: { w: 3, l: 3 } }; d.personalBests.sprint = 9.91; });
         await menu("records")(g);
     },
+    recordsCareer: async (g) => (await SCENES.records(g), await g.step(0.2), await g.press(/^Career$/)),
+    recordsHonours: async (g) => {
+        await g.page.evaluate(() => { const b = window.__game.save.data.honours; for (const id of ["FIRST_EVENT", "FIRST_GOLD", "NO_MARK", "RIP"]) b[id] = Date.UTC(2027, 1, 14); });
+        await SCENES.records(g);
+        await g.step(0.2);
+        await g.press(/^Honours$/);
+    },
+    recordsWorld: async (g) => {
+        await g.page.evaluate(() => window.__platform.services.submit({ name: "best_sprint", lowest: true, time: true }, 9910));
+        await SCENES.records(g);
+        await g.step(0.2);
+        await g.press(/^World$/);
+        await g.page.waitForSelector(".world-sheet table");
+    },
+    credits: async (g) => (await SCENES.settingsGame(g), await g.press(/^Credits$/), await g.page.waitForSelector(".parts li")),
+    licences: async (g) => (await SCENES.credits(g), await g.press(/^Read the licences$/), await g.page.waitForSelector(".licence-text")),
+    honourSlip: async (g) => { await menu("mainMenu")(g); await g.page.evaluate(() => window.__game.honours.award("NO_MARK")); await g.step(0.5); },
     howToPlay: menu("howToPlay"),
     settings: menu("settings"),
     settingsControls: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Controls$/)),
@@ -67,7 +84,7 @@ if (process.argv[1]?.endsWith("uishots.mjs")) {
     for (const [width, height] of sizes) {
         for (const [name, run] of Object.entries(SCENES)) {
             if (only && !only.includes(name)) continue;
-            const g = await open({ browser, viewport: { width, height }, query: "manual=1", init: fakePads });
+            const g = await open({ browser, viewport: { width, height }, query: "manual=1&steam=mock", init: fakePads });
             g.pad = padDriver(g);
             await run(g);
             // the wipe runs on the wall clock

@@ -223,7 +223,7 @@ test("whatever is done to the file, the game gets a save it can use", () => {
                         at = at[k];
                         keys = Object.keys(at);
                     }
-                    if (keys.length) at[keys[Math.floor(Math.random() * keys.length)]] = nonsense[Math.floor(Math.random() * nonsense.length)];
+                    if (keys.length) at[keys[Math.floor(Math.random() * keys.length)]] = structuredClone(nonsense[Math.floor(Math.random() * nonsense.length)]);
                 }
                 v.version = 2;
                 bad = JSON.stringify(v);
@@ -234,6 +234,7 @@ test("whatever is done to the file, the game gets a save it can use", () => {
             // what every menu leans on
             assert.ok(typeof d.profile.name === "string" && d.profile.appearance.skin.startsWith("#"));
             assert.ok(d.records && d.notes && d.rivalry && d.tour && d.duel && Array.isArray(d.hints));
+            assert.ok(d.honours && !Array.isArray(d.honours) && Object.values(d.honours).every((at) => at >= 0) && Number.isSafeInteger(d.career.events));
             assert.ok(d.settings.master >= 0 && d.settings.master <= 1 && d.circuit.legs.length <= 3);
             assert.ok(Number.isSafeInteger(d.medals.gold) && s.stars >= 0);
             s.record("sprint");

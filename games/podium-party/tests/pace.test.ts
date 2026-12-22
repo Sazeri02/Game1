@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Pace } from "../src/core/pace";
+import { Cap, Pace } from "../src/core/pace";
 
 // The frame-pace governor against made-up machines: what it settles on when the time goes into
 // filling the screen, into the simulation, or into waiting for a capped display.
@@ -29,3 +29,22 @@ for (const [name, frame, level] of machines) {
         assert.equal(pace.level, level);
     });
 }
+
+// A cap on every refresh rate people own: what comes out is the cap, or the screen if it is slower.
+for (const [hz, fps, want] of [[60, 60, 60], [59.94, 60, 59.94], [144, 60, 60], [165, 60, 60], [120, 30, 30], [144, 120, 120], [90, 40, 40], [240, 60, 60], [60, 0, 60], [60, 120, 60]] as const) {
+    test(`a cap of ${fps || "nothing"} on a ${hz} Hz screen draws ${want} a second`, () => {
+        const cap = new Cap();
+        let drawn = 0;
+        // (refreshes never land exactly where they should)
+        for (let i = 0; i < hz * 20; i++) if (cap.open(5000 + (i * 1000) / hz + (i % 3) * 0.3, fps)) drawn++;
+        assert.ok(Math.abs(drawn / 20 - want) <= want * 0.02 + 0.1, `${drawn / 20} a second`);
+    });
+}
+
+test("a cap starts again after a pause instead of racing to catch up", () => {
+    const cap = new Cap();
+    for (let i = 0; i < 60; i++) cap.open(i * (1000 / 144), 60);
+    let drawn = 0;
+    for (let i = 0; i < 144; i++) if (cap.open(20_000 + i * (1000 / 144), 60)) drawn++;
+    assert.ok(drawn <= 61, `${drawn}`);
+});

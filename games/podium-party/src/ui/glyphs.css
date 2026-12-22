@@ -56,3 +56,6 @@
 .prompt .keycap.pad.bumper, .prompt .keycap.pad.trigger { min-width: 38px; border-radius: 5px; }
 .prompt .keycap.pad.dpad { border: 0; }
 .prompt .keycap.holds { border: 0; height: auto; }
+.intro-card .ctrl .keycap.pad { height: 26px; min-width: 26px; font-size: 15px; }
+.intro-card .ctrl .keycap.pad.bumper, .intro-card .ctrl .keycap.pad.mid { height: 22px; }
+.intro-card .ctrl:has(.keycap.pad) { margin-block: 8px; }
