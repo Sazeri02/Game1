@@ -3,6 +3,7 @@ import type { EventId } from "./types";
 import { Controls } from "../core/input";
 import { short } from "../ui/glyphs";
 import { TONE } from "../ui/tone";
+import { t, tr } from "../text/t";
 
 /**
  * Warm-ups: an optional, skippable rehearsal of the event's own verb, run from the intro card.
@@ -38,228 +39,228 @@ export interface DrillSpec {
 export const DRILLS: Record<EventId, DrillSpec> = {
     sprint: {
         mode: "beat",
-        title: "BUILD THE CADENCE",
-        coach: "Start slow. The stride finds its own speed.",
+        title: tr("BUILD THE CADENCE"),
+        coach: tr("Start slow. The stride finds its own speed."),
         reps: 8,
         period: [0.62, 0.36],
         centers: [1],
         half: 0.13,
         keys: ["left", "right"],
-        prompt: "Alternate on the beat. It speeds up",
+        prompt: tr("Alternate on the beat. It speeds up"),
         verdict: {
-            tight: ["LOOSE", "Hamstrings: informed. Gun: bring it."],
-            ok: ["WARM-ISH", "Good enough for a first round."],
-            cold: ["STILL COLD", "Nothing's pulled. Probably."],
+            tight: [tr("LOOSE"), tr("Hamstrings: informed. Gun: bring it.")],
+            ok: [tr("WARM-ISH"), tr("Good enough for a first round.")],
+            cold: [tr("STILL COLD"), tr("Nothing's pulled. Probably.")],
         },
     },
     hurdles: {
         mode: "beat",
-        title: "THREE TO THE HURDLE",
-        coach: "Three strides, then up. Always three.",
+        title: tr("THREE TO THE HURDLE"),
+        coach: tr("Three strides, then up. Always three."),
         reps: 8,
         period: [0.5, 0.42],
         centers: [1],
         half: 0.13,
-        special: { every: 4, label: "JUMP" },
+        special: { every: 4, label: tr("JUMP") },
         keys: ["left", "right", "action"],
-        prompt: "Alternate, then {action} on every fourth",
+        prompt: tr("Alternate, then {action} on every fourth"),
         verdict: {
-            tight: ["CLEARED", "Three, three, three. You could do this asleep."],
-            ok: ["CLIPPED A FEW", "The hurdles will forgive you. Once."],
-            cold: ["TRIPPED UP", "That was a drill. The hurdles are taller."],
+            tight: [tr("CLEARED"), tr("Three, three, three. You could do this asleep.")],
+            ok: [tr("CLIPPED A FEW"), tr("The hurdles will forgive you. Once.")],
+            cold: [tr("TRIPPED UP"), tr("That was a drill. The hurdles are taller.")],
         },
     },
     longJump: {
         mode: "hold",
-        title: "FIND THE BOARD",
-        coach: "Load it up. Let it go at the top.",
+        title: tr("FIND THE BOARD"),
+        coach: tr("Load it up. Let it go at the top."),
         reps: 3,
         period: [1.1, 0.9],
         centers: [0.5, 0.5, 0.5],
         half: 0.065,
-        keys: ["hold action"],
-        prompt: "Hold {action}, let go in the bright band",
+        keys: [tr("hold action")],
+        prompt: tr("Hold {action}, let go in the bright band"),
         verdict: {
-            tight: ["BOARD FOUND", "Toe on the line, not over it."],
-            ok: ["NEARLY", "The board is exactly where you left it."],
-            cold: ["NO-JUMP", "Red flag. Practice flag. Still a flag."],
+            tight: [tr("BOARD FOUND"), tr("Toe on the line, not over it.")],
+            ok: [tr("NEARLY"), tr("The board is exactly where you left it.")],
+            cold: [tr("NO-JUMP"), tr("Red flag. Practice flag. Still a flag.")],
         },
     },
     javelin: {
         mode: "hold",
-        title: "THE THROWING ARM",
-        coach: "Load the arm. Release when it feels forty.",
+        title: tr("THE THROWING ARM"),
+        coach: tr("Load the arm. Release when it feels forty."),
         reps: 3,
         period: [1.3, 1.0],
         centers: [0.44, 0.5, 0.4],
         half: 0.06,
-        keys: ["hold action"],
-        prompt: "Hold {action}, let go in the bright band",
+        keys: [tr("hold action")],
+        prompt: tr("Hold {action}, let go in the bright band"),
         verdict: {
-            tight: ["ARM LOOSE", "Shoulder: warm. Ego: also warm."],
-            ok: ["GETTING THERE", "Close enough. The wind will do the rest."],
-            cold: ["SHOULDER CRACK", "That was just the sound of the shoulder warming up."],
+            tight: [tr("ARM LOOSE"), tr("Shoulder: warm. Ego: also warm.")],
+            ok: [tr("GETTING THERE"), tr("Close enough. The wind will do the rest.")],
+            cold: [tr("SHOULDER CRACK"), tr("That was just the sound of the shoulder warming up.")],
         },
     },
     hammer: {
         mode: "tap",
-        title: "THE SWING",
-        coach: "Let it come round. Tap when it crosses.",
+        title: tr("THE SWING"),
+        coach: tr("Let it come round. Tap when it crosses."),
         reps: 6,
         period: [1.3, 0.8],
         centers: [0.3, 0.55, 0.8, 0.35, 0.65, 0.25],
         half: 0.085,
         keys: ["action"],
-        prompt: "Tap {action} as the marker crosses the gold",
+        prompt: tr("Tap {action} as the marker crosses the gold"),
         verdict: {
-            tight: ["IN THE GROOVE", "The ball is on a string. You are the string."],
-            ok: ["WOBBLY", "A hammer round the ear is a learning moment."],
-            cold: ["DIZZY", "Look at the horizon. It's the one that isn't moving."],
+            tight: [tr("IN THE GROOVE"), tr("The ball is on a string. You are the string.")],
+            ok: [tr("WOBBLY"), tr("A hammer round the ear is a learning moment.")],
+            cold: [tr("DIZZY"), tr("Look at the horizon. It's the one that isn't moving.")],
         },
     },
     poleVault: {
         mode: "tap",
-        title: "PLANT, INVERT, FLY",
-        coach: "Three taps. The pole does the rest, if you let it.",
+        title: tr("PLANT, INVERT, FLY"),
+        coach: tr("Three taps. The pole does the rest, if you let it."),
         reps: 6,
         period: [1.2, 0.85],
         centers: [0.5, 0.35, 0.7, 0.5, 0.35, 0.7],
         half: 0.08,
         keys: ["action"],
-        prompt: "Tap {action} as the marker crosses the gold",
+        prompt: tr("Tap {action} as the marker crosses the gold"),
         verdict: {
-            tight: ["SPRING LOADED", "The pole and you have an understanding."],
-            ok: ["A BIT BENT", "The pole is meant to be. You, less so."],
-            cold: ["SNAPPED", "That was the practice pole. Don't touch the good one."],
+            tight: [tr("SPRING LOADED"), tr("The pole and you have an understanding.")],
+            ok: [tr("A BIT BENT"), tr("The pole is meant to be. You, less so.")],
+            cold: [tr("SNAPPED"), tr("That was the practice pole. Don't touch the good one.")],
         },
     },
     highJump: {
         mode: "beat",
-        title: "CLAP, CLAP, CLAP",
-        coach: "They clap quicker and quicker. So do you.",
+        title: tr("CLAP, CLAP, CLAP"),
+        coach: tr("They clap quicker and quicker. So do you."),
         reps: 9,
         period: [0.5, 0.32],
         centers: [1],
         half: 0.1,
         keys: ["left", "right"],
-        prompt: "Tap {left} {right} on every clap",
+        prompt: tr("Tap {left} {right} on every clap"),
         verdict: {
-            tight: ["ON THE CLAP", "Eight thousand people, and you all agree."],
-            ok: ["NEAR THE CLAP", "The bar will not notice. The bar notices everything."],
-            cold: ["OFF THE CLAP", "That was a very small round of applause, all on your own."],
+            tight: [tr("ON THE CLAP"), tr("Eight thousand people, and you all agree.")],
+            ok: [tr("NEAR THE CLAP"), tr("The bar will not notice. The bar notices everything.")],
+            cold: [tr("OFF THE CLAP"), tr("That was a very small round of applause, all on your own.")],
         },
     },
     swim: {
         mode: "beat",
-        title: "STROKE, STROKE, BREATHE",
-        coach: "Pull, pull, pull, breathe. Lungs are not optional.",
+        title: tr("STROKE, STROKE, BREATHE"),
+        coach: tr("Pull, pull, pull, breathe. Lungs are not optional."),
         reps: 8,
         period: [0.8, 0.62],
         centers: [1],
         half: 0.14,
-        special: { every: 4, label: "BREATHE" },
+        special: { every: 4, label: tr("BREATHE") },
         keys: ["left", "right", "action"],
-        prompt: "Alternate, then {action} to breathe on every fourth",
+        prompt: tr("Alternate, then {action} to breathe on every fourth"),
         verdict: {
-            tight: ["STREAMLINED", "Water: displaced efficiently."],
-            ok: ["SOME SPLASH", "Splash is a form of expression."],
-            cold: ["SWALLOWED THE POOL", "The pool is no shorter. You are no drier."],
+            tight: [tr("STREAMLINED"), tr("Water: displaced efficiently.")],
+            ok: [tr("SOME SPLASH"), tr("Splash is a form of expression.")],
+            cold: [tr("SWALLOWED THE POOL"), tr("The pool is no shorter. You are no drier.")],
         },
     },
     trampoline: {
         mode: "hold",
-        title: "ROUND, AND STOP",
-        coach: "Hold to go round. Let go to stop. The bit in between is the sport.",
+        title: tr("ROUND, AND STOP"),
+        coach: tr("Hold to go round. Let go to stop. The bit in between is the sport."),
         reps: 3,
         period: [1.3, 0.95],
         centers: [0.72, 0.84, 0.78],
         half: 0.07,
-        keys: ["hold action"],
-        prompt: "Hold {action}, let go in the gold",
+        keys: [tr("hold action")],
+        prompt: tr("Hold {action}, let go in the gold"),
         verdict: {
-            tight: ["FEET FIRST", "Every time. The bed is almost disappointed."],
-            ok: ["NEARLY UPRIGHT", "Which is what they say about the pier."],
-            cold: ["SPIN CYCLE", "Forty degrees, no pre-wash."],
+            tight: [tr("FEET FIRST"), tr("Every time. The bed is almost disappointed.")],
+            ok: [tr("NEARLY UPRIGHT"), tr("Which is what they say about the pier.")],
+            cold: [tr("SPIN CYCLE"), tr("Forty degrees, no pre-wash.")],
         },
     },
     clays: {
         mode: "tap",
-        title: "ONE PRESS",
-        coach: "Look where it is going. Not where it is. It has left.",
+        title: tr("ONE PRESS"),
+        coach: tr("Look where it is going. Not where it is. It has left."),
         reps: 5,
         period: [1.25, 0.8],
         centers: [0.55, 0.8, 0.42, 0.68, 0.9],
         half: 0.055,
         keys: ["action"],
-        prompt: "Tap {action} as it goes through",
+        prompt: tr("Tap {action} as it goes through"),
         verdict: {
-            tight: ["CLEAN BREAKS", "Somebody will be sweeping that up for a week."],
-            ok: ["CHIPPED A FEW", "They will remember you."],
-            cold: ["ALL STILL FLYING", "There is a lot of sky. You have found most of it."],
+            tight: [tr("CLEAN BREAKS"), tr("Somebody will be sweeping that up for a week.")],
+            ok: [tr("CHIPPED A FEW"), tr("They will remember you.")],
+            cold: [tr("ALL STILL FLYING"), tr("There is a lot of sky. You have found most of it.")],
         },
     },
     weightlifting: {
         mode: "beat",
-        title: "HUP, HUP, HUP",
-        coach: "They shout. You push. It works for pianos as well.",
+        title: tr("HUP, HUP, HUP"),
+        coach: tr("They shout. You push. It works for pianos as well."),
         reps: 7,
         period: [0.72, 0.6],
         centers: [1],
         half: 0.11,
         keys: ["action"],
-        prompt: "Tap {action} on every shout",
+        prompt: tr("Tap {action} on every shout"),
         verdict: {
-            tight: ["ALL TOGETHER", "Eight thousand people and one pair of legs."],
-            ok: ["MOSTLY TOGETHER", "The legs heard it. They were thinking it over."],
-            cold: ["ON YOUR OWN", "It is much lighter when everybody pushes at once."],
+            tight: [tr("ALL TOGETHER"), tr("Eight thousand people and one pair of legs.")],
+            ok: [tr("MOSTLY TOGETHER"), tr("The legs heard it. They were thinking it over.")],
+            cold: [tr("ON YOUR OWN"), tr("It is much lighter when everybody pushes at once.")],
         },
     },
     dive: {
         mode: "hold",
-        title: "HOLD THE TUCK",
-        coach: "Hold it, hold it, hold it... and spring.",
+        title: tr("HOLD THE TUCK"),
+        coach: tr("Hold it, hold it, hold it... and spring."),
         reps: 3,
         period: [1.5, 1.2],
         centers: [0.92, 0.88, 0.95],
         half: 0.05,
-        keys: ["hold action"],
-        prompt: "Hold {action}, let go at the very top",
+        keys: [tr("hold action")],
+        prompt: tr("Hold {action}, let go at the very top"),
         verdict: {
-            tight: ["NERVES OF STEEL", "The judges can feel the confidence from here."],
-            ok: ["SPRINGY", "Technically a spring. Technically."],
-            cold: ["LEGS OF JELLY", "Ten metres is a long way to think about this."],
+            tight: [tr("NERVES OF STEEL"), tr("The judges can feel the confidence from here.")],
+            ok: [tr("SPRINGY"), tr("Technically a spring. Technically.")],
+            cold: [tr("LEGS OF JELLY"), tr("Ten metres is a long way to think about this.")],
         },
     },
     archery: {
         mode: "hold",
-        title: "SETTLE THE BREATH",
-        coach: "Draw. Breathe out. Let go on the empty lung.",
+        title: tr("SETTLE THE BREATH"),
+        coach: tr("Draw. Breathe out. Let go on the empty lung."),
         reps: 3,
         period: [2.2, 1.9],
         centers: [0.8, 0.72, 0.85],
         half: 0.06,
-        keys: ["hold action"],
-        prompt: "Hold {action}, let go when the breath is out",
+        keys: [tr("hold action")],
+        prompt: tr("Hold {action}, let go when the breath is out"),
         verdict: {
-            tight: ["STEADY", "Pulse: unremarkable. Excellent."],
-            ok: ["A LITTLE SHAKY", "Bow arm: caffeinated."],
-            cold: ["TWANG", "The bow has opinions about your breathing."],
+            tight: [tr("STEADY"), tr("Pulse: unremarkable. Excellent.")],
+            ok: [tr("A LITTLE SHAKY"), tr("Bow arm: caffeinated.")],
+            cold: [tr("TWANG"), tr("The bow has opinions about your breathing.")],
         },
     },
     relay: {
         mode: "tap",
-        title: "GO, THEN HANDS",
-        coach: "One to set off, one for the baton. Never both at once.",
+        title: tr("GO, THEN HANDS"),
+        coach: tr("One to set off, one for the baton. Never both at once."),
         reps: 6,
         period: [1.1, 0.9],
         centers: [0.55, 0.75, 0.5, 0.75, 0.6, 0.75],
         half: 0.08,
         keys: ["action"],
-        prompt: "Tap {action} as the marker crosses the gold",
+        prompt: tr("Tap {action} as the marker crosses the gold"),
         verdict: {
-            tight: ["SAFE HANDS", "You could be trusted with a tray of drinks."],
-            ok: ["MOSTLY SAFE", "Trusted with a tray. Not with drinks on it."],
-            cold: ["BUTTER ON EVERYTHING", "That was a practice baton. It has been through a lot."],
+            tight: [tr("SAFE HANDS"), tr("You could be trusted with a tray of drinks.")],
+            ok: [tr("MOSTLY SAFE"), tr("Trusted with a tray. Not with drinks on it.")],
+            cold: [tr("BUTTER ON EVERYTHING"), tr("That was a practice baton. It has been through a lot.")],
         },
     },
 };
@@ -423,16 +424,16 @@ export class Drill {
             const d = (this._t - this._game.lag - T) / len;
             const want = sp.mode === "beat" ? this._expects(k) : "action";
             const inWindow = Math.abs(d) <= sp.half;
-            if (!inWindow) this._judge(k, false, d < 0 ? "EARLY" : "LATE");
-            else if (pressed !== want) this._judge(k, false, want === "action" ? "WRONG HAND" : pressed === "action" ? "NOT YET" : "SAME FOOT");
+            if (!inWindow) this._judge(k, false, d < 0 ? t("EARLY") : t("LATE"));
+            else if (pressed !== want) this._judge(k, false, want === "action" ? t("WRONG HAND") : pressed === "action" ? t("NOT YET") : t("SAME FOOT"));
             else {
-                this._judge(k, true, Math.abs(d) < sp.half * 0.4 ? "ON IT" : "GOOD");
+                this._judge(k, true, Math.abs(d) < sp.half * 0.4 ? t("ON IT") : t("GOOD"));
                 if (pressed === "left" || pressed === "right") this._lastFoot = pressed;
             }
             if (pressed === "left" || pressed === "right") this._lastFoot = pressed;
         }
         // let one slip past without a press
-        if (this._res[k] === undefined && this._t - this._game.lag > T + len * sp.half) this._judge(k, false, "MISSED");
+        if (this._res[k] === undefined && this._t - this._game.lag > T + len * sp.half) this._judge(k, false, t("MISSED"));
     }
 
     // -------------------------------------------------------------------- hold
@@ -459,7 +460,7 @@ export class Drill {
             } else if ((this._wait += dt) > this._idle) {
                 // nobody home: the rep goes by (a party partner can't skip it for you)
                 this._wait = 0;
-                this._judge(k, false, "MISSED");
+                this._judge(k, false, t("MISSED"));
                 this._gap = 0.4;
             }
             return;
@@ -470,12 +471,12 @@ export class Drill {
         if (release) {
             this.holding = false;
             const ok = Math.abs(p - c) <= sp.half;
-            this._judge(k, ok, ok ? (Math.abs(p - c) < sp.half * 0.4 ? "ON IT" : "GOOD") : p < c ? "TOO SOON" : "TOO LATE");
+            this._judge(k, ok, ok ? (Math.abs(p - c) < sp.half * 0.4 ? t("ON IT") : t("GOOD")) : p < c ? t("TOO SOON") : t("TOO LATE"));
             this._gap = 0.55;
         } else if (p > c + sp.half + 0.1) {
             // held it past the gold: that one is spoilt, let go whenever
             this.holding = false;
-            this._judge(k, false, "TOO LATE");
+            this._judge(k, false, t("TOO LATE"));
             this._gap = 0.9;
         }
     }

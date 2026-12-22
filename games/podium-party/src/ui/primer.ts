@@ -3,6 +3,7 @@ import { seatAction, type Seat } from "../core/input";
 import { h } from "./dom";
 import { cap } from "./glyphs";
 import "./primer.css";
+import { t } from "../text/t";
 
 /** Nobody answering: the show goes on without them (s). */
 const PATIENCE = 25;
@@ -24,14 +25,14 @@ export class ShowtimePrimer {
         const row = (key: "showtime" | "action", text: string, answer: "call" | "keep") => h("button", { class: `bar${answer === "call" ? " primary" : ""}`, onclick: press(answer) }, cap(key, _seat), h("span", {}, text));
         this.el = h(
             "div",
-            { class: `primer${_seat ? ` p${_seat}` : ""}`, role: "dialog", "aria-label": "Introducing SHOWTIME" },
+            { class: `primer${_seat ? ` p${_seat}` : ""}`, role: "dialog", "aria-label": t("Introducing SHOWTIME") },
             h("div", { class: "pr-card" },
-                h("div", { class: "pr-kick" }, _seat ? `Player ${_seat} has the crowd` : "The crowd is yours"),
+                h("div", { class: "pr-kick" }, _seat ? t("Player {seat} has the crowd", { seat: _seat }) : t("The crowd is yours")),
                 h("div", { class: "pr-bands", "aria-hidden": true }, ...[0, 1, 2, 3, 4].map(() => h("i", {}))),
-                h("b", { class: "pr-big" }, "SHOWTIME"),
-                h("p", {}, "All five bands are lit. Call it, and for eight seconds your timing can be 40% looser and your legs run 3% quicker. Then the stripe is empty and you start again."),
-                h("p", { class: "pr-aside" }, "It keeps until you want it. Somewhere that matters is a good place."),
-                h("div", { class: "pr-keys" }, row("action", "Keep it for later", "keep"), row("showtime", "Call it now", "call"))
+                h("b", { class: "pr-big" }, t("SHOWTIME")),
+                h("p", {}, t("All five bands are lit. Call it, and for eight seconds your timing can be 40% looser and your legs run 3% quicker. Then the stripe is empty and you start again.")),
+                h("p", { class: "pr-aside" }, t("It keeps until you want it. Somewhere that matters is a good place.")),
+                h("div", { class: "pr-keys" }, row("action", t("Keep it for later"), "keep"), row("showtime", t("Call it now"), "call"))
             )
         );
     }

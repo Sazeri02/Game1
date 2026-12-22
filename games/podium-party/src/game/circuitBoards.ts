@@ -66,7 +66,7 @@ export function circuitBoards(game: Game, card: CircuitSave, back: () => void): 
     if (!service) page = "mine";
     const { tabs, body, show } = tabbed<Page>([...(service ? ([["today", t("Today")], ["week", t("This week")]] as const) : []), ["mine", t("Yours")]], (to) => ((page = to) === "mine" ? mine() : world()));
     show(page);
-    const el = h("div", { class: "programme settings records sc-boards" }, pageTitle("Sunset Circuit"), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(back))));
+    const el = h("div", { class: "programme settings records sc-boards" }, pageTitle(t("Sunset Circuit")), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(back))));
     game.ui.show(el, { onBack: back, focus: tabs.querySelector<HTMLElement>(".selected") });
 }
 

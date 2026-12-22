@@ -4,6 +4,7 @@ import { toonMaterial } from "../engine/toon";
 import { GeoBuilder, hex } from "./geo";
 import { EVENTS_LAYOUT } from "./layout";
 import { FONT_DISPLAY } from "./paint";
+import { shown } from "../text/t";
 
 const PV = EVENTS_LAYOUT.poleVault;
 const HJ = EVENTS_LAYOUT.highJump;
@@ -260,7 +261,7 @@ export class BarStand {
         c.font = `italic 800 88px ${FONT_DISPLAY}`;
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(text, 128, 58);
+        c.fillText(shown(text), 128, 58);
         this._tex.update();
     }
 }

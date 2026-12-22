@@ -10,6 +10,8 @@ import { EVENTS_LAYOUT } from "../../world/layout";
 import type { Tagged } from "../stage";
 import { Round } from "./round";
 import { TUG, heave, pull, tugCalls, tugLines, tugSides, type Call } from "./rules";
+import { t, tn } from "../../text/t";
+import { list } from "../../ui/parts";
 
 const L = EVENTS_LAYOUT.halfTime.tug;
 const POOL = 1.15;
@@ -41,12 +43,12 @@ interface Puller {
 /** Three a side, a rope, and a paddling pool in the middle of it. */
 export class TugOfWar extends Round {
     public readonly id = "tugOfWar";
-    public readonly name = "Tug of War";
-    public readonly idea = "Everybody press on the heave, all together. When it says wait for it, wait for it.";
+    public readonly name = t("Tug of War");
+    public readonly idea = t("Everybody press on the heave, all together. When it says wait for it, wait for it.");
     public readonly cues = ["action"];
     public readonly opening = [
-        ["Tug of War, Babs. Three a side, and four inches of very cold water.", "I filled it myself. This morning. From the harbour."],
-        ["Whoever loses this one is going paddling.", "The duck stays, whatever happens."],
+        [t("Tug of War, Babs. Three a side, and four inches of very cold water."), t("I filled it myself. This morning. From the harbour.")],
+        [t("Whoever loses this one is going paddling."), t("The duck stays, whatever happens.")],
     ] as const;
 
     private readonly _pullers: Puller[] = [];
@@ -134,13 +136,13 @@ export class TugOfWar extends Round {
         g.cam.follow(() => this._wide(), true, 3, 4);
         this._ring = new CallRing(this._sides);
         hud.custom("tug", this._ring.el);
-        hud.touch(["a"], "HEAVE");
+        hud.touch(["a"], t("HEAVE"));
         this._kind = Math.max(1, ...this._pullers.filter((p) => p.seat).map((p) => g.hype.windowFor(p.c)));
         this._calls = tugCalls(chance);
         this._next = 0;
         this._clock = 0;
         for (const p of this._pullers) this._plan(p);
-        cm.say("Take the strain...", 2, 1.6, "babs");
+        cm.say(t("Take the strain..."), 2, 1.6, "babs");
         await this.show.wait(0.7);
         g.input.resetMash();
         this._on = true;
@@ -159,7 +161,7 @@ export class TugOfWar extends Round {
         for (const p of winners) p.a.play("sitDown", { fade: 0.1, restart: true });
         await this.show.wait(0.9);
         const names = this._sides[dry];
-        hud.stamp("SPLASH!", { sub: names.length ? `${names.map((s) => cm.name(this.cast.find((c) => c.playerIndex === s)!)).join(" and ")} ${names.length > 1 ? "stay" : "stays"} dry` : "Nobody from here stays dry", tone: TONE.great, size: "lg", ms: 2200 });
+        hud.stamp(t("SPLASH!"), { sub: names.length ? tn(names.length, "{names} stays dry", "{names} stay dry", { names: list(names.map((s) => cm.name(this.cast.find((c) => c.playerIndex === s)!))) }) : t("Nobody from here stays dry"), tone: TONE.great, size: "lg", ms: 2200 });
         await this.show.wait(0.8);
         for (const p of winners) p.a.play("celebrateJump", { fade: 0.25, restart: true });
         await this.show.wait(1.4);
@@ -240,13 +242,13 @@ export class TugOfWar extends Round {
             const seen = due + (mine ? g.lag : 0);
             // (well before it is due is just somebody fidgeting)
             if (seen > NEAR) {
-                this._say(p, "Early", "bad");
+                this._say(p, t("Early"), "bad");
                 p.gave = 0.1;
                 continue;
             }
             p.gave = pull(seen, mine ? g.hype.windowFor(p.c) : 1);
             p.strain = 0.45 + 0.55 * p.gave;
-            this._say(p, p.gave >= 1 ? "Heave!" : p.gave >= 0.7 ? "Good" : seen > 0 ? "Early" : "Late", p.gave >= 1 ? "great" : p.gave >= 0.7 ? "good" : "bad");
+            this._say(p, p.gave >= 1 ? t("Heave!") : p.gave >= 0.7 ? t("Good") : seen > 0 ? t("Early") : t("Late"), p.gave >= 1 ? "great" : p.gave >= 0.7 ? "good" : "bad");
             g.buzz("step", p.c);
         }
         // answered, or gone by
@@ -256,9 +258,9 @@ export class TugOfWar extends Round {
         this._next++;
         for (const p of this._pullers) this._plan(p);
         const now = this._calls[this._next];
-        if (now?.kind === "wait") g.commentary.say("Wait for it...", 2, 1.3, "babs");
+        if (now?.kind === "wait") g.commentary.say(t("Wait for it..."), 2, 1.3, "babs");
         if (this._next === this._calls.length - 1) {
-            g.commentary.say("Last heave! This one counts double!", 3, 1.8);
+            g.commentary.say(t("Last heave! This one counts double!"), 3, 1.8);
             g.stadium.crowd.cheer(0.8, 0.4);
         }
     }
@@ -272,7 +274,7 @@ export class TugOfWar extends Round {
         g.audio.impact(Math.abs(by) > 0.3 ? "medium" : "light");
         g.audio.step(0.8);
         const strong = right > left ? 1 : 0;
-        if (Math.max(left, right) >= 1.2 && this._sides[strong].length > 1) g.hud.popup("Together!", strong ? 78 : 22, 40, TONE.great);
+        if (Math.max(left, right) >= 1.2 && this._sides[strong].length > 1) g.hud.popup(t("Together!"), strong ? 78 : 22, 40, TONE.great);
         for (const p of this._pullers) if (p.side !== strong && Math.abs(by) > 0.3) g.fx.burst("grass", p.a.position, 4, 0.2, 0.5);
         // the last heave always puts somebody in: a tie goes to whoever has the wind behind them
         if (Math.abs(this._want) >= TUG.swim || last) this._over = (this._want || chance() - 0.5) > 0 ? 0 : 1;
@@ -286,10 +288,10 @@ export class TugOfWar extends Round {
         p.a.play("sitDown", { fade: 0.06, restart: true });
         p.a.setExpression("shock", 1);
         this._want += p.side ? -0.16 : 0.16;
-        this._say(p, "Sat down", "bad");
+        this._say(p, t("Sat down"), "bad");
         g.audio.thud(0.5);
         g.fx.burst("grass", p.a.position, 8, 0.3, 0.7);
-        this.oops(p.c, "Pulled on nothing", "It said wait. It could not have said it more clearly.", ["{name} pulled on nothing! Down they go.", "You were told to wait, {name}!", "{name} has sat down. It does happen."], "boing", 1.1);
+        this.oops(p.c, t("Pulled on nothing"), t("It said wait. It could not have said it more clearly."), [t("{name} pulled on nothing! Down they go."), t("You were told to wait, {name}!"), t("{name} has sat down. It does happen.")], "boing", 1.1);
         g.buzz("crash", p.c);
     }
 
@@ -318,7 +320,7 @@ export class TugOfWar extends Round {
         g.stadium.crowd.cheer(1, 0.6);
         g.audio.cheer(1, 3);
         this._duck = { up: 0.01, v: 5.4, spin: 0 };
-        this.oops(swimmer.c, "In the pool", "The duck saw it coming.", ["In they go! And the duck has gone up!", "{name} is in the paddling pool! Fully dressed!", "Splash! That is one way to cool off."], "splat", 2.2, { hold: 1.7 });
+        this.oops(swimmer.c, t("In the pool"), t("The duck saw it coming."), [t("In they go! And the duck has gone up!"), t("{name} is in the paddling pool! Fully dressed!"), t("Splash! That is one way to cool off.")], "splat", 2.2, { hold: 1.7 });
     }
 
     /** Both hands on the rope, one either side of where they stand. */

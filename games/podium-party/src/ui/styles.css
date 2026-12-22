@@ -857,6 +857,12 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     .results .circuit-score { font-size: 17px; padding-block: 3px; }
 }
 
+/* and so has one with the evening's points for four */
+@container ui (max-height: 880px) and (min-width: 700px) {
+    .board.results:has(.ev-row:nth-of-type(4)) table.standings td { padding-block: 2px; }
+    .board.results:has(.ev-row:nth-of-type(4)) .foot { padding-block: 8px 11px; }
+}
+
 @container ui (max-height: 610px) and (max-width: 700px) {
     .results .head .badge { width: 56px; }
     .results .head .titles { padding: 4px 8px; }

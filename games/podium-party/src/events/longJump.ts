@@ -16,6 +16,7 @@ import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 import { strikeToe } from "../anim/locomotion";
+import { t, tr } from "../text/t";
 
 const LJ = EVENTS_LAYOUT.longJump;
 
@@ -86,13 +87,13 @@ export class LongJump extends FieldEvent {
     private readonly _props: Mesh[] = [];
     private _slowmoDone = false;
     private _runup: FieldRunup | null = null;
-    protected override liveDrill = { title: "THE LAST THREE STRIDES", coach: "Run it in and steer the last three steps onto the board. We stop on the board and measure the toe." };
+    protected override liveDrill = { title: t("THE LAST THREE STRIDES"), coach: t("Run it in and steer the last three steps onto the board. We stop on the board and measure the toe.") };
     protected override ghostSize = 0.5;
     protected override ghostOffset = new Vector3(0, 0.45, 0);
-    protected override pipLabel = "Take-off";
+    protected override pipLabel = t("Take-off");
     protected override replayLines = {
-        ok: ["The plant is the whole jump. Watch the foot.", "And again, from the side-on camera.", "Look at the feet at the board. That's the distance.", "Another look, because the sand deserves one."],
-        foul: ["The board has opinions. Here they are again.", "Let's see exactly how far over that was.", "Red flag, replayed in loving detail.", "A toe on the wrong side of history."],
+        ok: [t("The plant is the whole jump. Watch the foot."), t("And again, from the side-on camera."), t("Look at the feet at the board. That's the distance."), t("Another look, because the sand deserves one.")],
+        foul: [t("The board has opinions. Here they are again."), t("Let's see exactly how far over that was."), t("Red flag, replayed in loving detail."), t("A toe on the wrong side of history.")],
     };
 
     protected setup(): void {
@@ -104,7 +105,7 @@ export class LongJump extends FieldEvent {
             label: (d) => ({ pos: new Vector3(LJ.boardX + d, 0.3, LJ.z - half - 0.55), size: 0.4 }),
         });
         this.placeBench();
-        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "LONG JUMP", "FINAL", this.info.color);
+        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, t("LONG JUMP"), t("FINAL"), this.info.color);
         this.game.stadium.crowd.excitement = 0.3;
     }
 
@@ -130,12 +131,12 @@ export class LongJump extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(LJ.boardX + 6, 3.5, LJ.z + 11), target: new Vector3(LJ.boardX - 4, 0.6, LJ.z), fov: 0.8 }, true);
-        g.hud.badge(this.info, this.goes("Final, three attempts", "Final, one attempt"));
+        g.hud.badge(this.info, this.goes(t("Final · 3 attempts"), t("Final · 1 attempt")));
         await this.showIntro();
         await this.runRounds();
         g.hud.hidePrompt();
         await this.wait(0.8);
-        await this.celebrateWinner("celebrateJump", "LONG JUMP RESULTS");
+        await this.celebrateWinner("celebrateJump", t("LONG JUMP RESULTS"));
         this.finishField();
     }
 
@@ -194,16 +195,16 @@ export class LongJump extends FieldEvent {
             this._runup = j.runup = new FieldRunup(g, a, RUNUP_TOP, this.take(c));
             j.runup.onMicro = (n, grade) => {
                 const ok = grade === "perfect" || grade === "good";
-                g.hud.popup(ok ? `Step ${n}` : grade === "early" ? "Short step" : "Long step", 50, 66, ok ? TONE.good : TONE.warn);
+                g.hud.popup(ok ? t("Step {n}", { n }) : grade === "early" ? t("Short step") : t("Long step"), 50, 66, ok ? TONE.good : TONE.warn);
                 g.audio.blip(0.9 + n * 0.15);
                 if (n >= 3 && !j.microOk) {
                     j.microOk = true;
-                    g.hud.popup("PENULTIMATE DROP!", 50, 58, TONE.great);
+                    g.hud.popup(t("PENULTIMATE DROP!"), 50, 58, TONE.great);
                     j.a.squash(-0.1);
                 }
             };
-            this.promptFor(c, ["left", "right"], "Tap on the beat down the runway");
-            g.hud.touch(["l", "r", "a"], "JUMP");
+            this.promptFor(c, ["left", "right"], tr("Tap on the beat down the runway"));
+            g.hud.touch(["l", "r", "a"], t("JUMP"));
             await this.until(() => j.runup!.wantsStart());
             j.runup.begin();
             g.replay.begin([a]);
@@ -264,7 +265,7 @@ export class LongJump extends FieldEvent {
                     const toBoard = LJ.boardX - (j.x + j.toe);
                     this._boardFinder(j, toBoard, dt);
                     const ctl = g.controls(j.c);
-                    if (toBoard < 9) this.promptFor(j.c, ["action"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
+                    if (toBoard < 9) this.promptFor(j.c, ["action"], toBoard > 0 ? (j.runup!.micro ? tr("Steer the last steps: tap early to shorten, late to stretch") : t("Plant on the beat at the board, {n} m to go", { n: toBoard.toFixed(1) })) : tr("JUMP!"));
                     if (!ctl.bot && ctl.pressed("action")) this._takeoff(j);
                     else if (ctl.bot) this._botBoard(j, dt, toBoard);
                     // the take-off grows from the stride as drawn, the one its toe was judged on
@@ -309,7 +310,7 @@ export class LongJump extends FieldEvent {
                     j.phase = "land";
                     j.touched = true;
                     j.t = 0;
-                    if (isP) this.verdict = "ran through without taking off";
+                    if (isP) this.verdict = t("ran through without taking off");
                     // off the end of the runway at full tilt, and down
                     a.play("bellySlide", { fade: 0.1, restart: true });
                     j.skid = Math.max(4, j.speed);
@@ -413,25 +414,25 @@ export class LongJump extends FieldEvent {
         const PERFECT = 0.84 - 0.02 * (w - 1);
         const ctl = g.controls(j.c);
         const bot = ctl.bot;
-        if (u >= GOOD) this.promptFor(j.c, ["action"], "Legs out!");
+        if (u >= GOOD) this.promptFor(j.c, ["action"], tr("Legs out!"));
         const press = bot ? u >= 0.88 + slipAt(`legs:${this.round}`) : ctl.pressed("action");
         if (!press) return;
         j.reached = true;
         g.hud.hidePrompt();
         j.reachU = u;
-        if (u >= GOOD) g.replay.mark(u < PERFECT ? "LEGS OUT" : u <= 0.97 ? "LEGS OUT!" : "", { cam: "lead", slow: 0.3 });
+        if (u >= GOOD) g.replay.mark(u < PERFECT ? t("LEGS OUT") : u <= 0.97 ? t("LEGS OUT!") : "", { cam: "lead", slow: 0.3 });
         if (u < GOOD) {
             j.reachBonus = -0.28;
-            g.hud.popup("Sat down early!", 50, 17, TONE.bad);
+            g.hud.popup(t("Sat down early!"), 50, 17, TONE.bad);
             j.a.setExpression("wince", 1.2);
             if (!j.oops && !this.practicing) j.oops = "satDown";
         } else if (u < PERFECT) {
             j.reachBonus = 0.1 * (0.55 + 0.45 * j.hitch);
-            g.hud.popup("Legs out", 50, 17, TONE.good);
+            g.hud.popup(t("Legs out"), 50, 17, TONE.good);
         } else if (u <= 0.97) {
             // without the hitch-kick the body rotates forward and the legs cannot come up far
             j.reachBonus = 0.3 * (0.55 + 0.45 * j.hitch) + (j.hitch >= 1 ? 0.06 : 0);
-            g.hud.popup(j.hitch >= 1 ? "HITCH-KICK, LEGS OUT!" : "LEGS OUT!", 50, 17, TONE.great);
+            g.hud.popup(j.hitch >= 1 ? t("HITCH-KICK, LEGS OUT!") : t("LEGS OUT!"), 50, 17, TONE.great);
             g.audio.perfect();
             g.impact("light");
             j.a.squash(0.18);
@@ -453,7 +454,7 @@ export class LongJump extends FieldEvent {
         const inZone = toBoard > -0.2 && toBoard < stride * 3.5 && st.speed > 4;
         if (inZone && !ru.micro) {
             ru.micro = true;
-            ru.ribbon.gauge("board", "Board", [
+            ru.ribbon.gauge("board", t("Board"), [
                 [0.89, 0.985, "sweet"],
                 [0.985, 1, "danger"],
             ]);
@@ -521,7 +522,7 @@ export class LongJump extends FieldEvent {
             j.hitchPhase += Math.PI;
             g.audio.whoosh(0.5 + j.hitch * 0.3, 0.12);
             if (j.hitch >= 1 && !complete) {
-                g.hud.popup("Hitch-kick!", 50, 70, TONE.good);
+                g.hud.popup(t("Hitch-kick!"), 50, 70, TONE.good);
                 if (this.isP1(j.c)) this.bump("hitchKicks");
             }
         }
@@ -547,7 +548,7 @@ export class LongJump extends FieldEvent {
         const side = down(L) && down(R) ? (L.max.x >= R.max.x ? "L" : "R") : L.min.y <= R.min.y ? "L" : "R";
         j.toeX = (side === "L" ? L : R).max.x;
         j.foul = j.toeX > LJ.boardX;
-        if (j.c.isPlayer) this.verdict = `toe ${Math.max(j.foul ? 1 : 0, Math.round(Math.abs(j.toeX - LJ.boardX) * 100))} cm ${j.foul ? "over" : "behind"} the board`;
+        if (j.c.isPlayer) this.verdict = t(j.foul ? "toe {n} cm over the board" : "toe {n} cm behind the board", { n: Math.max(j.foul ? 1 : 0, Math.round(Math.abs(j.toeX - LJ.boardX) * 100)) });
         // ...and it stays planted where it came down while the angle builds
         const foot = j.a.worldPos(`foot${side}`);
         j.a.anim.params.side = side === "L" ? 1 : -1;
@@ -567,17 +568,17 @@ export class LongJump extends FieldEvent {
         j.a.squash(-0.12);
         g.audio.thud(0.4);
         if (j.c.isPlayer) {
-            this.promptFor(j.c, ["hold action"], "Release inside the marked angle");
+            this.promptFor(j.c, [tr("hold action")], tr("Release inside the marked angle"));
             g.hud.speedlines(0);
             const off = LJ.boardX - j.toeX;
             const perfect = off < 0.08 * g.hype.window;
             // the deciding frame: the toe against the board, in centimetres
             // a foul is never "0 cm over": any part of the shoe past the board counts
             const cm = Math.max(j.foul ? 1 : 0, Math.round(Math.abs(off) * 100));
-            if (j.foul) this.decider(j.c, `${cm} cm over`, "Toe past the board: foul. Plant a stride earlier", TONE.bad);
-            else this.decider(j.c, perfect ? `${cm} cm · PERFECT BOARD` : `${cm} cm short`, perfect ? "Toe right on the board" : "Behind the board: that much is lost from the jump. Stretch the last strides", perfect ? TONE.great : TONE.paper);
+            if (j.foul) this.decider(j.c, t("{n} cm over", { n: cm }), t("Toe past the board: foul. Plant a stride earlier"), TONE.bad);
+            else this.decider(j.c, perfect ? t("{n} cm · PERFECT BOARD", { n: cm }) : t("{n} cm short", { n: cm }), perfect ? t("Toe right on the board") : t("Behind the board: that much is lost from the jump. Stretch the last strides"), perfect ? TONE.great : TONE.paper);
             if (plant && !j.foul) {
-                const line = { perfect: "On the beat!", good: "Solid plant", off: "Flat-footed" }[plant.quality];
+                const line = { perfect: t("On the beat!"), good: t("Solid plant"), off: t("Flat-footed") }[plant.quality];
                 g.hud.popup(line, 50, 69, plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
                 if (plant.quality === "perfect") {
                     g.audio.perfect();
@@ -585,7 +586,7 @@ export class LongJump extends FieldEvent {
                 }
             }
             g.impact(perfect && !j.foul ? "medium" : "light");
-            g.replay.mark(j.foul ? `OVER THE BOARD · ${Math.max(1, Math.round(-off * 100))} CM` : plant?.quality === "perfect" ? "ON THE BEAT" : plant?.quality === "off" ? "FLAT-FOOTED" : perfect ? "PERFECT BOARD" : `TAKE-OFF · ${Math.round(off * 100)} CM SHORT`, { cam: "close", slow: 0.25 });
+            g.replay.mark(j.foul ? t("OVER THE BOARD · {n} CM", { n: Math.max(1, Math.round(-off * 100)) }) : plant?.quality === "perfect" ? t("ON THE BEAT") : plant?.quality === "off" ? t("FLAT-FOOTED") : perfect ? t("PERFECT BOARD") : t("TAKE-OFF · {n} CM SHORT", { n: Math.round(off * 100) }), { cam: "close", slow: 0.25 });
             if (j.foul) this.credit(j.c, -0.6, "fouls");
             else if (perfect) this.credit(j.c, 1.2, "perfectBoards");
         }
@@ -628,7 +629,7 @@ export class LongJump extends FieldEvent {
         g.audio.whoosh(0.9, 0.3);
         g.hud.hideGauge();
         g.hud.hidePrompt();
-        if (j.c.isPlayer) this.promptFor(j.c, ["left", "right"], "Hitch-kick in the air. {action} to reach");
+        if (j.c.isPlayer) this.promptFor(j.c, ["left", "right"], tr("Hitch-kick in the air. {action} to reach"));
         g.hud.hideMeter();
         const inZone = Math.abs(j.angle - 45) <= 6 * g.hype.window;
         g.hud.popup(`${Math.round(j.angle)}°`, 50, 62, inZone ? TONE.good : TONE.warn);
@@ -667,7 +668,7 @@ export class LongJump extends FieldEvent {
             return;
         }
         if (j.foul || !isFinite(j.mark)) {
-            g.hud.stamp("Foul", { tone: TONE.bad, sub: isP && this.verdict ? this.verdict : "Red flag", ms: 1800 });
+            g.hud.stamp(t("Foul"), { tone: TONE.bad, sub: isP && this.verdict ? this.verdict : t("Red flag"), ms: 1800 });
             g.audio.aww();
             g.audio.bad();
             j.a.setExpression("sad", 2.5);

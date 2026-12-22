@@ -13,6 +13,8 @@ import { teamName } from "./team";
 import type { BadgeId } from "../ui/icons";
 import { buildDuck, buildSpoon } from "../world/halftime";
 import type { Competitor } from "./types";
+import { t } from "../text/t";
+import { list } from "../ui/parts";
 
 /** What it is a ceremony for. */
 export interface Bill {
@@ -113,7 +115,7 @@ export class Ceremony {
         const opening = { position: new Vector3(P.x + 1, 1.65, P.z + 9), target: center, fov: 0.60 };
         g.audio.setCrowd(0.5);
         g.stadium.crowd.excitement = 0.6;
-        for (const s of g.stadium.screens) g.stadium.drawScreen(s, this._party ? "CHAMPIONS OF THE SOFA" : "VICTORY CEREMONY", this._info.name, this._info.color);
+        for (const s of g.stadium.screens) g.stadium.drawScreen(s, this._party ? t("CHAMPIONS OF THE SOFA") : t("VICTORY CEREMONY"), this._info.name, this._info.color);
         const steps = this._top.map((team) => team.map((c) => g.athleteFor(c)));
         const place = (i: number, k: number) => PLACES[Math.min(PLACES.length, steps[i].length) - 1][k];
         const everyone = steps.flat();
@@ -127,7 +129,7 @@ export class Ceremony {
                 a.lookAt(null);
             })
         );
-        g.hud.badge(this._info, this._party ? "Champions of the sofa" : "Victory Ceremony");
+        g.hud.badge(this._info, this._party ? t("Champions of the sofa") : t("Victory Ceremony"));
         const last = this._spoon && g.athleteFor(this._spoon);
         if (last) this._armed(last);
         g.hud.skip();
@@ -186,7 +188,7 @@ export class Ceremony {
             });
             const c = who[0];
             const nations = [...new Set(who.map((m) => m.nation.name))];
-            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), who.length > 1 ? teamName(who) : c.name, this._party ? `${["Wins the night", "Second", "Third"][i]} on ${g.tonight.total(c.playerIndex!)} points` : `${nations.length > 2 ? "All together" : nations.join(" and ")}, ${MEDALS[i]} medal`, g.party && who.length === 1 ? c.playerIndex : undefined, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
+            g.hud.lowerThird(String(i + 1), flagDataUrl(c.nation, 66, 44), who.length > 1 ? teamName(who) : c.name, this._party ? t(["Wins the night on {n} points", "Second on {n} points", "Third on {n} points"][i], { n: g.tonight.total(c.playerIndex!) }) : t(["{who}, gold medal", "{who}, silver medal", "{who}, bronze medal"][i], { who: nations.length > 2 ? t("All together") : list(nations) }), g.party && who.length === 1 ? c.playerIndex : undefined, [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i]);
             g.audio.applause(1.5, 0.8);
             // Ease into a portrait, alternating sides with each athlete. Hold
             // enough room below the chin for the medal and its falling glints.
@@ -288,7 +290,7 @@ export class Ceremony {
         const c = this._spoon!;
         for (const other of this._top.flat()) g.athleteFor(other).setVisible(false);
         g.cam.shot({ position: a.position.add(new Vector3(-0.9, 1.35, 3.6)), target: a.position.add(new Vector3(0, 1.15, 0)), fov: 0.62 }, true);
-        g.hud.lowerThird("4", flagDataUrl(c.nation, 66, 44), c.name, `The wooden spoon, on ${g.tonight.total(c.playerIndex!)} points`, c.playerIndex, PALETTE.stripe[1]);
+        g.hud.lowerThird("4", flagDataUrl(c.nation, 66, 44), c.name, t("The wooden spoon, on {n} points", { n: g.tonight.total(c.playerIndex!) }), c.playerIndex, PALETTE.stripe[1]);
         g.audio.comic("clatter");
         g.audio.applause(1.6, 0.8);
         await this._wait(2.4);
@@ -300,7 +302,7 @@ export class Ceremony {
         const g = this._game;
         const at = this._duck!.position;
         g.cam.shot({ position: at.add(new Vector3(0.6, 0.75, 2.7)), target: at.add(new Vector3(0, 0.3, 0)), fov: 0.55 }, true);
-        g.hud.lowerThird(String(this._top.length + 1), flagDataUrl(this._top[0][0].nation, 66, 44), "The duck", "Paddling pool, and never in doubt");
+        g.hud.lowerThird(String(this._top.length + 1), flagDataUrl(this._top[0][0].nation, 66, 44), t("The duck"), t("Paddling pool, and never in doubt"));
         g.audio.comic("boing");
         g.audio.applause(1.4, 0.8);
         await this._wait(2.2);

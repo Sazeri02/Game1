@@ -55,11 +55,13 @@ export class ErrorLog {
 
     /** The whole report as text. */
     public text(): string {
+        // (the log is for whoever mends the game: from here on, not to be translated)
         const head = Object.entries({ Game: `Podium Party ${__PP_VERSION__}`, Written: new Date().toISOString(), ...this.describe() }).map(([k, v]) => `${k}: ${v}`);
         const body = this.entries
             .slice()
             .reverse()
             .map((e) => `${e.at}  ${e.where}${e.times ? `  (${e.times} times)` : ""}\n${e.message}${e.stack ? `\n${e.stack}` : ""}`);
         return [...head, "", body.length ? body.join("\n\n") : "Nothing has gone wrong yet."].join("\n");
+        // to here
     }
 }

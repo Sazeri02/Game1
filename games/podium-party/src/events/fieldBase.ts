@@ -16,6 +16,7 @@ import { RetakeCard } from "../ui/retake";
 import { bustLine, pickLine } from "../game/rivals";
 import { Hype } from "../game/hype";
 import { playtest } from "../game/playtest";
+import { loud, shown, t, tr } from "../text/t";
 
 /** Crowd bands a retake costs (of five): it competes with a banked SHOWTIME, which needs all five. */
 const RETAKE_COST = Hype.RETAKE;
@@ -77,15 +78,18 @@ export abstract class FieldEvent extends SportEvent {
     protected round = 0;
     /** Broadcast target lines over the landing area (set by each event). */
     protected lines: FieldLines | null = null;
-    /** Unit after a mark in captions (" m" for distances). */
-    protected unitSuffix = " m";
+    /** A mark with its unit, for captions. */
+    protected unit = tr("{n} m");
+    protected withUnit(v: number): string {
+        return t(this.unit, { n: this.formatMark(v) });
+    }
     private _linesCompetitor: Competitor | null = null;
     /** One retake per player per event: the director only has so much tape. */
     private readonly _retaken = new Set<string>();
     /** True while the retake offer is on screen (the test harness waits on it). */
     public offering = false;
     /** The word on the board and the captions for an attempt that doesn't count. */
-    protected foulWord = "Foul";
+    protected foulWord = t("Foul");
     /** What decided the human's last attempt, in the marshal's words (e.g. "3 cm over the board"). Set by the event. */
     protected verdict = "";
     /**
@@ -106,7 +110,7 @@ export abstract class FieldEvent extends SportEvent {
     /** Where the ghost rides relative to the recorded flight. */
     protected ghostOffset = new Vector3(0, 0, 0);
     /** Caption on the freeze-frame picture-in-picture of a live rival's attempt. */
-    protected pipLabel = "Release";
+    protected pipLabel = t("Release");
     /** Every valid live flight is recorded; a competitor's best becomes their ghost. */
     private readonly _ghosts = new Map<string, { path: Path; mark: number }>();
     private _flight: Path | null = null;
@@ -114,7 +118,7 @@ export abstract class FieldEvent extends SportEvent {
     private _ghost: { c: Competitor; path: Path; mark: number; mesh: Mesh; dots: Mesh; times: number[] } | null = null;
     private _pip: { frames: { t: number; cv: HTMLCanvasElement }[]; i: number; obs: Observer<Scene> | null; c: Competitor; tag: HTMLElement | null; until: number } | null = null;
     /** The commentator's lines over the broadcast replay of a human attempt. */
-    protected replayLines: { ok: string[]; foul: string[] } = { ok: ["Another look at that."], foul: ["Let's see where that went wrong."] };
+    protected replayLines: { ok: string[]; foul: string[] } = { ok: [t("Another look at that.")], foul: [t("Let's see where that went wrong.")] };
 
     /** Off for an event that puts its own question to the sofa, at its own moment. */
     protected sofaAsks = true;
@@ -131,8 +135,8 @@ export abstract class FieldEvent extends SportEvent {
     private _askSofa(c: Competitor): void {
         const line = this.bookLine(c);
         if (!this.sofa || !this.sofaAsks || !isFinite(line)) return;
-        const who = c.isPlayer ? `Player ${c.playerIndex}` : this.short(c);
-        this.sofa.ask(c, { title: `${who} · ${this.formatMark(line)}${this.unitSuffix}`, low: "Under", high: "Over" }, (v) => v > line, c.isPlayer);
+        const who = c.isPlayer ? t("Player {n}", { n: c.playerIndex! }) : this.short(c);
+        this.sofa.ask(c, { title: `${who} · ${this.withUnit(line)}`, low: t("Under"), high: t("Over") }, (v) => v > line, c.isPlayer);
     }
 
     /** The mark is known: the sofa's calls are marked, and now and then the booth has a word for them. */
@@ -140,7 +144,7 @@ export abstract class FieldEvent extends SportEvent {
         const right = this.sofa?.settle(v);
         if (!right) return;
         const cm = this.game.commentary;
-        if (right.length === 1 && Math.random() < 0.4) this.game.fx.later(2.4, () => cm.say(cm.pick([`Player ${right[0]} called that one.`, `Player ${right[0]} knows their athletics.`]), 1, 2, "babs"));
+        if (right.length === 1 && Math.random() < 0.4) this.game.fx.later(2.4, () => cm.say(cm.pick([t("Player {n} called that one.", { n: right[0] }), t("Player {n} knows their athletics.", { n: right[0] })]), 1, 2, "babs"));
     }
 
     /** Simulated mark for an AI competitor (NaN = foul). */
@@ -199,7 +203,7 @@ export abstract class FieldEvent extends SportEvent {
 
     protected showBoard(): void {
         this.game.hud.leaderboard(
-            `ROUND ${this.round} / ${this.rounds}`,
+            t("ROUND {n} / {of}", { n: this.round, of: this.rounds }),
             this.standings().map((c) => ({ flag: this.flag(c), name: this.short(c), value: (this.marks.get(c.id) ?? []).length ? this.formatMark(this.best(c)) : "—", me: c.isPlayer, seat: this.seatOf(c), active: c === this._up }))
         );
     }
@@ -222,7 +226,7 @@ export abstract class FieldEvent extends SportEvent {
         }
         const pip = this._pip;
         if (pip?.c === c && pip.tag) {
-            pip.tag.textContent = isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : this.foulWord;
+            pip.tag.textContent = shown(isFinite(v) ? this.withUnit(v) : this.foulWord);
             pip.tag.classList.toggle("foul", !isFinite(v));
             pip.until = this.time + 2;
         }
@@ -401,17 +405,17 @@ export abstract class FieldEvent extends SportEvent {
         const specs: TargetSpec[] = [];
         const rec = this.game.save.record(this.info.id).value;
         const today = Math.max(-Infinity, ...this.field.map((o) => this.best(o)).filter((x) => isFinite(x)));
-        if (isFinite(rec) && rec >= today) specs.push({ id: "record", label: "Game record", value: `${rec.toFixed(2)} m`, at: rec, color: PALETTE.butter });
+        if (isFinite(rec) && rec >= today) specs.push({ id: "record", label: t("Game record"), value: t("{n} m", { n: rec.toFixed(2) }), at: rec, color: PALETTE.butter });
         const leader = this.standings().find((o) => o !== c && isFinite(this.best(o)));
         if (leader) {
             const last = lastName(leader.name);
-            specs.push({ id: "leader", label: `Leader, ${last}`, value: `${this.formatMark(this.best(leader))} m`, at: this.best(leader), color: PALETTE.vermilion });
+            specs.push({ id: "leader", label: t("Leader, {name}", { name: last }), value: t("{n} m", { n: this.formatMark(this.best(leader)) }), at: this.best(leader), color: PALETTE.vermilion });
         }
         const mine = this.best(c);
-        if (c.isPlayer && isFinite(mine)) specs.push({ id: "best", label: this.game.party ? `P${c.playerIndex} best` : "Your best", value: `${this.formatMark(mine)} m`, at: mine, color: "#49c2b4" });
+        if (c.isPlayer && isFinite(mine)) specs.push({ id: "best", label: this.game.party ? t("P{n} best", { n: c.playerIndex }) : t("Your best"), value: t("{n} m", { n: this.formatMark(mine) }), at: mine, color: "#49c2b4" });
         else if (c.isPlayer && !this.game.party) {
             const pb = this.game.save.data.personalBests[this.info.id];
-            if (pb !== undefined && isFinite(pb)) specs.push({ id: "best", label: "Personal best", value: `${this.formatMark(pb)} m`, at: pb, color: "#49c2b4" });
+            if (pb !== undefined && isFinite(pb)) specs.push({ id: "best", label: t("Personal best"), value: t("{n} m", { n: this.formatMark(pb) }), at: pb, color: "#49c2b4" });
         }
         this.lines.set(specs);
     }
@@ -433,7 +437,7 @@ export abstract class FieldEvent extends SportEvent {
                     this._ghost.mesh.setEnabled(true);
                     this._ghost.dots.setEnabled(true);
                     const gc = this._ghost.c;
-                    this.game.hud.custom("ghost", h("div", { class: "ghost-chip" }, h("span", { class: "lbl" }, "Ghost"), h("img", { src: this.flag(gc), alt: "" }), h("span", { class: "nm" }, this.short(gc)), h("span", { class: "v" }, `${this.formatMark(this._ghost.mark)}${this.unitSuffix}`)));
+                    this.game.hud.custom("ghost", h("div", { class: "ghost-chip" }, h("span", { class: "lbl" }, t("Ghost")), h("img", { src: this.flag(gc), alt: "" }), h("span", { class: "nm" }, this.short(gc)), h("span", { class: "v" }, `${this.withUnit(this._ghost.mark)}`)));
                 }
                 if (!c.isPlayer) this._freezePip();
             }
@@ -443,7 +447,7 @@ export abstract class FieldEvent extends SportEvent {
             const g = this.game;
             g.audio.blip(spec.id === "record" ? 1.6 : spec.id === "leader" ? 1.35 : 1.15);
             if (!c.isPlayer) continue;
-            const text = spec.id === "record" ? "Past the record!" : spec.id === "leader" ? "Past the leader!" : "Past your best!";
+            const text = spec.id === "record" ? t("Past the record!") : spec.id === "leader" ? t("Past the leader!") : t("Past your best!");
             g.hud.popup(text, 50, spec.id === "record" ? 26 : spec.id === "leader" ? 31 : 36, spec.color);
             g.audio.cheer(spec.id === "record" ? 1.2 : 0.7, 1.6);
             g.stadium.crowd.cheer(spec.id === "record" ? 1.2 : 0.7, 0.3);
@@ -496,11 +500,11 @@ export abstract class FieldEvent extends SportEvent {
                 this.addMark(c, v);
             }
             this.showBoard();
-            this.game.hud.slate(this.rounds === 1 ? "One go each" : this.round === this.rounds ? "Final round" : `Round ${this.round}`, this.round === this.rounds ? "" : `of ${this.rounds}`, 1400);
+            this.game.hud.slate(this.rounds === 1 ? t("One go each") : this.round === this.rounds ? t("Final round") : t("Round {n}", { n: this.round }), this.round === this.rounds ? "" : t("of {of}", { of: this.rounds }), 1400);
             if (this.round > 1) {
                 const top = this.standings()[0];
                 const cm = this.game.commentary;
-                if (top && isFinite(this.best(top))) cm.say(top.isPlayer ? `${cm.name(top)} leads with ${this.formatMark(this.best(top))}.` : `${cm.call(top)} leads with ${this.formatMark(this.best(top))}.`, 1, 2.4);
+                if (top && isFinite(this.best(top))) cm.say(top.isPlayer ? t("{name} leads with {mark}.", { name: cm.name(top), mark: this.formatMark(this.best(top)) }) : t("{name} leads with {mark}.", { name: cm.call(top), mark: this.formatMark(this.best(top)) }), 1, 2.4);
             }
             await this.wait(1.2);
             await this._cutaways(elsewhere);
@@ -520,7 +524,7 @@ export abstract class FieldEvent extends SportEvent {
                 this.returnToBench(rv);
             }
             for (const me of humans) {
-                if (this.game.party) this.game.hud.slate(`Player ${me.playerIndex}`, "up next", 1100);
+                if (this.game.party) this.game.hud.slate(t("Player {n}", { n: me.playerIndex }), t("up next"), 1100);
                 // the crowd's goodwill is the thrower's own: their stripe wins, burns and pays
                 this.game.hype.use(me);
                 this.prepareLines(me);
@@ -580,7 +584,7 @@ export abstract class FieldEvent extends SportEvent {
                 g.cam.shot({ position: spot.add(new Vector3(2.6 * side, 1.5, 5.6)), target: spot.add(new Vector3(0.75 * side, 1.0, 0)), fov: 0.6 }, true);
             }
             g.hud.cutaway(this.flag(c), this.short(c), this.formatMark(v), note, why === "bust" ? TONE.bad : TONE.great);
-            cm.say(why === "bust" ? this.bustCall(cm.name(c)) : `${cm.call(c)} goes top with ${this.formatMark(v)}!`, why === "bust" ? 2 : 3, 2.2);
+            cm.say(why === "bust" ? this.bustCall(cm.name(c)) : t("{name} goes top with {mark}!", { name: cm.call(c), mark: this.formatMark(v) }), why === "bust" ? 2 : 3, 2.2);
             await this.wait(2.3);
             if (cam) {
                 this.returnToBench(c);
@@ -612,10 +616,10 @@ export abstract class FieldEvent extends SportEvent {
         if (view) {
             g.stadium.marshals.flag(this.info.id, isFinite(v));
             g.cam.shot(view, true);
-            g.hud.stamp(isFinite(v) ? "White flag" : "Red flag", { tone: isFinite(v) ? TONE.paper : TONE.bad, sub: [isFinite(v) ? `${this.formatMark(v)}${this.unitSuffix}` : this.foulWord, this.verdict].filter(Boolean).join(" · "), ms: 1700 });
+            g.hud.stamp(isFinite(v) ? t("White flag") : t("Red flag"), { tone: isFinite(v) ? TONE.paper : TONE.bad, sub: [isFinite(v) ? this.withUnit(v) : this.foulWord, this.verdict].filter(Boolean).map(shown).join(" · "), ms: 1700 });
             await this.wait(1.5);
         }
-        cm.say(cm.pick(party ? [`The director is offering Player ${party} a second take.`, `Player ${party}, two of your bands buys a retake. Worth it?`] : ["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
+        cm.say(cm.pick(party ? [t("The director is offering Player {n} a second take.", { n: party }), t("Player {n}, two of your bands buys a retake. Worth it?", { n: party })] : [t("The director is offering a second take."), t("That one can be binned. The crowd might pay for another."), t("Two bands buys you a retake. Worth it?")]), 3.4);
         g.hud.hidePrompt();
         let take = false;
         let keep = false;
@@ -625,11 +629,11 @@ export abstract class FieldEvent extends SportEvent {
             g.save.data.hints.push("retake");
             g.save.write();
         }
-        const lesson = first ? `That one can go in the bin. ${Math.round(RETAKE_COST) === 2 ? "Two" : RETAKE_COST} bands of crowd buy another go, once per event. Keep them instead and they still count towards SHOWTIME.` : undefined;
+        const lesson = first ? t("That one can go in the bin. Two bands of crowd buy another go, once per event. Keep them instead and they still count towards SHOWTIME.") : undefined;
         const limit = first ? 30 : RETAKE_TIME;
         const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), { player: party, lesson });
         g.hud.custom("retake", card.el);
-        g.hud.touch(["a"], "RETAKE");
+        g.hud.touch(["a"], t("RETAKE"));
         const t0 = this.time;
         this.offering = true;
         await this.until(() => {
@@ -655,8 +659,8 @@ export abstract class FieldEvent extends SportEvent {
         hype.spend(RETAKE_COST, me);
         g.audio.bandHit();
         g.audio.whoosh(0.8, 0.4);
-        g.hud.stamp("Retake", { tone: TONE.info, sub: party ? `Player ${party}'s crowd paid for another take` : "The crowd paid for another take", ms: 1500 });
-        g.commentary.say(cm.pick(party ? [`Second take for Player ${party}. Make it count.`, "From the top."] : ["Second take. Make it count.", "The crowd has bought you another go.", "From the top."]), 2.4);
+        g.hud.stamp(t("Retake"), { tone: TONE.info, sub: party ? t("Player {n}'s crowd paid for another take", { n: party }) : t("The crowd paid for another take"), ms: 1500 });
+        g.commentary.say(cm.pick(party ? [t("Second take for Player {n}. Make it count.", { n: party }), t("From the top.")] : [t("Second take. Make it count."), t("The crowd has bought you another go."), t("From the top.")]), 2.4);
         await this.wait(1.4);
         return true;
     }
@@ -688,10 +692,10 @@ export abstract class FieldEvent extends SportEvent {
         await g.replay.play({
             focus: this.ath(c),
             reel: { event: this.info.id, score },
-            title: `${this.info.name} · ${this.captionName(c)}${isFinite(v) ? `, ${this.formatMark(v)}${this.unitSuffix}` : ", no mark"}`,
+            title: `${t(this.info.name)} · ${this.captionName(c)}, ${isFinite(v) ? this.withUnit(v) : t("no mark")}`,
             sub: blooper ? BLOOPERS[blooper].what : cm.pick(isFinite(v) ? this.replayLines.ok : this.replayLines.foul),
             last: g.players > 2 ? 5 : 8,
-            only: blooper && BLOOPERS[blooper].name.toUpperCase(),
+            only: blooper && loud(BLOOPERS[blooper].name),
             ...this.replayExtra,
             ...extra,
         });
@@ -709,11 +713,11 @@ export abstract class FieldEvent extends SportEvent {
             if (g.input.anyAction) {
                 ff = true;
                 g.fastForward = 4;
-                g.hud.prompt(["4×"], "Fast forward");
+                g.hud.prompt(["4×"], tr("Fast forward"));
             }
         };
-        g.hud.prompt(["ok"], "Fast-forward the rival");
-        g.hud.touch(["a"], "SKIP");
+        g.hud.prompt(["ok"], tr("Fast-forward the rival"));
+        g.hud.touch(["a"], t("SKIP"));
         g.frameHooks.add(hook);
         try {
             return await run();
@@ -733,15 +737,15 @@ export abstract class FieldEvent extends SportEvent {
         const at = this.standingAfter(c, v);
         const first = this.round === 1 && !this.field.some((o) => o !== c && isFinite(this.best(o)));
         const tag = {
-            record: "New game record",
-            leads: first ? "First mark" : "Takes the lead",
-            extends: "Extends the lead",
-            improves: c.isPlayer ? "Personal improvement" : undefined,
+            record: t("New game record"),
+            leads: first ? t("First mark") : t("Takes the lead"),
+            extends: t("Extends the lead"),
+            improves: c.isPlayer ? t("Personal improvement") : undefined,
             stays: undefined,
             behind: undefined,
         }[at];
         const tone = at === "record" || at === "leads" || at === "extends" ? TONE.great : tag ? TONE.good : TONE.paper;
-        this.game.hud.mark(this.formatMark(v), { unit: this.unitSuffix.trim(), name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
+        this.game.hud.mark(this.formatMark(v), { unit: t(this.unit, { n: "" }).trim(), name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
     }
 
     /** What a mark does for someone, before it goes on the board. */
@@ -752,11 +756,11 @@ export abstract class FieldEvent extends SportEvent {
 
     /** The booth on a rival's attempt that didn't count, off camera and live. */
     protected bustCall(name: string): string {
-        return `${name} has fouled out of that one.`;
+        return t("{name} has fouled out of that one.", { name });
     }
 
     protected foulCalls(name: string): string[] {
-        return [`No mark for ${name}.`, `A foul from ${name}. That'll hurt.`, `Red flag. ${name} has fouled.`];
+        return [t("No mark for {name}.", { name }), t("A foul from {name}. That'll hurt.", { name }), t("Red flag. {name} has fouled.", { name })];
     }
 
     /** The commentator's call on a live attempt (before it is added to the board). */
@@ -769,10 +773,10 @@ export abstract class FieldEvent extends SportEvent {
         }
         const m = this.formatMark(v);
         const at = this.standingAfter(c, v);
-        if (at === "extends") cm.say(cm.pick([`${m}! ${cm.name(c)} pulls further clear.`, `Already in front, and now ${m}.`]), 3);
-        else if (at === "record" || at === "leads") cm.say(cm.pick([`${cm.call(c)} goes top with ${m}!`, `${m}! That's the best of the day from ${cm.name(c)}.`]), 3);
-        else if (at === "improves" && isFinite(this.best(c))) cm.say(`${m}, an improvement from ${cm.name(c)}.`, 2);
-        else cm.say(cm.pick([`${m} for ${cm.name(c)}.`, `${cm.name(c)} with ${m}.`]), 1);
+        if (at === "extends") cm.say(cm.pick([t("{mark}! {name} pulls further clear.", { mark: m, name: cm.name(c) }), t("Already in front, and now {mark}.", { mark: m })]), 3);
+        else if (at === "record" || at === "leads") cm.say(cm.pick([t("{name} goes top with {mark}!", { name: cm.call(c), mark: m }), t("{mark}! That's the best of the day from {name}.", { mark: m, name: cm.name(c) })]), 3);
+        else if (at === "improves" && isFinite(this.best(c))) cm.say(t("{mark}, an improvement from {name}.", { mark: m, name: cm.name(c) }), 2);
+        else cm.say(cm.pick([t("{mark} for {name}.", { mark: m, name: cm.name(c) }), t("{name} with {mark}.", { name: cm.name(c), mark: m })]), 1);
     }
 
     /**
@@ -811,7 +815,7 @@ export abstract class FieldEvent extends SportEvent {
         g.stadium.drawScreensList(title, order.map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
         g.hud.clearBanners();
         g.hud.hideLeaderboard();
-        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, isFinite(this.best(winner)) ? `Champion, ${this.formatMark(this.best(winner))}${this.unitSuffix}` : "Nobody has a mark to their name");
+        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, isFinite(this.best(winner)) ? t("Champion, {mark}", { mark: this.withUnit(this.best(winner)) }) : t("Nobody has a mark to their name"));
         await this.wait(2.8);
         g.hud.hideLowerThird();
     }

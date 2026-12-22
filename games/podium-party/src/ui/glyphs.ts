@@ -2,6 +2,7 @@ import type { Button, Channel, Input, Seat } from "../core/input";
 import { keyName, learnLayout, padFamily, padName, type PadFamily } from "../core/keyNames";
 import { h } from "./dom";
 import "./glyphs.css";
+import { shown, t, tapping, told, tr } from "../text/t";
 
 /**
  * The buttons, printed. A *cue* says what to do ("action", "left"); what it looks like depends on
@@ -16,7 +17,6 @@ let input: Input;
 /** Whose pictures to print for a pad: what the pad says it is, unless the player chose. */
 let house: PadFamily | "auto" = "auto";
 /** Tap to begin and tap to let go, instead of holding: the words follow. */
-let tapping = false;
 
 export function useGlyphs(from: Input): void {
     input = from;
@@ -34,27 +34,15 @@ export function setPadFamily(f: PadFamily | "auto"): void {
     if (input) repaint();
 }
 
-export function setTapping(on: boolean): void {
-    tapping = on;
-}
-
-/** "Hold … let go" as it is played with taps instead. */
-export function tapWords(text: string): string {
-    if (!tapping) return text;
-    return text
-        .replace(/\bHold and release\b/g, "Tap, and tap again")
-        .replace(/\bHold\b/g, "Tap").replace(/\bhold\b/g, "tap")
-        .replace(/\b(Let go|Release)\b/g, "Tap again").replace(/\b(let go|release)\b/g, "tap again");
-}
-
 /** Prints every glyph on the page again. */
 export function repaint(): void {
     for (const el of document.querySelectorAll<HTMLElement>("[data-cue]")) paint(el);
     for (const el of document.querySelectorAll<HTMLElement>("[data-says]")) say(el);
 }
 
+// (codes of keys: not to be translated)
 const MENU = { ok: ["Enter", 0], back: ["Escape", 1], pause: ["Escape", 9] } as const;
-const TOUCH: Record<Base, string> = { left: "L", right: "R", action: "ACTION", draw: "ACTION", aim: "DRAG", up: "½ TWIST", down: "DOWN", showtime: "TAP", ok: "TAP", back: "BACK", pause: "PAUSE" };
+const TOUCH: Record<Base, string> = { left: "L", right: "R", action: tr("ACTION"), draw: tr("ACTION"), aim: tr("DRAG"), up: tr("½ TWIST"), down: tr("DOWN"), showtime: tr("TAP"), ok: tr("TAP"), back: tr("BACK"), pause: tr("PAUSE") };
 
 /** What a player is holding: their own device in a party, the last one used when playing alone. */
 export function holding(ch: Channel): { kind: "keys"; set: "solo" | "left" | "right" } | { kind: "pad"; index: number } | { kind: "touch" } {
@@ -110,19 +98,19 @@ const PRINTS: Record<string, string> = { Cross: "✕", Circle: "○", Square: "�
 /** One button as its player knows it. */
 function face(b: Exclude<Base, "aim">, ch: Channel): Face {
     const dev = holding(ch);
-    if (dev.kind === "touch") return plain(TOUCH[b]);
+    if (dev.kind === "touch") return plain(shown(TOUCH[b]));
     const menu = b in MENU ? MENU[b as keyof typeof MENU] : null;
     const btn = (b === "draw" ? "action" : b) as Button;
     if (dev.kind === "keys") {
         const set = input.bindings[dev.set];
         const code = menu ? menu[0] : ((b === "draw" && set.action.find((k) => !set.up.includes(k))) || set[btn][0]);
-        if (!code) return plain("–", "nothing");
+        if (!code) return plain("–", t("nothing"));
         // either Shift will do when playing alone: no need to say which
         const text = b === "showtime" && dev.set === "solo" && set.showtime.length > 1 ? keyName(code).replace(/^[LR]-/, "") : keyName(code);
         return plain(text);
     }
     const i = menu ? menu[1] : input.bindings.pads[(ch || 1) - 1][btn][0];
-    if (i === undefined) return plain("–", "nothing");
+    if (i === undefined) return plain("–", t("nothing"));
     const g = padGlyph(familyOf(dev.index), i);
     return { ...g, short: PRINTS[g.name] ?? g.name };
 }
@@ -130,7 +118,7 @@ function face(b: Exclude<Base, "aim">, ch: Channel): Face {
 /** The letter or arrow of a button, for a marker on a ribbon or in a ring. */
 export function short(b: Button, ch: Channel): string {
     const s = face(b, ch).short;
-    return s === "ACTION" ? "A" : s;
+    return s === t("ACTION") ? "A" : s;
 }
 
 const faceEl = (f: Face) => h("span", { class: `keycap ${f.cls}`.trim(), html: f.html });
@@ -146,16 +134,16 @@ function paint(el: HTMLElement): void {
     if (b === "aim") {
         const dev = holding(ch).kind;
         el.className = "keycap holds";
-        el.setAttribute("aria-label", dev === "pad" ? "Left stick" : dev === "touch" ? "Drag" : "The four directions");
+        el.setAttribute("aria-label", dev === "pad" ? t("Left stick") : dev === "touch" ? t("Drag") : t("The four directions"));
         if (dev === "pad") el.replaceChildren(h("span", { class: "keycap pad stick" }, "L"));
-        else if (dev === "touch") el.replaceChildren(h("span", { class: "keycap" }, "DRAG"));
+        else if (dev === "touch") el.replaceChildren(h("span", { class: "keycap" }, t("DRAG")));
         else el.replaceChildren(...(["left", "right", "up", "down"] as const).map((d) => faceEl(face(d, ch))));
         return;
     }
     const f = face(b, ch);
-    el.setAttribute("aria-label", hold ? `${tapping ? "Tap" : "Hold"} ${f.name}` : f.name);
+    el.setAttribute("aria-label", hold ? `${tapping ? t("Tap") : t("Hold")} ${f.name}` : f.name);
     el.className = (hold ? "keycap holds" : `keycap ${f.cls}`.trim()) + lit;
-    if (hold) el.replaceChildren(h("i", {}, tapping ? "TAP" : "HOLD"), faceEl(f));
+    if (hold) el.replaceChildren(h("i", {}, tapping ? t("TAP") : t("HOLD")), faceEl(f));
     else el.innerHTML = f.html;
 }
 
@@ -174,7 +162,7 @@ export function caps(cues: readonly string[], ch: Channel = 0): HTMLElement {
 
 /** Text with caps in it: "Hold {action} to crouch". */
 export function phrase(text: string, ch: Channel = 0): HTMLElement {
-    text = tapWords(text);
+    text = told(text);
     const el = h("span", {});
     if (!text.includes("{")) {
         el.textContent = text;

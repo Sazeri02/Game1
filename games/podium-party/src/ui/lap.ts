@@ -2,6 +2,7 @@ import { TRACK, lapAt, laneZ } from "../world/layout";
 import { TONE } from "./tone";
 import { h } from "./dom";
 import "./lap.css";
+import { shown, t } from "../text/t";
 
 const NS = "http://www.w3.org/2000/svg";
 const svg = (tag: string, attrs: Record<string, string | number>): SVGElement => {
@@ -48,15 +49,16 @@ export class LapMap {
     private readonly _lane: number;
 
     /** Each team's place on the lap (m), in the order they were given. */
-    public update(at: readonly number[], leg: number, word = "Leg"): void {
+    public update(at: readonly number[], leg: number, word = t("Leg")): void {
         at.forEach((s, i) => {
             const p = lapAt(this._lane, s);
             // side by side across the road, or the four of them would be one dot
             const out = (i - (at.length - 1) / 2) * 8.5;
             this._dots[i].setAttribute("transform", `translate(${(p.x + p.nx * out).toFixed(1)} ${(p.z + p.nz * out).toFixed(1)})`);
         });
-        const n = `${leg} of 4`;
+        const n = t("{n} of {of}", { n: leg, of: 4 });
         if (this._leg.textContent !== n) this._leg.textContent = n;
+        word = shown(word);
         if (this._word.textContent !== word) this._word.textContent = word;
     }
 }

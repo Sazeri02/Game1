@@ -126,6 +126,10 @@
     .quick-play .tickets.many .ticket .field { height: min(calc(15.4 * var(--vh)), calc(12.6 * var(--vw))); }
     .quick-play .tickets.many .ticket .name { padding-block: .24em .28em; font-size: clamp(17px, min(calc(1.95 * var(--vw)), calc(3.4 * var(--vh))), 40px); white-space: nowrap; }
     .quick-play .tickets.many .ticket .meta { display: none; }
+    /* a party has the half-time show as well: sixteen of them, and still three rows */
+    .quick-play .tickets.many:has(> :nth-child(16)) { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 10px; }
+    .quick-play .tickets.many:has(> :nth-child(16)) .ticket { --name: calc(1.52 * clamp(15px, min(calc(1.62 * var(--vw)), calc(2.9 * var(--vh))), 33px)); }
+    .quick-play .tickets.many:has(> :nth-child(16)) .ticket .name { font-size: clamp(15px, min(calc(1.62 * var(--vw)), calc(2.9 * var(--vh))), 33px); }
     .quick-play .tickets.many .ticket.focus .meta {
         display: block;
         position: absolute;

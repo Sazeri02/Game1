@@ -6,6 +6,7 @@ import { TONE } from "../ui/tone";
 import { StrideRibbon } from "../ui/stride";
 import { StrideRunner, WINDOW, type PlantGrade, type StrideEvent } from "./stride";
 import { clamp } from "./base";
+import { t } from "../text/t";
 
 export type PlantQuality = "perfect" | "good" | "off";
 
@@ -74,7 +75,7 @@ export class FieldRunup {
         const tapR = !i.bot && i.pressed("right");
         const evs = st.update(dt, { left: tapL, right: tapR, lean: false }, { leanAllowed: false });
         for (const e of evs) this._on(e);
-        this._ribbon.update(dt, st, `${(st.speed * 3.6).toFixed(0)} km/h`);
+        this._ribbon.update(dt, st, t("{n} km/h", { n: (st.speed * 3.6).toFixed(0) }));
         g.hud.litKey("left", i.down("left"), i.channel);
         g.hud.litKey("right", i.down("right"), i.channel);
         // the feet land on the beat, so the animation is driven by the stride itself
@@ -134,7 +135,7 @@ export class FieldRunup {
                 break;
             case "groove":
                 if (e.on) {
-                    g.hud.popup("In the groove!", 50, 70, TONE.great);
+                    g.hud.popup(t("In the groove!"), 50, 70, TONE.great);
                     g.hype.add(0.4);
                 }
                 break;

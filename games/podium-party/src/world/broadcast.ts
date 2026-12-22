@@ -1,6 +1,7 @@
 import { Color3, DynamicTexture, Mesh, StandardMaterial, TransformNode, Vector3, VertexData, type Scene } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
 import { FONT_DISPLAY } from "./paint";
+import { loud, shown } from "../text/t";
 
 /**
  * Virtual broadcast graphics drawn into the venue: the lines a TV director lays over the field so
@@ -145,10 +146,10 @@ function labelTexture(scene: Scene, spec: TargetSpec): DynamicTexture {
     c.fillStyle = PALETTE.paper;
     c.font = `italic 800 44px ${FONT_DISPLAY}`;
     c.textBaseline = "alphabetic";
-    c.fillText(spec.label.toUpperCase(), 130, 59, 330);
+    c.fillText(loud(spec.label), 130, 59, 330);
     c.fillStyle = spec.color;
     c.font = `italic 900 79px ${FONT_DISPLAY}`;
-    c.fillText(spec.value, 118, 134, 256);
+    c.fillText(shown(spec.value), 118, 134, 256);
     for (let i = 0; i < 3; i++) slab(389 + i * 22, 78, 34, 56, spec.color);
     c.restore();
     tex.update();

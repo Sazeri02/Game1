@@ -4,8 +4,9 @@ import { ICONS } from "./icons";
 import { bar } from "./parts";
 import { h } from "./ui";
 import "./naming.css";
+import { t, tr } from "../text/t";
 
-const ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM-'."];
+const ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", tr("ZXCVBNM-'.")];
 
 /**
  * Typing a name with whatever is to hand. A keyboard types straight into the field (Enter keeps it,
@@ -28,7 +29,7 @@ export function nameEntry(game: Game, opts: { title: string; value: string; max:
         close();
     };
     const sync = () => {
-        left.textContent = `${field.value.length} of ${max}`;
+        left.textContent = t("{n} of {of}", { n: field.value.length, of: max });
         keys.classList.toggle("shift", shift);
         for (const k of keys.querySelectorAll<HTMLElement>("[data-letter]")) k.firstElementChild!.textContent = shift ? k.dataset.letter! : k.dataset.letter!.toLowerCase();
     };
@@ -60,7 +61,7 @@ export function nameEntry(game: Game, opts: { title: string; value: string; max:
         }
         keys.append(line);
     }
-    keys.append(h("div", { class: "keys" }, key("Shift", () => ((shift = !shift), sync()), "wide shift-key"), key("Space", () => type(" "), "space"), key("Rub out", rub, "wide")));
+    keys.append(h("div", { class: "keys" }, key(t("Shift"), () => ((shift = !shift), sync()), "wide shift-key"), key(t("Space"), () => type(" "), "space"), key(t("Rub out"), rub, "wide")));
 
     field.addEventListener("input", sync);
     field.addEventListener("keydown", (e) => {
@@ -71,7 +72,7 @@ export function nameEntry(game: Game, opts: { title: string; value: string; max:
         e.preventDefault();
         e.stopPropagation();
     });
-    const done = bar("That’s the one", keep, { icon: ICONS.check, primary: true, slim: true });
+    const done = bar(t("That’s the one"), keep, { icon: ICONS.check, primary: true, slim: true });
     /** On a Steam Deck people know Steam's own keyboard: it types into the field, and ours steps aside. */
     const steamKeys = async () => {
         const up = await platform.services?.keyboard(field.getBoundingClientRect());
@@ -80,11 +81,11 @@ export function nameEntry(game: Game, opts: { title: string; value: string; max:
         if (up) game.ui.setFocus(done, false);
         field.focus({ preventScroll: true });
     };
-    const again = platform.services?.deck ? bar("Keyboard", () => void steamKeys(), { slim: true }) : null;
+    const again = platform.services?.deck ? bar(t("Keyboard"), () => void steamKeys(), { slim: true }) : null;
     const el = h(
         "div",
         { class: "veil" },
-        h("div", { class: "panel dialog naming" }, h("h2", {}, opts.title), h("div", { class: "field" }, field, left), keys, h("div", { class: "dialog-foot" }, bar("Cancel", close, { slim: true }), again, done))
+        h("div", { class: "panel dialog naming" }, h("h2", {}, opts.title), h("div", { class: "field" }, field, left), keys, h("div", { class: "dialog-foot" }, bar(t("Cancel"), close, { slim: true }), again, done))
     );
     game.ui.overlay(el, { onBack: close, focus: keys.querySelector<HTMLElement>("[data-letter=Q]") });
     sync();

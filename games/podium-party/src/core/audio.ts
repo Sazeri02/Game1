@@ -10,6 +10,7 @@ import { Foley } from "./foley";
 import { SUNSET_BPM, SUNSET_MELODY } from "./sunset";
 import { prepareSamples, sample } from "./sampleBank";
 import { buildMaster, type MasterBus } from "./master";
+import { t } from "../text/t";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 

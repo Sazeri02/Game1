@@ -14,6 +14,7 @@ import { clamp, difficultyFactor, noise } from "./base";
 import { FieldEvent } from "./fieldBase";
 import { Hype } from "../game/hype";
 import { DiveFlight, GRAVITY, OMEGA_OPEN, OMEGA_TUCK, TUCK_RATE } from "./divingFlight";
+import { quiet, t, tr } from "../text/t";
 
 /** Seconds per half twist. */
 const TWIST_TIME = 0.3;
@@ -46,9 +47,9 @@ interface SheetDive {
     dd: number;
 }
 const SHEET: SheetDive[] = [
-    { id: "safe", label: "Safe", code: "103C", name: "Forward 1½ somersaults", halves: 3, dd: DD_HEAD[1] },
-    { id: "balanced", label: "Balanced", code: "105C", name: "Forward 2½ somersaults", halves: 5, dd: DD_HEAD[2] },
-    { id: "risky", label: "Risky", code: "107C", name: "Forward 3½ somersaults", halves: 7, dd: DD_HEAD[3] },
+    { id: "safe", label: tr("Safe"), code: "103C", name: tr("Forward 1½ somersaults"), halves: 3, dd: DD_HEAD[1] },
+    { id: "balanced", label: tr("Balanced"), code: "105C", name: tr("Forward 2½ somersaults"), halves: 5, dd: DD_HEAD[2] },
+    { id: "risky", label: tr("Risky"), code: "107C", name: tr("Forward 3½ somersaults"), halves: 7, dd: DD_HEAD[3] },
 ];
 /**
  * Test harness: the sheet the automated player goes for (URL flag `?sheet=safe|balanced|risky`,
@@ -162,10 +163,10 @@ function half(v: number): number {
 
 export class Diving extends FieldEvent {
     protected override reactShots = false;
-    protected override liveDrill = { title: "THE OPENING", coach: "Spring, hold to tuck, then release when the ring says OPEN. The replay stops at the surface." };
+    protected override liveDrill = { title: t("THE OPENING"), coach: t("Spring, hold to tuck, then release when the ring says OPEN. The replay stops at the surface.") };
     private _dive: Dive | null = null;
 
-    protected override unitSuffix = " pts";
+    protected override unit = tr("{n} pts");
 
     private get pool(): Pool {
         return this.game.pool!;
@@ -176,7 +177,7 @@ export class Diving extends FieldEvent {
         this.game.renderer.addShadowCaster(this.pool.tower);
         this.placeBench();
         for (const c of this.field) this.ath(c).groundY = POOL.deckY;
-        this.pool.drawBoard("10M PLATFORM", "FINAL");
+        this.pool.drawBoard(t("10M PLATFORM"), t("FINAL"));
         this.game.audio.setCrowd(0.35);
     }
 
@@ -258,7 +259,7 @@ export class Diving extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(TOWER.edgeX + 12, 6, 13), target: new Vector3(TOWER.x + 2, 6, 0), fov: 0.8 }, true);
-        g.hud.badge(this.info, this.goes("Final, three dives", "Final, one dive"));
+        g.hud.badge(this.info, this.goes(t("Final · 3 dives"), t("Final · 1 dive")));
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);
@@ -338,7 +339,7 @@ export class Diving extends FieldEvent {
             d.sheet = await this._declare(c);
             g.hud.custom("divesheet", null);
             ctl!.loosen();
-            if (ctl!.held) this.promptFor(c, ["action"], "Release to set, then hold to crouch");
+            if (ctl!.held) this.promptFor(c, ["action"], tr("Release to set, then hold to crouch"));
             await this.until(() => !ctl!.held);
             ctl!.loosen();
             d.ready = true;
@@ -346,8 +347,8 @@ export class Diving extends FieldEvent {
         this._targetChip(d);
         g.hud.hideLowerThird();
         if (d.human) {
-            this.promptFor(c, ["hold action"], "Crouch, let go at the top of the ring");
-            g.hud.touch(["a"], "SPRING");
+            this.promptFor(c, [tr("hold action")], tr("Crouch, let go at the top of the ring"));
+            g.hud.touch(["a"], t("SPRING"));
         }
         await this.until(() => d.phase === "done");
         g.hud.hidePrompt();
@@ -379,8 +380,8 @@ export class Diving extends FieldEvent {
         const t0 = this.time;
         const draw = (): void => g.hud.custom("divesheet", this._sheetEl(c, pick, twist, twistable, 1 - (this.time - t0) / SHEET_TIME, twistKey));
         draw();
-        this.promptFor(c, ["left", "right", twistKey, "action"], `Pick your dive · {${twistKey}} adds a half twist · {action} declares it`);
-        g.hud.touch(["l", "r", "u", "a"], "DECLARE");
+        this.promptFor(c, ["left", "right", twistKey, "action"], t("Pick your dive · {key} adds a half twist · {action} declares it", { key: `{${twistKey}}` }));
+        g.hud.touch(["l", "r", "u", "a"], t("DECLARE"));
         let last = -1;
         await this.until(() => {
             const age = this.time - t0;
@@ -411,9 +412,9 @@ export class Diving extends FieldEvent {
         const out = declare(SHEET[pick], twist);
         g.audio.select();
         const cm = g.commentary;
-        if (out.dive.id === "risky") cm.say(cm.pick([`${cm.name(c)} has gone for the ${out.dive.name.toLowerCase()}. Bold!`, `The big one on the sheet: ${out.code}, ${ddText(out.dd)} degree of difficulty.`]), 2);
-        else if (out.dive.id === "safe") cm.say(`${cm.name(c)} plays it safe: ${out.code}.`, 2);
-        else cm.say(`${out.code} on the sheet for ${cm.name(c)}.`, 2);
+        if (out.dive.id === "risky") cm.say(cm.pick([t("{name} has gone for the {other}. Bold!", { name: cm.name(c), other: quiet(out.dive.name) }), t("The big one on the sheet: {code}, {dd} degree of difficulty.", { code: out.code, dd: ddText(out.dd) })]), 2);
+        else if (out.dive.id === "safe") cm.say(t("{name} plays it safe: {code}.", { name: cm.name(c), code: out.code }), 2);
+        else cm.say(t("{code} on the sheet for {name}.", { code: out.code, name: cm.name(c) }), 2);
         return out;
     }
 
@@ -426,18 +427,18 @@ export class Diving extends FieldEvent {
                 { class: `ds-dive ${dv.id}${i === pick ? " on" : ""}` },
                 h("small", {}, dv.label),
                 h("b", { class: "ds-code" }, decl.code),
-                h("span", { class: "ds-name" }, `${dv.name}${twist ? ", half twist" : ""}`),
+                h("span", { class: "ds-name" }, twist ? t("{dive}, half twist", { dive: dv.name }) : dv.name),
                 h("span", { class: "ds-pips" }, ...pips),
-                h("span", { class: "ds-dd" }, "DD ", h("em", {}, ddText(decl.dd)))
+                h("span", { class: "ds-dd" }, t("DD"), " ", h("em", {}, ddText(decl.dd)))
             );
         });
         return h(
             "div",
             { class: "dive-sheet" },
-            h("div", { class: "ds-head" }, h("span", {}, "Dive sheet"), h("span", {}, `${this.short(c)} · Round ${this.round} of ${this.rounds}`)),
+            h("div", { class: "ds-head" }, h("span", {}, t("Dive sheet")), h("span", {}, t("{name} · Round {n} of {of}", { name: this.short(c), n: this.round, of: this.rounds }))),
             h("div", { class: "ds-cols" }, ...cols),
-            twistable ? h("div", { class: `ds-twist${twist ? " on" : ""}` }, h("span", { class: "box" }), cap(twistKey, this.game.controls(c).channel), "Add a half twist, +0.2 DD") : null,
-            h("div", { class: "ds-rule" }, "Turn what you declare. A different dive is marked down."),
+            twistable ? h("div", { class: `ds-twist${twist ? " on" : ""}` }, h("span", { class: "box" }), cap(twistKey, this.game.controls(c).channel), t("Add a half twist, +0.2 DD")) : null,
+            h("div", { class: "ds-rule" }, t("Turn what you declare. A different dive is marked down.")),
             h("div", { class: "ds-time" }, h("i", { style: { width: `${Math.max(0, Math.min(1, time)) * 100}%` } }))
         );
     }
@@ -452,7 +453,7 @@ export class Diving extends FieldEvent {
                 "div",
                 { class: `dive-count${have === want ? " done" : ""}${have > want ? " over" : ""}${d.showtime ? " showtime" : ""}` },
                 h("span", { class: "dc-code" }, d.sheet.code),
-                h("span", { class: "dc-dd" }, `DD ${ddText(d.sheet.dd + (d.showtime ? Hype.DD : 0))}`),
+                h("span", { class: "dc-dd" }, t("DD {dd}", { dd: ddText(d.sheet.dd + (d.showtime ? Hype.DD : 0)) })),
                 h("b", {}, `${soms(have) || "0"} / ${soms(want)}`)
             )
         );
@@ -482,7 +483,7 @@ export class Diving extends FieldEvent {
             d.a.effort = 0.25 + 0.65 * d.ring;
             const w = (g.hype.window - 1) * 0.06;
             const inWin = seen >= SWEET_LO - w && seen <= SWEET_HI + w;
-            if (d.human) g.hud.ring(d.ring, SWEET_LO - w, SWEET_HI + w, "SPRING", inWin);
+            if (d.human) g.hud.ring(d.ring, SWEET_LO - w, SWEET_HI + w, t("SPRING"), inWin);
             const release = d.human ? !ctl!.held : d.ring >= d.springAt;
             if (release || d.ring >= 1) {
                 // sat in it until the board gave up: off the end, with nothing under the legs
@@ -548,18 +549,18 @@ export class Diving extends FieldEvent {
                 a.setExpression("shock", 1, "determined");
                 d.flail = 0.75;
                 this.mishap("walkedOff", d.c, { cam: "lead", slow: 0.4, hold: 1.4 });
-            } else g.replay.mark(perfect ? "BIG SPRING" : d.power > 0.6 ? "TAKE-OFF" : "LOST THE SPRING", { cam: "close", slow: 0.4, hold: 1.0, core: 0.5 });
+            } else g.replay.mark(perfect ? t("BIG SPRING") : d.power > 0.6 ? t("TAKE-OFF") : t("LOST THE SPRING"), { cam: "close", slow: 0.4, hold: 1.0, core: 0.5 });
             this.stats.bestSpring = Math.max(this.stats.bestSpring ?? 0, d.power);
             if (perfect) {
-                g.hud.popup("Big spring!", 50, 72, TONE.great);
+                g.hud.popup(t("Big spring!"), 50, 72, TONE.great);
                 g.hype.add(0.35);
                 g.audio.perfect();
             }
             if (d.human) {
-                this.promptFor(d.c, ["hold action"], d.sheet.twists
-                    ? "Twist with {left} or {right} while straight · Tuck, release on OPEN"
-                    : "Hold to tuck · Release on OPEN to finish straight");
-                g.hud.touch(["l", "r", "a"], "TUCK");
+                this.promptFor(d.c, [tr("hold action")], d.sheet.twists
+                    ? tr("Twist with {left} or {right} while straight · Tuck, release on OPEN")
+                    : tr("Hold to tuck · Release on OPEN to finish straight"));
+                g.hud.touch(["l", "r", "a"], t("TUCK"));
             }
         }
         // side-on, wide enough for the whole fall, easing down with the diver
@@ -590,7 +591,7 @@ export class Diving extends FieldEvent {
         const center = 0.7;
         const meter = (rad: number) => clamp(center + rad * 0.19, 0.02, 0.97);
         const good = Math.abs(error) < 0.31;
-        const label = good ? (d.tuckOn ? "OPEN!" : "SET") : error < 0 ? "TUCK" : "LATE";
+        const label = good ? (d.tuckOn ? t("OPEN!") : t("SET")) : error < 0 ? t("TUCK") : t("LATE");
         g.hud.ring(meter(error), meter(-0.31), meter(0.31), label, good, "", 73);
         if (!d.looking && d.tuckOn && error > -2.5) {
             d.looking = true;
@@ -621,7 +622,7 @@ export class Diving extends FieldEvent {
                 d.twistSide = ctl!.pressed("left") ? 1 : -1;
                 d.halfTwists++;
                 g.audio.swish(1.3);
-                g.replay.mark(d.halfTwists > 1 ? "TWISTING" : "HALF TWIST", { cam: "tele", slow: 0.5, hold: 0.6, core: 0.5 });
+                g.replay.mark(d.halfTwists > 1 ? t("TWISTING") : t("HALF TWIST"), { cam: "tele", slow: 0.5, hold: 0.6, core: 0.5 });
             }
         } else {
             // the AI tucks straight away and opens when the rest of the fall, stretched out,
@@ -700,15 +701,15 @@ export class Diving extends FieldEvent {
             const off = d.theta - halves * Math.PI;
             const deg = Math.round((Math.abs(off) * 180) / Math.PI);
             const what = cannonball
-                ? "Still tucked at the water: open sooner"
+                ? t("Still tucked at the water: open sooner")
                 : twistLeft > 0.1
-                  ? "The twist wasn't finished: start it earlier"
+                  ? t("The twist wasn't finished: start it earlier")
                   : deg <= 3
-                    ? "Straight down the line"
+                    ? t("Straight down the line")
                     : off > 0
-                      ? "Past the vertical: opened late"
-                      : "Short of the vertical: opened early";
-            this.decider(d.c, `${deg}° from vertical`, what, rip ? TONE.great : err < 0.35 ? TONE.good : flat || cannonball ? TONE.bad : TONE.warn, 0.6);
+                      ? t("Past the vertical: opened late")
+                      : t("Short of the vertical: opened early");
+            this.decider(d.c, t("{n}° from vertical", { n: deg }), what, rip ? TONE.great : err < 0.35 ? TONE.good : flat || cannonball ? TONE.bad : TONE.warn, 0.6);
         }
         if (flat) {
             a.play("diveFlop", { fade: 0.05 });
@@ -749,7 +750,7 @@ export class Diving extends FieldEvent {
             const offSheet = !e.cannonball && !e.flat && e.somersaults * 2 !== d.sheet.dive.halves;
             const oops = this.practicing ? null : offSheet ? "offSheet" : e.flat ? "smack" : e.cannonball ? "cannonball" : null;
             if (oops) this.mishap(oops, d.c, { slow: 0.22, fx: splash });
-            else g.replay.mark(e.rip ? "RIP ENTRY" : e.err < 0.35 ? "CLEAN ENTRY" : "ENTRY", { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
+            else g.replay.mark(e.rip ? t("RIP ENTRY") : e.err < 0.35 ? t("CLEAN ENTRY") : t("ENTRY"), { cam: "close", slow: 0.22, hold: 1.3, core: 0.9, fx: splash });
         }
     }
 
@@ -775,8 +776,8 @@ export class Diving extends FieldEvent {
     }
 
     protected override replayLines = {
-        ok: ["From the top: spring, spin, and the water. Here it is again.", "The judges got one look. You get a slow one.", "Watch the hands as it comes round. Lovely, or close to it.", "Ten metres is a long way to be wrong. Or right. Replay."],
-        foul: ["That's one for the highlight reel. Not that highlight reel.", "Let's look at exactly where the plan came apart.", "The water won that one. Here's how."],
+        ok: [t("From the top: spring, spin, and the water. Here it is again."), t("The judges got one look. You get a slow one."), t("Watch the hands as it comes round. Lovely, or close to it."), t("Ten metres is a long way to be wrong. Or right. Replay.")],
+        foul: [t("That's one for the highlight reel. Not that highlight reel."), t("Let's look at exactly where the plan came apart."), t("The water won that one. Here's how.")],
     };
 
     protected override async replayAttempt(c: Competitor, v: number): Promise<void> {
@@ -810,18 +811,18 @@ export class Diving extends FieldEvent {
         const somName = this._diveName(e);
         const cm = g.commentary;
         if (wrongDive) {
-            g.hud.stamp("Off the sheet", { tone: TONE.bad, sub: `Declared ${sheet.code}, turned ${soms(turned) || "none"}`, size: "lg" });
+            g.hud.stamp(t("Off the sheet"), { tone: TONE.bad, sub: t("Declared {code}, turned {n}", { code: sheet.code, n: soms(turned) || "0" }), size: "lg" });
             g.audio.aww();
-            if (!c.isPlayer) cm.say(cm.pick([`That's not the dive on the sheet! The judges mark ${cm.name(c)} right down.`, `${sheet.code} was declared. That was something else. Oh dear.`]), 3);
+            if (!c.isPlayer) cm.say(cm.pick([t("That's not the dive on the sheet! The judges mark {name} right down.", { name: cm.name(c) }), t("{code} was declared. That was something else. Oh dear.", { code: sheet.code })]), 3);
             if (c.isPlayer) {
                 g.hype.add(-0.3);
                 this.bump("offSheet");
             }
         } else if (wrongTwist) {
-            g.hud.stamp(e.halfTwists > sheet.twists ? "Undeclared twist" : "Missed the twist", { tone: TONE.bad, sub: "Two off every card", size: "md" });
+            g.hud.stamp(e.halfTwists > sheet.twists ? t("Undeclared twist") : t("Missed the twist"), { tone: TONE.bad, sub: t("Two off every card"), size: "md" });
             g.audio.aww();
         } else if (e.rip) {
-            g.hud.stamp("Rip entry", { tone: TONE.great, sub: "Not a drop", size: "xl" });
+            g.hud.stamp(t("Rip entry"), { tone: TONE.great, sub: t("Not a drop"), size: "xl" });
             g.audio.cheer(1.2, 3);
             this.pool.crowd.cheer(1.2, 0.5);
             if (c.isPlayer) {
@@ -830,20 +831,20 @@ export class Diving extends FieldEvent {
                 g.impact("medium", { flash: true });
             }
         } else if (e.cannonball) {
-            g.hud.stamp("Cannonball", { tone: TONE.bad, sub: "Still tucked", size: "lg" });
+            g.hud.stamp(t("Cannonball"), { tone: TONE.bad, sub: t("Still tucked"), size: "lg" });
             g.audio.aww();
             if (c.isPlayer) g.hype.add(-0.3);
         } else if (e.flat) {
-            g.hud.stamp("Smack", { tone: TONE.bad, sub: "That stung", size: "xl" });
+            g.hud.stamp(t("Smack"), { tone: TONE.bad, sub: t("That stung"), size: "xl" });
             g.audio.aww();
             if (c.isPlayer) g.hype.add(-0.4);
         } else if (q >= 8) {
-            g.hud.stamp("Clean", { tone: TONE.good, sub: somName, size: "md" });
+            g.hud.stamp(t("Clean"), { tone: TONE.good, sub: somName, size: "md" });
             g.audio.cheer(0.8, 2.2);
             this.pool.crowd.cheer(0.8, 0.4);
             if (c.isPlayer) g.hype.add(0.45);
         } else {
-            g.hud.stamp(e.err > 0.5 ? "Over the top" : "A little splash", { tone: TONE.paper, sub: somName, size: "md" });
+            g.hud.stamp(e.err > 0.5 ? t("Over the top") : t("A little splash"), { tone: TONE.paper, sub: somName, size: "md" });
         }
         if (c.isPlayer) {
             this.stats.bestSomersaults = Math.max(this.stats.bestSomersaults ?? 0, e.flat || e.cannonball || wrongDive ? 0 : e.somersaults);
@@ -874,11 +875,11 @@ export class Diving extends FieldEvent {
     private _diveName(e: Entry): string {
         const n = e.somersaults;
         const whole = Math.floor(n);
-        const words = ["", "One", "Two", "Three", "Four"];
-        let som = n === 0 ? "Plain jump" : n === 0.5 ? "Forward dive" : `${whole ? words[whole] + (n % 1 ? " and a half" : "") : "Half"} somersault${n > 1.5 || (n >= 1 && n % 1 === 0 && n > 1) ? "s" : ""}`;
-        if (!e.headFirst && n > 0) som += ", feet first";
-        if (e.halfTwists > 0) som += e.halfTwists === 1 ? ", half twist" : e.halfTwists === 2 ? ", full twist" : `, ${e.halfTwists / 2} twists`;
-        return som;
+        const turns = [[t("Plain jump"), t("Forward dive")], [t("One somersault"), t("One and a half somersaults")], [t("Two somersaults"), t("Two and a half somersaults")], [t("Three somersaults"), t("Three and a half somersaults")], [t("Four somersaults"), t("Four and a half somersaults")]];
+        const name = [t(turns[Math.min(4, whole)][n % 1 ? 1 : 0])];
+        if (!e.headFirst && n > 0) name.push(t("feet first"));
+        if (e.halfTwists > 0) name.push(e.halfTwists === 1 ? t("half twist") : e.halfTwists === 2 ? t("full twist") : t("{n} twists", { n: e.halfTwists / 2 }));
+        return name.join(t(", "));
     }
 
     private _showJudges(c: Competitor, name: string, s: ReturnType<Diving["_score"]>): void {
@@ -903,11 +904,11 @@ export class Diving extends FieldEvent {
         const total = (isFinite(before) ? before : 0) + v;
         const at = this.standingAfter(c, total);
         const m = v.toFixed(2);
-        if (v >= 85) cm.say(cm.pick([`${m}! That's a stunning dive from ${cm.name(c)}.`, `The judges love it. ${m} for ${cm.name(c)}!`]), 3);
-        else if (v < 25) cm.say(cm.pick([`Oh dear. ${m} for ${cm.name(c)}.`, `${cm.name(c)} will want that one back.`]), 2);
-        else if (at === "record" || at === "leads") cm.say(`${m}, and ${cm.call(c)} goes top on ${total.toFixed(2)}.`, 2);
-        else if (at === "extends") cm.say(`${m}, and ${cm.call(c)} stays top on ${total.toFixed(2)}.`, 2);
-        else cm.say(cm.pick([`${m} for ${cm.name(c)}.`, `${cm.name(c)} scores ${m}.`]), 1);
+        if (v >= 85) cm.say(cm.pick([t("{mark}! That's a stunning dive from {name}.", { mark: m, name: cm.name(c) }), t("The judges love it. {mark} for {name}!", { mark: m, name: cm.name(c) })]), 3);
+        else if (v < 25) cm.say(cm.pick([t("Oh dear. {mark} for {name}.", { mark: m, name: cm.name(c) }), t("{name} will want that one back.", { name: cm.name(c) })]), 2);
+        else if (at === "record" || at === "leads") cm.say(t("{mark}, and {name} goes top on {n}.", { mark: m, name: cm.call(c), n: total.toFixed(2) }), 2);
+        else if (at === "extends") cm.say(t("{mark}, and {name} stays top on {n}.", { mark: m, name: cm.call(c), n: total.toFixed(2) }), 2);
+        else cm.say(cm.pick([t("{mark} for {name}.", { mark: m, name: cm.name(c) }), t("{name} scores {mark}.", { name: cm.name(c), mark: m })]), 1);
     }
 
     /** The champion on the deck at the foot of the tower, the field applauding behind. */
@@ -934,10 +935,10 @@ export class Diving extends FieldEvent {
         g.cam.targetStiffness = 2;
         g.audio.cheer(1, 3);
         this.pool.crowd.cheer(1, 0.5);
-        this.pool.drawBoard("10M PLATFORM", "RESULT", order.map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
+        this.pool.drawBoard(t("10M PLATFORM"), t("RESULT"), order.map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
         g.hud.clearBanners();
         g.hud.hideLeaderboard();
-        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, `Champion, ${this.formatMark(this.best(winner))} pts`);
+        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, t("Champion, {mark} pts", { mark: this.formatMark(this.best(winner)) }));
         await this.wait(2.8);
         g.hud.hideLowerThird();
     }

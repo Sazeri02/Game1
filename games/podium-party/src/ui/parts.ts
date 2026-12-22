@@ -1,6 +1,7 @@
 import type { Game } from "../game/game";
 import { ICONS, icon } from "./icons";
 import { h } from "./ui";
+import { locale, shown, t } from "../text/t";
 import sun from "./sun.svg";
 
 // The printed programme's stock pieces: every menu is set from these.
@@ -12,7 +13,7 @@ export function bar(label: string, onclick: () => void, opts: { icon?: string; p
 }
 
 export function backBar(onclick: () => void): HTMLButtonElement {
-    return bar("Back", onclick, { icon: ICONS.back, slim: true });
+    return bar(t("Back"), onclick, { icon: ICONS.back, slim: true });
 }
 
 /** Page heading: big italic title on the left, optional context tag. */
@@ -21,9 +22,13 @@ export function pageTitle(title: string, sub?: string): HTMLElement {
 }
 
 const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen"];
-/** A small number in words. */
-export const number = (n: number): string => NUMBERS[n] ?? String(n);
-export const capital = (s: string): string => s[0].toUpperCase() + s.slice(1);
+/** A small number in words, in English. Other languages would want to know what of, so they get the figure. */
+export const number = (n: number): string => (locale === "en" ? (NUMBERS[n] ?? String(n)) : String(n));
+export const capital = (s: string): string => s[0].toLocaleUpperCase(locale) + s.slice(1);
+/** "a, b and c". */
+export function list(words: readonly string[]): string {
+    return words.length < 2 ? shown(words[0] ?? "") : t("{list} and {name}", { list: words.slice(0, -1).map(shown).join(t(", ")), name: words[words.length - 1] });
+}
 
 export function chip(label: string, selected: boolean, onclick: () => void): HTMLButtonElement {
     return h("button", { class: `chip${selected ? " selected" : ""}`, "aria-pressed": String(selected), "data-nav": true, onclick }, h("span", {}, label));
@@ -41,7 +46,7 @@ export function slider(label: string, get: () => number, set: (v: number) => voi
         type: "range", min, max, step, tabindex: -1, value: get(), "aria-label": label, "data-by": opts.range ? step : 0.05,
         oninput: () => {
             set(Number(input.value));
-            out.textContent = show(Number(input.value));
+            out.textContent = shown(show(Number(input.value)));
         },
         onchange: () => opts.done?.(),
     });
@@ -56,7 +61,7 @@ export function choice<T>(label: string, options: readonly (readonly [T, string]
     return row;
 }
 
-export const toggle = (label: string, get: () => boolean, set: (v: boolean) => void, hint = "") => choice(label, [[true, "On"], [false, "Off"]] as const, get, set, hint);
+export const toggle = (label: string, get: () => boolean, set: (v: boolean) => void, hint = "") => choice(label, [[true, t("On")], [false, t("Off")]] as const, get, set, hint);
 
 /** Tabs across the top of a sheet, over a body that `draw` fills. `show` turns to a page, or prints it again. */
 export function tabbed<P extends string>(pages: readonly (readonly [P, string])[], draw: (to: P) => (HTMLElement | null)[]): { tabs: HTMLElement; body: HTMLElement; show: (to: P) => void } {
@@ -85,11 +90,7 @@ export function handOver(game: Game, name: string, text: string): void {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     h("a", { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    game.ui.toast(`Saved as ${name}`, 3200);
+    game.ui.toast(t("Saved as {name}", { name }), 3200);
 }
 
-export function ordinal(n: number): string {
-    const s = ["th", "st", "nd", "rd"];
-    const v = n % 100;
-    return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
+export { ordinal } from "../text/t";

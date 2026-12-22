@@ -1,6 +1,7 @@
 import type { Seat } from "../core/input";
 import { h } from "./dom";
 import { cap } from "./glyphs";
+import { t, tn } from "../text/t";
 
 /**
  * The director's call: a clapperboard slate offering a second take for crowd bands. The bands
@@ -24,11 +25,11 @@ export class RetakeCard {
             { class: `rt${opts.player ? ` p${opts.player}` : ""}` },
             h("div", { class: "rt-slate", onPointerDown: onTake },
                 h("div", { class: "rt-clapper" }),
-                h("div", { class: "rt-row" }, h("span", {}, "DIRECTOR'S CALL"), h("span", {}, `TAKE ${take}`)),
-                h("b", { class: "rt-big" }, "RETAKE?"),
+                h("div", { class: "rt-row" }, h("span", {}, t("DIRECTOR’S CALL")), h("span", {}, t("TAKE {n}", { n: take }))),
+                h("b", { class: "rt-big" }, t("RETAKE?")),
                 h("div", { class: "rt-row rt-scene" }, h("span", {}, scene), h("span", { class: "rt-pips" }, ...pips)),
                 opts.lesson ? h("p", { class: "rt-lesson" }, opts.lesson) : null,
-                h("div", { class: "rt-keys" }, h("span", {}, cap("action", ch), bands >= 5 ? `Roll it again: spends your SHOWTIME` : `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, cap("right", ch), "Keep it")),
+                h("div", { class: "rt-keys" }, h("span", {}, cap("action", ch), bands >= 5 ? t("Roll it again: spends your SHOWTIME") : tn(cost, "Roll it again, −{n} band", "Roll it again, −{n} bands")), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, cap("right", ch), t("Keep it"))),
                 h("div", { class: "rt-time" }, this._fill)
             )
         );

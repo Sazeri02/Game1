@@ -4,7 +4,7 @@ import type { Vector3 } from "../engine/babylon";
 import { trait } from "../game/rivals";
 import type { Competitor } from "../game/types";
 import { PALETTE } from "../engine/look";
-import { t } from "../text/t";
+import { say, t } from "../text/t";
 import { TONE } from "../ui/tone";
 import { BarCard, HEIGHT_WORDS, type BarWords, type HeightFlag } from "../ui/vault";
 import { clamp, difficultyFactor, noise } from "./base";
@@ -50,7 +50,7 @@ export abstract class BarEvent extends FieldEvent {
     protected readonly asked = new Map<string, number>();
     /** The sofa is asked once the height is known (see `putToSofa`). */
     protected override sofaAsks = false;
-    protected override foulWord = "Missed";
+    protected override foulWord = t("Missed");
 
     /** Where the camera stands while a height is being named. */
     protected abstract pickShot(): { position: Vector3; target: Vector3; fov: number };
@@ -80,11 +80,11 @@ export abstract class BarEvent extends FieldEvent {
     }
 
     protected override bustCall(name: string): string {
-        return `The bar comes down for ${name}.`;
+        return t("The bar comes down for {name}.", { name });
     }
 
     protected override foulCalls(name: string): string[] {
-        return [`Down it comes! No height there for ${name}.`, `${name} takes the bar with them.`, `That's a miss for ${name}.`];
+        return [t("Down it comes! No height there for {name}.", { name }), t("{name} takes the bar with them.", { name }), t("That's a miss for {name}.", { name })];
     }
 
     /** What a rival has in the legs on an ordinary day (m). */
@@ -134,10 +134,10 @@ export abstract class BarEvent extends FieldEvent {
         const lead = this.lead(c);
         const mine = this.best(c);
         const pb = this.game.party ? undefined : this.game.save.data.personalBests[this.info.id];
-        if (isFinite(rec)) flags.push({ label: `Record ${this._n(rec)}`, at: rec, tone: PALETTE.butter });
-        if (isFinite(lead)) flags.push({ label: `Leader ${this._n(lead)}`, at: lead, tone: "#ff8a6e" });
+        if (isFinite(rec)) flags.push({ label: t("Record {what}", { what: this._n(rec) }), at: rec, tone: PALETTE.butter });
+        if (isFinite(lead)) flags.push({ label: t("Leader {what}", { what: this._n(lead) }), at: lead, tone: "#ff8a6e" });
         if (isFinite(mine)) flags.push({ label: `${t(this.words.done)} ${this._n(mine)}`, at: mine, tone: "#49c2b4" });
-        else if (pb !== undefined && isFinite(pb)) flags.push({ label: `Your best ${this._n(pb)}`, at: pb, tone: "#49c2b4" });
+        else if (pb !== undefined && isFinite(pb)) flags.push({ label: t("Your best {what}", { what: this._n(pb) }), at: pb, tone: "#49c2b4" });
         return flags;
     }
 
@@ -146,11 +146,11 @@ export abstract class BarEvent extends FieldEvent {
         const lead = this.lead(c);
         const mine = this.best(c);
         // the save's record only moves when the event ends: someone may have gone past it already
-        if (isFinite(rec) && v > Math.max(rec, isFinite(lead) ? lead : 0, isFinite(mine) ? mine : 0) + 1e-6) return ["A new game record", TONE.great];
-        if (isFinite(mine) && (!isFinite(lead) || mine > lead + 1e-6)) return ["Extends your lead", TONE.good];
-        if (isFinite(lead) && v > lead + 1e-6) return ["Takes the lead", TONE.great];
-        if (isFinite(lead) && v > lead - 1e-6) return ["Level with the leader", TONE.info];
-        return isFinite(mine) ? ["An improvement", TONE.good] : ["Gets you on the board", TONE.paper];
+        if (isFinite(rec) && v > Math.max(rec, isFinite(lead) ? lead : 0, isFinite(mine) ? mine : 0) + 1e-6) return [t("A new game record"), TONE.great];
+        if (isFinite(mine) && (!isFinite(lead) || mine > lead + 1e-6)) return [t("Extends your lead"), TONE.good];
+        if (isFinite(lead) && v > lead + 1e-6) return [t("Takes the lead"), TONE.great];
+        if (isFinite(lead) && v > lead - 1e-6) return [t("Level with the leader"), TONE.info];
+        return isFinite(mine) ? [t("An improvement"), TONE.good] : [t("Gets you on the board"), TONE.paper];
     }
 
     /** The human names a height; the bar outside goes where they point. */
@@ -178,7 +178,7 @@ export abstract class BarEvent extends FieldEvent {
             show();
         };
         const party = g.party ? (c.playerIndex ?? 1) : undefined;
-        const card = new BarCard(`${party ? `P${party} · ` : ""}${t(this.words.ask)}`, `Attempt ${this.round} of ${this.rounds}`, low, high, this._flags(c), { less: () => move(-1), more: () => move(1), set: () => (set = true) }, party ? { player: party } : {}, this.words);
+        const card = new BarCard(`${party ? `P${party} · ` : ""}${t(this.words.ask)}`, t("Attempt {n} of {of}", { n: this.round, of: this.rounds }), low, high, this._flags(c), { less: () => move(-1), more: () => move(1), set: () => (set = true) }, party ? { player: party } : {}, this.words);
         const show = () => {
             card.set(v, ...this._stake(c, v), min, high);
             this.stand.raise(v);
@@ -189,7 +189,7 @@ export abstract class BarEvent extends FieldEvent {
         g.hud.custom("bar", card.el);
         this.naming = true;
         g.hud.hidePrompt();
-        g.hud.touch(["l", "r", "a"], "SET");
+        g.hud.touch(["l", "r", "a"], say("SET"));
         g.commentary.say(g.commentary.pick(lines), 2, 2.4, "babs");
         const since = this.time;
         let held = 0;
@@ -225,7 +225,7 @@ export abstract class BarEvent extends FieldEvent {
     /** The height is named: now the sofa can say what it thinks of it. */
     protected putToSofa(c: Competitor, bar: number): void {
         if (this.practicing) return;
-        this.sofa?.ask(c, { title: `${c.isPlayer ? `Player ${c.playerIndex}` : this.short(c)} · ${this.say(bar)}`, low: t(this.words.fails), high: t(this.words.does) }, () => true, c.isPlayer);
+        this.sofa?.ask(c, { title: `${c.isPlayer ? t("Player {n}", { n: c.playerIndex }) : this.short(c)} · ${this.say(bar)}`, low: t(this.words.fails), high: t(this.words.does) }, () => true, c.isPlayer);
     }
 
     /** How it went, once they are down: the plate, or the bar on the floor. `great` is a height worth a roar by itself. */

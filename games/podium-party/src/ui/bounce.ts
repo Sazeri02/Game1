@@ -1,6 +1,6 @@
 import type { Seat } from "../core/input";
 import { COUNT, IN_BED, LANDING, zone, type Landing } from "../events/bounce";
-import { t } from "../text/t";
+import { shown, t } from "../text/t";
 import { h } from "./dom";
 import { seatMark } from "./seat";
 import "./bounce.css";
@@ -79,6 +79,7 @@ export class BounceDial {
     }
 
     private _say(word: string, times: string): void {
+        word = shown(word);
         if (this._word.textContent !== word) this._word.textContent = word;
         if (this._times.textContent !== times) this._times.textContent = times;
     }

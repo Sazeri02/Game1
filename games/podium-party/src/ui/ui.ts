@@ -1,7 +1,7 @@
 import { seatAction, type Action, type Button, type Channel, type Input, type MenuAction, type Seat } from "../core/input";
 import type { AudioSystem, SoundCue } from "../core/audio";
 import type { EventInfo, StageId } from "../game/types";
-import { t } from "../text/t";
+import { shown, t, told, tr } from "../text/t";
 import { ICONS, icon, pictogram, type BadgeId } from "./icons";
 import { noteRow } from "./noteRow";
 import { poster } from "./posters";
@@ -10,7 +10,7 @@ import { ordinal } from "./parts";
 import { seatMark } from "./seat";
 import { SeatTags, type SeatTag } from "./seatTags";
 import "./party.css";
-import { h } from "./dom";
+import { h, rich } from "./dom";
 import { cap, caps, phrase } from "./glyphs";
 import "./access.css";
 
@@ -21,9 +21,10 @@ export { h };
  * "+", so the decimal point is a single drawn lamp instead.
  */
 export function lampDigits(text: string): HTMLElement {
+    text = shown(text);
     const span = h("span", { class: "lampnum", role: "img", "aria-label": text });
-    for (const part of text.split(/(\.)/)) {
-        if (part === ".") span.append(h("i", { class: "dp" }));
+    for (const part of text.split(/([.,])/)) {
+        if (part === "." || part === ",") span.append(h("i", { class: part === "." ? "dp" : "dp comma" }));
         else if (part) span.append(part);
     }
     return span;
@@ -309,7 +310,7 @@ export class UI {
 
     /** The sheet a film is being made on, in front of everything, until it is removed. */
     public film(sheet: HTMLCanvasElement): HTMLElement {
-        const el = h("div", { class: "filming", role: "status" }, sheet, h("p", {}, h("i"), "Filming  ·  ", cap("back"), " stops it"));
+        const el = h("div", { class: "filming", role: "status" }, sheet, h("p", {}, h("i"), t("Filming"), "  ·  ", ...rich(t("{back} stops it"), { back: cap("back") })));
         this.root.append(el);
         return el;
     }
@@ -323,17 +324,17 @@ export class UI {
 
 /** The mark says what sort of sound it is: a signal, the crowd, or music. */
 const SOUND_WORDS: Record<SoundCue, [string, string]> = {
-    gun: ["!", "The gun"],
-    horn: ["!", "Starting horn"],
-    whistle: ["!", "Whistle"],
-    marker: ["!", "Beep"],
-    hush: ["…", "The crowd goes quiet"],
-    drums: ["♪", "Drum roll"],
-    cheer: ["»", "The crowd roars"],
-    applause: ["»", "Applause"],
-    groan: ["»", "The crowd groans"],
-    chant: ["»", "The crowd chants"],
-    rattle: ["»", "Rattles and whistles"],
+    gun: ["!", tr("The gun")],
+    horn: ["!", tr("Starting horn")],
+    whistle: ["!", tr("Whistle")],
+    marker: ["!", tr("Beep")],
+    hush: ["…", tr("The crowd goes quiet")],
+    drums: ["♪", tr("Drum roll")],
+    cheer: ["»", tr("The crowd roars")],
+    applause: ["»", tr("Applause")],
+    groan: ["»", tr("The crowd groans")],
+    chant: ["»", tr("The crowd chants")],
+    rattle: ["»", tr("Rattles and whistles")],
 };
 
 type CalloutKind = "cue" | "stamp" | "mark" | "place" | "slate" | "hero";
@@ -486,7 +487,7 @@ export class Hud {
             return;
         }
         this._part("pause", () => {
-            const b = h("button", { class: "pause-button", "aria-label": "Pause", onclick: () => this.onPause?.() }, icon(ICONS.pause));
+            const b = h("button", { class: "pause-button", "aria-label": t("Pause"), onclick: () => this.onPause?.() }, icon(ICONS.pause));
             return b;
         });
     }
@@ -507,9 +508,8 @@ export class Hud {
     public badge(info: { id: BadgeId; name: string; color: string }, sub = ""): void {
         if (this.circuitGoal) sub = this.circuitGoal;
         // Long subtitles can run into the central lane reserved for hints.
-        if (sub === "Final, two ends of three arrows") sub = "Final · 2 × 3 arrows";
-        if (sub.startsWith("Final, three ")) sub = sub.replace("Final, three ", "Final · 3 ");
-        if (this.wet && sub) sub = `${sub} · Rain`;
+        sub = shown(sub);
+        if (this.wet && sub) sub = `${sub} · ${t("Rain")}`;
         const b = this._part("badge", () => h("div", { class: "hud-badge" }));
         b.classList.toggle("circuit", !!this.circuitGoal);
         b.innerHTML = "";
@@ -543,10 +543,10 @@ export class Hud {
             const bands = ["var(--vermilion)", "var(--tangerine)", "var(--butter)", "var(--teal)", "var(--cobalt)"];
             const stripe = h(
                 "div",
-                { class: `hud-hype${seat ? ` own p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
+                { class: `hud-hype${seat ? ` own p${seat}` : ""}`, "aria-label": seat ? t("Player {n} crowd", { n: seat }) : t("Crowd") },
                 seat ? seatMark(seat) : null,
                 ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c, color: c } }))),
-                h("span", { class: "lbl" }, "Crowd")
+                h("span", { class: "lbl" }, t("Crowd"))
             );
             stripe.addEventListener("pointerdown", (e) => {
                 if (!stripe.classList.contains("ready")) return;
@@ -563,11 +563,11 @@ export class Hud {
         el.classList.toggle("flash", s.flash);
         el.classList.toggle("off", s.off);
         const lbl = el.querySelector<HTMLElement>(".lbl")!;
-        const state = s.showtime ? "Showtime" : s.ready ? "ready" : "Crowd";
+        const state = s.showtime ? t("Showtime") : s.ready ? "ready" : t("Crowd");
         if (lbl.dataset.state !== state) {
             lbl.dataset.state = state;
-            if (s.ready && !s.showtime) lbl.replaceChildren(cap("showtime", seat as Channel), " Showtime!");
-            else lbl.textContent = state;
+            if (s.ready && !s.showtime) lbl.replaceChildren(cap("showtime", seat as Channel), ` ${t("Showtime!")}`);
+            else lbl.textContent = shown(state);
         }
     }
 
@@ -585,7 +585,7 @@ export class Hud {
         }
         this._remove("caption");
         this._part("caption", () =>
-            h("div", { class: `caption ${who}` }, h("span", { class: "who" }, who === "ray" ? "Ray" : "Babs"), h("span", { class: "txt" }, text)),
+            h("div", { class: `caption ${who}` }, h("span", { class: "who" }, who === "ray" ? t("Ray") : t("Babs")), h("span", { class: "txt" }, text)),
         );
     }
 
@@ -599,7 +599,7 @@ export class Hud {
             h(
                 "div",
                 { class: "cutaway" },
-                h("div", { class: "ct-tag" }, "Elsewhere"),
+                h("div", { class: "ct-tag" }, t("Elsewhere")),
                 h("div", { class: "ct-row" }, flag ? h("img", { src: flag, alt: "" }) : null, h("b", {}, name), h("span", { class: "ct-val" }, value)),
                 note ? h("div", { class: "ct-note" }, note) : null
             )
@@ -618,7 +618,7 @@ export class Hud {
         const said = this._cueSaid.get(cue) ?? -Infinity;
         this._cueSaid.set(cue, this._now);
         if (this._now - said < 1600) return;
-        const list = this._part("sounds", () => h("div", { class: "sounds", role: "log", "aria-label": "Sounds" }));
+        const list = this._part("sounds", () => h("div", { class: "sounds", role: "log", "aria-label": t("Sounds") }));
         const [mark, text] = SOUND_WORDS[cue];
         const line = h("div", { class: "sound" }, h("i", {}, mark), text);
         list.append(line);
@@ -830,7 +830,7 @@ export class Hud {
     /** Party: a prompt in a player's own column. With more than two of them there is room for the first sentence. */
     public seatPrompt(seat: Seat, cues: readonly string[], text: string): void {
         if (Number(this.el.dataset.players) > 2) {
-            text = text.split(". ")[0];
+            text = told(text).split(/\. |(?<=。)/)[0];
             cues = cues.filter((c) => !text.includes(`{${c}}`));
         }
         this._prompt(`prompt${seat}`, cues, text, seat);
@@ -872,7 +872,7 @@ export class Hud {
      * The broadcast "skip" chip, docked bottom-right like the replay's, so a skippable sequence
      * (ceremony, lane introductions) never puts an instruction over the athletes' faces.
      */
-    public skip(text = "Skip"): void {
+    public skip(text = t("Skip")): void {
         const p = this._part("skip", () => h("div", { class: "skip" }));
         p.innerHTML = "";
         p.append(caps(["ok"]), h("span", {}, text));
@@ -885,7 +885,7 @@ export class Hud {
     public meter(v: number, label = "", marks: number[] = []): void {
         const m = this._part("meter", () => h("div", { class: "meter" }, h("div", { class: "fill" }), h("div", { class: "label" })));
         (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
-        (m.querySelector(".label") as HTMLElement).textContent = label;
+        (m.querySelector(".label") as HTMLElement).textContent = shown(label);
         m.querySelectorAll(".mark").forEach((e) => e.remove());
         for (const mk of marks) m.append(h("div", { class: "mark", style: { left: `${mk * 100}%` } }));
     }
@@ -913,6 +913,7 @@ export class Hud {
             el.dataset.place = String(place);
         }
         const lb = el.querySelector(".rp-label") as HTMLElement;
+        label = shown(label);
         if (lb.textContent !== label) lb.textContent = label;
         const gp = el.querySelector(".rp-gap") as HTMLElement;
         if (gp.dataset.v !== gap) {
@@ -926,7 +927,7 @@ export class Hud {
     }
 
     /** Semi-circular angle gauge (0..90 degrees) with an ideal zone. */
-    public gauge(angleDeg: number, idealDeg: number, tolerance = 6, label = "ANGLE"): void {
+    public gauge(angleDeg: number, idealDeg: number, tolerance = 6, label = t("ANGLE")): void {
         const g = this._part("gauge", () => {
             const el = h("div", { class: "gauge" });
             el.innerHTML = `<svg viewBox="-112 -112 224 150" width="100%" height="100%">
@@ -991,7 +992,7 @@ export class Hud {
         // off the podium, the mark that matters is the medal line; on it, the rival just ahead
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
         if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
-        lb.append(h("h4", {}, compact ? `${focus > 2 ? "Medal line" : focus > 0 ? "To beat" : "Leading"} · ${title}` : title));
+        lb.append(h("h4", {}, compact ? `${shown(focus > 2 ? t("Medal line") : focus > 0 ? t("To beat") : t("Leading"))} · ${shown(title)}` : title));
         for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
     }
 
@@ -1009,15 +1010,15 @@ export class Hud {
         this._remove("lt");
     }
 
-    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, goals: { babs: boolean; notes: { text: string; done: boolean }[] } = { babs: false, notes: [] }, onWarm?: () => void, pbLabel = "Your best", fresh = false): void {
+    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, goals: { babs: boolean; notes: { text: string; done: boolean }[] } = { babs: false, notes: [] }, onWarm?: () => void, pbLabel = t("Your best"), fresh = false): void {
         this._remove("intro");
         const card = h(
             "div",
             { class: `intro-card panel${fresh ? " fresh" : ""}`, role: "dialog", "aria-label": info.name },
             h("div", { class: `field ${info.id}`, style: { background: info.color } },
                 poster(info.id),
-                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? "Aquatics" : "Stadium"),
-                this.wet ? h("div", { class: "wet" }, icon(ICONS.rain), h("span", {}, h("b", {}, "Wet track"), "Tighter timing, louder crowd")) : null
+                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? t("Aquatics") : t("Stadium")),
+                this.wet ? h("div", { class: "wet" }, icon(ICONS.rain), h("span", {}, h("b", {}, t("Wet track")), t("Tighter timing, louder crowd"))) : null
             ),
             h(
                 "div",
@@ -1026,12 +1027,12 @@ export class Hud {
                 fresh ? h("p", { class: "idea" }, info.idea) : h("div", { class: "tag" }, info.tagline),
                 ...info.controls.map((c) => h("div", { class: "ctrl" }, caps(c.keys), phrase(c.text))),
                 goals.notes.length && !fresh ? h("div", { class: "notes" }, h("div", { class: "nh" }, goals.babs ? t("Babs’s list") : t("Coach’s notes")), ...goals.notes.map((n) => noteRow(n, goals.babs))) : null,
-                h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
+                h("div", { class: "rec" }, h("div", {}, t("Game record"), h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
                 h(
                     "div",
                     { class: "go" },
-                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, h("span", { class: "not-touch" }, caps(["up"])), h("span", {}, "Warm up first")) : null,
-                    h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next))
+                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, h("span", { class: "not-touch" }, caps(["up"])), h("span", {}, t("Warm up first"))) : null,
+                    h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, t("Step up")), icon(ICONS.next))
                 )
             )
         );
@@ -1049,7 +1050,7 @@ export class Hud {
         this.el.classList.toggle("warm-pair", title !== null && !skippable);
         if (title === null) return;
         // party: no skip key (Enter is player 2's action); the drills run their course
-        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skippable ? h("span", { class: "skip" }, caps(["ok"]), h("i", {}, "skip")) : null));
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, t("WARM-UP")), h("b", {}, title), skippable ? h("span", { class: "skip" }, caps(["ok"]), h("i", {}, "skip")) : null));
     }
 
     public speedlines(v: number): void {
@@ -1107,7 +1108,7 @@ export class Hud {
         const dot = r.querySelector(".dot")!;
         dot.setAttribute("cx", String(Math.sin(progress * Math.PI * 2) * 64));
         dot.setAttribute("cy", String(-Math.cos(progress * Math.PI * 2) * 64));
-        r.querySelector(".lbl")!.textContent = label;
+        r.querySelector(".lbl")!.textContent = shown(label);
     }
 
     public hideRing(key = ""): void {
@@ -1164,12 +1165,12 @@ export class Hud {
             b.addEventListener("pointerleave", up);
             return b;
         };
-        wrap.append(mk("l", "L", "left"), mk("r", "R", "right"), mk("u", "½ TWIST", "up"), mk("a", "ACTION", "action"));
+        wrap.append(mk("l", "L", "left"), mk("r", "R", "right"), mk("u", t("½ TWIST"), "up"), mk("a", t("ACTION"), "action"));
         return wrap;
     }
 
     /** Shows on-screen buttons on touch devices. */
-    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = "ACTION", upLabel = "½ TWIST", rightLabel = "R"): void {
+    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = t("ACTION"), upLabel = t("½ TWIST"), rightLabel = "R"): void {
         const isTouch = matchMedia("(pointer: coarse)").matches || this._input.lastDevice === "touch";
         if (!buttons || !isTouch) {
             this._touch.classList.remove("show");

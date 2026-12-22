@@ -16,6 +16,7 @@ import { TONE, seatTag } from "../ui/tone";
 import { formatValue, isBetter, rankRows, type Competitor, type EventId, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 import type { Controls } from "../core/input";
 import { playtest } from "../game/playtest";
+import { loud, t } from "../text/t";
 
 export { EventAborted, type Tagged } from "./stage";
 
@@ -112,9 +113,9 @@ export abstract class SportEvent extends Stage<EventOutcome> {
         g.audio.comic(noise);
         if (!c.isPlayer || this.practicing) return;
         this.blooped.set(c, id);
-        g.replay.mark(name.toUpperCase(), { cam: "close", slow: 0.34, hold: 1.5, core: 0.9, ...shot, fx: () => (g.audio.comic(noise), shot.fx?.()) });
+        g.replay.mark(loud(name), { cam: "close", slow: 0.34, hold: 1.5, core: 0.9, ...shot, fx: () => (g.audio.comic(noise), shot.fx?.()) });
         const cm = g.commentary;
-        cm.say(cm.pick([...lines]).replaceAll("{name}", cm.name(c)), 4, 3.2);
+        cm.say(t(cm.pick([...lines]), { name: cm.name(c) }), 4, 3.2);
         this.logDecision(c, `Blooper: ${name}`, "");
         if (this.isP1(c)) this.bump("bloopers");
         if (g.save.sawBlooper(id)) this._newBloopers.push(id);
@@ -122,18 +123,18 @@ export abstract class SportEvent extends Stage<EventOutcome> {
 
     /** Lower-third note for a field-event attempt: a rival's persona on their first, then the count. */
     protected attemptNote(c: Competitor, round: number): string {
-        if (this.practicing) return `Practice, rep ${this.practiceRep}`;
+        if (this.practicing) return t("Practice, rep {n}", { n: this.practiceRep });
         if (c.rival && round === 1) return this.introNote(c);
-        const you = c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : "";
-        return `${c.nation.name}, attempt ${round}${you}`;
+        const say = !c.isPlayer ? "{nation}, attempt {n}" : this.game.party ? "{nation}, attempt {n} (player {seat})" : "{nation}, attempt {n} (you)";
+        return t(say, { nation: c.nation.name, n: round, seat: c.playerIndex ?? 1 });
     }
 
     /** Lower-third note for a competitor: rivals get their persona, players their tag. */
     protected introNote(c: Competitor, extra = ""): string {
-        const you = c.isPlayer ? (this.game.party ? ` (player ${c.playerIndex})` : " (you)") : "";
-        if (c.tourOpponent) return `Tour opponent · ${c.rival?.nickname} · ${c.nation.name}`;
-        if (c.rival) return `${c.rival.nickname}. ${c.rival.persona}`;
-        return `${c.nation.name}${extra ? `, ${extra}` : ""}${you}`;
+        if (c.tourOpponent) return t("Tour opponent · {nickname} · {nation}", { nickname: c.rival?.nickname ?? "", nation: c.nation.name });
+        if (c.rival) return `${t(c.rival.nickname)}. ${t(c.rival.persona)}`;
+        const from = extra ? `${t(c.nation.name)}, ${t(extra)}` : t(c.nation.name);
+        return !c.isPlayer ? from : this.game.party ? t("{from} (player {n})", { from, n: c.playerIndex ?? 1 }) : t("{from} (you)", { from });
     }
 
     /** Shows the intro card and resolves when the player is ready. */
@@ -159,8 +160,8 @@ export abstract class SportEvent extends Stage<EventOutcome> {
         const goals = this.game.save.goals(this.info.id);
         const target = this.field.find((c) => c.tourOpponent);
         const goal = this.field.find((c) => c.circuitGoal)?.circuitGoal;
-        const intro = goal ? { ...this.info, tagline: `Sunset Circuit · ${goal}` } : target ? { ...this.info, tagline: `Rival Tour · Finish ahead of ${target.name}` } : this.info;
-        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), goals, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best", fresh);
+        const intro = goal ? { ...this.info, tagline: t("Sunset Circuit · {goal}", { goal }) } : target ? { ...this.info, tagline: t("Rival Tour · Finish ahead of {name}", { name: target.name }) } : this.info;
+        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), goals, warmable ? () => (warm = true) : undefined, this.game.party ? t("Bests") : t("Your best"), fresh);
         await this.wait(0.3, true);
         if (warmable && queryWarm) warm = true;
         await this.until(() => go || warm || this.game.input.pressed("action") || this.game.input.pressed("confirm") || (warmable && this.game.input.pressed("up")));
@@ -212,8 +213,8 @@ export abstract class SportEvent extends Stage<EventOutcome> {
     private async _again(c: Competitor, n: number, botSkill: number): Promise<boolean> {
         const g = this.game;
         const ctl = this.take(c);
-        this.promptFor(c, ["action", "right"], `Rep ${n}: again, or done`);
-        g.hud.touch(["a", "r"], "AGAIN", undefined, "DONE");
+        this.promptFor(c, ["action", "right"], t("Rep {n}: again, or done", { n }));
+        g.hud.touch(["a", "r"], t("AGAIN"), undefined, t("DONE"));
         const t0 = this.time;
         let again = false;
         await this.until(() => {
@@ -272,7 +273,7 @@ export abstract class SportEvent extends Stage<EventOutcome> {
             g.cam.shot({ position: new Vector3(pos.x + fx * d + fz * 1.9 * side, pos.y + 1.15 + spread * 0.08, pos.z + fz * d - fx * 1.9 * side), target: new Vector3(pos.x - fz * 0.5 * side, pos.y + 0.85, pos.z + fx * 0.5 * side), fov: 0.7 }, true);
         }
         g.hud.warmup(spec.title, !party);
-        g.commentary.say(party ? `${spec.coach} ${players.length > 2 ? "All" : "Both"} of you.` : spec.coach, 3, 3.2, "babs");
+        g.commentary.say(party ? `${t(spec.coach)} ${t(players.length > 2 ? "All of you." : "Both of you.")}` : spec.coach, 3, 3.2, "babs");
         if (party) for (const c of players) g.hud.seatPrompt(c.playerIndex ?? 1, spec.keys, spec.prompt);
         else g.hud.prompt(spec.keys, spec.prompt);
         let skipped = false;
@@ -315,7 +316,7 @@ export abstract class SportEvent extends Stage<EventOutcome> {
                 const best = drills.reduce((b, d, i) => (d.hits > drills[b].hits ? i : b), 0);
                 const word = spec.verdict[drills[best].result][0];
                 const level = drills.every((d) => d.hits === drills[0].hits);
-                const sub = level ? `Dead level, ${drills[0].hits} each. ${spec.verdict[drills[0].result][1]}` : `${drills.map((d, i) => `P${players[i].playerIndex} ${d.hits}/${spec.reps}`).join(", ")}.`;
+                const sub = level ? t("Dead level, {n} each. {verdict}", { n: drills[0].hits, verdict: spec.verdict[drills[0].result][1] }) : `${drills.map((d, i) => `P${players[i].playerIndex} ${d.hits}/${spec.reps}`).join(", ")}.`;
                 g.hud.stamp(word, { sub, tone: drills[best].result === "cold" ? TONE.bad : TONE.great, ms: 2200 });
                 if (drills[best].result !== "cold") g.audio.perfect();
             } else {
@@ -352,6 +353,7 @@ export abstract class SportEvent extends Stage<EventOutcome> {
             const holder = best.team === undefined ? best.competitor.name : out.filter((r) => r.team === best.team).map((r) => callName(r.competitor)).join(" & ");
             newRecord = this.game.save.submitRecord(info.id, best.value, holder, best.competitor.nation.code, best.assist);
             if (newRecord) {
+                // not to be translated
                 for (const r of out) if (r === best || (best.team !== undefined && r.team === best.team)) r.note = r.note ? `${r.note}, WR` : "WR";
                 if (this.game.venue === "stadium") this.game.stadium.crowd.cardStunt({ kind: "record" }, 6);
             }
@@ -362,6 +364,8 @@ export abstract class SportEvent extends Stage<EventOutcome> {
             if (!r.competitor.isPlayer || !isFinite(r.value)) continue;
             if (!this.game.save.submitPB(info.id, r.value, r.competitor.playerIndex ?? 1)) continue;
             if (r === playerRow) personalBest = true;
+            // (the board looks for these two: they are printed as stamps)
+            // not to be translated
             if (!r.note?.includes("WR")) r.note = r.note ? `${r.note}, PB` : "PB";
         }
         const extra = this.traced();

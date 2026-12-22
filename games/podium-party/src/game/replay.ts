@@ -5,6 +5,7 @@ import { ReplayOverlay, type Chalk } from "../ui/replay";
 import type { Game } from "./game";
 import type { MoodName } from "../world/mood";
 import type { StageId } from "./types";
+import { t } from "../text/t";
 
 /**
  * The broadcast replay. While an attempt is live the recorder keeps a rolling take of every
@@ -366,7 +367,7 @@ export class Replay {
             e.restoreKit();
             e.athlete.setVisible(true);
         }
-        await this.playClip(clip, "Replay");
+        await this.playClip(clip, t("Replay"));
         this._pose(take, before, before, 0);
         for (const c of clones) c.setEnabled(false);
         for (const p of shown) p.setEnabled(true);

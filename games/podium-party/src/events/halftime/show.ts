@@ -11,6 +11,7 @@ import { MascotDash } from "./mascotDash";
 import type { Round } from "./round";
 import { SackRace } from "./sackRace";
 import { TugOfWar } from "./tugOfWar";
+import { loud, t } from "../../text/t";
 
 /** Everyone on the sofa, and enough of the regulars to fill the lanes and both ends of a rope. */
 export function castOf(game: Game): Competitor[] {
@@ -73,7 +74,7 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
     protected async script(): Promise<void> {
         const g = this.game;
         const out: ShowOutcome["rounds"] = [];
-        g.hud.badge({ ...HALF_TIME, id: "halfTime" }, `Round 1 of ${this._rounds.length}`);
+        g.hud.badge({ ...HALF_TIME, id: "halfTime" }, t("Round 1 of {n}", { n: this._rounds.length }));
         g.audio.applause(2.5, 0.8);
         for (const [i, round] of this._rounds.entries()) {
             if (i) {
@@ -81,7 +82,7 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
                 this._enter(round);
                 g.ui.fadeIn();
             }
-            g.hud.badge({ ...HALF_TIME, id: "halfTime" }, `Round ${i + 1} of ${this._rounds.length}`);
+            g.hud.badge({ ...HALF_TIME, id: "halfTime" }, t("Round {i} of {n}", { i: i + 1, n: this._rounds.length }));
             await this._introduce(round, i + 1);
             const lines = await round.play();
             for (const l of lines) this._points[l.seat] += l.points;
@@ -123,7 +124,7 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
         const m = round.moment;
         if (m) {
             const a = this.ath(m.who);
-            await g.replay.play({ focus: a, title: m.label, sub: m.sub, from: Math.max(0, m.at - 1.3), to: m.at + 1.9, only: m.label.toUpperCase(), ...round.shoot(m.who), reel: { event: "halfTime", score: 1.5 + m.score } });
+            await g.replay.play({ focus: a, title: m.label, sub: m.sub, from: Math.max(0, m.at - 1.3), to: m.at + 1.9, only: loud(m.label), ...round.shoot(m.who), reel: { event: "halfTime", score: 1.5 + m.score } });
         } else g.replay.cancel();
         if (g.brisk) return;
         const who = (s: Seat) => shortName(g.seatProfile(s).name);

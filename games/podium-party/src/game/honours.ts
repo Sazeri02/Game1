@@ -9,6 +9,7 @@ import type { Game } from "./game";
 import { CIRCUIT_MEDALS, circuitTotal, possible } from "./circuitRules";
 import { RIVALS } from "./rivals";
 import { EVENT_INFOS, EVENT_ORDER, type EventOutcome } from "./types";
+import { t } from "../text/t";
 
 const byId = new Map<string, Achievement>(HONOURS.map((a) => [a.id, a]));
 /** Steam asks that a demo has no achievements. They wait in the save, and the full game hands them over. */
@@ -138,7 +139,7 @@ export class Honours {
         if (!this._queue.length || this._shown > 0 || this._game.competing) return;
         const a = this._queue.shift()!;
         this._shown = 3.6;
-        const slip = h("div", { class: "honour-slip", role: "status" }, honourMark(a), h("div", {}, h("small", {}, "On the honours board"), h("strong", {}, a.name), h("span", {}, a.what)));
+        const slip = h("div", { class: "honour-slip", role: "status" }, honourMark(a), h("div", {}, h("small", {}, t("On the honours board")), h("strong", {}, a.name), h("span", {}, a.what)));
         this._game.ui.root.append(slip);
         this._game.audio.perfect();
         this._game.fx.later(3.4, () => slip.remove());

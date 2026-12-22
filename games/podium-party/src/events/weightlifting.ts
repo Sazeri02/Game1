@@ -92,12 +92,12 @@ export class Weightlifting extends BarEvent {
         lines: [tr("How much? They have more in the lorry."), tr("Pick a number you could say to your mother."), tr("It all weighs nothing until you pick it up.")],
         words: { ask: tr("Name your weight"), less: tr("Take off"), more: tr("Put on"), set: tr("Load the bar"), fails: tr("Drops it"), does: tr("Lifts it"), done: tr("Lifted"), miss: tr("No lift"), unit: "kg", digits: 0, tick: 25 },
     };
-    protected override unitSuffix = " kg";
-    protected override foulWord = "No lift";
-    protected override liveDrill = { title: "GRIP, PULL, STAND", coach: "The whole lift, with something friendly on the bar. Do each thing as it gets to the line." };
+    protected override unit = tr("{n} kg");
+    protected override foulWord = t("No lift");
+    protected override liveDrill = { title: t("GRIP, PULL, STAND"), coach: t("The whole lift, with something friendly on the bar. Do each thing as it gets to the line.") };
     protected override replayLines = {
-        ok: ["Up it goes. And up they go after it.", "Watch the elbows. No, the other elbows.", "The crowd did a bit of that. Not all of it.", "All that way up, and then they just drop it."],
-        foul: ["Let us see where the weight went. Mostly down.", "The bar had its own ideas about this one.", "It was going so well, for something that heavy.", "Here is the moment gravity noticed."],
+        ok: [t("Up it goes. And up they go after it."), t("Watch the elbows. No, the other elbows."), t("The crowd did a bit of that. Not all of it."), t("All that way up, and then they just drop it.")],
+        foul: [t("Let us see where the weight went. Mostly down."), t("The bar had its own ideas about this one."), t("It was going so well, for something that heavy."), t("Here is the moment gravity noticed.")],
     };
 
     protected setup(): void {
@@ -113,7 +113,7 @@ export class Weightlifting extends BarEvent {
         this._bell.load(120);
         this._bell.rest(L.x, L.z + FRONT);
         this.placeBench();
-        for (const s of g.stadium.screens) g.stadium.drawScreen(s, "WEIGHTLIFTING", "FINAL", this.info.color);
+        for (const s of g.stadium.screens) g.stadium.drawScreen(s, t("WEIGHTLIFTING"), t("FINAL"), this.info.color);
         g.stadium.crowd.excitement = 0.3;
     }
 
@@ -159,12 +159,12 @@ export class Weightlifting extends BarEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(L.x + 6.5, 3.4, L.z + 9.5), target: new Vector3(L.x - 0.6, 1.1, L.z), fov: 0.72 }, true);
-        g.hud.badge(this.info, this.goes(t("Final, three attempts"), t("Final, one attempt")));
+        g.hud.badge(this.info, this.goes(t("Final · 3 attempts"), t("Final · 1 attempt")));
         await this.showIntro();
         await this.runRounds();
         g.hud.hidePrompt();
         await this.wait(0.8);
-        await this.celebrateWinner("celebrateFlex", "WEIGHTLIFTING RESULTS");
+        await this.celebrateWinner("celebrateFlex", t("WEIGHTLIFTING RESULTS"));
         this.finishField();
     }
 
@@ -196,7 +196,7 @@ export class Weightlifting extends BarEvent {
         this._lifter = j;
         a.elastic = GIVE;
         const note = this.attemptNote(c, this.round);
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.practicing ? note : `${kg} kg · ${note}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.practicing ? note : t("{kg} kg · {note}", { kg, note }));
         this._eye = null;
         g.cam.follow((dt) => this._view(j, dt), true, 5, 7);
         this.replayExtra = { frame: this._replayFrame(j), last: g.players > 2 ? 6.5 : 9.5, tail: 1, brisk: 1.7 };
@@ -205,11 +205,11 @@ export class Weightlifting extends BarEvent {
             g.hud.custom("lift", this._panel.el);
             this._feed(j, 0);
             this.promptFor(c, ["action"], t("Take the bar"));
-            g.hud.touch(["l", "r", "a"], "GRIP");
+            g.hud.touch(["l", "r", "a"], t("GRIP"));
             const since = this.time;
             await this.until(() => (bot ? this.time - since > 0.9 : (this.time - since > 0.25 && ctl.pressed("action")) || this.time - since > 9));
             ctl.loosen();
-            this.promptFor(c, ["hold action"], t("Press at the line and hold. Let go at the next one"));
+            this.promptFor(c, [tr("hold action")], t("Press at the line and hold. Let go at the next one"));
             g.replay.begin([a], [...this._bell.parts, ...this._stage.meshes]);
         } else await this.wait(showcase ? 1.2 : 0.8);
         g.hud.hideLowerThird();
@@ -373,7 +373,7 @@ export class Weightlifting extends BarEvent {
             g.audio.perfect();
             this.credit(j.c, 0.4, "perfectGrips");
         }
-        g.hud.touch(["l", "r", "a"], "PULL");
+        g.hud.touch(["l", "r", "a"], t("PULL"));
         j.a.setExpression("grit");
     }
 
@@ -399,7 +399,7 @@ export class Weightlifting extends BarEvent {
         g.impact("light", { stop: false });
         g.replay.mark(grade === "perfect" ? t("UNDER IT") : ms < 0 ? t("EARLY") : t("LATE"), { cam: "close", slow: 0.45 });
         this.promptFor(j.c, ["action", "left", "right"], t("Push on every shout, and keep it level"));
-        g.hud.touch(["l", "r", "a"], "PUSH");
+        g.hud.touch(["l", "r", "a"], t("PUSH"));
     }
 
     private _shouted(j: Lifter, grade: Grade, ms: number): void {

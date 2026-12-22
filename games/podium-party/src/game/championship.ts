@@ -5,6 +5,7 @@ import type { GamesCheckpoint } from "./save";
 import type { MoodName } from "../world/mood";
 import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, type Competitor, type Difficulty, type EventId, type EventOutcome } from "./types";
+import { t } from "../text/t";
 
 export interface MedalRow {
     nation: Nation;
@@ -120,7 +121,7 @@ export class Championship {
         for (const c of this.field) {
             const k = this._key(c);
             const player = c.isPlayer ? (c.playerIndex ?? 1) : 0;
-            if (!map.has(k)) map.set(k, { nation: c.nation, label: this.party && player ? `Player ${player} · ${c.nation.name}` : c.nation.name, gold: 0, silver: 0, bronze: 0, isPlayer: c.isPlayer, player, points: 0 });
+            if (!map.has(k)) map.set(k, { nation: c.nation, label: this.party && player ? t("Player {n} · {name}", { n: player, name: c.nation.name }) : c.nation.name, gold: 0, silver: 0, bronze: 0, isPlayer: c.isPlayer, player, points: 0 });
         }
         for (const o of this.results.values()) {
             for (const r of o.rows) {

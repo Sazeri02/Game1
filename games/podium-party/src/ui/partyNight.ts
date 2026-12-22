@@ -9,18 +9,19 @@ import { caps } from "./glyphs";
 import { filmReel, filmReplay } from "./film";
 import { ICONS, icon } from "./icons";
 import { joinScreen } from "./join";
-import { backBar, bar, capital, dialog, number, pageTitle } from "./parts";
+import { backBar, bar, capital, dialog, list, number, pageTitle } from "./parts";
 import { poster } from "./posters";
 import { curtain, eventSelect, difficultyGroup, mainMenu, results, tallyMedals, ticket, wildTicket } from "./screens";
 import { seatMark } from "./seat";
 import { unlockRow } from "./unlocks";
 import { h, lampDigits } from "./ui";
+import { quiet, t, tn } from "../text/t";
 import "./partyNight.css";
 
 const seats = (game: Game): readonly Seat[] => SEATS.slice(0, game.players);
 const called = (game: Game, s: Seat): string => shortName(game.seatProfile(s).name);
 /** "Player 2", "Player 1 and Player 3" */
-const together = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
+const together = list;
 
 // ======================================================================================
 // Tonight's score
@@ -31,17 +32,17 @@ export function eveningStrip(game: Game, of: StageId): HTMLElement {
     const night = game.tonight;
     const last = night.events[night.events.length - 1];
     const why = (l: EveningLine) =>
-        ([l.show && `${l.show} from the show`, l.beaten && `${l.beaten} friends`, l.medal && `${l.medal} medal`, l.calls && `${l.calls} calls`].filter(Boolean).join(" + ") || "Nothing this time") + (l.double && l.points ? ", twice" : "");
+        (([l.show && t("{n} from the show", { n: l.show }), l.beaten && t("{n} friends", { n: l.beaten }), l.medal && t("{n} medal", { n: l.medal }), l.calls && t("{n} calls", { n: l.calls })].filter(Boolean).join(" + ") || t("Nothing this time")) + (l.double && l.points ? t(", twice") : ""));
     const d = game.players === 2 && of !== "halfTime" ? game.save.data.duel[of] : undefined;
     return h(
         "div",
         { class: "evening" },
-        h("div", { class: "nh" }, night.events.length > 1 ? `This evening, after ${number(night.events.length)} events` : "This evening"),
+        h("div", { class: "nh" }, night.events.length > 1 ? tn(night.events.length, "This evening, after one event", "This evening, after {number} events", { number: number(night.events.length) }) : t("This evening")),
         ...night.table().map(({ seat, points, place }) => {
             const l = last?.event === of ? last.lines.find((x) => x.seat === seat) : undefined;
             return h("div", { class: `ev-row${place === 1 && points ? " first" : ""}` }, seatMark(seat), h("span", { class: "nm" }, called(game, seat)), h("span", { class: "why" }, l ? why(l) : ""), h("em", {}, l ? `+${l.points}` : ""), h("b", {}, lampDigits(String(points))));
         }),
-        d ? h("div", { class: "h2h" }, `The two of you over ${stageInfo(of).name.toLowerCase()}, all time: ${d.p1} – ${d.p2}`) : null
+        d ? h("div", { class: "h2h" }, t("The two of you over {event}, all time: {a} – {b}", { event: quiet(stageInfo(of).name), a: d.p1, b: d.p2 })) : null
     );
 }
 
@@ -101,10 +102,10 @@ export function showResults(game: Game, out: ShowOutcome, actions: { onContinue:
     const all = seats(game).map((s) => ({ s, n: won(s) }));
     const best = Math.max(...all.map((a) => a.n));
     const stars = all.filter((a) => a.n === best).map((a) => called(game, a.s));
-    const cont = bar("Continue", once(actions.onContinue), { icon: ICONS.next, primary: true });
+    const cont = bar(t("Continue"), once(actions.onContinue), { icon: ICONS.next, primary: true });
     const grid = h(
         "div",
-        { class: `show-grid of${all.length}`, role: "table", "aria-label": "The Half-time Show" },
+        { class: `show-grid of${all.length}`, role: "table", "aria-label": t("The Half-time Show") },
         h("div", { class: "sg-row names", role: "row" }, h("span", {}), ...all.map(({ s }) => h("span", { class: `seat${s}`, role: "columnheader" }, seatMark(s), called(game, s)))),
         ...out.rounds.map((r) =>
             h("div", { class: "sg-row", role: "row" }, h("b", { role: "rowheader" }, r.name), ...all.map(({ s }) => {
@@ -112,7 +113,7 @@ export function showResults(game: Game, out: ShowOutcome, actions: { onContinue:
                 return h("span", { class: `seat${s}${l.points ? " won" : ""}`, role: "cell" }, h("i", {}, l.said), h("em", {}, `+${l.points}`));
             }))
         ),
-        h("div", { class: "sg-row total", role: "row" }, h("b", { role: "rowheader" }, "The show"), ...all.map(({ s, n }) => h("span", { class: `seat${s}${n === best ? " won" : ""}`, role: "cell" }, h("em", {}, lampDigits(String(n))))))
+        h("div", { class: "sg-row total", role: "row" }, h("b", { role: "rowheader" }, t("The show")), ...all.map(({ s, n }) => h("span", { class: `seat${s}${n === best ? " won" : ""}`, role: "cell" }, h("em", {}, lampDigits(String(n))))))
     );
     const el = h(
         "div",
@@ -124,11 +125,11 @@ export function showResults(game: Game, out: ShowOutcome, actions: { onContinue:
                 "div",
                 { class: "head" },
                 h("div", { class: "badge halfTime", style: { background: HALF_TIME.color } }, poster("halfTime")),
-                h("div", { class: "titles" }, h("div", { class: "ev" }, HALF_TIME.name), h("h1", { class: "headline", style: { color: "var(--paper)" } }, stars.length === all.length ? "Honours even" : `${together(stars)} ${stars.length > 1 ? "steal" : "steals"} the show`))
+                h("div", { class: "titles" }, h("div", { class: "ev" }, HALF_TIME.name), h("h1", { class: "headline", style: { color: "var(--paper)" } }, stars.length === all.length ? t("Honours even") : tn(stars.length, "{names} steals the show", "{names} steal the show", { names: together(stars) })))
             ),
             grid,
             h("div", { class: "res-extra" }, eveningStrip(game, "halfTime")),
-            h("div", { class: "foot" }, filmReplay(game, "halfTime", () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar("Once more", once(actions.onRetry), { icon: ICONS.retry, slim: true }) : null, cont)
+            h("div", { class: "foot" }, filmReplay(game, "halfTime", () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar(t("Once more"), once(actions.onRetry), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     game.ui.show(el, { focus: cont });
@@ -154,26 +155,26 @@ function propose(game: Game, night = new PartyNight(game, game.lastNight ?? unde
         game.reel.clear();
         partyHub(game);
     };
-    const go = bar("Start the evening", begin, { icon: ICONS.next, primary: true });
+    const go = bar(t("Start the evening"), begin, { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme schedule party-night doors" },
-        pageTitle("Party night", `${capital(number(night.events))} events and a show, about ${night.minutes(game.players)} minutes`),
+        pageTitle(t("Party night"), tn(night.events, "One event and a show, about {minutes} minutes", "{number} events and a show, about {minutes} minutes", { number: capital(number(night.events)), minutes: night.minutes(game.players) })),
         h(
             "div",
             { class: "hub" },
-            h("div", { class: "tickets" }, ...night.stages.map((id, i) => stageTicket(game, night, i, id)), wildTicket("ceremony", "The ceremony", "One rostrum, one wooden spoon")),
+            h("div", { class: "tickets" }, ...night.stages.map((id, i) => stageTicket(game, night, i, id)), wildTicket("ceremony", t("The ceremony"), t("One rostrum, one wooden spoon"))),
             h(
                 "div",
                 { class: "panel" },
-                h("h3", {}, "On the sofa"),
+                h("h3", {}, t("On the sofa")),
                 h("div", { class: "sofa-list" }, ...seats(game).map((s) => h("div", { class: `sl-row seat${s}` }, seatMark(s), h("img", { class: "flag", src: flagDataUrl(game.seatProfile(s).nation), alt: game.seatProfile(s).nation.name }), h("b", {}, called(game, s)), caps(["left", "right", "action"], s)))),
-                bar("Change who is playing", () => joinScreen(game, { done: (players) => ((game.players = players), propose(game)), cancel: () => propose(game, night) }), { icon: ICONS.players, slim: true }),
-                h("ul", { class: "how-scored" }, h("li", {}, h("b", {}, "3"), "for every friend you beat"), h("li", {}, h("b", {}, "3 2 1"), "for a medal, rivals and all"), h("li", {}, h("b", {}, "2"), "for the best calls from the sofa"), h("li", {}, h("b", {}, "×2"), "on the last event"))
+                bar(t("Change who is playing"), () => joinScreen(game, { done: (players) => ((game.players = players), propose(game)), cancel: () => propose(game, night) }), { icon: ICONS.players, slim: true }),
+                h("ul", { class: "how-scored" }, h("li", {}, h("b", {}, "3"), t("for every friend you beat")), h("li", {}, h("b", {}, "3 2 1"), t("for a medal, rivals and all")), h("li", {}, h("b", {}, "2"), t("for the best calls from the sofa")), h("li", {}, h("b", {}, "×2"), t("on the last event")))
             )
         ),
         h("div", { class: "options-bar" }, difficultyGroup(game)),
-        h("div", { class: "row actions" }, backBar(() => mainMenu(game)), bar("Draw again", () => propose(game, new PartyNight(game, night)), { icon: ICONS.retry, slim: true }), go)
+        h("div", { class: "row actions" }, backBar(() => mainMenu(game)), bar(t("Draw again"), () => propose(game, new PartyNight(game, night)), { icon: ICONS.retry, slim: true }), go)
     );
     game.ui.show(el, { onBack: () => mainMenu(game), focus: go });
 }
@@ -181,12 +182,12 @@ function propose(game: Game, night = new PartyNight(game, game.lastNight ?? unde
 function stageTicket(game: Game, night: PartyNight, i: number, id: StageId): HTMLElement {
     const wet = night.shower === id;
     const time = night.timeOf(i);
-    const hour = { day: "Afternoon", dusk: "Sunset", night: "Floodlit" }[time];
+    const hour = { day: t("Afternoon"), dusk: t("Sunset"), night: t("Floodlit") }[time];
     const last = i === night.stages.length - 1;
-    const sky = h("div", { class: `sky${wet ? " wet" : ""}${last ? " double" : ""}` }, icon(last ? ICONS.star : wet ? ICONS.rain : ICONS[time]), last ? "Counts double" : wet ? `${hour}, rain` : hour);
+    const sky = h("div", { class: `sky${wet ? " wet" : ""}${last ? " double" : ""}` }, icon(last ? ICONS.star : wet ? ICONS.rain : ICONS[time]), last ? t("Counts double") : wet ? t("{hour}, rain", { hour }) : hour);
     const started = night === game.partyNight;
     const line = started && i < night.index ? game.tonight.events[i] : undefined;
-    const meta = line ? h("span", { class: "party-line" }, ...line.lines.slice().sort((a, b) => b.points - a.points).map((l) => h("span", {}, seatMark(l.seat), ` +${l.points}`))) : started && i === night.index ? "Up next" : id === "halfTime" ? "For laughs, and points" : `Number ${i + 1}`;
+    const meta = line ? h("span", { class: "party-line" }, ...line.lines.slice().sort((a, b) => b.points - a.points).map((l) => h("span", {}, seatMark(l.seat), ` +${l.points}`))) : started && i === night.index ? t("Up next") : id === "halfTime" ? t("For laughs, and points") : t("Number {n}", { n: i + 1 });
     const card = ticket(game, id, () => (started && i === night.index ? void playNext(game) : game.audio.bad()), { done: !!line, meta, no: i + 1, sky: line ? null : sky });
     if (started && i === night.index) card.classList.add("current");
     return card;
@@ -197,11 +198,11 @@ function word(game: Game, night: PartyNight): string {
     const [a, b] = game.tonight.table();
     const lead = a.points - b.points;
     const name = called(game, a.seat);
-    if (!night.index) return "Nobody has any points yet, so nobody has lost any friends.";
-    if (night.finale) return lead > 0 ? `${name} leads by ${number(lead)}, and this last one counts double. Nobody is safe.` : "All square at the top, and the last one counts double. Imagine.";
-    if (lead === 0) return "Level at the top. Pass the biscuits and say nothing.";
-    if (lead >= 12) return `${name} leads by ${number(lead)}. The rest of you might like to try.`;
-    return night.next === "halfTime" ? `${name} leads by ${number(lead)}. Now, something with foam heads in it.` : `${name} leads by ${number(lead)}, and knows it.`;
+    if (!night.index) return t("Nobody has any points yet, so nobody has lost any friends.");
+    if (night.finale) return lead > 0 ? t("{name} leads by {n}, and this last one counts double. Nobody is safe.", { name, n: number(lead) }) : t("All square at the top, and the last one counts double. Imagine.");
+    if (lead === 0) return t("Level at the top. Pass the biscuits and say nothing.");
+    if (lead >= 12) return t("{name} leads by {n}. The rest of you might like to try.", { name, n: number(lead) });
+    return t(night.next === "halfTime" ? "{name} leads by {n}. Now, something with foam heads in it." : "{name} leads by {n}, and knows it.", { name, n: number(lead) });
 }
 
 /** Between events: the running order with what everybody made of it, and the score. */
@@ -211,14 +212,14 @@ export function partyHub(game: Game): void {
     const next = night.next;
     if (!next) return partyFinal(game);
     game.setAttractMode("events");
-    const play = bar(`${night.finale ? "Last one" : "Next"}: ${stageInfo(next).name}`, () => void playNext(game), { icon: ICONS.next, primary: true });
+    const play = bar(t(night.finale ? "Last one: {event}" : "Next: {event}", { event: stageInfo(next).name }), () => void playNext(game), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme schedule party-night" },
-        pageTitle("Party night", next === "halfTime" ? "Half-time" : `Event ${night.stages.slice(0, night.index + 1).filter((id) => id !== "halfTime").length} of ${night.events}`),
-        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...night.stages.map((id, i) => stageTicket(game, night, i, id)), wildTicket("ceremony", "The ceremony", "One rostrum, one wooden spoon")), h("div", { class: "panel" }, h("h3", {}, "Tonight"), nightTable(game))),
-        h("div", { class: "note forecast" }, icon(ICONS.players), h("b", {}, "Babs"), h("span", {}, word(game, night))),
-        h("div", { class: "row actions" }, bar("Call it a night", () => goodNight(game), { slim: true }), play)
+        pageTitle(t("Party night"), next === "halfTime" ? t("Half-time") : t("Event {n} of {of}", { n: night.stages.slice(0, night.index + 1).filter((id) => id !== "halfTime").length, of: night.events })),
+        h("div", { class: "hub" }, h("div", { class: "tickets" }, ...night.stages.map((id, i) => stageTicket(game, night, i, id)), wildTicket("ceremony", t("The ceremony"), t("One rostrum, one wooden spoon"))), h("div", { class: "panel" }, h("h3", {}, t("Tonight")), nightTable(game))),
+        h("div", { class: "note forecast" }, icon(ICONS.players), h("b", {}, t("Babs")), h("span", {}, word(game, night))),
+        h("div", { class: "row actions" }, bar(t("Call it a night"), () => goodNight(game), { slim: true }), play)
     );
     game.ui.show(el, { onBack: () => goodNight(game), focus: play });
 }
@@ -234,9 +235,9 @@ function goodNight(game: Game): void {
     const early = game.tonight.events.length > 0;
     dialog(
         game,
-        "Call it a night?",
-        ["A party night is not saved. Its score stays up in Quick play for as long as you are all still here."],
-        [bar("Stay", close, { primary: true, slim: true }), ...(early ? [bar("Straight to the ceremony", () => (close(), void ceremony(game)), { icon: ICONS.podium, slim: true })] : []), bar("Leave", leave, { slim: true })],
+        t("Call it a night?"),
+        [t("A party night is not saved. Its score stays up in Quick play for as long as you are all still here.")],
+        [bar(t("Stay"), close, { primary: true, slim: true }), ...(early ? [bar(t("Straight to the ceremony"), () => (close(), void ceremony(game)), { icon: ICONS.podium, slim: true })] : []), bar(t("Leave"), leave, { slim: true })],
         close
     );
 }
@@ -298,12 +299,12 @@ function partyFinal(game: Game): void {
         game.partyNight = null;
         game.audio.playMusic("menu");
     };
-    const finish = bar("Finish", () => (over(), curtain(game)), { icon: ICONS.next, primary: true });
+    const finish = bar(t("Finish"), () => (over(), curtain(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme final party-night" },
-        pageTitle(winners.length === table.length ? "Everybody wins the night" : `${together(winners)} ${winners.length > 1 ? "share" : "wins"} the night`, `After ${number(game.tonight.events.length)} rounds`),
-        h("div", { class: "panel" }, nightTable(game, game.tonight.honours()), ...fresh.map(unlockRow), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), bar("Another night", () => (over(), propose(game)), { icon: ICONS.retry, slim: true }), finish))
+        pageTitle(winners.length === table.length ? t("Everybody wins the night") : tn(winners.length, "{names} wins the night", "{names} share the night", { names: together(winners) }), tn(game.tonight.events.length, "After one round", "After {number} rounds", { number: number(game.tonight.events.length) })),
+        h("div", { class: "panel" }, nightTable(game, game.tonight.honours()), ...fresh.map(unlockRow), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), bar(t("Another night"), () => (over(), propose(game)), { icon: ICONS.retry, slim: true }), finish))
     );
     game.ui.show(el, { focus: finish });
 }

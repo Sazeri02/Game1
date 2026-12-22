@@ -69,7 +69,7 @@ async function play(game: Game, card: CircuitSave, tier: Tier, boost: boolean): 
         post(card, total);
     }
     results(game, outcome, {
-        circuit: score ? t("{tier} met · +{n} pts · {total} total", { tier: t(tier), n: points(score), total: points(total) }) : t("{tier} missed · +0 pts · {total} total", { tier: t(tier), total: points(total) }),
+        circuit: score ? t("{what} met · +{n} pts · {total} total", { what: t(tier), n: points(score), total: points(total) }) : t("{what} missed · +0 pts · {n} total", { what: t(tier), n: points(total) }),
         onContinue: async () => {
             await game.ui.fadeOut();
             game.ui.show(null);
@@ -124,7 +124,7 @@ export function shareText(card: Pick<CircuitSave, "day" | "legs" | "streak">): s
     });
     const n = running(card.streak, day);
     return [
-        `Podium Party: Summer Games`,
+        `Podium Party: Summer Games`, // not to be translated
         t("Sunset Circuit, {date}", { date }),
         `“${t(ruleOf(day).name)}”`,
         ...lines,
@@ -187,7 +187,7 @@ function show(game: Game, card: CircuitSave): void {
         metric(t("Points"), points(total)), metric(t("Today’s best"), card.best === null ? "–" : points(card.best)), metric(t("Days running"), days ? String(days) : "–"));
     const today = h("div", { class: "sc-rule" }, icon(ICONS[rule.icon]), h("strong", {}, t(rule.name)), h("span", {}, t(rule.what)));
     const box = h("section", { class: "sc-picks" });
-    let tier: Tier = "Silver";
+    let tier: Tier = t("Silver");
     let boost = false;
     let busy = false;
     const share = done ? bar(t("Copy result"), () => {
@@ -265,7 +265,7 @@ function show(game: Game, card: CircuitSave): void {
     const root = h("div", { class: "sunset-circuit" },
         h("div", { class: "sc-ticket" },
             h("div", { class: "sc-head" },
-                h("div", {}, h("small", {}, t("Daily challenge · {date} UTC", { date })), h("h1", {}, "Sunset Circuit")),
+                h("div", {}, h("small", {}, t("Daily challenge · {date} UTC", { date })), h("h1", {}, t("Sunset Circuit"))),
                 score
             ),
             today,

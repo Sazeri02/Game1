@@ -8,7 +8,7 @@ import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { slipAt } from "../game/hands";
 import type { Competitor, EventInfo } from "../game/types";
-import { t } from "../text/t";
+import { loud, shown, t, tr } from "../text/t";
 import { ScoreSheet, Sights } from "../ui/clays";
 import { h } from "../ui/dom";
 import { SEAT_LOOK, TONE, seatTag } from "../ui/tone";
@@ -173,7 +173,7 @@ export class ClayShooting extends SportEvent {
         for (const m of this._set) g.renderer.addShadowCaster(m);
         for (const o of rest) this.ath(o).setVisible(false);
         for (const r of this._shooters) this._stand(r);
-        for (const s of g.stadium.screens) g.stadium.drawScreen(s, this.info.name.toUpperCase(), "FINAL", this.info.color);
+        for (const s of g.stadium.screens) g.stadium.drawScreen(s, loud(this.info.name), t("FINAL"), this.info.color);
         g.stadium.crowd.excitement = 0.3;
     }
 
@@ -258,7 +258,7 @@ export class ClayShooting extends SportEvent {
         const g = this.game;
         const hud = g.hud;
         g.cam.shot({ position: put(-3.6, 1.7, 5.6), target: put(0.3, 1.5, 0), fov: 0.7 }, true);
-        hud.badge(this.info, "Final");
+        hud.badge(this.info, t("Final"));
         await this.showIntro();
         await this._introductions();
         for (const part of PARTS) await this._shoot(part);
@@ -268,7 +268,7 @@ export class ClayShooting extends SportEvent {
         const best = Math.max(...this._mine.map((r) => r.s.points));
         const top = [0, 0, 0, 0, 0];
         if (g.party) for (const r of this._mine) if (r.s.points === best) top[r.c.playerIndex ?? 1] = 1;
-        this.calls = { right: top, why: "the best score" };
+        this.calls = { right: top, why: t("the best score") };
         this.finish([...this._shooters.map((r) => ({ competitor: r.c, value: r.s.points, note: r.c.isPlayer ? `${r.s.broken}/${r.s.sheet.length}` : undefined })), ...this._others.map((o) => ({ competitor: o.c, value: o.score }))]);
     }
 
@@ -279,8 +279,8 @@ export class ClayShooting extends SportEvent {
         let skip = false;
         hud.skip();
         if (this._others.length) {
-            g.commentary.say(g.commentary.pick(["The others have been already. This is what there is to beat.", "The early ones are down, dressed and pretending not to look at the board."]), 3, 3);
-            hud.leaderboard("SCORE", this._others.slice().sort((a, b) => b.score - a.score).map((o) => ({ flag: this.flag(o.c), name: o.c.name, value: String(o.score), me: false })));
+            g.commentary.say(g.commentary.pick([t("The others have been already. This is what there is to beat."), t("The early ones are down, dressed and pretending not to look at the board.")]), 3, 3);
+            hud.leaderboard(t("SCORE"), this._others.slice().sort((a, b) => b.score - a.score).map((o) => ({ flag: this.flag(o.c), name: o.c.name, value: String(o.score), me: false })));
         }
         for (const r of this._shooters) {
             if (skip) break;
@@ -324,7 +324,7 @@ export class ClayShooting extends SportEvent {
             hud.custom(`clays${r.seat}`, r.sheet.el);
         }
         if (g.brisk !== "all") {
-            const what = { singles: ["Singles", "The sooner you hit it, the more it is worth"], pairs: ["Pairs", "They cross in the middle. One shot can have both"], flurry: ["The flurry", "They do not stop"] }[part];
+            const what = { singles: [t("Singles"), t("The sooner you hit it, the more it is worth")], pairs: [t("Pairs"), t("They cross in the middle. One shot can have both")], flurry: [t("The flurry"), t("They do not stop")] }[part];
             hud.slate(what[0], what[1], first ? 1700 : 1900);
         }
         g.audio.beep(false);
@@ -360,9 +360,9 @@ export class ClayShooting extends SportEvent {
     /** What to press, until they have got the hang of it. */
     private _prompts(): void {
         const g = this.game;
-        if (this._mine.length > 1) for (const r of this._mine) g.hud.seatPrompt(r.seat || 1, ["left", "right", "action"], "Swing, then fire");
-        else if (this._mine[0]) this.promptFor(this._mine[0].c, ["left", "right", "action"], "Swing your ring in front of the clay, and press once as it flies in");
-        g.hud.touch(["l", "r", "a"], "FIRE");
+        if (this._mine.length > 1) for (const r of this._mine) g.hud.seatPrompt(r.seat || 1, ["left", "right", "action"], tr("Swing, then fire"));
+        else if (this._mine[0]) this.promptFor(this._mine[0].c, ["left", "right", "action"], tr("Swing your ring in front of the clay, and press once as it flies in"));
+        g.hud.touch(["l", "r", "a"], t("FIRE"));
     }
 
     /** Player 1's shooting, in numbers. */
@@ -383,7 +383,7 @@ export class ClayShooting extends SportEvent {
 
     private _board(): void {
         // (only whoever is out here: the others have finished, and it would not be a fair comparison yet)
-        this.game.hud.leaderboard("SO FAR", this._going().map((x) => ({ flag: this.flag(x.c), name: x.c.name, value: String(x.score), me: x.c.isPlayer, seat: this.seatOf(x.c) })));
+        this.game.hud.leaderboard(t("SO FAR"), this._going().map((x) => ({ flag: this.flag(x.c), name: x.c.name, value: String(x.score), me: x.c.isPlayer, seat: this.seatOf(x.c) })));
     }
 
     // ------------------------------------------------------------------ every frame
@@ -410,7 +410,7 @@ export class ClayShooting extends SportEvent {
         for (const e of range.step(dt)) {
             if (e.kind === "call") {
                 g.audio.shout(0.3);
-                if (this._mine.length === 1 && this._part !== "flurry") g.hud.popup("Pull!", 50, 20, TONE.info);
+                if (this._mine.length === 1 && this._part !== "flurry") g.hud.popup(t("Pull!"), 50, 20, TONE.info);
                 for (const r of this._shooters) {
                     if (r.duck.position.y < 1) r.duck.position.y = -30;
                     this._tell(r, r.s.call());
@@ -423,7 +423,7 @@ export class ClayShooting extends SportEvent {
                 }
                 for (const r of this._mine) void g.introduceShowtime(r.c);
                 // (the big screen is right in front of them: it may as well say how they are doing)
-                g.stadium.drawScreensList("SO FAR", this._going().map((x) => ({ name: x.c.name, value: String(x.score), color: x.c.isPlayer ? (this._mine.length < 2 ? TONE.great : x.c.playerIndex === 2 ? "#86a9ff" : SEAT_LOOK[x.c.playerIndex ?? 1].color) : undefined })));
+                g.stadium.drawScreensList(t("SO FAR"), this._going().map((x) => ({ name: x.c.name, value: String(x.score), color: x.c.isPlayer ? (this._mine.length < 2 ? TONE.great : x.c.playerIndex === 2 ? "#86a9ff" : SEAT_LOOK[x.c.playerIndex ?? 1].color) : undefined })));
             } else if (e.kind === "throw") {
                 this._swing[e.clay.from < 0 ? 0 : 1] = 0;
                 g.audio.whoosh(e.clay.gold ? 1.5 : 1.1, 0.3);
@@ -435,7 +435,7 @@ export class ClayShooting extends SportEvent {
                     g.audio.blip(1.6);
                     if (!(this._said & 1)) {
                         this._said |= 1;
-                        g.hud.popup(this.game.party ? "Gold! Five, for whoever is first" : "Gold! Five, if you are first", 50, 30, TONE.great);
+                        g.hud.popup(this.game.party ? t("Gold! Five, for whoever is first") : t("Gold! Five, if you are first"), 50, 30, TONE.great);
                     }
                 }
             } else if (e.kind === "gone") {
@@ -527,7 +527,7 @@ export class ClayShooting extends SportEvent {
                 if (you) {
                     g.audio.tock(1.8, 0.12);
                     r.sights?.kick("click");
-                    g.hud.popup("Empty", x, y, TONE.muted);
+                    g.hud.popup(t("Empty"), x, y, TONE.muted);
                 }
                 continue;
             }
@@ -537,7 +537,7 @@ export class ClayShooting extends SportEvent {
                 if (!you) continue;
                 r.sights?.kick("miss");
                 const cm = Math.round(Math.abs(e.off) * HALF * 100);
-                const says = e.clay ? (cm > 250 ? "Nowhere near" : `${cm} cm ${e.off > 0 ? "in front" : "behind"}`) : "Nothing there";
+                const says = e.clay ? (cm > 250 ? t("Nowhere near") : t(e.off > 0 ? "{n} cm in front" : "{n} cm behind", { n: cm })) : t("Nothing there");
                 g.hud.popup(says, x, y, TONE.warn);
                 this.logDecision(r.c, `Miss: ${says}`, "");
                 g.hype.add(-0.08, r.c);
@@ -576,18 +576,18 @@ export class ClayShooting extends SportEvent {
             }
         }
         if (gold && !you) {
-            for (const o of this._mine) if (o.s.up({ ...gold, taken: false })) g.hud.popup(`${this.short(r.c)} had it first`, this._mine.length > 1 ? g.shoutX(o.c) : 50, 30, TONE.muted);
+            for (const o of this._mine) if (o.s.up({ ...gold, taken: false })) g.hud.popup(t("{name} had it first", { name: this.short(r.c) }), this._mine.length > 1 ? g.shoutX(o.c) : 50, 30, TONE.muted);
             return;
         }
         if (!you) return;
         r.sheet?.score(r.s.points);
         r.sights?.kick("hit");
         const cm = Math.round(Math.abs(e.off) * HALF * 100);
-        const how = e.dead ? "Dead centre" : `${cm} cm ${e.off > 0 ? "in front" : "behind"}`;
+        const how = e.dead ? t("Dead centre") : t(e.off > 0 ? "{n} cm in front" : "{n} cm behind", { n: cm });
         const short = this._mine.length > 1;
         this.logDecision(r.c, `Hit: ${how}`, `${e.points}`);
         const tone = gold || e.both || e.dead ? TONE.great : TONE.good;
-        g.hud.popup(e.both ? `+${e.points}  Both!` : gold ? `+${e.points}  Gold` : short && !e.dead ? `+${e.points}` : `+${e.points}  ${how}`, x, y, tone);
+        g.hud.popup(`+${e.points}${e.both ? `  ${t("Both!")}` : gold ? `  ${t("Gold")}` : short && !e.dead ? "" : `  ${shown(how)}`}`, x, y, tone);
         if (e.dead || gold || e.both) g.audio.perfect();
         g.impact(e.both || gold ? "medium" : "light", { stop: e.both && !short });
         this.credit(r.c, gold ? 0.8 : e.both ? 0.75 : 0.05 + 0.07 * e.points + (e.dead ? 0.08 : 0), e.dead ? "dead" : undefined);
@@ -599,14 +599,14 @@ export class ClayShooting extends SportEvent {
             if (!(this._said & bit)) {
                 this._said |= bit;
                 const name = g.commentary.name(r.c);
-                g.commentary.say(g.commentary.pick(gold ? [`${name} has the gold one!`, "The gold one! That is the one they save for best."] : ["Two! With one shot!", `${name} has had both of them, and kept the change!`]), 3, 2.4);
+                g.commentary.say(g.commentary.pick(gold ? [t("{name} has the gold one!", { name }), t("The gold one! That is the one they save for best.")] : [t("Two! With one shot!"), t("{name} has had both of them, and kept the change!", { name })]), 3, 2.4);
             }
         }
         const worth = (e.both ? 6 : 0) + (gold ? 5 : 0) + (e.dead ? 1 : 0) + e.points * 0.3 + r.s.run * 0.1;
         if (!this._best || worth > this._best.worth) {
             const now = g.replay.time;
-            const label = e.both ? "BOTH AT ONCE" : gold ? "THE GOLD ONE" : how.toUpperCase();
-            this._best = { r, from: now - 1.7, to: now + 0.9, label, fall: null, worth, x: across(e.clays[0]), y: this._at(across(e.clays[0]), gold ? (this._rows - 1) / 2 : r.row).y, title: e.both ? "two with one" : gold ? "the gold one" : "dead centre" };
+            const label = e.both ? t("BOTH AT ONCE") : gold ? t("THE GOLD ONE") : loud(how);
+            this._best = { r, from: now - 1.7, to: now + 0.9, label, fall: null, worth, x: across(e.clays[0]), y: this._at(across(e.clays[0]), gold ? (this._rows - 1) / 2 : r.row).y, title: e.both ? t("two with one") : gold ? t("the gold one") : t("dead centre") };
             g.replay.mark(label, { cam: "prop", slow: 0.22, hold: 1.5, core: 0.7 });
         }
     }
@@ -645,17 +645,17 @@ export class ClayShooting extends SportEvent {
         const id = FALL_ID[fall];
         const early = Math.round(-Math.max(...this._range.clays.map((c) => c.t), -9) * 1000);
         const [what, sub] =
-            fall === "both" ? [`${Math.round(r.s.since * 1000)} ms between them`, "Leave a moment between one shot and the next"]
-            : fall === "duck" ? [early < 1000 ? `${early} ms early` : `${(early / 1000).toFixed(1)} s early`, "Wait until there is something to shoot at"]
-            : fall === "delivery" ? ["Three missed", "Get in front of it, and let it fly into the ring"]
-            : ["Off the end of the sky", "It stops there. Swing back the other way"];
+            fall === "both" ? [t("{n} ms between them", { n: Math.round(r.s.since * 1000) }), t("Leave a moment between one shot and the next")]
+            : fall === "duck" ? [early < 1000 ? t("{n} ms early", { n: early }) : t("{n} s early", { n: (early / 1000).toFixed(1) }), t("Wait until there is something to shoot at")]
+            : fall === "delivery" ? [t("Three missed"), t("Get in front of it, and let it fly into the ring")]
+            : [t("Off the end of the sky"), t("It stops there. Swing back the other way")];
         this.mishap(id, r.c, { at: fall === "duck" ? 0.5 : 0.2, cam: "close", slow: 0.45, hold: 1.7, core: 1.1 });
         g.hud.stamp(`${this._tag(r.c)}${what}`, { sub, tone: TONE.bad, size: "md", ms: 1600 });
         g.hype.add(-0.4, r.c);
         g.buzz("crash", r.c);
         const now = g.replay.time;
         const rank = (f: Fall) => ["delivery", "duck", "round", "both"].indexOf(f);
-        if (!this._oops || rank(fall) >= rank(this._oops.fall!)) this._oops = { r, from: now - 0.7, to: now + LONG[fall] + 0.1, label: BLOOPERS[id].name.toUpperCase(), fall, worth: 0, x: 0, y: 1, title: "" };
+        if (!this._oops || rank(fall) >= rank(this._oops.fall!)) this._oops = { r, from: now - 0.7, to: now + LONG[fall] + 0.1, label: loud(BLOOPERS[id].name), fall, worth: 0, x: 0, y: 1, title: "" };
     }
 
     private _clip(r: Gunner, clip: ClipName, fade = 0.12): void {
@@ -861,7 +861,7 @@ export class ClayShooting extends SportEvent {
         this._shown |= m.fall ? 2 : 1;
         const { r } = m;
         const hips = new Vector3();
-        const lines = m.fall ? [BLOOPERS[FALL_ID[m.fall]].what] : ["There it is. And there it is not.", "They will be finding bits of that in the long jump pit."];
+        const lines = m.fall ? [BLOOPERS[FALL_ID[m.fall]].what] : [t("There it is. And there it is not."), t("They will be finding bits of that in the long jump pit.")];
         const lens = 0.68;
         await g.replay.play({
             focus: r.a,
@@ -896,7 +896,7 @@ export class ClayShooting extends SportEvent {
         const place = mine ? table.findIndex((x) => x.c === mine.c) + 1 : 9;
         const r = (mine && place <= 3 ? mine : this._shooters.find((x) => x.c === table[0].c)) ?? mine ?? this._shooters[0];
         g.hud.clear();
-        g.hud.badge(this.info, "Final");
+        g.hud.badge(this.info, t("Final"));
         for (const o of this._shooters) {
             this._stand(o);
             o.a.play(o === r ? (place === 1 || r !== mine ? (r.c.appearance.party ?? CELEBRATIONS[0]) : "wave") : o.c.isPlayer && place > 4 ? DISAPPOINTMENTS[0] : "clap", { fade: 0, time: chance() });
@@ -907,7 +907,7 @@ export class ClayShooting extends SportEvent {
         g.cam.shot({ position: put(r.x + 1.3 + over, 1.6, 4.5), target: put(r.x + over, 1.05, 0), fov: 0.6 }, true);
         g.cam.shot({ position: put(r.x + 0.1 + over, 1.5, 4.1), target: put(r.x + over, 1.05, 0), fov: 0.58 });
         if (mine && this._mine.length === 1) g.hud.mark(String(mine.s.points), { name: this.short(mine.c), flag: this.flag(mine.c), tag: place === 1 ? "The best there was" : `${mine.s.broken} of ${mine.s.sheet.length} broken`, tone: place === 1 ? TONE.great : undefined, ms: 2600 });
-        g.stadium.drawScreensList(`${this.info.name} RESULTS`, table.slice(0, 8).map((o) => ({ name: o.c.name, value: String(o.score), color: o.c.isPlayer ? TONE.great : undefined })));
+        g.stadium.drawScreensList(t("{name} RESULTS", { name: this.info.name }), table.slice(0, 8).map((o) => ({ name: o.c.name, value: String(o.score), color: o.c.isPlayer ? TONE.great : undefined })));
         if (place === 1) {
             g.audio.cheer(1.1, 3);
             g.audio.fanfare("short");

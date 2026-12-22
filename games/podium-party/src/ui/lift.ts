@@ -1,6 +1,6 @@
 import type { Seat } from "../core/input";
 import { GRIP, PULL, SHOUT, TILT, type Grade } from "../events/lift";
-import { t } from "../text/t";
+import { shown, t } from "../text/t";
 import { h } from "./dom";
 import { cap } from "./glyphs";
 import "./lift.css";
@@ -52,7 +52,7 @@ export class LiftPanel {
         this._lamps = [0, 1, 2].map(() => h("i", {}));
         this._legsRow = h("div", { class: "lp-legs" }, h("span", {}, t("Up")), h("div", {}, this._legs));
         this.el = h("div", { class: `lift-panel${seat ? ` p${seat}` : ""}` },
-            h("div", { class: "lp-top" }, h("b", {}, `${kg} kg`), this._legsRow, h("div", { class: "lp-lamps" }, ...this._lamps)),
+            h("div", { class: "lp-top" }, h("b", {}, t("{n} kg", { n: kg })), this._legsRow, h("div", { class: "lp-lamps" }, ...this._lamps)),
             this._lane,
             this._level);
         this.stage("grip");
@@ -98,7 +98,7 @@ export class LiftPanel {
 
     /** How the last one was: "On it", "40 ms late". */
     public say(grade: Grade, text: string): void {
-        this._said.textContent = text;
+        this._said.textContent = shown(text);
         this._said.className = "said";
         void this._said.offsetWidth;
         this._said.className = `said ${grade}`;

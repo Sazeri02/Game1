@@ -11,6 +11,7 @@ import "@fontsource/barlow-semi-condensed/700.css";
 import "@fontsource/doto/700.css";
 import "@fontsource/doto/900.css";
 import { Game } from "./game/game";
+import { t } from "./text/t";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const loading = document.getElementById("loading")!;
@@ -30,5 +31,5 @@ async function main(): Promise<void> {
 
 main().catch((e) => {
     console.error(e);
-    tip.textContent = "The games could not start: " + (e?.message ?? e) + ". Reload the page to try again.";
+    tip.textContent = t("The games could not start: ") + (e?.message ?? e) + ". Reload the page to try again.";
 });

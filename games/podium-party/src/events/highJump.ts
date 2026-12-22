@@ -6,7 +6,7 @@ import { hands, slipAt } from "../game/hands";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor } from "../game/types";
 import type { ReplayCam } from "../game/replay";
-import { tr, t } from "../text/t";
+import { loud, say, t, tr } from "../text/t";
 import { ClapCard, FlopStrip, PART_NAME, type Part } from "../ui/flop";
 import { StrideRibbon } from "../ui/stride";
 import { TONE } from "../ui/tone";
@@ -164,16 +164,16 @@ export class HighJump extends BarEvent {
         botCare: 1.5,
         lines: [tr("How high? It is only a bar. It has never hurt anybody much."), tr("Pick a number, and then go and lie on top of it."), tr("Higher than the last one, that is all they ask.")],
     };
-    protected override liveDrill = { title: "HOLD, AND LET GO", coach: "The whole jump, at a friendly bar. Hold as your shoulders cross it, and let go once your hips have." };
+    protected override liveDrill = { title: t("HOLD, AND LET GO"), coach: t("The whole jump, at a friendly bar. Hold as your shoulders cross it, and let go once your hips have.") };
     protected override replayLines = {
-        ok: ["Watch the hips. Up, over, and thank you.", "Backwards, over a bar, on purpose. Here it is again.", "Look at the heels tuck up at the end. Beautiful.", "The crowd clapped that one over."],
-        foul: ["Most of that jump was very good. Here is the rest.", "One part of the body did not get the message.", "The bar was only standing there.", "Let us find out which bit it was."],
+        ok: [t("Watch the hips. Up, over, and thank you."), t("Backwards, over a bar, on purpose. Here it is again."), t("Look at the heels tuck up at the end. Beautiful."), t("The crowd clapped that one over.")],
+        foul: [t("Most of that jump was very good. Here is the rest."), t("One part of the body did not get the message."), t("The bar was only standing there."), t("Let us find out which bit it was.")],
     };
 
     protected setup(): void {
         this.placeBench();
         this.stand.raise(2.1, true);
-        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "HIGH JUMP", "FINAL", this.info.color);
+        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, t("HIGH JUMP"), say("FINAL"), this.info.color);
         this.game.stadium.crowd.excitement = 0.3;
     }
 
@@ -212,12 +212,12 @@ export class HighJump extends BarEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(HIGH.barX - 10.5, 3.3, HIGH.z + 9.6), target: new Vector3(HIGH.barX - 1, 1.4, HIGH.z), fov: 0.8 }, true);
-        g.hud.badge(this.info, this.goes(t("Final, three attempts"), t("Final, one attempt")));
+        g.hud.badge(this.info, this.goes(t("Final · 3 attempts"), t("Final · 1 attempt")));
         await this.showIntro();
         await this.runRounds();
         g.hud.hidePrompt();
         await this.wait(0.8);
-        await this.celebrateWinner("celebrateJump", "HIGH JUMP RESULTS");
+        await this.celebrateWinner("celebrateJump", t("HIGH JUMP RESULTS"));
         this.finishField();
     }
 
@@ -258,7 +258,7 @@ export class HighJump extends BarEvent {
         };
         this._jump = j;
         const note = this.attemptNote(c, this.round);
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.practicing ? note : `${bar.toFixed(2)} m · ${note}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.practicing ? note : t("{bar} m · {note}", { bar: bar.toFixed(2), note }));
         this._view = null;
         g.cam.follow((dt) => this._shot(j, dt), true, 5, 7);
         this.replayExtra = { frame: this._replayFrame(j), last: 6.4, tail: 0.9 };
@@ -274,7 +274,7 @@ export class HighJump extends BarEvent {
             this._card = new ClapCard(ask, g.party ? { player: c.playerIndex ?? 1 } : {});
             g.hud.custom("claps", this._card.el);
             this.promptFor(c, ["left", "right"], t("Set off, and tap on the claps"));
-            g.hud.touch(["l", "r", "a"], "CLAPS");
+            g.hud.touch(["l", "r", "a"], say("CLAPS"));
             const t0 = this.time;
             let set = false;
             await this.until(() => {
@@ -293,7 +293,7 @@ export class HighJump extends BarEvent {
             g.hud.custom("claps", null);
             this._card = null;
             g.replay.begin([a], [this.stand.bar, this.stand.pegs]);
-            g.hud.touch(["l", "r", "a"], "JUMP");
+            g.hud.touch(["l", "r", "a"], say("JUMP"));
         } else await this.wait(showcase ? 1.4 : 1);
         g.hud.hideLowerThird();
         a.play("run", { fade: 0.16 });
@@ -430,7 +430,7 @@ export class HighJump extends BarEvent {
                 j.ribbon!.result(e.beat, e.grade, e.err);
                 g.rumble.play(e.grade === "perfect" || e.grade === "good" ? "step" : "scuff", ctl.channel);
             }
-            j.ribbon!.update(dt, run, `${(run.speed * 3.6).toFixed(0)} km/h`);
+            j.ribbon!.update(dt, run, t("{n} km/h", { n: (run.speed * 3.6).toFixed(0) }));
             g.hud.litKey("left", ctl.down("left"), ctl.channel);
             g.hud.litKey("right", ctl.down("right"), ctl.channel);
         } else run.update(dt, { left: false, right: false });
@@ -518,10 +518,10 @@ export class HighJump extends BarEvent {
         const claps = j.run.claps * CLAPS.worth * clamp((j.run.form - 0.45) / 0.35, 0, 1);
         j.height = CLEAN + run + jump + claps + (g.hype.speed - 1) * 0.8;
         const ms = Math.round(e * 1000);
-        j.cost.push({ what: t("feet off the claps"), m: Math.max(0, -run) }, { what: err < 0 ? t("jumping {ms} ms early", { ms }) : t("jumping {ms} ms late", { ms }), m: Math.max(0, 0.02 - jump) });
+        j.cost.push({ what: t("feet off the claps"), m: Math.max(0, -run) }, { what: err < 0 ? t("jumping {n} ms early", { n: ms }) : t("jumping {n} ms late", { n: ms }), m: Math.max(0, 0.02 - jump) });
         j.still = true;
         ctl.loosen();
-        g.hud.popup(q === "perfect" ? t("On the clap!") : q === "good" ? t("Good spring") : err < 0 ? t("Early! {ms} ms", { ms }) : t("Late! {ms} ms", { ms }), 50, 66, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.warn);
+        g.hud.popup(q === "perfect" ? t("On the clap!") : q === "good" ? t("Good spring") : err < 0 ? t("Early! {n} ms", { n: ms }) : t("Late! {n} ms", { n: ms }), 50, 66, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.warn);
         if (q === "perfect") {
             g.audio.perfect();
             this.credit(j.c, 0.5, "perfectJumps");
@@ -532,8 +532,8 @@ export class HighJump extends BarEvent {
         g.replay.mark(q === "perfect" ? t("ON THE CLAP") : q === "off" ? (err < 0 ? t("EARLY") : t("LATE")) : t("UP"), { cam: "tele", slow: 0.45 });
         this._strip = new FlopStrip({ ...OVER, gold: GOLD * w });
         g.hud.custom("flop", this._strip.el);
-        this.promptFor(j.c, ["hold action"], t("Hold as your shoulders reach the bar, let go when your hips are over"));
-        g.hud.touch(["a"], "HOLD");
+        this.promptFor(j.c, [tr("hold action")], t("Hold as your shoulders reach the bar, let go when your hips are over"));
+        g.hud.touch(["a"], say("HOLD"));
         g.setTimeScale(SLOW);
     }
 
@@ -617,8 +617,8 @@ export class HighJump extends BarEvent {
             const d = j.arched - OVER.shoulders;
             const gold = Math.abs(d) <= GOLD * g.hype.window;
             const soon = d < 0;
-            say(gold ? t("ARCH!") : soon ? t("Too soon! {ms} ms", { ms: ms(d) }) : t("Late arch! {ms} ms", { ms: ms(d) }), gold ? TONE.great : TONE.warn);
-            j.cost.push({ what: soon ? t("arching {ms} ms too soon", { ms: ms(d) }) : t("arching {ms} ms late", { ms: ms(d) }), m: gold ? 0 : 0.011 });
+            say(gold ? t("ARCH!") : soon ? t("Too soon! {n} ms", { n: ms(d) }) : t("Late arch! {n} ms", { n: ms(d) }), gold ? TONE.great : TONE.warn);
+            j.cost.push({ what: soon ? t("arching {n} ms too soon", { n: ms(d) }) : t("arching {n} ms late", { n: ms(d) }), m: gold ? 0 : 0.011 });
             if (gold) {
                 g.audio.perfect();
                 this.credit(j.c, 0.5, "perfectArches");
@@ -637,8 +637,8 @@ export class HighJump extends BarEvent {
         j.kicked = u - late;
         const d = j.kicked - OVER.hips;
         const gold = Math.abs(d) <= (GOLD + 0.008) * g.hype.window;
-        say(gold ? t("KICK!") : d < 0 ? t("Let go too soon! {ms} ms", { ms: ms(d) }) : t("Let go late! {ms} ms", { ms: ms(d) }), gold ? TONE.great : TONE.warn, 50);
-        j.cost.push({ what: d < 0 ? t("letting go {ms} ms too soon", { ms: ms(d) }) : t("letting go {ms} ms late", { ms: ms(d) }), m: gold ? 0 : 0.012 });
+        say(gold ? t("KICK!") : d < 0 ? t("Let go too soon! {n} ms", { n: ms(d) }) : t("Let go late! {n} ms", { n: ms(d) }), gold ? TONE.great : TONE.warn, 50);
+        j.cost.push({ what: d < 0 ? t("letting go {n} ms too soon", { n: ms(d) }) : t("letting go {n} ms late", { n: ms(d) }), m: gold ? 0 : 0.012 });
         if (gold) {
             g.audio.perfect();
             this.credit(j.c, 0.5, "perfectKicks");
@@ -698,9 +698,9 @@ export class HighJump extends BarEvent {
                 if (j.run.claps === CLAPS.most && j.bar >= 2.399) this.credit(j.c, 0.4, "flyingClears");
                 if (spare >= 0.12) this.credit(j.c, 0.4, "skyClears");
             } else {
-                g.replay.mark(t("{part}, {n} CM", { part: name.toUpperCase(), n: cm }), { cam: "lead", slow: 0.22 });
+                g.replay.mark(t("{part}, {n} CM", { part: loud(name), n: cm }), { cam: "lead", slow: 0.22 });
                 this.verdict = t("{part}, {n} cm", { part: name, n: cm });
-                this.decider(j.c, t("{part}, {n} CM", { part: name.toUpperCase(), n: cm }), why || t("There was nothing wrong with it. The bar was just higher"), TONE.bad, 0.55);
+                this.decider(j.c, t("{part}, {n} CM", { part: loud(name), n: cm }), why || t("There was nothing wrong with it. The bar was just higher"), TONE.bad, 0.55);
                 this.credit(j.c, -0.4, "fouls");
             }
         }
@@ -880,7 +880,7 @@ export class HighJump extends BarEvent {
         const g = this.game;
         const a = j.a;
         const ms = Math.round(-j.run.jumpError() * 1000);
-        this._lost(j, t("jumped {ms} ms too soon", { ms }));
+        this._lost(j, t("jumped {n} ms too soon", { n: ms }));
         j.phase = "short";
         j.from.set(a.position.x, j.hip, a.position.z);
         j.yaw = a.heading;

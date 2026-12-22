@@ -9,7 +9,7 @@ import { BLOOPERS } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { slipAt } from "../game/hands";
 import type { Competitor, EventInfo } from "../game/types";
-import { t, tr } from "../text/t";
+import { loud, quiet, t, tr } from "../text/t";
 import { BounceDial, RoutineCard } from "../ui/bounce";
 import { h } from "../ui/dom";
 import { SEAT_LOOK, TONE, seatTag } from "../ui/tone";
@@ -151,7 +151,7 @@ export class Trampolining extends SportEvent {
         }
         for (const o of rest) this.ath(o).setVisible(false);
         for (const r of this._riders) this._stand(r);
-        for (const s of g.stadium.screens) g.stadium.drawScreen(s, this.info.name.toUpperCase(), "FINAL", this.info.color);
+        for (const s of g.stadium.screens) g.stadium.drawScreen(s, loud(this.info.name), t("FINAL"), this.info.color);
         g.stadium.crowd.excitement = 0.3;
     }
 
@@ -234,7 +234,7 @@ export class Trampolining extends SportEvent {
         const hud = g.hud;
         const mid = this._middle();
         g.cam.shot({ position: new Vector3(mid + 5.5, 2.5, L.z + 9.5), target: new Vector3(mid, 1.7, L.z), fov: 0.66 }, true);
-        hud.badge(this.info, "Final");
+        hud.badge(this.info, t("Final"));
         await this.showIntro();
         await this._introductions();
         for (this._round = 0; this._round < this._goes; this._round++) {
@@ -246,7 +246,7 @@ export class Trampolining extends SportEvent {
         const best = Math.max(...this._mine.map((r) => r.best));
         const top = [0, 0, 0, 0, 0];
         if (g.party) for (const r of this._mine) if (r.best >= best - 1e-6) top[r.c.playerIndex ?? 1] = 1;
-        this.calls = { right: top, why: "the best routine" };
+        this.calls = { right: top, why: t("the best routine") };
         this.finish([
             ...this._riders.map((r) => ({ competitor: r.c, value: r.best, note: r.marks.length > 1 ? r.marks.map((m) => m.toFixed(1)).join(", ") : undefined })),
             ...this._others.map((o) => ({ competitor: o.c, value: o.score })),
@@ -265,7 +265,7 @@ export class Trampolining extends SportEvent {
         let skip = false;
         hud.skip();
         if (this._others.length) {
-            g.commentary.say(g.commentary.pick(["Four of them have been already. This is what there is to beat.", "The first four are down, dressed and pretending not to look at the board."]), 3, 3);
+            g.commentary.say(g.commentary.pick([t("Four of them have been already. This is what there is to beat."), t("The first four are down, dressed and pretending not to look at the board.")]), 3, 3);
             this._board();
         }
         for (const r of this._riders) {
@@ -304,7 +304,7 @@ export class Trampolining extends SportEvent {
             hud.custom(`routine${r.seat}`, r.card.el);
             r.card.next(0);
         }
-        hud.cue(this._round ? "Once more" : "Ready", 1, 1100);
+        hud.cue(this._round ? t("Once more") : t("Ready"), 1, 1100);
         g.audio.beep(false);
         g.audio.setCrowd(0.3);
         await this.wait(this._round ? 1.1 : 1.3);
@@ -346,9 +346,9 @@ export class Trampolining extends SportEvent {
     /** What to press, until they have got the hang of it. */
     private _prompts(): void {
         const g = this.game;
-        if (this._mine.length > 1) for (const r of this._mine) g.hud.seatPrompt(r.seat || 1, ["action"], "Press low, hold to spin");
-        else if (this._mine[0]) this.promptFor(this._mine[0].c, ["action"], "Press as you sink. Keep holding to somersault, let go to land");
-        g.hud.touch(["l", "r", "a"], "HOLD");
+        if (this._mine.length > 1) for (const r of this._mine) g.hud.seatPrompt(r.seat || 1, ["action"], tr("Press low, hold to spin"));
+        else if (this._mine[0]) this.promptFor(this._mine[0].c, ["action"], tr("Press as you sink. Keep holding to somersault, let go to land"));
+        g.hud.touch(["l", "r", "a"], t("HOLD"));
     }
 
     /** Player 1's routine, in numbers. */
@@ -370,7 +370,7 @@ export class Trampolining extends SportEvent {
 
     private _board(): void {
         const rows = this._table().filter((x) => x.score >= 0);
-        this.game.hud.leaderboard("BEST ROUTINE", rows.map((x) => ({ flag: this.flag(x.c), name: x.c.name, value: x.score.toFixed(1), me: x.c.isPlayer, seat: this.seatOf(x.c) })));
+        this.game.hud.leaderboard(t("BEST ROUTINE"), rows.map((x) => ({ flag: this.flag(x.c), name: x.c.name, value: x.score.toFixed(1), me: x.c.isPlayer, seat: this.seatOf(x.c) })));
     }
 
     // ------------------------------------------------------------------ every frame
@@ -421,23 +421,23 @@ export class Trampolining extends SportEvent {
 
     private _pressed(r: Rider, grade: string, ms: number): void {
         const g = this.game;
-        const when = `${Math.abs(ms)} ms ${ms < 0 ? "early" : "late"}`;
+        const when = t(ms < 0 ? "{n} ms early" : "{n} ms late", { n: Math.abs(ms) });
         this.logDecision(r.c, `Press: ${when}`, "");
         if (grade === "perfect") {
             g.hype.add(0.14, r.c);
             g.audio.perfect();
             g.buzz("step", r.c);
-            if (this._mine.length === 1) g.hud.popup("Right at the bottom", 50, 66, TONE.great);
+            if (this._mine.length === 1) g.hud.popup(t("Right at the bottom"), 50, 66, TONE.great);
         } else if (grade === "late") g.hud.popup(`${this._tag(r.c)}${when}`, this._mine.length === 1 ? 50 : g.shoutX(r.c), 66, TONE.warn);
     }
 
     private _lastOne(r: Rider): void {
         const g = this.game;
-        if (this._mine.length === 1) g.hud.slate("Last one", "It counts double", 1200);
-        else g.hud.popup(`${this._tag(r.c)}Last one, double`, g.shoutX(r.c), 30, TONE.info);
+        if (this._mine.length === 1) g.hud.slate(t("Last one"), t("It counts double"), 1200);
+        else g.hud.popup(`${this._tag(r.c)}${t("Last one, double")}`, g.shoutX(r.c), 30, TONE.info);
         if (!(this._said & 1)) {
             this._said |= 1;
-            g.commentary.say(g.commentary.pick(["Last bounce, and it counts double!", "One more, Babs, and it is worth two."]), 2, 2);
+            g.commentary.say(g.commentary.pick([t("Last bounce, and it counts double!"), t("One more, Babs, and it is worth two.")]), 2, 2);
         }
     }
 
@@ -462,17 +462,17 @@ export class Trampolining extends SportEvent {
         if (!r.c.isPlayer) return;
         const x = party ? g.shoutX(r.c) : 50;
         const y = party ? 38 : 50;
-        const how = !l.turns ? "" : l.off ? `${Math.abs(l.off)}° ${l.off > 0 ? "over" : "short"}` : "Dead straight";
+        const how = !l.turns ? "" : l.off ? t(l.off > 0 ? "{n}° over" : "{n}° short", { n: Math.abs(l.off) }) : t("Dead straight");
         const name = t(ROUND[Math.min(l.turns, ROUND.length - 1)]);
         this.logDecision(r.c, how ? `${name}: ${how}` : name, l.turns ? `${l.ms} ms` : "");
         if (!l.turns) {
-            if (r.b.n === 3 && !party) g.hud.popup("Hold on to somersault", 50, 55, TONE.info);
+            if (r.b.n === 3 && !party) g.hud.popup(t("Hold on to somersault"), 50, 55, TONE.info);
         } else if (l.grade === "perfect") {
             g.hud.popup(`${name}! ${how}`, x, y, TONE.great);
             g.audio.perfect();
             g.buzz("good", r.c);
             g.impact("light", { stop: false });
-        } else g.hud.popup(`${name}, ${how}${l.boxed ? "" : ". Mind the edge"}`, x, y, l.grade === "good" ? TONE.good : TONE.warn);
+        } else g.hud.popup(l.boxed ? `${name}, ${how}` : t("{what}, {how}. Mind the edge", { what: name, how }), x, y, l.grade === "good" ? TONE.good : TONE.warn);
         const credit = l.grade === "perfect" ? [0, 0.3, 0.5, 0.95, 1.4, 2][Math.min(5, l.turns)] : l.grade === "good" ? [0, 0.12, 0.28, 0.6, 1, 1.5][Math.min(5, l.turns)] : 0;
         this.credit(r.c, credit, l.turns ? ["", "singles", "doubles", "triples", "quads", "quints"][Math.min(5, l.turns)] : undefined);
         if (l.turns >= 3) {
@@ -480,12 +480,12 @@ export class Trampolining extends SportEvent {
             g.audio.cheer(0.4 + 0.2 * l.turns, 1.4);
             if (l.turns > 3 || !(this._said & 2)) {
                 this._said |= 2;
-                g.commentary.say(g.commentary.pick(l.turns > 3 ? [`FOUR times round! ${g.commentary.name(r.c)} may never come down!`, "Four! I counted four, and then I counted again!"] : ["Three times round, and down on two feet!", "A triple! Somebody check the roof!"]), 3, 2.4);
+                g.commentary.say(g.commentary.pick(l.turns > 3 ? [t("FOUR times round! {name} may never come down!", { name: g.commentary.name(r.c) }), t("Four! I counted four, and then I counted again!")] : [t("Three times round, and down on two feet!"), t("A triple! Somebody check the roof!")]), 3, 2.4);
             }
         }
         if (l.turns && l.grade !== "wobble" && (!this._best || l.worth > this._best.worth)) {
             const now = g.replay.time;
-            this._best = { r, from: now - l.air - 0.35, to: now + 0.5, label: `${name.toUpperCase()}`, fall: null, worth: l.worth, turns: l.turns };
+            this._best = { r, from: now - l.air - 0.35, to: now + 0.5, label: loud(name), fall: null, worth: l.worth, turns: l.turns };
             g.replay.mark(this._best.label, { cam: "close", slow: 0.36, at: -l.air * 0.5, hold: l.air * 0.42, core: l.air * 0.3 });
         }
     }
@@ -506,14 +506,14 @@ export class Trampolining extends SportEvent {
         }
         if (r.c.isPlayer) {
             const off = Math.abs(l.off);
-            const what = kind === "dryer" || kind === "pogo" ? `${off}° ${l.off > 0 ? "over" : "short"}` : `${Math.abs(r.b.x).toFixed(2)} m off the cross`;
+            const what = kind === "dryer" || kind === "pogo" ? `${off}° ${l.off > 0 ? "over" : "short"}` : t("{n} m off the cross", { n: Math.abs(r.b.x).toFixed(2) });
             this.mishap(id, r.c, { cam: "close", slow: 0.5, hold: 1.8, core: 1.2 });
-            g.hud.stamp(`${this._tag(r.c)}${what}`, { sub: kind === "dryer" || kind === "pogo" ? (l.off > 0 ? "Let go sooner: you were still going round" : "Hold on a little longer, or stop a turn sooner") : "Steer back to the cross with left and right", tone: TONE.bad, size: "md", ms: 1700 });
+            g.hud.stamp(`${this._tag(r.c)}${what}`, { sub: kind === "dryer" || kind === "pogo" ? (l.off > 0 ? t("Let go sooner: you were still going round") : t("Hold on a little longer, or stop a turn sooner")) : t("Steer back to the cross with left and right"), tone: TONE.bad, size: "md", ms: 1700 });
             g.hype.add(-0.45, r.c);
             g.buzz("crash", r.c);
             const now = g.replay.time;
             const rank = (k: Fall) => ["dryer", "springs", "pogo", "nextDoor"].indexOf(k);
-            if (!this._oops || rank(kind) >= rank(this._oops.fall!)) this._oops = { r, from: now - Math.min(1.3, l.air), to: now + LONG[kind] + 0.1, label: BLOOPERS[id].name.toUpperCase(), fall: kind, worth: 0, turns: l.turns };
+            if (!this._oops || rank(kind) >= rank(this._oops.fall!)) this._oops = { r, from: now - Math.min(1.3, l.air), to: now + LONG[kind] + 0.1, label: loud(BLOOPERS[id].name), fall: kind, worth: 0, turns: l.turns };
         } else if (chance() < 0.5) g.audio.comic("boing");
     }
 
@@ -536,7 +536,7 @@ export class Trampolining extends SportEvent {
                 if (other) {
                     other.startled = 1.4;
                     other.b.jolt();
-                    if (other.c.isPlayer) g.hud.popup(`${this._tag(other.c)}You have a visitor`, g.shoutX(other.c), 40, TONE.info);
+                    if (other.c.isPlayer) g.hud.popup(`${this._tag(other.c)}${t("You have a visitor")}`, g.shoutX(other.c), 40, TONE.info);
                 }
             }
         }
@@ -792,11 +792,11 @@ export class Trampolining extends SportEvent {
         }
         const { r } = m;
         const at = new Vector3();
-        const lines = m.fall ? [BLOOPERS[FALL_ID[m.fall]].what] : m.turns > 3 ? ["Count them. We did, twice.", "There is a world up there, and somebody has been."] : ["Up, round, round again, and down where they started.", "All that way, to land on the same cross."];
+        const lines = m.fall ? [BLOOPERS[FALL_ID[m.fall]].what] : m.turns > 3 ? [t("Count them. We did, twice."), t("There is a world up there, and somebody has been.")] : [t("Up, round, round again, and down where they started."), t("All that way, to land on the same cross.")];
         await g.replay.play({
             focus: r.a,
             reel: { event: this.info.id, score: 1 + (m.fall ? 2.7 : m.turns * 0.7) },
-            title: `${this.info.name} · ${this.captionName(r.c)}${m.fall ? "" : `, ${t(ROUND[Math.min(m.turns, ROUND.length - 1)]).toLowerCase()}`}`,
+            title: `${this.info.name} · ${this.captionName(r.c)}${m.fall ? "" : `, ${quiet(ROUND[Math.min(m.turns, ROUND.length - 1)])}`}`,
             sub: g.commentary.pick(lines),
             air: true,
             from: Math.max(0, m.from - 0.5),
@@ -823,7 +823,7 @@ export class Trampolining extends SportEvent {
         const place = mine ? table.findIndex((x) => x.c === mine.c) + 1 : 9;
         const r = (mine && place <= 3 ? mine : this._riders.find((x) => x.c === table[0].c)) ?? mine ?? this._riders[0];
         g.hud.clear();
-        g.hud.badge(this.info, "Final");
+        g.hud.badge(this.info, t("Final"));
         for (const o of this._riders) {
             this._stand(o);
             o.a.play(o === r ? (place === 1 || r !== mine ? (r.c.appearance.party ?? CELEBRATIONS[0]) : "wave") : o.c.isPlayer && place > 4 ? DISAPPOINTMENTS[0] : "clap", { fade: 0, time: chance() });
@@ -831,7 +831,7 @@ export class Trampolining extends SportEvent {
         }
         g.cam.shot({ position: new Vector3(r.x + 1.3, 2.3, L.z + 4.7), target: new Vector3(r.x, BED_Y + 0.95, L.z), fov: 0.62 }, true);
         g.cam.shot({ position: new Vector3(r.x - 0.7, 2.2, L.z + 4.2), target: new Vector3(r.x, BED_Y + 1, L.z), fov: 0.6 });
-        g.stadium.drawScreensList(`${this.info.name} RESULTS`, table.slice(0, 8).map((x) => ({ name: x.c.name, value: x.score.toFixed(1), color: x.c.isPlayer ? TONE.great : undefined })));
+        g.stadium.drawScreensList(t("{name} RESULTS", { name: this.info.name }), table.slice(0, 8).map((x) => ({ name: x.c.name, value: x.score.toFixed(1), color: x.c.isPlayer ? TONE.great : undefined })));
         if (place === 1) {
             g.audio.cheer(1.1, 3);
             g.audio.fanfare("short");

@@ -9,6 +9,7 @@ import { backBar, bar } from "./parts";
 import { seatMark } from "./seat";
 import { h } from "./ui";
 import "./join.css";
+import { t, tr } from "../text/t";
 
 /** What someone is holding, printed: the keys of their half, or the pad and its first buttons. */
 function kit(game: Game, d: Device): HTMLElement {
@@ -30,7 +31,7 @@ export function joinScreen(game: Game, opts: { done: (players: number) => void; 
     const input = game.input;
     const seats: Device[] = [];
     const cards = h("div", { class: "join-seats" });
-    const go = bar("Everybody ready", () => leave(true), { icon: ICONS.next, primary: true });
+    const go = bar(t("Everybody ready"), () => leave(true), { icon: ICONS.next, primary: true });
     const back = backBar(() => leave(false));
 
     const leave = (ok: boolean) => {
@@ -66,20 +67,20 @@ export function joinScreen(game: Game, opts: { done: (players: number) => void; 
                 return h(
                     "button",
                     {
-                        class: `join-seat p${seat}${d ? " in" : ""}`, tabindex: -1, "aria-label": d ? `Player ${seat}, ${who.name}, is in. Click to get up again` : `Player ${seat}: press a button to join`,
+                        class: `join-seat p${seat}${d ? " in" : ""}`, tabindex: -1, "aria-label": d ? t("Player {n}, {name}, is in. Click to get up again", { n: seat, name: who.name }) : t("Player {n}: press a button to join", { n: seat }),
                         // with a mouse alone: the next free half of the keyboard sits down
                         onclick: () => (d ? rise(i) : sit((["keysLeft", "keysRight"] as const).find((k) => !seats.includes(k)) ?? "keysLeft")),
                     },
                     seatMark(seat, "tag"),
                     h("img", { class: "flag", src: flagDataUrl(nation), alt: nation.name }),
                     h("b", {}, shortName(who.name)),
-                    d ? h("span", { class: "kit" }, kit(game, d)) : h("span", { class: "wait" }, i >= 2 && i > seats.length ? "Room for one more" : "Press a button to join"),
+                    d ? h("span", { class: "kit" }, kit(game, d)) : h("span", { class: "wait" }, i >= 2 && i > seats.length ? t("Room for one more") : t("Press a button to join")),
                     d ? icon(ICONS.check, "ico tick") : null
                 );
             })
         );
         const full = seats.length >= (opts.need ?? 2);
-        go.querySelector(":scope > span:last-child")!.textContent = full ? `Ready, ${["both", "all three", "all four"][seats.length - 2]} of us` : "Everybody ready";
+        go.querySelector(":scope > span:last-child")!.textContent = t(full ? ["Ready, both of us", "Ready, all three of us", "Ready, all four of us"][seats.length - 2] : "Everybody ready");
         go.classList.toggle("off", !full);
         go.disabled = !full;
         go.toggleAttribute("data-nav", full);
@@ -99,10 +100,10 @@ export function joinScreen(game: Game, opts: { done: (players: number) => void; 
     };
     // somebody on another sofa: Steam sends them the picture and brings back their buttons, as one more pad here
     const services = platform.services;
-    const far = h("p", { class: "hint far", role: "status" }, "A friend at home can play too: Steam shows them your screen, and their pad turns up here.");
+    const far = h("p", { class: "hint far", role: "status" }, t("A friend at home can play too: Steam shows them your screen, and their pad turns up here."));
     const invite = services
-        ? bar("Invite from Steam", () => void services.invite().then((ok) => {
-              far.textContent = ok ? "Asked. When they are in, have them press a button." : "Steam would not open the invitation here. Right-click a friend in Steam and choose Remote Play Together.";
+        ? bar(t("Invite from Steam"), () => void services.invite().then((ok) => {
+              far.textContent = ok ? t("Asked. When they are in, have them press a button.") : t("Steam would not open the invitation here. Right-click a friend in Steam and choose Remote Play Together.");
           }), { slim: true })
         : null;
     const el = h(
@@ -111,10 +112,10 @@ export function joinScreen(game: Game, opts: { done: (players: number) => void; 
         h(
             "div",
             { class: "panel dialog" },
-            h("h2", {}, "Who is playing?"),
-            h("p", {}, opts.need ? `${["", "", "Two", "Three", "Four"][opts.need]} of you started these Games. Sit back down in the same order.` : "Two to four of you. Pick up a pad, or share the keyboard. The first to press a button is player 1."),
+            h("h2", {}, t("Who is playing?")),
+            h("p", {}, opts.need ? t(["", "", "Two of you started these Games. Sit back down in the same order.", "Three of you started these Games. Sit back down in the same order.", "Four of you started these Games. Sit back down in the same order."][opts.need]) : t("Two to four of you. Pick up a pad, or share the keyboard. The first to press a button is player 1.")),
             cards,
-            h("p", { class: "hint" }, phrase("Changed your mind? {back} gets you up again.")),
+            h("p", { class: "hint" }, phrase(tr("Changed your mind? {back} gets you up again."))),
             services ? far : null,
             h("div", { class: "dialog-foot" }, back, invite, go)
         )

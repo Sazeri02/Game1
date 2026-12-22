@@ -1,12 +1,13 @@
 import { shortName } from "./nations";
 import type { Competitor, ResultRow } from "./types";
+import { t } from "../text/t";
 
 /** What to call one of a team in a list: rivals by initial, the people playing by the name they gave. */
 export const callName = (c: Competitor): string => (c.isPlayer ? c.name : shortName(c.name));
 
 /** "K. Arata & Player One"; three or more people from one living room are the sofa. */
 export function teamName(team: readonly Competitor[]): string {
-    if (team.length > 2 && team.filter((c) => c.isPlayer).length > 2) return "The Sofa";
+    if (team.length > 2 && team.filter((c) => c.isPlayer).length > 2) return t("The Sofa");
     return team.map(callName).join(" & ");
 }
 

@@ -1,6 +1,7 @@
 import { cap } from "./glyphs";
 import { h } from "./dom";
 import "./teams.css";
+import { t } from "../text/t";
 
 /** One team, or sides? Two slips on the noticeboard, left and right, and whoever has a button can choose. */
 export class TeamCard {
@@ -12,14 +13,14 @@ export class TeamCard {
     constructor(apartTitle: string, apartText: string, togetherText: string, on: { pick: (apart: boolean) => void; set: () => void }) {
         const slip = (apart: boolean, title: string, text: string) =>
             h("button", { type: "button", class: "team-slip", onPointerDown: () => on.pick(apart) }, h("span", { class: "k" }, cap(apart ? "right" : "left", 0)), h("b", {}, title), h("span", {}, text));
-        this._one = slip(false, "One team", togetherText);
+        this._one = slip(false, t("One team"), togetherText);
         this._two = slip(true, apartTitle, apartText);
         this.el = h(
             "div",
             { class: "team-card" },
-            h("div", { class: "team-head" }, "Who runs with whom?"),
+            h("div", { class: "team-head" }, t("Who runs with whom?")),
             h("div", { class: "team-row" }, this._one, this._two),
-            h("div", { class: "team-foot" }, h("button", { type: "button", onPointerDown: on.set }, cap("action", 0), "That's the team")),
+            h("div", { class: "team-foot" }, h("button", { type: "button", onPointerDown: on.set }, cap("action", 0), t("That's the team"))),
             h("div", { class: "team-time" }, this._fill)
         );
         this.set(false);

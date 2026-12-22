@@ -11,6 +11,7 @@ import type { Mesh } from "../../engine/babylon";
 import type { Tagged } from "../stage";
 import { Round } from "./round";
 import { LEAN, Wobble, raceLines } from "./rules";
+import { t } from "../../text/t";
 
 const L = EVENTS_LAYOUT.halfTime.dash;
 /** On the back like a beetle for this long, and running for the wrong end for this long (s). */
@@ -48,12 +49,12 @@ interface Runner {
 /** Forty-six metres under a foam head. */
 export class MascotDash extends Round {
     public readonly id = "mascotDash";
-    public readonly name = "Mascot Dash";
-    public readonly idea = "The head is falling. Put a foot under it, on the side it is falling to. Leave it late for a longer stride.";
+    public readonly name = t("Mascot Dash");
+    public readonly idea = t("The head is falling. Put a foot under it, on the side it is falling to. Leave it late for a longer stride.");
     public readonly cues = ["left", "right"];
     public readonly opening = [
-        ["Here come the mascots, Babs. I am told they cannot see a thing.", "I am told that every year, and every year it is true."],
-        ["Four foam heads, no eyeholes, one finishing line.", "I had a go in the crab once. We do not talk about it."],
+        [t("Here come the mascots, Babs. I am told they cannot see a thing."), t("I am told that every year, and every year it is true.")],
+        [t("Four foam heads, no eyeholes, one finishing line."), t("I had a go in the crab once. We do not talk about it.")],
     ] as const;
 
     private readonly _runners: Runner[] = [];
@@ -127,17 +128,17 @@ export class MascotDash extends Round {
         }
         for (const r of this._runners) r.a.play("waddle", { fade: 0.2 });
         hud.touch(["l", "r"]);
-        hud.cue("Heads on", 1, 0);
+        hud.cue(t("Heads on"), 1, 0);
         g.audio.beep(false);
         await this.show.wait(1);
-        hud.cue("Steady", 2, 0);
+        hud.cue(t("Steady"), 2, 0);
         g.audio.beep(false);
         await this.show.wait(1);
         g.input.resetMash();
         this._on = true;
         this._clock = 0;
         this._blow = { at: 5.5 + chance() * 3, left: 0, side: chance() < 0.5 ? -1 : 1 };
-        hud.cue("GO!", 3, 700, true);
+        hud.cue(t("GO!"), 3, 700, true);
         g.audio.gun();
         g.audio.cheer(0.8, 3);
         g.stadium.crowd.cheer(0.8, 0.5);
@@ -161,8 +162,8 @@ export class MascotDash extends Round {
         g.fx.confettiRain(first.a.position.add(new Vector3(0, 2.5, 0)), 4, 3);
         g.audio.cheer(1, 3);
         const cm = g.commentary;
-        cm.say(first.c.isPlayer ? cm.pick([`${cm.name(first.c)} takes it, and still has no idea where the line was!`, `${cm.name(first.c)} wins the Mascot Dash! Somebody turn them round.`]) : cm.pick(["Beaten by a professional foam head. No shame in that.", `${cm.name(first.c)} takes it. The rest are asking for directions.`]), 4, 3);
-        hud.stamp(`${first.seat ? seatTag(first.seat) + " " : ""}WINS`, { sub: `${first.time !== null ? `${first.time.toFixed(1)} s for ${L.finishX - L.startX} metres` : "Nearest to the line"}`, tone: TONE.great, size: "lg", ms: 2200 });
+        cm.say(first.c.isPlayer ? cm.pick([t("{name} takes it, and still has no idea where the line was!", { name: cm.name(first.c) }), t("{name} wins the Mascot Dash! Somebody turn them round.", { name: cm.name(first.c) })]) : cm.pick([t("Beaten by a professional foam head. No shame in that."), t("{name} takes it. The rest are asking for directions.", { name: cm.name(first.c) })]), 4, 3);
+        hud.stamp(first.seat ? t("{who} WINS", { who: seatTag(first.seat) }) : t("WINS"), { sub: `${first.time !== null ? t("{time} s for {finishX} metres", { time: first.time.toFixed(1), finishX: L.finishX - L.startX }) : t("Nearest to the line")}`, tone: TONE.great, size: "lg", ms: 2200 });
         await this.show.wait(2.6);
         return raceLines(order.map((r) => r.seat || null));
     }
@@ -200,8 +201,8 @@ export class MascotDash extends Round {
             b.at = 0;
             b.left = 0.9;
             g.audio.whoosh(0.6, 0.6);
-            g.hud.stamp(b.side < 0 ? "◀ Gust!" : "Gust! ▶", { sub: "Straight off the harbour", tone: TONE.warn, size: "md", ms: 1100 });
-            g.commentary.say("And there is the wind. Hold on to your heads!", 2, 2.4);
+            g.hud.stamp(b.side < 0 ? t("◀ Gust!") : t("Gust! ▶"), { sub: t("Straight off the harbour"), tone: TONE.warn, size: "md", ms: 1100 });
+            g.commentary.say(t("And there is the wind. Hold on to your heads!"), 2, 2.4);
         }
         this._gust = b.left > 0 ? b.side * 1.5 : 0;
         b.left -= dt;
@@ -275,8 +276,8 @@ export class MascotDash extends Round {
     private _wander(r: Runner): void {
         r.state = "lost";
         r.t = 0;
-        this.oops(r.c, "Wrong way", "The head went round. The legs went with it.", ["{name} is going home! It is the other way, {name}!", "The head has turned round, and {name} has gone with it.", "That is the start you are running to, {name}."], "slideUp", 1.2, { hold: 1.2 });
-        if (r.seat) this.game.hud.popup("Wrong foot!", this.game.shoutX(r.c), 56, TONE.bad);
+        this.oops(r.c, t("Wrong way"), t("The head went round. The legs went with it."), [t("{name} is going home! It is the other way, {name}!"), t("The head has turned round, and {name} has gone with it."), t("That is the start you are running to, {name}.")], "slideUp", 1.2, { hold: 1.2 });
+        if (r.seat) this.game.hud.popup(t("Wrong foot!"), this.game.shoutX(r.c), 56, TONE.bad);
     }
 
     private _floor(r: Runner): void {
@@ -287,8 +288,8 @@ export class MascotDash extends Round {
         r.a.setExpression("shock", 1.2);
         g.fx.burst("grass", r.a.position, 14, 0.5, 0.9);
         g.audio.thud(0.5);
-        this.oops(r.c, "Head over heels", "It weighs more than you do. That is the whole of the trouble.", ["Down goes {name}! And we wait, while the legs work out which way is up.", "Timber! {name} is on the grass, and waving at the sky.", "{name} is down! Somebody turn them over."], "bonk", 1.6);
-        if (r.seat) g.hud.popup("Timber!", g.shoutX(r.c), 56, TONE.bad);
+        this.oops(r.c, t("Head over heels"), t("It weighs more than you do. That is the whole of the trouble."), [t("Down goes {name}! And we wait, while the legs work out which way is up."), t("Timber! {name} is on the grass, and waving at the sky."), t("{name} is down! Somebody turn them over.")], "bonk", 1.6);
+        if (r.seat) g.hud.popup(t("Timber!"), g.shoutX(r.c), 56, TONE.bad);
         g.buzz("crash", r.c);
     }
 

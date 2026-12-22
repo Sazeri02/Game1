@@ -23,6 +23,8 @@ import { SportEvent, clamp, difficultyFactor, noise, pureRacing, runStrideLength
 import { BOX_AFTER, BOX_LENGTH, CARRY, GO, STICK, SWAP, WAIT, away, closeUp, easeTo, goBand, goGrade, inReach, swapGrade, type SwapGrade } from "./exchange";
 import { StrideRunner, type StrideEvent } from "./stride";
 import { DIP_LEN, DIP_PEAK, crossing } from "./timing";
+import { loud, say } from "../text/t";
+import { list } from "../ui/parts";
 
 /**
  * The 4 × 100 m relay: one lap, one baton. Four teams, drawn in pairs out of a hat (you may well be running
@@ -206,7 +208,7 @@ export class Relay extends SportEvent {
         // (the choice of teams, if there is one, comes later and only moves people about)
         this._line(this._draw(false));
         g.stadium.drawClock(g.stadium.finishClock, "0.00");
-        for (const s of g.stadium.screens) g.stadium.drawScreen(s, this.info.name.toUpperCase(), "FINAL", this.info.color);
+        for (const s of g.stadium.screens) g.stadium.drawScreen(s, loud(this.info.name), say("FINAL"), this.info.color);
         g.stadium.crowd.excitement = 0.35;
     }
 
@@ -319,7 +321,7 @@ export class Relay extends SportEvent {
         const start = lapAt(5, 0);
         const at = (along: number, out: number, y: number) => new Vector3(start.x + start.tx * along + start.nx * out, y, start.z + start.tz * along + start.nz * out);
         g.cam.shot({ position: at(9.5, 5.5, 2.3), target: at(-1, 0.4, 0.95), fov: 0.72 }, true);
-        hud.badge(this.info, "Final");
+        hud.badge(this.info, say("Final"));
         await this.showIntro();
         if (g.players > 1) await this._sides();
         await this._introductions();
@@ -333,15 +335,15 @@ export class Relay extends SportEvent {
         // the quickest leg of the evening is worth what a good eye is worth in the other events
         const legs = [0, 0, 0, 0, 0];
         if (isFinite(best)) for (const p of this._pilots) if (p.best <= best + 1e-6) legs[p.c.playerIndex ?? 1] = 1;
-        this.calls = { right: legs, why: "the quickest leg" };
+        this.calls = { right: legs, why: say("the quickest leg") };
         this.finish(
             this._teams.flatMap((t) =>
                 t.squad.map((b) => {
                     const p = this._pilots.find((q) => q.c === b.c);
                     const swap = Math.min(...t.swaps);
                     const mates = t.squad.filter((o) => o !== b).map((o) => callName(o.c)).join(" & ");
-                    const own = p && isFinite(p.best) ? `, best leg ${p.best.toFixed(2)}` : "";
-                    return { competitor: b.c, value: t.time, team: t.i, note: `${b.c.isPlayer && isFinite(swap) ? `Best swap ${swap.toFixed(2)} s` : `with ${mates}`}${own}` };
+                    const own = p && isFinite(p.best) ? `, ${say("best leg {s}", { s: p.best.toFixed(2) })}` : "";
+                    return { competitor: b.c, value: t.time, team: t.i, note: `${b.c.isPlayer && isFinite(swap) ? say("Best swap {s} s", { s: swap.toFixed(2) }) : say("with {names}", { names: mates })}${own}` };
                 })
             )
         );
@@ -357,14 +359,14 @@ export class Relay extends SportEvent {
         let set = false;
         const names = SEATS.slice(0, n).map((s) => g.seatProfile(s).name);
         const card = new TeamCard(
-            n === 4 ? "Two pairs" : "One pair each",
-            n === 4 ? `${names[0]} & ${names[1]} against ${names[2]} & ${names[3]}` : "You each draw a partner from the hat",
-            n === 3 ? "Three of you, and a fourth out of the hat" : n === 2 ? `${names.join(" & ")}, two legs each` : "A leg each, all four of you",
+            n === 4 ? say("Two pairs") : say("One pair each"),
+            n === 4 ? say("{names} & {b} against {c} & {d}", { names: names[0], b: names[1], c: names[2], d: names[3] }) : say("You each draw a partner from the hat"),
+            n === 3 ? say("Three of you, and a fourth out of the hat") : n === 2 ? say("{names}, two legs each", { names: names.join(" & ") }) : say("A leg each, all four of you"),
             { pick: (v) => ((apart = v), card.set(v)), set: () => (set = true) }
         );
         g.hud.custom("teams", card.el);
-        g.hud.touch(["l", "r", "a"], "SET");
-        g.commentary.say("One team, or are we settling something?", 3, 2.6, "babs");
+        g.hud.touch(["l", "r", "a"], say("SET"));
+        g.commentary.say(say("One team, or are we settling something?"), 3, 2.6, "babs");
         const t0 = this.time;
         await this.until(() => {
             const age = this.time - t0;
@@ -395,8 +397,8 @@ export class Relay extends SportEvent {
         const solo = this._mine.length === 1 && this._pilots.length === 1 ? this._mine[0] : null;
         const mate = solo?.squad.find((b) => !b.c.isPlayer);
         if (!skip) {
-            if (mate) cm.say(cm.pick([`Pairs out of the hat. ${cm.name(solo!.pilots[0].c)} has drawn ${cm.name(mate.c)}!`, `And ${cm.name(mate.c)} runs with ${cm.name(solo!.pilots[0].c)}. That was not planned. Nothing here is.`]), 4, 3.4);
-            else cm.say(cm.pick(["They run it in pairs here. It keeps the travel costs down.", "Two legs each. How they get to the next box in time is their own affair."]), 3, 3.2, "babs");
+            if (mate) cm.say(cm.pick([say("Pairs out of the hat. {name} has drawn {other}!", { name: cm.name(solo!.pilots[0].c), other: cm.name(mate.c) }), say("And {name} runs with {other}. That was not planned. Nothing here is.", { name: cm.name(mate.c), other: cm.name(solo!.pilots[0].c) })]), 4, 3.4);
+            else cm.say(cm.pick([say("They run it in pairs here. It keeps the travel costs down."), say("Two legs each. How they get to the next box in time is their own affair.")]), 3, 3.2, "babs");
         }
         hud.skip();
         for (const t of this._teams.slice().sort((a, b) => a.lane - b.lane)) {
@@ -410,7 +412,7 @@ export class Relay extends SportEvent {
                 b.a.lookAt(g.cam.position.clone());
             }
             const lead = t.squad.find((b) => b.c.isPlayer) ?? t.squad[0];
-            const note = t.squad.length > 2 ? "One team, a leg each" : t.squad.map((b) => b.c.rival?.nickname ?? b.c.nation.name).join(" and ");
+            const note = t.squad.length > 2 ? say("One team, a leg each") : list(t.squad.map((b) => b.c.rival?.nickname ?? b.c.nation.name));
             hud.lowerThird(String(t.lane), flagDataUrl(lead.c.nation, 66, 44), this._names(t), note, g.party ? lead.c.playerIndex : undefined);
             g.audio.blip(0.8);
             let age = 0;
@@ -496,14 +498,14 @@ export class Relay extends SportEvent {
         );
         this._map.update(this._teams.map(() => 0), 1);
         hud.custom("lap", this._map.el);
-        hud.cue("On your marks", 1, 0);
+        hud.cue(say("On your marks"), 1, 0);
         g.audio.beep(false);
         g.audio.setCrowd(0.2);
         g.stadium.crowd.excitement = 0.05;
         g.input.resetMash();
         this._prompts();
         await this.wait(1.7);
-        hud.cue("Set", 2, 0);
+        hud.cue(say("Set"), 2, 0);
         g.audio.beep(false);
         const hold = 1.2 + chance() * 1.1;
         const t0 = this.time;
@@ -521,7 +523,7 @@ export class Relay extends SportEvent {
                 const early = !ctl.bot && (ctl.pressed("left") || ctl.pressed("right"));
                 if (early && age > 0.25 && !keen.has(q)) {
                     keen.add(q);
-                    hud.popup(`${this._tag(q.c)}Not yet!`, g.shoutX(q.c), 60, TONE.warn);
+                    hud.popup(`${this._tag(q.c)}${say("Not yet!")}`, g.shoutX(q.c), 60, TONE.warn);
                     g.audio.blip(0.6);
                 }
             }
@@ -542,7 +544,7 @@ export class Relay extends SportEvent {
         g.stadium.crowd.cheer(0.9, 0.55);
         g.audio.setCrowd(0.7);
         g.impact("medium", { flash: true, stop: false });
-        hud.cue("GO!", 3, 800, true);
+        hud.cue(say("GO!"), 3, 800, true);
         this._tape();
         g.cam.follow(() => this._shot(), false, 3.5, 6);
     }
@@ -572,14 +574,14 @@ export class Relay extends SportEvent {
                 let cues: string[] = [];
                 let text = "";
                 if (this._phase === "marks") {
-                    if (runs) ((cues = ["left", "right"]), (text = solo ? "Wait for the gun, then find the beat" : "Wait for the gun. You lead off"));
-                    else ((cues = ["action"]), (text = next ? "{action} as they hit the tape. You're next" : "Your leg is coming. {action} makes a noise"));
+                    if (runs) ((cues = ["left", "right"]), (text = solo ? say("Wait for the gun, then find the beat") : say("Wait for the gun. You lead off")));
+                    else ((cues = ["action"]), (text = next ? say("{action} as they hit the tape. You're next") : say("Your leg is coming. {action} makes a noise")));
                 } else if (this._phase === "race" && !t.finished && !t.fault) {
-                    if (stage === "stick" && (runs || next)) ((cues = ["action"]), (text = solo ? "{action} as the hands meet" : "Both of you: {action} together"));
-                    else if (next && stage === "wait" && (!runs || t.squad[t.leg % t.squad.length].s > 100 * t.leg + 45)) ((cues = ["action"]), (text = solo ? "{action} in the bright band: your partner goes" : "{action} in the bright band, and go"));
-                    else if (next && stage === "go") ((cues = ["action"]), (text = "Wait for the shout. Hand back"));
-                    else if (runs) ((cues = t.leg === 3 ? ["left", "right", "action"] : ["left", "right"]), (text = t.leg === 3 ? "Bring it home. {action} to dip at the line" : "Tap on the beat"));
-                    else ((cues = ["action"]), (text = t.leg >= 3 || !this._stillToRun(t, p) ? "Your part is done. {action} to shout for them" : "Your leg is coming. {action} makes a noise"));
+                    if (stage === "stick" && (runs || next)) ((cues = ["action"]), (text = solo ? say("{action} as the hands meet") : say("Both of you: {action} together")));
+                    else if (next && stage === "wait" && (!runs || t.squad[t.leg % t.squad.length].s > 100 * t.leg + 45)) ((cues = ["action"]), (text = solo ? say("{action} in the bright band: your partner goes") : say("{action} in the bright band, and go")));
+                    else if (next && stage === "go") ((cues = ["action"]), (text = say("Wait for the shout. Hand back")));
+                    else if (runs) ((cues = t.leg === 3 ? ["left", "right", "action"] : ["left", "right"]), (text = t.leg === 3 ? say("Bring it home. {action} to dip at the line") : say("Tap on the beat")));
+                    else ((cues = ["action"]), (text = t.leg >= 3 || !this._stillToRun(t, p) ? say("Your part is done. {action} to shout for them") : say("Your leg is coming. {action} makes a noise")));
                 }
                 if (text.includes("{action}")) cues = cues.filter((c) => c !== "action");
                 const want = `${cues.join()}|${text}`;
@@ -734,7 +736,7 @@ export class Relay extends SportEvent {
         const text = shown.toFixed(2);
         if (text !== this._clockText) {
             this._clockText = text;
-            g.hud.clock(text, "TIME");
+            g.hud.clock(text, say("TIME"));
             if (Math.floor(shown * 10) !== Math.floor((shown - dt) * 10)) g.stadium.drawClock(g.stadium.finishClock, shown.toFixed(1));
         }
         const first = (mine && !mine.finished ? mine : this._teams.find((t) => !t.finished)) ?? this._teams[0];
@@ -773,14 +775,14 @@ export class Relay extends SportEvent {
         const legs = p.legs;
         if (legs && !t.finished) {
             const v = runs ? inn.v : (out?.v ?? 0);
-            ribbon.update(dt, legs, `${(v * 3.6).toFixed(0)} km/h`);
+            ribbon.update(dt, legs, say("{n} km/h", { n: (v * 3.6).toFixed(0) }));
         }
         // the gauge: how far off they are, and the band to go in
         if (next && ready && t.swap.stage === "wait" && gap < GO.show && !t.fault) {
             const pos = (m: number) => (GO.show - m) / (GO.show - 4);
             const { from, to } = goBand(g.hype.windowFor(p.c));
             if (!ribbon.hasGauge("go"))
-                ribbon.gauge("go", "Go", [
+                ribbon.gauge("go", say("Go"), [
                     [0, pos(GO.wild), "danger"],
                     [pos(GO.wild), pos(from), "ok"],
                     [pos(from), pos(to), "sweet"],
@@ -796,7 +798,7 @@ export class Relay extends SportEvent {
             const w = Math.max(1, g.hype.windowFor(p.c));
             const pos = (s: number) => clamp(s / HANDS, 0, 1);
             if (!ribbon.hasGauge("hands"))
-                ribbon.gauge("hands", "Now", [
+                ribbon.gauge("hands", say("Now"), [
                     [pos(STICK - SWAP.good * w), pos(STICK - SWAP.perfect * w), "ok"],
                     [pos(STICK - SWAP.perfect * w), pos(STICK + SWAP.perfect * w), "sweet"],
                     [pos(STICK + SWAP.perfect * w), pos(STICK + SWAP.good * w), "ok"],
@@ -810,7 +812,7 @@ export class Relay extends SportEvent {
                 const v = Math.max(6, inn.v);
                 const a0 = 1 - (v * DIP_PEAK[1]) / 15;
                 const a1 = 1 - (v * DIP_PEAK[0]) / 15;
-                ribbon.gauge("dip", "Dip", [
+                ribbon.gauge("dip", say("Dip"), [
                     [a0 - 0.1, a0, "ok"],
                     [a0, a1, "sweet"],
                 ]);
@@ -824,7 +826,7 @@ export class Relay extends SportEvent {
             g.audio.noisemaker(p.c.playerIndex as Seat);
             g.stadium.crowd.cheer(0.12, 0.1);
         }
-        g.hud.touch(["l", "r", "a"], runs && t.leg === 3 ? "DIP" : "GO");
+        g.hud.touch(["l", "r", "a"], runs && t.leg === 3 ? say("DIP") : say("GO"));
     }
 
     // ------------------------------------------------------------------ one team, one tick
@@ -873,7 +875,7 @@ export class Relay extends SportEvent {
                     if (left || right) legs.begin();
                     b.slip = 0;
                     const early = t.reaction > 0.3;
-                    g.hud.popup(`${this._tag(p.c)}${early ? "Caught leaning" : raceT < 0.2 ? "Flyer! " : "Away "}${early ? "" : raceT.toFixed(2)}`, g.shoutX(p.c), 62, early ? TONE.warn : raceT < 0.2 ? TONE.great : TONE.good);
+                    g.hud.popup(`${this._tag(p.c)}${say(early ? "Caught leaning" : raceT < 0.2 ? "Flyer! {s}" : "Away {s}", { s: raceT.toFixed(2) })}`, g.shoutX(p.c), 62, early ? TONE.warn : raceT < 0.2 ? TONE.great : TONE.good);
                 } else return;
             } else {
                 const held = t.juggling > 0 ? 0.85 : 1;
@@ -912,7 +914,7 @@ export class Relay extends SportEvent {
                 this._split(t, p, t.time - t.legAt);
                 this._crossed.push(t);
                 if (hit.gain > 0.02 && p) {
-                    g.hud.popup(`${this._tag(p.c)}${hit.gain > 0.04 ? "PERFECT DIP" : "Dip"} −${hit.gain.toFixed(3)} s`, g.shoutX(p.c), 48, hit.gain > 0.04 ? TONE.great : TONE.good);
+                    g.hud.popup(`${this._tag(p.c)}${say(hit.gain > 0.04 ? "PERFECT DIP −{s} s" : "Dip −{s} s", { s: hit.gain.toFixed(3) })}`, g.shoutX(p.c), 48, hit.gain > 0.04 ? TONE.great : TONE.good);
                     if (hit.gain > 0.04 && this.isP1(p.c)) this.bump("perfectDips");
                 }
             }
@@ -989,7 +991,7 @@ export class Relay extends SportEvent {
             if (e.grade === "miss" || e.grade === "double") g.audio.step(0.18);
             p.scuffs = ok ? 0 : p.scuffs + 1;
         } else if (e.kind === "groove" && e.on) {
-            g.hud.popup(`${this._tag(p.c)}In the groove!`, g.shoutX(p.c), 70, TONE.great);
+            g.hud.popup(`${this._tag(p.c)}${say("In the groove!")}`, g.shoutX(p.c), 70, TONE.great);
             g.hype.add(0.5, p.c);
             if (this.isP1(p.c)) this.bump("grooves");
             g.stadium.crowd.cheer(0.7, 0.35);
@@ -1130,8 +1132,8 @@ export class Relay extends SportEvent {
         g.audio.whoosh(1.2, 0.25);
         const metres = gap - (GO.from + GO.to) / 2;
         const off = Math.abs(metres) / Math.max(7, t.squad[t.leg % t.squad.length].v);
-        const words = { wild: "WAY too early", early: "Early", perfect: "ON THE TAPE", late: "Late", asleep: "WAKE UP" }[grade];
-        g.hud.popup(`${this._tag(po.c)}${words}${grade === "perfect" ? "" : ` ${metres > 0 ? "−" : "+"}${off.toFixed(2)} s`}`, px, 58, grade === "perfect" ? TONE.great : grade === "early" ? TONE.good : TONE.warn);
+        const words = { wild: say("WAY too early"), early: say("Early"), perfect: say("ON THE TAPE"), late: say("Late"), asleep: say("WAKE UP") }[grade];
+        g.hud.popup(`${this._tag(po.c)}${words}${grade === "perfect" ? "" : say(" {what}{n} s", { what: metres > 0 ? "−" : "+", n: off.toFixed(2) })}`, px, 58, grade === "perfect" ? TONE.great : grade === "early" ? TONE.good : TONE.warn);
         if (grade === "perfect") {
             g.audio.perfect();
             g.hype.add(0.4, po.c);
@@ -1142,7 +1144,7 @@ export class Relay extends SportEvent {
         if (grade === "wild" && !this._done.has(`ran${t.i}`)) {
             sw.wild = true;
             this._done.add(`ran${t.i}`);
-            g.commentary.say(g.commentary.pick(["They've gone! They have gone without it!", "That is very early indeed."]), 3, 2);
+            g.commentary.say(g.commentary.pick([say("They've gone! They have gone without it!"), say("That is very early indeed.")]), 3, 2);
         }
     }
 
@@ -1196,7 +1198,7 @@ export class Relay extends SportEvent {
 
     private _reached(p: Pilot, err: number): void {
         const ms = Math.round(err * 1000);
-        this.game.hud.popup(`${this._tag(p.c)}${ms > 0 ? "+" : "−"}${Math.abs(ms)} ms`, this.game.shoutX(p.c), 66, Math.abs(err) < SWAP.good ? TONE.good : TONE.warn);
+        this.game.hud.popup(`${this._tag(p.c)}${say("{what2}{n} ms", { what2: ms > 0 ? "+" : "−", n: Math.abs(ms) })}`, this.game.shoutX(p.c), 66, Math.abs(err) < SWAP.good ? TONE.good : TONE.warn);
         this.game.buzz("plant", p.c, 0.5);
     }
 
@@ -1241,7 +1243,7 @@ export class Relay extends SportEvent {
         const g = this.game;
         const cm = g.commentary;
         const stranded = out.v < 3;
-        const n = isFinite(r.apart) ? `${r.apart.toFixed(2)} s ${shared ? "apart" : "out"}` : "Nobody there";
+        const n = isFinite(r.apart) ? say(shared ? "{s} s apart" : "{s} s out", { s: r.apart.toFixed(2) }) : say("Nobody there");
         const party = g.party && t.pilots.length === 1 ? this._tag(who.c) : "";
         const stamp = (what: string, tone: string) => {
             this.logDecision(who.c, `Swap ${t.leg}: ${n}`, what);
@@ -1251,25 +1253,25 @@ export class Relay extends SportEvent {
         const p1 = t.pilots.some((p) => this.isP1(p.c));
         switch (grade) {
             case "perfect":
-                stamp(stranded ? "Perfect hands. From a standing start" : "Perfect hands. It never slowed down", TONE.great);
+                stamp(stranded ? say("Perfect hands. From a standing start") : say("Perfect hands. It never slowed down"), TONE.great);
                 g.audio.perfect();
                 g.impact("light");
                 g.fx.burst("sparkle", out.a.position.add(new Vector3(0, 1, 0)), 14, 0.3);
                 credit(0.9);
                 this._best = { at: g.replay.time, t, b: out };
-                g.replay.mark("PERFECT HANDS", { cam: "close", slow: 0.26, at: -0.1, core: 0.8 });
+                g.replay.mark(say("PERFECT HANDS"), { cam: "close", slow: 0.26, at: -0.1, core: 0.8 });
                 if (p1) this.bump("perfectSwaps");
                 g.stadium.crowd.cheer(1, 0.4);
-                cm.say(cm.pick(["Oh, that is beautiful. Hand to hand, not a flicker.", "Perfect! You could not post a letter through that gap.", "Like a relay team! Which they are, I suppose."]), 3);
+                cm.say(cm.pick([say("Oh, that is beautiful. Hand to hand, not a flicker."), say("Perfect! You could not post a letter through that gap."), say("Like a relay team! Which they are, I suppose.")]), 3);
                 break;
             case "good":
-                stamp("Safely across", TONE.good);
+                stamp(say("Safely across"), TONE.good);
                 g.audio.blip(1.2);
                 credit(0.4);
                 g.stadium.crowd.cheer(0.6, 0.3);
                 break;
             case "juggle":
-                stamp("Fumbled it, and kept it", TONE.warn);
+                stamp(say("Fumbled it, and kept it"), TONE.warn);
                 t.juggling = 0.62;
                 out.a.anim.overlay("juggle", "juggle", { mask: "upper", fade: 0.06, speed: 1.1 });
                 g.fx.later(0.62, () => out.a.anim.overlay("juggle", null, { fade: 0.18 }));
@@ -1281,11 +1283,11 @@ export class Relay extends SportEvent {
                 }
                 break;
             case "drop":
-                stamp(isFinite(r.worst) ? "It's on the floor. Go back for it!" : shared ? "Press together, on the third note" : "Press as the hands meet, on the third note", TONE.bad);
+                stamp(isFinite(r.worst) ? say("It's on the floor. Go back for it!") : shared ? say("Press together, on the third note") : say("Press as the hands meet, on the third note"), TONE.bad);
                 if (p1) this.bump("drops");
                 break;
         }
-        if (grade === "perfect" || grade === "good") if (this._pilots.length === 1) g.hud.slate(`Leg ${t.leg + 1} of 4`, callName(out.c), 1100);
+        if (grade === "perfect" || grade === "good") if (this._pilots.length === 1) g.hud.slate(say("Leg {n} of 4", { n: t.leg + 1 }), callName(out.c), 1100);
     }
 
     private _split(t: Team, p: Pilot | null, seconds: number): void {
@@ -1322,7 +1324,7 @@ export class Relay extends SportEvent {
         if (p) {
             g.buzz("crash", p.c);
             this._blooper(t, out, p.c, "butterfingers", { cam: "close", slow: 0.34, at: -0.1, hold: 1.8, core: 1.2 });
-        } else g.commentary.say(g.commentary.pick([`${shortName(out.c.name)} has dropped it! Lane ${t.lane} is on its hands and knees.`, `Baton down in lane ${t.lane}! Oh dear, oh dear.`]), 4, 3);
+        } else g.commentary.say(g.commentary.pick([say("{name} has dropped it! Lane {lane} is on its hands and knees.", { name: shortName(out.c.name), lane: t.lane }), say("Baton down in lane {lane}! Oh dear, oh dear.", { lane: t.lane })]), 4, 3);
     }
 
     /** Nobody went. The one coming in found out the hard way. */
@@ -1347,7 +1349,7 @@ export class Relay extends SportEvent {
         g.buzz("crash", p.c);
         if (this.isP1(p.c)) this.bump("drops");
         this._blooper(t, out, p.c, "pileUp", { cam: "close", slow: 0.34, hold: 2, core: 1.3 });
-        g.hud.stamp("Nobody went", { sub: "Press as they reach the bright band", tone: TONE.bad, size: "md", ms: 1600 });
+        g.hud.stamp(say("Nobody went"), { sub: say("Press as they reach the bright band"), tone: TONE.bad, size: "md", ms: 1600 });
     }
 
     /** Out of box, and nothing in the hand. */
@@ -1457,7 +1459,7 @@ export class Relay extends SportEvent {
         legs.eff = 0.55;
         const off = out.a.anim.params.phase - (legs.steps - 1) / 2;
         out.slip = off - Math.round(off * 2) / 2;
-        this.game.hud.popup(`${this._tag(p.c)}Go, go, go!`, this.game.shoutX(p.c), 58, TONE.good);
+        this.game.hud.popup(`${this._tag(p.c)}${say("Go, go, go!")}`, this.game.shoutX(p.c), 58, TONE.good);
     }
 
     // ------------------------------------------------------------------ the baton
@@ -1528,14 +1530,14 @@ export class Relay extends SportEvent {
         const lead = order[0];
         const name = (t: Team) => (t.pilots.length ? cm.name(t.pilots[0].c) : cm.name(t.squad[t.leg % t.squad.length].c));
         const s = this._at(lead);
-        if (s > 30) once("bend", () => cm.say(cm.pick(["Round the bend they go, and the stagger tells you nothing at all.", "Do not look at the gaps yet. It is all staggers until they are home."]), 2, 2.8, "babs"));
+        if (s > 30) once("bend", () => cm.say(cm.pick([say("Round the bend they go, and the stagger tells you nothing at all."), say("Do not look at the gaps yet. It is all staggers until they are home.")]), 2, 2.8, "babs"));
         if (lead !== this._leader) {
-            if (this._leader && s > 120 && s < 380 && this.time - this._leaderAt > 1.5) cm.say(cm.pick([`${name(lead)} takes over at the front!`, `And it's lane ${lead.lane} in the lead!`]), 2);
+            if (this._leader && s > 120 && s < 380 && this.time - this._leaderAt > 1.5) cm.say(cm.pick([say("{name} takes over at the front!", { name: name(lead) }), say("And it's lane {lane} in the lead!", { lane: lead.lane })]), 2);
             this._leader = lead;
             this._leaderAt = this.time;
         }
         const gap = this._at(lead) - this._at(order[1]);
-        if (s > 318) once("anchor", () => cm.say(gap < 3 ? cm.pick(["Last leg, and there is nothing in it!", "The anchors are away. All four of them can smell it!"]) : cm.pick([`Last leg! ${name(lead)} has daylight.`, `${name(lead)} brings it into the straight, clear of the lot of them.`]), 3));
+        if (s > 318) once("anchor", () => cm.say(gap < 3 ? cm.pick([say("Last leg, and there is nothing in it!"), say("The anchors are away. All four of them can smell it!")]) : cm.pick([say("Last leg! {name} has daylight.", { name: name(lead) }), say("{name} brings it into the straight, clear of the lot of them.", { name: name(lead) })]), 3));
     }
 
     private _runningOrder(dt: number): void {
@@ -1552,8 +1554,8 @@ export class Relay extends SportEvent {
         const order = this._teams.slice().sort((a, b) => this._at(b) - this._at(a));
         const place = order.indexOf(me) + 1;
         const v = 10;
-        if (place === 1) g.hud.racePos(1, "Leads by", ((this._at(me) - this._at(order[1])) / v).toFixed(2));
-        else g.hud.racePos(place, `Behind lane ${order[0].lane}`, `+${((this._at(order[0]) - this._at(me)) / v).toFixed(2)}`);
+        if (place === 1) g.hud.racePos(1, say("Leads by"), ((this._at(me) - this._at(order[1])) / v).toFixed(2));
+        else g.hud.racePos(place, say("Behind lane {lane}", { lane: order[0].lane }), `+${((this._at(order[0]) - this._at(me)) / v).toFixed(2)}`);
         if (this._place && place < this._place) {
             g.audio.blip(place === 1 ? 1.5 : 1.25);
             if (place === 1) g.stadium.crowd.cheer(0.9, 0.4);
@@ -1569,7 +1571,7 @@ export class Relay extends SportEvent {
         if (live[0].leg === 3 && left < 3.5 && close) {
             this._slow = true;
             this.game.slowMo(0.25, 0.55);
-            this.game.commentary.say(this.game.commentary.pick(["It's too close to call!", "Four hundred metres, and it comes to a chest!"]), 4);
+            this.game.commentary.say(this.game.commentary.pick([say("It's too close to call!"), say("Four hundred metres, and it comes to a chest!")]), 4);
         }
     }
 
@@ -1580,8 +1582,8 @@ export class Relay extends SportEvent {
         const place = this._order.length;
         const text = t.time.toFixed(2);
         if (place === 1) {
-            const who = t.pilots.length ? t.pilots.map((p) => cm.name(p.c)).join(" and ") : this._names(t).replace(" & ", " and ");
-            cm.say(cm.pick([`${who}, in ${text}!`, `It's ${who}! ${text}, once round and never let go!`]), 5, 3.4);
+            const who = list(t.pilots.length ? t.pilots.map((p) => cm.name(p.c)) : this._names(t).split(" & "));
+            cm.say(cm.pick([say("{who}, in {text}!", { who, text }), say("It's {who}! {text}, once round and never let go!", { who, text })]), 5, 3.4);
             g.cameraFlashes(80, 2);
             g.audio.cheer(1.1, 3.5);
             g.audio.applause(4, 1);
@@ -1590,11 +1592,11 @@ export class Relay extends SportEvent {
             if (t.pilots.length) g.stadium.crowd.cardStunt({ kind: "nation", nation: t.pilots[0].c.nation }, 7);
             g.hud.custom("lap", null);
         }
-        if (place === 2 && t.time - this._order[0].time < 0.03) g.hud.stamp("Photo finish", { tone: TONE.info, size: "md", ms: 1600 });
+        if (place === 2 && t.time - this._order[0].time < 0.03) g.hud.stamp(say("Photo finish"), { tone: TONE.info, size: "md", ms: 1600 });
         if (t.pilots.length) {
             if (this._lineAt === null) {
                 this._lineAt = g.replay.time;
-                g.replay.mark(place === 1 ? "FIRST OVER THE LINE" : "THE LINE", { cam: "lead", slow: 0.3, at: -0.1 });
+                g.replay.mark(place === 1 ? say("FIRST OVER THE LINE") : say("THE LINE"), { cam: "lead", slow: 0.3, at: -0.1 });
             }
             for (const p of t.pilots) {
                 const seat = p.c.playerIndex ?? 1;
@@ -1604,7 +1606,7 @@ export class Relay extends SportEvent {
             if (!g.party) {
                 g.hud.hidePrompt();
                 g.hud.place(place, text);
-                g.hud.clock(text, "FINAL");
+                g.hud.clock(text, say("FINAL"));
             }
             g.hud.hideRacePos();
             if (this._mine.every((m) => m.finished)) g.hud.touch(null);
@@ -1614,7 +1616,7 @@ export class Relay extends SportEvent {
             }
         }
         g.hud.leaderboard(
-            "FINISH",
+            say("FINISH"),
             this._order.map((x) => {
                 const lead = x.pilots[0]?.c ?? x.squad[0].c;
                 return { flag: this.flag(lead), name: this._names(x), value: x.time.toFixed(2), me: !!x.pilots.length, seat: x.pilots.length === 1 ? this.seatOf(lead) : undefined };
@@ -1658,10 +1660,10 @@ export class Relay extends SportEvent {
         const lines = oops
             ? [BLOOPERS[oops.id].what]
             : hands
-            ? ["Watch the hands. They do not even look.", "This is where it was won: thirty metres, two hands, no discussion."]
+            ? [say("Watch the hands. They do not even look."), say("This is where it was won: thirty metres, two hands, no discussion.")]
             : place === 0
-              ? ["Three exchanges, one baton, no arguments. The finish again.", clean ? "They won it in the boxes. Here is the easy part." : "It was not tidy, but it was first."]
-              : ["Another look at the finish.", "So near, and yet with a baton."];
+              ? [say("Three exchanges, one baton, no arguments. The finish again."), clean ? say("They won it in the boxes. Here is the easy part.") : say("It was not tidy, but it was first.")]
+              : [say("Another look at the finish."), say("So near, and yet with a baton.")];
         await g.replay.play({
             focus: focus.a,
             reel: { event: this.info.id, score: 1 + (oops ? 2.6 : place === 0 ? 2.2 : 0.8) + (clean ? 0.6 : 0) },
@@ -1679,7 +1681,7 @@ export class Relay extends SportEvent {
                 if (mode === "close") return { position: at(2.5, 3.5, 1.55), target: at(-0.25, 0, 0.75), fov: 0.68 };
                 return { position: at(1.5, 5.6, 2), target: at(-0.8, 0, 0.9), fov: 0.72 };
             },
-            ...(oops ? { from: Math.max(0, oops.at - 1.7), to: oops.at + 3.1, only: BLOOPERS[oops.id].name.toUpperCase() } : hands ? { from: hands.at - 2.2, to: hands.at + 1.5, only: "PERFECT HANDS" } : this._lineAt !== null ? { from: this._lineAt - 5.6, to: this._lineAt + 0.7 } : { last: 6.5, tail: 0.7 }),
+            ...(oops ? { from: Math.max(0, oops.at - 1.7), to: oops.at + 3.1, only: loud(BLOOPERS[oops.id].name) } : hands ? { from: hands.at - 2.2, to: hands.at + 1.5, only: say("PERFECT HANDS") } : this._lineAt !== null ? { from: this._lineAt - 5.6, to: this._lineAt + 0.7 } : { last: 6.5, tail: 0.7 }),
         });
     }
 
@@ -1704,7 +1706,7 @@ export class Relay extends SportEvent {
         const x = TRACK.finishX - 6;
         const z = laneZ(5);
         g.hud.clear();
-        g.hud.badge(this.info, "Final");
+        g.hud.badge(this.info, say("Final"));
         for (const o of this._teams) for (const b of o.squad) b.part = o === t ? "wait" : "off";
         t.squad.forEach((b, i) => {
             b.a.bank = 0;
@@ -1721,7 +1723,7 @@ export class Relay extends SportEvent {
         t.juggling = 0;
         g.cam.shot({ position: new Vector3(x + 1.1, 1.65, z + 4.6 + 0.5 * n), target: new Vector3(x, 1.02, z), fov: 0.62 }, true);
         g.cam.shot({ position: new Vector3(x - 0.9, 1.55, z + 4.1 + 0.5 * n), target: new Vector3(x, 1.05, z), fov: 0.6 });
-        g.stadium.drawScreensList(`${this.info.name} RESULTS`, this._order.map((o) => ({ name: this._names(o), value: o.time.toFixed(2), color: o.pilots.length ? TONE.great : undefined })));
+        g.stadium.drawScreensList(say("{name} RESULTS", { name: this.info.name }), this._order.map((o) => ({ name: this._names(o), value: o.time.toFixed(2), color: o.pilots.length ? TONE.great : undefined })));
         if (place === 0) {
             g.audio.cheer(1.1, 3);
             g.cameraFlashes(40, 1.6);

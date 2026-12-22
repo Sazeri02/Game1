@@ -406,7 +406,7 @@ export function seasonPaper(game: Game): void {
                 h("h1", {}, t(HEADLINES[s.headline].head, words)),
                 h("div", { class: "story" }, photo, h("div", { class: "column" }, h("p", { class: "sub" }, t(HEADLINES[s.headline].sub, words)),
                     h("p", { class: "aside" }, h("b", {}, t("Elsewhere")), " ", t(ELSEWHERE[(s.seed + s.week) % ELSEWHERE.length], { rival: surname(w.away.rival), meeting: t(MEETINGS[w.away.grade][w.away.name]) })), h("dl", {},
-                    h("dt", {}, tick(w.result), meetingName(m)), h("dd", {}, t("{place} of {of}", { place: ordinal(w.place), of: m.twist === "pairs" ? 4 : 8 })),
+                    h("dt", {}, tick(w.result), meetingName(m)), h("dd", {}, t("{n} of {of}", { n: ordinal(w.place), of: m.twist === "pairs" ? 4 : 8 })),
                     h("dt", {}, tick(w.ratings), t("Watched by")), h("dd", {}, crowd(s, w.interest)),
                     h("dt", {}, icon(ICONS.star), t("To the table")), h("dd", {}, tn(w.points, "+{n} point", "+{n} points"))))),
                 h("footer", {}, t(FOOTERS[(s.seed + s.week) % FOOTERS.length]))

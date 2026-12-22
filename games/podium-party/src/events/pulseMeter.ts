@@ -1,5 +1,6 @@
 import { h } from "../ui/ui";
 import { TONE } from "../ui/tone";
+import { t } from "../text/t";
 
 /** A mechanical sports chronograph. The hand, coloured sector and narrowing
  * inner ring all run on the game's beat, so the cue stays in sync when paused. */
@@ -64,7 +65,7 @@ export class PulseMeter {
         this.ring.setAttribute("transform", `scale(${0.93 - 0.28 * calm + 0.19 * beat})`);
         this.ring.style.color = lull ? TONE.good : TONE.bad;
         this.pulse.setAttribute("transform", `scale(${0.72 + 0.37 * beat})`);
-        const label = lull ? "LULL" : "WAIT";
+        const label = lull ? t("LULL") : t("WAIT");
         const bpm = String(Math.round(60 / interval));
         if (this.status.textContent !== label) {
             this.status.textContent = label;

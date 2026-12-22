@@ -16,6 +16,7 @@ import { GroundMarks } from "./marks";
 import { Marshals } from "./officials";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
 import { FONT_BODY, FONT_DISPLAY, dotMatrix, gamesSun, paperFill, stripe } from "./paint";
+import { loud, shown } from "../text/t";
 
 /** World palette - derived from the print palette in engine/look.ts. */
 const COLORS = {
@@ -831,10 +832,10 @@ export class Stadium {
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.font = `italic 900 160px ${FONT_DISPLAY}`;
-        ctx.fillText(title, 350, h / 2 - 78, w - 390);
+        ctx.fillText(loud(title), 350, h / 2 - 78, w - 390);
         ctx.font = `600 78px ${FONT_BODY}`;
         ctx.fillStyle = PALETTE.butter;
-        ctx.fillText(subtitle.toUpperCase(), 354, h / 2 + 65, w - 390);
+        ctx.fillText(loud(subtitle), 354, h / 2 + 65, w - 390);
         screen.texture.update(true);
     }
 
@@ -849,7 +850,7 @@ export class Stadium {
             ctx.font = `italic 900 58px ${FONT_DISPLAY}`;
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
-            ctx.fillText(title.toUpperCase(), 30, 60, 960);
+            ctx.fillText(loud(title), 30, 60, 960);
             // (a short list is written large, so that it can be read from the grass)
             const big = rows.length > 4 ? 1 : 2;
             rows.slice(0, 8).forEach((r, i) => {
@@ -862,11 +863,11 @@ export class Stadium {
                 ctx.fillText(String(i + 1), 30, y);
                 ctx.fillStyle = r.color ?? PALETTE.paper;
                 ctx.font = `600 ${38 * big}px ${FONT_BODY}`;
-                ctx.fillText(r.name.toUpperCase(), 90 + 10 * (big - 1), y, 640);
+                ctx.fillText(loud(r.name), 90 + 10 * (big - 1), y, 640);
                 ctx.textAlign = "right";
                 ctx.fillStyle = "#ffb534";
                 ctx.font = `700 ${40 * big}px ${FONT_DISPLAY}`;
-                ctx.fillText(r.value, 994, y);
+                ctx.fillText(shown(r.value), 994, y);
             });
             sc.texture.update(true);
         }

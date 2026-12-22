@@ -1,5 +1,7 @@
 import { h } from "./ui";
 import { cap } from "./glyphs";
+import { shown, t } from "../text/t";
+import { rich } from "./dom";
 
 /** One telestrator drawing for the current frame. */
 export interface Chalk {
@@ -55,12 +57,12 @@ interface ChalkEl {
 export class ReplayOverlay {
     public readonly el: HTMLElement;
     /** What it says, for the film to say too. */
-    public readonly now = { bug: "Replay", title: "", sub: "", rate: 1, progress: 0, chalks: [] as readonly Chalk[], leaving: false };
-    private readonly _bugText = h("b", {}, "Replay");
-    private readonly _skipText = h("span", {}, "Skip replay");
+    public readonly now = { bug: t("Replay"), title: "", sub: "", rate: 1, progress: 0, chalks: [] as readonly Chalk[], leaving: false };
+    private readonly _bugText = h("b", {}, t("Replay"));
+    private readonly _skipText = h("span", {}, t("Skip replay"));
     private readonly _title = h("b", { class: "rp-title" });
     private readonly _sub = h("span", { class: "rp-sub" });
-    private readonly _rate = h("em", { class: "rp-rate" }, "1.00×");
+    private readonly _rate = h("em", { class: "rp-rate" }, `${shown("1.00")}×`);
     private readonly _bar = h("i", { class: "rp-fill" });
     private readonly _ticks = h("div", { class: "rp-ticks" });
     private readonly _svg = svg("svg", { class: "rp-svg" });
@@ -84,16 +86,15 @@ export class ReplayOverlay {
     }
 
     public setCaption(title: string, sub: string): void {
-        this._title.textContent = this.now.title = title;
-        this.now.sub = sub;
-        this._sub.textContent = sub;
+        this._title.textContent = this.now.title = shown(title);
+        this._sub.textContent = this.now.sub = shown(sub);
         this._sub.style.display = sub ? "" : "none";
     }
 
     public setBug(text: string): void {
-        this._bugText.textContent = this.now.bug = text;
+        this._bugText.textContent = this.now.bug = shown(text);
         // only the highlight reel renames the bug, and it can be skipped whole
-        this._skipText.replaceChildren("Next clip  ·  ", cap("back"), " skips the reel");
+        this._skipText.replaceChildren(t("Next clip"), "  ·  ", ...rich(t("{back} skips the reel"), { back: cap("back") }) as Node[]);
     }
 
     public setMarks(positions: number[]): void {
@@ -108,7 +109,7 @@ export class ReplayOverlay {
 
     public setRate(r: number): void {
         this.now.rate = r;
-        this._rate.textContent = r < 0.97 ? `SLOW-MO ${r.toFixed(2)}×` : "1.00×";
+        this._rate.textContent = r < 0.97 ? `${t("SLOW-MO")} ${shown(r.toFixed(2))}×` : `${shown("1.00")}×`;
         this.el.classList.toggle("slow", r < 0.97);
     }
 

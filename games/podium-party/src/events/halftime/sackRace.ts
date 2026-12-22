@@ -9,6 +9,7 @@ import { EVENTS_LAYOUT } from "../../world/layout";
 import type { Tagged } from "../stage";
 import { Round } from "./round";
 import { HOP, Hopper, raceLines, type HopCall } from "./rules";
+import { t } from "../../text/t";
 
 const L = EVENTS_LAYOUT.halfTime.sack;
 const FLOORED = 1.5;
@@ -39,12 +40,12 @@ interface Runner {
 /** Thirty-four metres with both feet in a bag. */
 export class SackRace extends Round {
     public readonly id = "sackRace";
-    public readonly name = "Sack Race";
-    public readonly idea = "Press as you land. Get it right and the next hop is bigger, so the one after comes later.";
+    public readonly name = t("Sack Race");
+    public readonly idea = t("Press as you land. Get it right and the next hop is bigger, so the one after comes later.");
     public readonly cues = ["action"];
     public readonly opening = [
-        ["And to finish, the sacks. Potatoes out, athletes in.", "They have not been washed, Ray. I did ask."],
-        ["The Sack Race! Two feet, one bag, no dignity.", "It is all in the knees, and the knees are in the bag."],
+        [t("And to finish, the sacks. Potatoes out, athletes in."), t("They have not been washed, Ray. I did ask.")],
+        [t("The Sack Race! Two feet, one bag, no dignity."), t("It is all in the knees, and the knees are in the bag.")],
     ] as const;
 
     private readonly _runners: Runner[] = [];
@@ -113,11 +114,11 @@ export class SackRace extends Round {
         g.replay.begin(this._runners.map((r) => r.a), this.props);
         g.cam.stiffness = 5;
         g.cam.follow(() => this._side(), true, 4, 5);
-        hud.touch(["a"], "HOP");
-        hud.cue("Sacks up", 1, 0);
+        hud.touch(["a"], t("HOP"));
+        hud.cue(t("Sacks up"), 1, 0);
         g.audio.beep(false);
         await this.show.wait(1);
-        hud.cue("Steady", 2, 0);
+        hud.cue(t("Steady"), 2, 0);
         g.audio.beep(false);
         await this.show.wait(1);
         g.input.resetMash();
@@ -128,7 +129,7 @@ export class SackRace extends Round {
             r.from = r.x;
             this._plan(r);
         }
-        hud.cue("GO!", 3, 700, true);
+        hud.cue(t("GO!"), 3, 700, true);
         g.audio.gun();
         g.audio.cheer(0.8, 3);
         g.stadium.crowd.cheer(0.8, 0.5);
@@ -141,9 +142,9 @@ export class SackRace extends Round {
         const cm = g.commentary;
         g.fx.confettiRain(first.a.position.add(new Vector3(0, 2.5, 0)), 4, 3);
         g.audio.cheer(1, 3);
-        cm.say(first.c.isPlayer ? cm.pick([`${cm.name(first.c)} wins it by a sack!`, `${cm.name(first.c)}! Potatoes everywhere are proud tonight.`]) : cm.pick([`${cm.name(first.c)} takes it. Years of practice, and I do not want to know why.`, "The professionals have it. It is still a sack race."]), 4, 3);
+        cm.say(first.c.isPlayer ? cm.pick([t("{name} wins it by a sack!", { name: cm.name(first.c) }), t("{name}! Potatoes everywhere are proud tonight.", { name: cm.name(first.c) })]) : cm.pick([t("{name} takes it. Years of practice, and I do not want to know why.", { name: cm.name(first.c) }), t("The professionals have it. It is still a sack race.")]), 4, 3);
         const best = Math.max(...this._runners.filter((r) => r.seat).map((r) => r.best));
-        hud.stamp(`${first.seat ? seatTag(first.seat) + " " : ""}WINS`, { sub: `${first.time !== null ? `${first.time.toFixed(1)} s. ` : ""}Longest hop on the sofa: ${best.toFixed(2)} m`, tone: TONE.great, size: "lg", ms: 2200 });
+        hud.stamp(first.seat ? t("{who} WINS", { who: seatTag(first.seat) }) : t("WINS"), { sub: first.time !== null ? t("{s} s. Longest hop on the sofa: {mark} m", { s: first.time.toFixed(1), mark: best.toFixed(2) }) : t("Longest hop on the sofa: {mark} m", { mark: best.toFixed(2) }), tone: TONE.great, size: "lg", ms: 2200 });
         await this.show.wait(2.6);
         return raceLines(order.map((r) => r.seat || null));
     }
@@ -221,14 +222,14 @@ export class SackRace extends Round {
         const now = at(-hop.due);
         const wide = this.game.hype.windowFor(r.c);
         const from = at(-HOP.early * wide), to = at(HOP.late * wide);
-        hud.ring(now, from, to, hop.spring >= HOP.top - 0.5 ? "MAX" : `×${1 + Math.round(hop.spring)}`, now >= from && now <= to, key, this.game.columnX(r.c), [at(-HOP.great * wide), at(HOP.great * wide)]);
+        hud.ring(now, from, to, hop.spring >= HOP.top - 0.5 ? t("MAX") : `×${1 + Math.round(hop.spring)}`, now >= from && now <= to, key, this.game.columnX(r.c), [at(-HOP.great * wide), at(HOP.great * wide)]);
     }
 
     private _press(r: Runner, call: HopCall): void {
         const g = this.game;
         if (call === "none") return;
         if (call === "tangle") return this._floor(r);
-        if (r.seat && call === "early") g.hud.popup("Too soon", g.shoutX(r.c), 58, TONE.warn);
+        if (r.seat && call === "early") g.hud.popup(t("Too soon"), g.shoutX(r.c), 58, TONE.warn);
         if (r.seat && call === "great") g.audio.blip(1 + 0.08 * r.hop.spring);
         g.buzz("step", r.c);
     }
@@ -255,8 +256,8 @@ export class SackRace extends Round {
         r.a.setExpression("shock", 1.2);
         g.fx.burst("grass", r.a.position, 14, 0.5, 0.9);
         g.audio.thud(0.6);
-        this.oops(r.c, "In the bag", "There was nothing there to push on.", ["{name} is down, and still in the bag!", "Face first! {name} is making for the line like a caterpillar.", "{name} jumped before landing. It is usually the other way about."], "splat", high ? 1.9 : 1.4);
-        if (r.seat) g.hud.popup("Tangled!", g.shoutX(r.c), 58, TONE.bad);
+        this.oops(r.c, t("In the bag"), t("There was nothing there to push on."), [t("{name} is down, and still in the bag!"), t("Face first! {name} is making for the line like a caterpillar."), t("{name} jumped before landing. It is usually the other way about.")], "splat", high ? 1.9 : 1.4);
+        if (r.seat) g.hud.popup(t("Tangled!"), g.shoutX(r.c), 58, TONE.bad);
         g.buzz("crash", r.c);
     }
 

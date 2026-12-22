@@ -5,6 +5,7 @@ import { loopPoints } from "../ui/replay";
 import { FONT_BODY, FONT_DISPLAY } from "../world/paint";
 import type { Game } from "./game";
 import { withLength } from "./webm";
+import { loud, shown, t } from "../text/t";
 
 /** What is asked for, best first: the kind everything opens, then the kind every machine can make. */
 const KINDS = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.640028,opus", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
@@ -117,6 +118,7 @@ export class Film {
             const ext = kind.includes("mp4") ? "mp4" : "webm";
             let film = new Blob(parts, { type: kind.split(";")[0] });
             if (ext === "webm") film = await withLength(film, this._length);
+            // not to be translated
             return await platform.keepFilm(film, `Podium Party ${name.replace(/[^\p{L}\p{N} .-]/gu, "")} ${stamp()}.${ext}`);
         } finally {
             this.rolling = false;
@@ -198,11 +200,11 @@ export class Film {
             c.globalAlpha = 1;
         }
         // the corner bug, with the speed
-        const bug = now.bug.toUpperCase();
+        const bug = loud(now.bug);
         c.font = `italic 800 34px ${FONT_DISPLAY}`;
         const bw = c.measureText(bug).width + 100;
         c.font = `700 22px ${FONT_DISPLAY}`;
-        const rate = now.rate < 0.97 ? `SLOW-MO ${now.rate.toFixed(2)}×` : "";
+        const rate = now.rate < 0.97 ? `${t("SLOW-MO")} ${shown(now.rate.toFixed(2))}×` : "";
         const rw = rate ? 156 : 0;
         this._plate(36, 32, bw + rw, 54, PALETTE.vermilion);
         for (const [i, x] of [66, 90].entries()) this._reel(x, 59, 11, this._length * (i ? -2 : 2));
@@ -219,7 +221,7 @@ export class Film {
         c.drawImage(this._logo!, W - 40 - 158, 26, 158, 158 * (this._logo!.height / this._logo!.width));
         // the caption
         c.font = `italic 900 40px ${FONT_DISPLAY}`;
-        const title = now.title.toUpperCase();
+        const title = loud(now.title);
         const tw = c.measureText(title).width;
         c.font = `600 23px ${FONT_BODY}`;
         const sub = this._fit(now.sub, 760);
@@ -286,6 +288,7 @@ export class Film {
         const lh = lw * (logo.height / logo.width);
         c.drawImage(logo, (W - lw) / 2, H / 2 - lh * 0.62, lw, lh);
         c.textAlign = "center";
+        // (the game’s name: not to be translated)
         this._word("SUMMER GAMES", W / 2, H / 2 + lh * 0.38 + 48, 44, PALETTE.butter);
         this._word(this._title, W / 2, H / 2 + lh * 0.38 + 96, 34, PALETTE.paper);
         c.textAlign = "left";

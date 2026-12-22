@@ -1,6 +1,7 @@
 import type { Seat } from "../core/input";
 import { h } from "./dom";
 import { seatMark } from "./seat";
+import { t } from "../text/t";
 
 /** Who to point out this frame, and where they are on the screen (% of it). Seat 0 is you, playing alone. */
 export interface SeatTag {
@@ -26,7 +27,7 @@ export class SeatTags {
                 if (tag) tag.style.display = "none";
                 continue;
             }
-            if (!tag) this.el.append((tag = this._tags[seat] = h("div", { class: `seat-tag seat${seat}` }, seat ? seatMark(seat as Seat) : h("b", {}, "You"))));
+            if (!tag) this.el.append((tag = this._tags[seat] = h("div", { class: `seat-tag seat${seat}` }, seat ? seatMark(seat as Seat) : h("b", {}, t("You")))));
             const { x, y } = placed[i];
             tag.style.display = "";
             tag.style.zIndex = String(i);

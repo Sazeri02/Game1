@@ -1,5 +1,6 @@
 import type { EventOutcome, ShowOutcome, StageId } from "./types";
 import type { Seat } from "../core/input";
+import { t } from "../text/t";
 
 /** What one event was worth to somebody on the sofa. */
 export interface EveningLine {
@@ -80,17 +81,17 @@ export class Evening {
         const sum = (seat: Seat, of: (l: EveningLine) => number) => this.events.reduce((n, e) => n + of(e.lines.find((l) => l.seat === seat)!), 0);
         const first = this.events[0], last = this.events[this.events.length - 1];
         const cards: { name: string; worth: (s: Seat) => number }[] = [
-            { name: "Star of the Half-time Show", worth: (s) => sum(s, (l) => l.show ?? 0) },
-            { name: "Best eye on the sofa", worth: (s) => sum(s, (l) => l.calls) },
-            { name: "Most silverware", worth: (s) => sum(s, (l) => l.medal) },
-            { name: "Strongest finish", worth: (s) => last?.lines.find((l) => l.seat === s)?.points ?? 0 },
-            { name: "Quickest start", worth: (s) => first?.lines.find((l) => l.seat === s)?.points ?? 0 },
+            { name: t("Star of the Half-time Show"), worth: (s) => sum(s, (l) => l.show ?? 0) },
+            { name: t("Best eye on the sofa"), worth: (s) => sum(s, (l) => l.calls) },
+            { name: t("Most silverware"), worth: (s) => sum(s, (l) => l.medal) },
+            { name: t("Strongest finish"), worth: (s) => last?.lines.find((l) => l.seat === s)?.points ?? 0 },
+            { name: t("Quickest start"), worth: (s) => first?.lines.find((l) => l.seat === s)?.points ?? 0 },
         ];
         const out = new Map<Seat, string>();
         const table = this.table();
         for (const { seat } of table.slice().reverse()) {
             const best = cards.findIndex((c) => c.worth(seat) > 0 && table.every((o) => c.worth(o.seat) <= c.worth(seat)));
-            out.set(seat, best < 0 ? "Best company" : cards.splice(best, 1)[0].name);
+            out.set(seat, best < 0 ? t("Best company") : cards.splice(best, 1)[0].name);
         }
         return out;
     }

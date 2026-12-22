@@ -12,13 +12,14 @@ import { rebinding } from "./rebind";
 import { copyLog } from "./trouble";
 import { h } from "./ui";
 import "./settings.css";
+import { t, tn, tr } from "../text/t";
 
 type Page = "display" | "audio" | "controls" | "access" | "game";
-const PAGES: [Page, string][] = [["display", "Display"], ["audio", "Audio"], ["controls", "Controls"], ["access", "Accessibility"], ["game", "Game"]];
+const PAGES: [Page, string][] = [["display", tr("Display")], ["audio", tr("Audio")], ["controls", tr("Controls")], ["access", tr("Accessibility")], ["game", tr("Game")]];
 let page: Page = "display";
 
-const WINDOWS: Record<WindowMode, string> = { window: "Window", fullscreen: "Full screen" };
-const PADS: Record<PadFamily | "auto", string> = { auto: "Automatic", xbox: "Xbox", playstation: "PlayStation", switch: "Switch", deck: "Steam Deck" };
+const WINDOWS: Record<WindowMode, string> = { window: tr("Window"), fullscreen: tr("Full screen") };
+const PADS: Record<PadFamily | "auto", string> = { auto: tr("Automatic"), xbox: tr("Xbox"), playstation: tr("PlayStation"), switch: tr("Switch"), deck: tr("Steam Deck") };
 
 /**
  * Settings, as a screen from the main menu or as an overlay on the pause menu. `back` says where
@@ -47,7 +48,7 @@ export function settings(game: Game, back: () => void, over = false): void {
     const pages: Record<Page, () => (HTMLElement | null)[]> = {
         display: () => [
             platform.windowModes.length
-                ? choice("Window", platform.windowModes.map((w) => [w, WINDOWS[w]] as const), () => platform.window, (v) => {
+                ? choice(t("Window"), platform.windowModes.map((w) => [w, WINDOWS[w]] as const), () => platform.window, (v) => {
                       m.window = v;
                       // the window may refuse, or be changed by a key: print what it actually did
                       void platform.setWindow(v).then((got) => {
@@ -57,56 +58,56 @@ export function settings(game: Game, back: () => void, over = false): void {
                       });
                   })
                 : null,
-            choice<Preset>("Quality", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], () => m.preset, (v) => {
+            choice<Preset>(t("Quality"), [["low", t("Low")], ["medium", t("Medium")], ["high", t("High")], ["ultra", t("Ultra")]], () => m.preset, (v) => {
                 game.machine.use(v as Exclude<Preset, "custom">);
                 game.applyMachine();
                 again();
-            }, m.picked === m.preset ? "Picked for this computer the first time you played here." : ""),
-            slider("Resolution", () => m.resolution, fitted((v) => (m.resolution = v)), { show: (v) => `${Math.round(v * 100)}%`, range: [0.5, 2, 0.05] }),
+            }, m.picked === m.preset ? t("Picked for this computer the first time you played here.") : ""),
+            slider(t("Resolution"), () => m.resolution, fitted((v) => (m.resolution = v)), { show: (v) => `${Math.round(v * 100)}%`, range: [0.5, 2, 0.05] }),
             toggle("Shadows", () => m.shadows, picture((v) => (m.shadows = v))),
             toggle("Ink outlines", () => m.post, picture((v) => ((m.post = v), (m.lens &&= v)))),
             toggle("Lens", () => m.lens, picture((v) => ((m.lens = v), (m.post ||= v))), "Focus, glow, and reflections on wet ground."),
-            choice("Crowd", [["simple", "Simple"], ["full", "Full"]] as const, () => m.crowd, picture((v) => (m.crowd = v)), "How many of them get a face when the camera comes close."),
-            choice("Smooth edges", [[1, "Off"], [2, "2×"], [4, "4×"]] as const, () => m.edges, picture((v) => (m.edges = v))),
+            choice(t("Crowd"), [["simple", t("Simple")], ["full", t("Full")]] as const, () => m.crowd, picture((v) => (m.crowd = v)), t("How many of them get a face when the camera comes close.")),
+            choice(t("Smooth edges"), [[1, t("Off")], [2, "2×"], [4, "4×"]] as const, () => m.edges, picture((v) => (m.edges = v))),
             platform.setSync ? toggle("VSync", () => m.vsync, fitted((v) => (platform.setSync!((m.vsync = v)))), "Takes effect the next time you start the game.") : null,
-            choice("Frame cap", FRAME_CAPS.map((f) => [f, f ? String(f) : "None"] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
-            over || __PP_DEMO__ ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "How does it run here?"), bar("Benchmark", () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, "Two minutes of the heaviest moments, and one file with the numbers.")),
+            choice(t("Frame cap"), FRAME_CAPS.map((f) => [f, f ? String(f) : t("None")] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
+            over || __PP_DEMO__ ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, t("How does it run here?")), bar(t("Benchmark"), () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, t("Two minutes of the heaviest moments, and one file with the numbers."))),
         ],
         audio: () => [
-            slider("Overall", () => s.master, applied((v) => (s.master = v))),
-            slider("Music", () => s.music, applied((v) => (s.music = v))),
-            slider("Effects", () => s.sfx, applied((v) => (s.sfx = v))),
-            slider("Crowd", () => s.crowd, applied((v) => (s.crowd = v))),
-            slider("Ray and Babs", () => s.booth, applied((v) => (s.booth = v))),
+            slider(t("Overall"), () => s.master, applied((v) => (s.master = v))),
+            slider(t("Music"), () => s.music, applied((v) => (s.music = v))),
+            slider(t("Effects"), () => s.sfx, applied((v) => (s.sfx = v))),
+            slider(t("Crowd"), () => s.crowd, applied((v) => (s.crowd = v))),
+            slider(t("Ray and Babs"), () => s.booth, applied((v) => (s.booth = v))),
         ],
         controls: () => [
             rebinding(game),
-            choice("Print pad buttons as", (["auto", ...PAD_FAMILIES] as const).map((f) => [f, PADS[f]] as const), () => m.pad, (v) => {
+            choice(t("Print pad buttons as"), (["auto", ...PAD_FAMILIES] as const).map((f) => [f, PADS[f]] as const), () => m.pad, (v) => {
                 m.pad = v;
                 game.applyMachine();
                 again();
             }),
-            slider("Pad rumble", () => s.rumble, applied((v) => (s.rumble = v)), { done: () => game.rumble.play("plant", 0) }),
+            slider(t("Pad rumble"), () => s.rumble, applied((v) => (s.rumble = v)), { done: () => game.rumble.play("plant", 0) }),
         ],
         access: () => [
-            choice<Assist>("Timing", [[0, "As designed"], [1, "Kinder"], [2, "Kinder still"], [3, "Kindest"]], () => s.timing, applied((v) => (s.timing = v)), "Every beat, board and release has more room. Your results carry a small mark, and that is all that changes."),
-            choice("Holding buttons", [[false, "Hold"], [true, "Tap"]] as const, () => s.taps, applied((v) => (s.taps = v)), "With Tap, one press begins a hold and the next one lets go."),
-            choice("Speed, playing alone", SPEEDS.map((v) => [v, v === 1 ? "Full" : `${Math.round(v * 100)}%`] as const), () => s.speed as (typeof SPEEDS)[number], applied((v) => (s.speed = v)), "Slows the whole event down. Clocks and marks count the same."),
-            choice("Flashing lights", [[true, "Full"], [false, "Reduced"]] as const, () => s.flashes, applied((v) => (s.flashes = v))),
-            choice("Movement", [[true, "Full"], [false, "Reduced"]] as const, () => s.motion, applied((v) => (s.motion = v)), "Reduced stops the shaking, the speed lines and the sweeping changes of screen."),
+            choice<Assist>(t("Timing"), [[0, t("As designed")], [1, t("Kinder")], [2, t("Kinder still")], [3, t("Kindest")]], () => s.timing, applied((v) => (s.timing = v)), t("Every beat, board and release has more room. Your results carry a small mark, and that is all that changes.")),
+            choice(t("Holding buttons"), [[false, t("Hold")], [true, t("Tap")]] as const, () => s.taps, applied((v) => (s.taps = v)), t("With Tap, one press begins a hold and the next one lets go.")),
+            choice(t("Speed, playing alone"), SPEEDS.map((v) => [v, v === 1 ? t("Full") : `${Math.round(v * 100)}%`] as const), () => s.speed as (typeof SPEEDS)[number], applied((v) => (s.speed = v)), t("Slows the whole event down. Clocks and marks count the same.")),
+            choice(t("Flashing lights"), [[true, t("Full")], [false, t("Reduced")]] as const, () => s.flashes, applied((v) => (s.flashes = v))),
+            choice(t("Movement"), [[true, t("Full")], [false, t("Reduced")]] as const, () => s.motion, applied((v) => (s.motion = v)), t("Reduced stops the shaking, the speed lines and the sweeping changes of screen.")),
             toggle("Camera shake", () => s.cameraShake, applied((v) => (s.cameraShake = v))),
-            choice("Text", TEXT_SIZES.map((v, i) => [v, ["As printed", "Large", "Largest"][i]] as const), () => s.textSize as (typeof TEXT_SIZES)[number], applied((v) => (s.textSize = v))),
+            choice(t("Text"), TEXT_SIZES.map((v, i) => [v, [t("As printed"), t("Large"), t("Largest")][i]] as const), () => s.textSize as (typeof TEXT_SIZES)[number], applied((v) => (s.textSize = v))),
             toggle("High contrast", () => s.contrast, applied((v) => (s.contrast = v))),
             toggle("Sounds in words", () => s.soundCues, applied((v) => (s.soundCues = v)), "The gun, the whistle and the crowd, written on screen as they happen."),
             toggle("Mono sound", () => s.mono, applied((v) => (s.mono = v))),
-            h("div", { class: "option-row" }, h("span", { class: "label" }, "Late picture or sound?"), bar("Check the timing", () => open(import("./calibrate"), (p) => p.calibrate(game, () => settings(game, back, over), over)), { slim: true }), h("span", { class: "hint" }, m.displayLag || m.audioLag ? `Allowing for ${m.displayLag} ms of picture and ${m.audioLag} ms of sound.` : "For televisions and wireless headphones. It takes half a minute.")),
+            h("div", { class: "option-row" }, h("span", { class: "label" }, t("Late picture or sound?")), bar(t("Check the timing"), () => open(import("./calibrate"), (p) => p.calibrate(game, () => settings(game, back, over), over)), { slim: true }), h("span", { class: "hint" }, m.displayLag || m.audioLag ? t("Allowing for {n} ms of picture and {audioLag} ms of sound.", { n: m.displayLag, audioLag: m.audioLag }) : t("For televisions and wireless headphones. It takes half a minute."))),
         ],
         game: () => [
             toggle("Instant replays", () => s.replays, applied((v) => (s.replays = v))),
             toggle("Pause when the window loses focus", () => s.pauseOnBlur, applied((v) => (s.pauseOnBlur = v))),
             over ? null : saveTools(game),
-            h("div", { class: "option-row" }, h("span", { class: "label" }, "Something wrong?"), bar("Copy details", () => void copyLog(game), { slim: true }), platform.openLogs ? bar("Show the files", platform.openLogs, { slim: true }) : null, h("span", { class: "hint" }, "Nothing is sent anywhere. Paste it into a message to us.")),
-            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "Who made this?"), bar("Credits", () => open(import("./credits"), (p) => p.credits(game, () => settings(game, back))), { slim: true })),
+            h("div", { class: "option-row" }, h("span", { class: "label" }, t("Something wrong?")), bar(t("Copy details"), () => void copyLog(game), { slim: true }), platform.openLogs ? bar(t("Show the files"), platform.openLogs, { slim: true }) : null, h("span", { class: "hint" }, t("Nothing is sent anywhere. Paste it into a message to us."))),
+            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, t("Who made this?")), bar(t("Credits"), () => open(import("./credits"), (p) => p.credits(game, () => settings(game, back))), { slim: true })),
         ],
     };
     const { tabs, body, show } = tabbed(PAGES, (to) => {
@@ -128,7 +129,7 @@ export function settings(game: Game, back: () => void, over = false): void {
         back();
     };
     show(page);
-    const el = h("div", { class: "programme settings" }, pageTitle("Settings"), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(leave))));
+    const el = h("div", { class: "programme settings" }, pageTitle(t("Settings")), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(leave))));
     const focus = tabs.querySelector<HTMLElement>(".selected");
     if (over) game.ui.overlay(el, { onBack: leave, focus });
     else game.ui.show(el, { onBack: leave, focus });
@@ -145,12 +146,12 @@ function saveTools(game: Game): HTMLElement {
     return h(
         "div",
         { class: "option-row" },
-        h("span", { class: "label" }, "Your save"),
-        bar("Export", () => exportSave(game), { slim: true }),
-        bar("Import", () => file.click(), { slim: true }),
-        bar("Start over", () => confirmStartOver(game), { slim: true }),
+        h("span", { class: "label" }, t("Your save")),
+        bar(t("Export"), () => exportSave(game), { slim: true }),
+        bar(t("Import"), () => file.click(), { slim: true }),
+        bar(t("Start over"), () => confirmStartOver(game), { slim: true }),
         file,
-        h("span", { class: "hint" }, "Keep a copy, carry your career to another computer, or begin a new one.")
+        h("span", { class: "hint" }, t("Keep a copy, carry your career to another computer, or begin a new one."))
     );
 }
 
@@ -167,9 +168,9 @@ function confirmStartOver(game: Game): void {
     };
     dialog(
         game,
-        "Start over from nothing?",
-        ["Medals, stars, records, kit and names all go, for everybody on this computer. Your settings stay.", "We will keep one copy of the career you have now, just in case. Export it first if you know you want it back."],
-        [bar("Keep mine", close, { primary: true, slim: true }), bar("Start over", go, { slim: true })],
+        t("Start over from nothing?"),
+        [t("Medals, stars, records, kit and names all go, for everybody on this computer. Your settings stay."), t("We will keep one copy of the career you have now, just in case. Export it first if you know you want it back.")],
+        [bar(t("Keep mine"), close, { primary: true, slim: true }), bar(t("Start over"), go, { slim: true })],
         close
     );
 }
@@ -179,8 +180,8 @@ export function confirmImport(game: Game, text: string): void {
     const close = () => game.ui.overlay(null);
     const got = game.save.inspect(text);
     if ("error" in got) {
-        const why = got.error === "newer" ? "It was made by a newer version of the game. Update this one first." : "That file is not a Podium Party save, or it has been damaged.";
-        return dialog(game, "We cannot use that one", [why, "Nothing has been changed."], [bar("Never mind", close, { primary: true, slim: true })], close);
+        const why = got.error === "newer" ? t("It was made by a newer version of the game. Update this one first.") : t("That file is not a Podium Party save, or it has been damaged.");
+        return dialog(game, t("We cannot use that one"), [why, t("Nothing has been changed.")], [bar(t("Never mind"), close, { primary: true, slim: true })], close);
     }
     const { data } = got;
     const stars = Object.values(data.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
@@ -188,16 +189,17 @@ export function confirmImport(game: Game, text: string): void {
         become(game, data);
         close();
         settings(game, () => game.home());
-        game.ui.toast("That career is yours now", 3000);
+        game.ui.toast(t("That career is yours now"), 3000);
     };
     dialog(
         game,
-        `Carry on as ${data.profile.name}?`,
+        t("Carry on as {name}?", { name: data.profile.name }),
         [
-            `${data.medals.gold} gold, ${data.medals.silver} silver, ${data.medals.bronze} bronze and ${stars} ${stars === 1 ? "star" : "stars"}.${got.bad.length ? " A few details in it could not be read and will be reset." : ""}`,
-            "This replaces the career you have now. We will keep a copy of that, just in case.",
+            tn(stars, "{gold} gold, {silver} silver, {bronze} bronze and {n} star.", "{gold} gold, {silver} silver, {bronze} bronze and {n} stars.", { ...data.medals, n: stars }),
+            ...(got.bad.length ? [t("A few details in it could not be read and will be reset.")] : []),
+            t("This replaces the career you have now. We will keep a copy of that, just in case."),
         ],
-        [bar("Keep mine", close, { slim: true }), bar("Use this save", use, { icon: ICONS.check, primary: true, slim: true })],
+        [bar(t("Keep mine"), close, { slim: true }), bar(t("Use this save"), use, { icon: ICONS.check, primary: true, slim: true })],
         close
     );
 }
@@ -209,16 +211,16 @@ export function controlsCard(game: Game, back: () => void, id?: EventId): void {
     const el = h(
         "div",
         { class: "programme settings controls-card" },
-        pageTitle("Controls"),
+        pageTitle(t("Controls")),
         h(
             "div",
             { class: "panel" },
             info ? h("div", { class: "ctl-event" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(info.id, "picto")), h("div", {}, h("strong", {}, info.name), ...info.controls.map((c) => h("div", { class: "row" }, caps(c.keys), phrase(c.text))))) : null,
-            line(["left", "right"], "The two run buttons, left foot and right"),
-            line(["action"], "Action: jump, throw, draw, breathe"),
-            line(["showtime"], "Call SHOWTIME, once all five bands are lit"),
-            line(["pause"], "Pause"),
-            h("div", { class: "set-foot" }, backBar(back), h("span", { class: "hint" }, "Every button can be changed in Settings, Controls."))
+            line(["left", "right"], t("The two run buttons, left foot and right")),
+            line(["action"], t("Action: jump, throw, draw, breathe")),
+            line(["showtime"], t("Call SHOWTIME, once all five bands are lit")),
+            line(["pause"], t("Pause")),
+            h("div", { class: "set-foot" }, backBar(back), h("span", { class: "hint" }, t("Every button can be changed in Settings, Controls.")))
         )
     );
     game.ui.overlay(el, { onBack: back });

@@ -1,6 +1,7 @@
 import { stageInfo, type StageId } from "./types";
 import type { Clip } from "./replay";
 import type { Game } from "./game";
+import { t } from "../text/t";
 
 /**
  * The end-of-Games highlight reel. Every broadcast replay of your own attempts is offered here with a score for how replayable the moment was (a win, a record, a
@@ -100,7 +101,7 @@ export class HighlightReel {
                 g.stadium.vault.setVisible(clip.event !== "poleVault");
                 g.stadium.high.setVisible(clip.event !== "highJump");
                 g.ui.fadeIn();
-                await g.replay.playClip(clip, `Highlights ${i + 1}/${clips.length}`, `${name}. ${clip.req.sub ?? ""}`.trim());
+                await g.replay.playClip(clip, t("Highlights {i}/{n}", { i: i + 1, n: clips.length }), `${name}. ${clip.req.sub ?? ""}`.trim());
                 for (const prop of clip.clones) prop.setEnabled(false);
                 if (i < clips.length - 1 && (g.venue !== stageInfo(clips[i + 1].event).venue || clip.time !== clips[i + 1].time || clip.rain !== clips[i + 1].rain)) await g.ui.fadeOut();
             }

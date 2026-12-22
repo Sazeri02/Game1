@@ -17,8 +17,8 @@ export const GHOST_LANE = 3;
 /** What the booth makes of it. */
 export function introduce(game: Game, f: GhostFigure): void {
     const cm = game.commentary;
-    if (f.ghost.name) cm.say(cm.pick([`Lane three is ${f.name}. Not here tonight, but running anyway.`, `In lane three, ${f.name}, exactly as ${f.name} ran it.`]), 3, 3);
-    else cm.say(cm.pick(["Lane three is empty. Apart from you, last time.", "And in lane three, your own personal best. Do say hello."]), 3, 3, "babs");
+    if (f.ghost.name) cm.say(cm.pick([t("Lane three is {name}. Not here tonight, but running anyway.", { name: f.name }), t("In lane three, {name}, exactly as {name} ran it.", { name: f.name })]), 3, 3);
+    else cm.say(cm.pick([t("Lane three is empty. Apart from you, last time."), t("And in lane three, your own personal best. Do say hello.")]), 3, 3, "babs");
 }
 
 /** Moves the body to where the race had got to: `d` metres in, at `at` seconds, after `dt` more of them. */
@@ -36,7 +36,7 @@ export class GhostFigure {
 
     constructor(private readonly _game: Game, public readonly ghost: Ghost, private readonly _length: number, private readonly _course: Course, kit: "track" | "aquatic") {
         this.name = ghost.name ? shortName(ghost.name) : t("your best");
-        const nation = nationByCode("GBR");
+        const nation = nationByCode(t("GBR"));
         const body = { ...randomAppearance(() => 0.99, nation.kit), hairStyle: ghost.shape.hair, height: ghost.shape.height, build: ghost.shape.build, accessory: "none" as const };
         const a = (this._a = _game.athleteFor({ id: ID, name: this.name, nation, appearance: body, skill: 0, isPlayer: false }));
         a.setKit(kit, { cap: true });

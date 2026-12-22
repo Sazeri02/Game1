@@ -3,6 +3,7 @@ import type { Game } from "../../game/game";
 import type { Competitor, RoundId, RoundLine } from "../../game/types";
 import type { Tagged } from "../stage";
 import type { HalfTimeShow } from "./show";
+import { loud } from "../../text/t";
 
 /** Something worth showing twice. */
 export interface Moment {
@@ -64,7 +65,7 @@ export abstract class Round {
     protected oops(who: Competitor, label: string, sub: string, lines: readonly string[], noise: Parameters<Game["audio"]["comic"]>[0], score: number, shot: { at?: number; hold?: number; core?: number } = {}): void {
         const g = this.game;
         g.audio.comic(noise);
-        g.replay.mark(label.toUpperCase(), { cam: "close", slow: 0.4, hold: 1.5, core: 0.9, ...shot, fx: () => g.audio.comic(noise) });
+        g.replay.mark(loud(label), { cam: "close", slow: 0.4, hold: 1.5, core: 0.9, ...shot, fx: () => g.audio.comic(noise) });
         if (!who.isPlayer) return;
         const cm = g.commentary;
         cm.say(cm.pick([...lines]).replaceAll("{name}", cm.name(who)), 3, 2.8);

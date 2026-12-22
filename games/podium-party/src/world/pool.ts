@@ -7,6 +7,7 @@ import { VenueLights, type NightControl } from "./venueLights";
 import { HALL, buildNatatorium, type NatatoriumBuild } from "./natatorium";
 import { GeoBuilder, hex } from "./geo";
 import { FONT_BODY, FONT_DISPLAY, gamesSun, stripe } from "./paint";
+import { loud, shown } from "../text/t";
 
 export const POOL = {
     length: 50,
@@ -677,13 +678,13 @@ export class Pool {
         if (rows.length === 0) {
             gamesSun(c, 48, 80, 310);
             c.font = `italic 900 149px ${FONT_DISPLAY}`;
-            c.fillText(title.toUpperCase(), 400, 206, 570);
+            c.fillText(loud(title), 400, 206, 570);
             c.font = `600 78px ${FONT_BODY}`;
             c.fillStyle = PALETTE.butter;
-            c.fillText(sub.toUpperCase(), 403, 329, 570);
+            c.fillText(loud(sub), 403, 329, 570);
             stripe(c, 0, 461, 1024, 51);
         } else {
-            c.fillText(`${title} ${sub}`.toUpperCase(), 30, 60, 960);
+            c.fillText(`${loud(title)} ${loud(sub)}`, 30, 60, 960);
         }
         rows.slice(0, 8).forEach((r, i) => {
             const y = 130 + i * 48;
@@ -695,11 +696,11 @@ export class Pool {
             c.fillText(String(i + 1), 30, y);
             c.fillStyle = PALETTE.paper;
             c.font = `600 38px ${FONT_BODY}`;
-            c.fillText(r.name.toUpperCase(), 90, y, 640);
+            c.fillText(loud(r.name), 90, y, 640);
             c.textAlign = "right";
             c.fillStyle = "#ffb534";
             c.font = `700 40px ${FONT_DISPLAY}`;
-            c.fillText(r.value, 994, y);
+            c.fillText(shown(r.value), 994, y);
         });
         this.scoreboard.update(true);
     }

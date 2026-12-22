@@ -1,5 +1,6 @@
 import type { Game } from "./game";
 import { PRESETS, type Preset } from "./machine";
+import { t } from "../text/t";
 
 // How fast is it here? The sums behind the first-launch choice of preset and the benchmark's file.
 
@@ -66,7 +67,7 @@ export class GpuClock {
 
     constructor(gl: WebGL2RenderingContext) {
         this._gl = gl;
-        this._ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+        this._ext = gl.getExtension(t("EXT_disjoint_timer_query_webgl2"));
     }
 
     public get works(): boolean {

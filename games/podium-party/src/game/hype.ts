@@ -5,6 +5,7 @@ import { SEATS, seatAction, type Seat } from "../core/input";
 import { shoutColumn } from "../ui/tone";
 import type { Game } from "./game";
 import type { Competitor } from "./types";
+import { t, tr } from "../text/t";
 
 /**
  * Crowd hype: the crowd's mood, shown as the five-band stripe under the scorebug lighting up band
@@ -194,8 +195,8 @@ export class Hype {
             // after the call that earned it (a stamp in the same lane) has cleared
             const event = this._game.eventId;
             const hint = this._game.party
-                ? "The crowd liked that. Whoever fills all five bands can call SHOWTIME"
-                : worded({ keyboard: "The crowd liked that. Five full bands, then {showtime}!", gamepad: "The crowd liked that. Five full bands, then {showtime}!", touch: "The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME" });
+                ? t("The crowd liked that. Whoever fills all five bands can call SHOWTIME")
+                : worded({ keyboard: tr("The crowd liked that. Five full bands, then {showtime}!"), gamepad: tr("The crowd liked that. Five full bands, then {showtime}!"), touch: tr("The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME") });
             this._game.fx.later(1.7, () => event === this._game.eventId && this._game.ui.toast(hint, 5200));
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
@@ -222,15 +223,15 @@ export class Hype {
     private _bank(i: number): void {
         const g = this._game;
         const s = this._seats[i];
-        g.hud.popup(i > 0 ? `P${i} SHOWTIME READY` : "SHOWTIME READY", shoutColumn(g.players, i), 30, "var(--butter)");
+        g.hud.popup(i > 0 ? t("P{n} SHOWTIME READY", { n: i }) : t("SHOWTIME READY"), shoutColumn(g.players, i), 30, "var(--butter)");
         g.audio.cheer(0.7, 1.5);
         g.stadium.crowd.cheer(0.9, 0.3);
         s.chant = 0;
         g.audio.onCue?.("chant");
         if (!s.readyHinted) {
             s.readyHinted = true;
-            const who = i > 0 ? `Player ${i}` : "";
-            g.commentary.say(g.commentary.pick(i > 0 ? [`Five bands for ${who}. The crowd is waiting on the call.`, `Listen to that chant. ${who} has a show in the bank!`] : ["The crowd is ready to go. Are you?", "Listen to that chant. They want a show!", "Five bands lit. Say the word."]), 2);
+            const who = i > 0 ? t("Player {n}", { n: i }) : "";
+            g.commentary.say(g.commentary.pick(i > 0 ? [t("Five bands for {who}. The crowd is waiting on the call.", { who }), t("Listen to that chant. {who} has a show in the bank!", { who })] : [t("The crowd is ready to go. Are you?"), t("Listen to that chant. They want a show!"), t("Five bands lit. Say the word.")]), 2);
         }
     }
 
@@ -243,10 +244,10 @@ export class Hype {
         const g = this._game;
         s.showtime = Hype.LENGTH;
         s.showtimes++;
-        g.hud.banner("SHOWTIME", { sub: seat > 0 ? `The crowd is carrying Player ${seat}` : "The crowd is carrying you", ms: 1600 });
+        g.hud.banner(t("SHOWTIME"), { sub: seat > 0 ? t("The crowd is carrying Player {seat}", { seat }) : t("The crowd is carrying you"), ms: 1600 });
         g.impact("heavy", { flash: true, stop: false });
         g.rumble.play("showtime", seat as 0 | Seat);
-        g.commentary.say(g.commentary.pick(["Listen to this crowd!", "The whole stadium is on its feet!", "They're loving this!"]), 3);
+        g.commentary.say(g.commentary.pick([t("Listen to this crowd!"), t("The whole stadium is on its feet!"), t("They're loving this!")]), 3);
         g.audio.cheer(1.3, 4);
         g.audio.fanfare("gold");
         g.audio.bandHit();

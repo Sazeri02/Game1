@@ -6,15 +6,16 @@ import { Hype } from "./hype";
 import { PRESETS } from "./machine";
 import { GpuClock, summary, tryPreset, type Fixed, type Frame, type Summary } from "./measure";
 import type { Competitor, EventId, EventOutcome } from "./types";
+import { tr } from "../text/t";
 
 /** The scenes, in the order they run. Always the same luck, so always the same pictures. */
 export const SCENES = [
-    { id: "night", name: "A full house at night, in the rain", seconds: 22 },
-    { id: "pool", name: "The pool", seconds: 20 },
-    { id: "showtime", name: "Hurdles, with SHOWTIME", seconds: 24 },
-    { id: "replay", name: "A replay", seconds: 14 },
-    { id: "ceremony", name: "A ceremony", seconds: 20 },
-    { id: "split", name: "Four players, four cameras", seconds: 20 },
+    { id: "night", name: tr("A full house at night, in the rain"), seconds: 22 },
+    { id: "pool", name: tr("The pool"), seconds: 20 },
+    { id: "showtime", name: tr("Hurdles, with SHOWTIME"), seconds: 24 },
+    { id: "replay", name: tr("A replay"), seconds: 14 },
+    { id: "ceremony", name: tr("A ceremony"), seconds: 20 },
+    { id: "split", name: tr("Four players, four cameras"), seconds: 20 },
 ] as const;
 export type SceneId = (typeof SCENES)[number]["id"];
 
@@ -94,7 +95,9 @@ export class Benchmark {
         g.unattended = () => this.stop();
         g.pace.reset();
         g.dressMachine();
+        // (its notes go in the file, for us: not to be translated)
         const hidden = () => document.hidden && this._note("The window was out of sight for part of this.");
+        // not to be translated
         const away = () => this._note("The window lost the focus for part of this.");
         document.addEventListener("visibilitychange", hidden);
         window.addEventListener("blur", away);
@@ -237,6 +240,7 @@ export class Benchmark {
                 this._onScene(3, SCENES[3].name);
                 this._tag("replay");
                 await this._until("replay", () => !g.replay.playing);
+            // not to be translated
             } else if (!over()) this._notes.push("Too slow here to reach the replay in time.");
             await clear();
 
@@ -290,7 +294,9 @@ export class Benchmark {
         const all = SCENES.filter((s) => this._frames.get(s.id)?.length);
         const every = all.flatMap((s) => this._frames.get(s.id)!.map((f) => ({ ...f, scene: s.name })));
         const { renderer, vendor, version } = engine.getInfo();
+        // not to be translated
         if (!this._clock.works) this._notes.push("The browser would not say how long the graphics chip took.");
+        // not to be translated
         if (m.cap) this._notes.push(`Held to ${m.cap} frames a second by the frame cap.`);
         const tenth = (v: number) => Math.round(v * 10) / 10;
         return {
@@ -303,6 +309,7 @@ export class Benchmark {
                 driver: version,
                 processors: navigator.hardwareConcurrency ?? 0,
                 memoryAtLeastGB: (navigator as { deviceMemory?: number }).deviceMemory ?? 0,
+                // not to be translated
                 screen: `${Math.round(screen.width * devicePixelRatio)} by ${Math.round(screen.height * devicePixelRatio)}`,
                 ...platform.about,
                 titleAfterSeconds: tenth(g.readyAt / 1000),
@@ -310,7 +317,9 @@ export class Benchmark {
             picture: {
                 preset: m.preset,
                 pickedAtFirst: m.picked,
+                // not to be translated
                 window: `${innerWidth} by ${innerHeight}, ${platform.window}`,
+                // not to be translated
                 drawn: `${engine.getRenderWidth()} by ${engine.getRenderHeight()}`,
                 resolution: m.resolution,
                 shadows: m.shadows,

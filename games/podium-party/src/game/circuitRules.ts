@@ -1,4 +1,4 @@
-import { tr } from "../text/t";
+import { t, tr } from "../text/t";
 import type { ICONS } from "../ui/icons";
 import type { Broadcast } from "../engine/look";
 import { AIMS, REACH, type Way } from "./circuitMarks";
@@ -13,7 +13,7 @@ export const ROUTES = 2 * 100 + EVENT_ORDER.length;
 export const circuitDay = () => Math.floor(Date.now() / 86_400_000);
 export const LEGS = 3;
 export type Hour = "day" | "dusk" | "night";
-export const TIERS = ["Bronze", "Silver", "Gold"] as const;
+export const TIERS = [tr("Bronze"), tr("Silver"), tr("Gold")] as const;
 export type Tier = (typeof TIERS)[number];
 export const AWARDS: Record<Tier, number> = { Bronze: 100, Silver: 250, Gold: 500 };
 /** What a whole circuit has to come to for its own medal. */
@@ -226,7 +226,7 @@ export function circuitPoints(day: number, leg: number, { tier, boost, mark }: C
     const value = Number(mark.toFixed(2));
     if (LOW(id) ? value > target : value < target) return 0;
     const rule = ruleOf(day);
-    const easy = targetMark(day, leg, "Bronze");
+    const easy = targetMark(day, leg, t("Bronze"));
     const polish = Math.round(POLISH * Math.min(1, Math.max(0, (value - easy) / (bestMark(day, leg) - easy))));
     return AWARDS[tier] * (rule.worth?.[leg] ?? 1) * (boost ? 2 : 1) + polish;
 }

@@ -5,6 +5,7 @@ import { phrase } from "./glyphs";
 import { backBar, bar, pageTitle, slider } from "./parts";
 import { h } from "./ui";
 import "./calibrate.css";
+import { shown, t, tr } from "../text/t";
 
 const BEAT = 0.62;
 /** The first few are for finding the rhythm; the rest count. */
@@ -25,26 +26,26 @@ export function calibrate(game: Game, back: () => void, over: boolean): void {
     const track = h("div", { class: "cal-track" }, h("b", { class: "cal-line" }), ...marks);
     const say = h("p", { class: "cal-say", role: "status" });
     const sliders = h("div", {});
-    const eye = bar("Test the picture", () => start("eye"), { icon: ICONS.play, primary: true, slim: true });
-    const ear = bar("Test the sound", () => start("ear"), { icon: ICONS.sound, slim: true });
-    const zero = bar("Allow nothing", () => {
+    const eye = bar(t("Test the picture"), () => start("eye"), { icon: ICONS.play, primary: true, slim: true });
+    const ear = bar(t("Test the sound"), () => start("ear"), { icon: ICONS.sound, slim: true });
+    const zero = bar(t("Allow nothing"), () => {
         m.displayLag = m.audioLag = 0;
         keep();
     }, { slim: true });
 
-    const ms = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v)} ms`;
+    const ms = (v: number) => t("{n} ms", { n: `${v > 0 ? "+" : ""}${Math.round(v)}` });
     const keep = () => {
         game.applyMachine();
         sliders.replaceChildren(
-            slider("The picture is late by", () => m.displayLag, (v) => ((m.displayLag = v), game.applyMachine()), { show: ms, range: [-40, 250, 5] }),
-            slider("The sound is late by", () => m.audioLag, (v) => ((m.audioLag = v), game.applyMachine()), { show: ms, range: [-40, 400, 5] })
+            slider(t("The picture is late by"), () => m.displayLag, (v) => ((m.displayLag = v), game.applyMachine()), { show: ms, range: [-40, 250, 5] }),
+            slider(t("The sound is late by"), () => m.audioLag, (v) => ((m.audioLag = v), game.applyMachine()), { show: ms, range: [-40, 400, 5] })
         );
     };
     const idle = (text: string) => {
         run = null;
         game.audio.lead = Math.max(0, m.audioLag - m.displayLag) / 1000;
         el.classList.remove("running", "blind");
-        say.replaceChildren(text);
+        say.replaceChildren(shown(text));
     };
     const start = (kind: "eye" | "ear") => {
         run = { kind, t: -0.5, taps: [], hit: new Set() };
@@ -52,13 +53,13 @@ export function calibrate(game: Game, back: () => void, over: boolean): void {
         game.audio.lead = 0;
         el.classList.add("running");
         el.classList.toggle("blind", kind === "ear");
-        say.replaceChildren(phrase(kind === "eye" ? "Press {action} as each light crosses the line." : "Close your eyes if you like. Press {action} on every click."));
+        say.replaceChildren(phrase(kind === "eye" ? tr("Press {action} as each light crosses the line.") : tr("Close your eyes if you like. Press {action} on every click.")));
         game.ui.setFocus(null, false);
     };
     const finish = () => {
         const { kind, taps } = run!;
         if (taps.length < 5) {
-            idle("Not enough taps to go on. Have another go when you are ready.");
+            idle(t("Not enough taps to go on. Have another go when you are ready."));
             return game.ui.setFocus(kind === "eye" ? eye : ear, false);
         }
         const late = middle(taps) * 1000;
@@ -66,7 +67,7 @@ export function calibrate(game: Game, back: () => void, over: boolean): void {
         else m.audioLag = settle(late, 400);
         keep();
         const got = kind === "eye" ? m.displayLag : m.audioLag;
-        idle(`${got === 0 ? "Bang on time" : `About ${Math.abs(got)} ms ${got > 0 ? "late" : "early"}`}. ${kind === "eye" ? "Now the sound, if you like." : "The game will allow for that."}`);
+        idle(`${got === 0 ? t("Bang on time.") : t(got > 0 ? "About {n} ms late." : "About {n} ms early.", { n: Math.abs(got) })} ${kind === "eye" ? t("Now the sound, if you like.") : t("The game will allow for that.")}`);
         game.ui.setFocus(kind === "eye" ? ear : done, false);
     };
     const frame = (dt: number) => {
@@ -104,7 +105,7 @@ export function calibrate(game: Game, back: () => void, over: boolean): void {
     const leave = () => {
         if (run) {
             const was = run.kind;
-            idle("Stopped. Nothing was changed.");
+            idle(t("Stopped. Nothing was changed."));
             return game.ui.setFocus(was === "eye" ? eye : ear, false);
         }
         stop();
@@ -116,11 +117,11 @@ export function calibrate(game: Game, back: () => void, over: boolean): void {
     const el = h(
         "div",
         { class: "programme settings calibrate" },
-        pageTitle("Timing"),
-        h("div", { class: "panel" }, h("p", { class: "cal-why" }, "If your taps feel right and score wrong, the picture or the sound is reaching you late. Tap along, and the game will meet you there."), track, say, h("div", { class: "row cal-tests" }, eye, ear, zero), sliders, h("div", { class: "set-foot" }, done))
+        pageTitle(t("Timing")),
+        h("div", { class: "panel" }, h("p", { class: "cal-why" }, t("If your taps feel right and score wrong, the picture or the sound is reaching you late. Tap along, and the game will meet you there.")), track, say, h("div", { class: "row cal-tests" }, eye, ear, zero), sliders, h("div", { class: "set-foot" }, done))
     );
     keep();
-    idle("Start with the picture. Fourteen lights; the first three are for practice.");
+    idle(t("Start with the picture. Fourteen lights; the first three are for practice."));
     game.frameHooks.add(frame);
     if (over) game.ui.overlay(el, { onBack: leave, focus: eye });
     else game.ui.show(el, { onBack: leave, focus: eye });

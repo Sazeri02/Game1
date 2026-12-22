@@ -4,6 +4,7 @@ import { bridge, DesktopPlatform } from "./desktop";
 import { download } from "./download";
 import { MockServices } from "./mock";
 import type { Services } from "./services";
+import { t } from "../text/t";
 
 export type WindowMode = "window" | "fullscreen";
 
@@ -90,7 +91,7 @@ export class WebPlatform implements Platform {
 
     public async keepFilm(film: Blob, name: string): Promise<string> {
         download(film, name);
-        return "your downloads";
+        return t("your downloads");
     }
 
     public async copy(text: string): Promise<boolean> {

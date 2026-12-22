@@ -1,9 +1,10 @@
 import type { Seat } from "../core/input";
 import type { RoundLine } from "../game/types";
 import { cap, caps, phrase } from "./glyphs";
-import { h } from "./dom";
+import { h, rich } from "./dom";
 import { seatMark } from "./seat";
 import "./halftime.css";
+import { shown, t } from "../text/t";
 
 /** What the Half-time Show puts on the screen: a card for each round, a dial for each head, and who is on which end of the rope. */
 
@@ -20,7 +21,7 @@ export function roundCard(no: number, of: number, name: string, idea: string, cu
     return h(
         "div",
         { class: "round-card" },
-        h("div", { class: "rc-no" }, h("small", {}, "Round"), h("b", {}, String(no)), h("small", {}, `of ${of}`)),
+        h("div", { class: "rc-no" }, ...rich(t("Round {n} of {of}"), { n: h("b", {}, String(no)), of: String(of) }).map((x) => (x instanceof HTMLElement ? x : h("small", {}, x)))),
         h("div", { class: "rc-body" }, h("h2", {}, name), h("p", {}, phrase(idea)), h("div", { class: "rc-keys" }, ...seats.map((s) => h("span", {}, seatMark(s), caps(cues, s)))))
     );
 }
@@ -32,7 +33,7 @@ export function roundBoard(name: string, lines: readonly RoundLine[], totals: re
         { class: "round-board" },
         h("div", { class: "rb-head" }, name),
         ...lines.map((l) => h("div", { class: `rb-row seat${l.seat}` }, seatMark(l.seat), h("span", { class: "nm" }, who(l.seat)), h("span", { class: "said" }, l.said), h("em", {}, l.points ? `+${l.points}` : "0"), h("b", {}, String(totals[l.seat])))),
-        h("div", { class: "rb-foot" }, "Points tonight are points tonight, however you came by them.")
+        h("div", { class: "rb-foot" }, t("Points tonight are points tonight, however you came by them."))
     );
 }
 
@@ -115,7 +116,7 @@ export class CallRing {
     public set(kind: "heave" | "wait" | "last" | "rest", to: number): void {
         if (this.el.dataset.kind !== kind) {
             this.el.dataset.kind = kind;
-            this._word.textContent = { heave: "Heave!", wait: "Wait for it", last: "Last heave!", rest: "" }[kind];
+            this._word.textContent = { heave: t("Heave!"), wait: t("Wait for it"), last: t("Last heave!"), rest: "" }[kind];
         }
         this._ring.setAttribute("r", String((58 + 42 * Math.max(0, Math.min(1, to))).toFixed(1)));
         this.el.classList.toggle("now", Math.abs(to) < 0.12);
@@ -124,7 +125,7 @@ export class CallRing {
     public tap(seat: Seat, said: string, tone: "great" | "good" | "bad"): void {
         const p = this._pips.get(seat);
         if (!p) return;
-        p.textContent = said;
+        p.textContent = shown(said);
         p.className = "";
         void p.offsetWidth;
         p.className = tone;

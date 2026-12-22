@@ -12,9 +12,19 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = resolve(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") ? [p] : []; });
 
 /** Not for the player: the harness, the words themselves, and what is only ever drawn as a picture of a brand. */
-const APART = [/src\/harness\.ts$/, /src\/text\//, /src\/debug\//];
+const APART = [
+    /src\/harness\.ts$/, /src\/capture\.ts$/, /src\/text\//, /src\/debug\//, /src\/platform\/mock\.ts$/,
+    // materials and shaders have names, and nobody reads them
+    /src\/engine\//, /src\/characters\//,
+    // the names of keys and of pad buttons, as they are printed on the keys and the pads
+    /src\/core\/(input|keyNames)\.ts$/,
+    // paint on the place itself: the Games' own signs, and what people from nineteen countries have written on their bed-sheets
+    /src\/world\//,
+];
 /** Calls whose words are for the machine. */
-const MACHINE = /^(querySelector|querySelectorAll|closest|matches|getElementById|addEventListener|removeEventListener|createElement|createElementNS|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|removeProperty|getPropertyValue|add|remove|toggle|contains|report|warn|error|log|info|debug|Error|TypeError|RangeError|matchMedia|getContext|toonMaterial|build|DynamicTexture|Mesh|TransformNode|StandardMaterial|Texture|CreateGround|CreatePlane|CreateBox|CreateCylinder|CreateDisc|CreateSphere|CreateTorus|CreateTube|getTransformNodeByName|getMeshByName|play|playBand|playMusic|setExpression|comic|burst|hex|FromHexString|sample|split|join|includes|startsWith|endsWith|indexOf|replace|replaceAll|match|test|exec|getItem|setItem|removeItem|fetch|supports|toBlob|toDataURL|DateTimeFormat|NumberFormat|PluralRules|localeCompare|addUniform|fillStyle|load|register|RegisterMaterialPlugin|MaterialPluginBase|ShaderMaterial|PostProcess|Worker|URL|Function|keyframes|animate|dispatchEvent|KeyboardEvent|CustomEvent|Event|canPlayType|isTypeSupported|clip|pose|overlay|glyph|kitText|raw)$/;
+const MACHINE = /^(querySelector|querySelectorAll|closest|matches|getElementById|addEventListener|removeEventListener|createElement|createElementNS|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|removeProperty|getPropertyValue|add|remove|toggle|contains|report|warn|error|log|info|debug|Error|TypeError|RangeError|matchMedia|getContext|toonMaterial|build|DynamicTexture|Mesh|TransformNode|StandardMaterial|Texture|CreateGround|CreatePlane|CreateBox|CreateCylinder|CreateDisc|CreateSphere|CreateTorus|CreateTube|getTransformNodeByName|getMeshByName|play|playBand|playMusic|setExpression|comic|burst|hex|FromHexString|sample|split|join|includes|startsWith|endsWith|indexOf|replace|replaceAll|match|test|exec|getItem|setItem|removeItem|fetch|supports|toBlob|toDataURL|DateTimeFormat|NumberFormat|PluralRules|localeCompare|addUniform|fillStyle|load|register|RegisterMaterialPlugin|MaterialPluginBase|ShaderMaterial|PostProcess|Worker|URL|Function|keyframes|animate|dispatchEvent|KeyboardEvent|CustomEvent|Event|canPlayType|isTypeSupported|clip|pose|overlay|glyph|kitText|raw|logDecision|bump|credit)$/;
+/** Calls whose words are for the player, and translated. What is put in by name must be marked too. */
+const SAID = /^(t|say|tr|tn)$/;
 /** Properties whose words are for the machine. */
 const FIELD = /^(id|class|className|icon|mark|kind|type|style|key|code|src|href|d|viewBox|html|font|color|colour|fill|stroke|event|theme|venue|unit|role|for|autocomplete|inputmode|rel|target|mode|state|phase|anchor|align|cssText|textAlign|textBaseline|fillStyle|strokeStyle|filter|transform|transition|animation|gridTemplateColumns|background|name_|tag|noise|expression|clip|scope|lineJoin|lineCap|format|codec|mime|shape|hair|top|bottom|face|skin)$/;
 
@@ -36,7 +46,8 @@ function machine(node) {
         if (ts.isCallExpression(up) || ts.isNewExpression(up)) {
             if (up.expression === at) return false;
             const f = ts.isPropertyAccessExpression(up.expression) ? up.expression.name.text : ts.isIdentifier(up.expression) ? up.expression.text : ts.isImportTypeNode(up.expression) ? "import" : up.expression.kind === ts.SyntaxKind.ImportKeyword ? "import" : "";
-            if (/^(t|tr|tn|import)$/.test(f)) return true;
+            if (ts.isIdentifier(up.expression) && SAID.test(f) && (f === "tr" || up.arguments[f === "tn" ? 1 : 0] === at || (f === "tn" && up.arguments[2] === at))) return true;
+            if (f === "import") return true;
             if (MACHINE.test(f) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
             // the tag of h("div", …)
             if (f === "h" && up.arguments[0] === at) return true;
@@ -53,13 +64,34 @@ function readable(node) {
     const text = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("\u0001") : node.text;
     const plain = text.replace(/\u0001/g, " ").trim();
     if (!/\p{L}{2}/u.test(plain) && !/\u0001\s?[a-z]{1,2}\b|\bof\b/.test(text)) return false;
-    if (/^[#./<@]|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;
+    if (/^(ico|pad|keycap|key|stamp|tk|sofa)( |$)/.test(plain) || /\.(json|webm|mp4|png)$|\u0001px$/.test(text) || (/\u0001/.test(text) && /^[a-z:_-]*(\u0001[a-z:_-]*)+$/i.test(text.trim()) && !/\u0001[a-z]{1,2}$/.test(text))) return false;
+    if (/^[#./<@]|^data:|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;
+    if (/\b(vec[234]|float) \w/.test(text) || /^(Arrow(Up|Down|Left|Right)|Key[A-Z]|(Shift|Control)(Left|Right)|Numpad\w+)$/.test(text)) return false;
     if (/^[a-z][\w-]*$|^[a-z]+([A-Z]\w*)+$|^[A-Z0-9_]+$/.test(plain) && !/\u0001/.test(text)) return false;
     if (/^[\w-]+(\.[\w-]+)+$|^\w+:\w+$|https?:|=>|\{\}|;\s*$/.test(plain)) return false;
     if (/^[a-z][\w-]*( [a-z][\w-]*)*$/.test(plain) && /-/.test(plain)) return false;
     return /\p{Lu}\p{L}/u.test(plain) || /\p{L}+[,’']?\s+\p{L}+/u.test(plain) || /\u0001/.test(text);
 }
 
+/** "// not to be translated" on a line, or on the one before it, or "// from here on, not to be translated" … "// to here". */
+const marks = new Map();
+function marked(node) {
+    const file = node.getSourceFile();
+    if (!marks.has(file)) {
+        let apart = false;
+        marks.set(file, file.text.split("\n").map((line, i, all) => {
+            if (/\/\/.*from here on, not to be translated/.test(line)) apart = true;
+            else if (/\/\/ to here/.test(line)) apart = false;
+            return apart || /\/\/.*not to be translated/.test(line) || /^\s*\/\/.*not to be translated/.test(all[i - 1] ?? "");
+        }));
+    }
+    return marks.get(file)[file.getLineAndCharacterOfPosition(node.getStart()).line];
+}
+
+/** Is this piece of the source something to translate that nothing translates? */
+export const candidate = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) && readable(node) && !machine(node) && !marked(node);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
 const only = process.argv.slice(2).find((a) => !a.startsWith("--"));
 let total = 0;
 const perFile = [];
@@ -69,10 +101,9 @@ for (const file of walk(resolve(root, "src"))) {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const found = [];
     const visit = (node) => {
-        if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) && readable(node) && !machine(node)) {
+        if (candidate(node)) {
             const { line } = source.getLineAndCharacterOfPosition(node.getStart());
-            const marked = /\/\/ \(not (for|to be) (translating|translated)/.test(source.text.split("\n")[line]) || /not to be translated/.test(source.text.split("\n")[line - 1] ?? "");
-            if (!marked) found.push([line + 1, said(node)]);
+            found.push([line + 1, said(node)]);
         }
         ts.forEachChild(node, visit);
     };
@@ -87,3 +118,4 @@ for (const [name, found] of perFile) {
 }
 console.log(total ? `${total} that no other language would see` : "every word goes through the translator");
 process.exit(total ? 1 : 0);
+}

@@ -1,5 +1,6 @@
 import type { Seat } from "../../core/input";
 import type { RoundId, RoundLine } from "../../game/types";
+import { t } from "../../text/t";
 
 /** The sums behind the three silly rounds: no scene in here, so they can be tested on their own. */
 
@@ -195,11 +196,11 @@ export function raceLines(order: readonly (Seat | null)[]): RoundLine[] {
     const seats = order.filter((s): s is Seat => s !== null);
     return seats.map((seat, i) => {
         const place = order.indexOf(seat) + 1;
-        return { seat, said: ORDINAL[place] ?? `${place}th`, points: seats.length - 1 - i + (place === 1 ? 1 : 0) };
+        return { seat, said: ORDINAL[place] ?? t("{n}th", { n: place }), points: seats.length - 1 - i + (place === 1 ? 1 : 0) };
     });
 }
 
 /** The tug: two points each for the side that stays dry. */
-export const tugLines = (dry: readonly Seat[], wet: readonly Seat[]): RoundLine[] => [...dry.map((seat) => ({ seat, said: "Dry", points: 2 })), ...wet.map((seat) => ({ seat, said: "Soaked", points: 0 }))].sort((a, b) => a.seat - b.seat);
+export const tugLines = (dry: readonly Seat[], wet: readonly Seat[]): RoundLine[] => [...dry.map((seat) => ({ seat, said: t("Dry"), points: 2 })), ...wet.map((seat) => ({ seat, said: t("Soaked"), points: 0 }))].sort((a, b) => a.seat - b.seat);
 
 export const ROUND_ORDER: readonly RoundId[] = ["mascotDash", "tugOfWar", "sackRace"];

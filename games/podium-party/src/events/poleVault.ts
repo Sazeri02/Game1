@@ -17,6 +17,7 @@ import { BarEvent } from "./barEvent";
 import { TONE } from "../ui/tone";
 import { VaultStrip } from "../ui/vault";
 import { strikeToe } from "../anim/locomotion";
+import { shown, t, tr } from "../text/t";
 
 /**
  * Pole vault. Three attempts, and before each you name your own height: it has to beat the best you
@@ -138,7 +139,7 @@ export class PoleVault extends BarEvent {
         rival: { base: 5.24, skill: 0.8, hard: 0.11, wobble: 0.17, slip: 0.3, care: 1 },
         bot: [5.6, 5.9, 6.1],
         botCare: 9,
-        lines: ["How high? It's their call.", "Name the height, then go and get it.", "A little chat with the officials. How brave are we feeling?"],
+        lines: [t("How high? It's their call."), t("Name the height, then go and get it."), t("A little chat with the officials. How brave are we feeling?")],
     };
     private _runup: FieldRunup | null = null;
     private readonly _pole: VaultPole;
@@ -148,10 +149,10 @@ export class PoleVault extends BarEvent {
     /** The pole once nobody is holding it: its two ends, falling. */
     private _loose: { foot: Vector3; top: Vector3; w: number; pinned: boolean; down: boolean } | null = null;
     private _view: Vector3 | null = null;
-    protected override liveDrill = { title: "PLANT, INVERT, FLY", coach: "The whole vault, with a friendly bar. We stop over the top and measure the gap." };
+    protected override liveDrill = { title: t("PLANT, INVERT, FLY"), coach: t("The whole vault, with a friendly bar. We stop over the top and measure the gap.") };
     protected override replayLines = {
-        ok: ["Watch the pole load up. All that energy has to go somewhere.", "Upside down and enjoying it. One more time.", "Over the top, and look at the hips clear it.", "Nothing underneath but air. Here it is again."],
-        foul: ["The bar disagreed. Let's see where the height went.", "So close to flying. Here's what it cost.", "Down it comes. In slow motion, it's almost graceful.", "The pole did its half."],
+        ok: [t("Watch the pole load up. All that energy has to go somewhere."), t("Upside down and enjoying it. One more time."), t("Over the top, and look at the hips clear it."), t("Nothing underneath but air. Here it is again.")],
+        foul: [t("The bar disagreed. Let's see where the height went."), t("So close to flying. Here's what it cost."), t("Down it comes. In slow motion, it's almost graceful."), t("The pole did its half.")],
     };
 
     constructor(...args: ConstructorParameters<typeof BarEvent>) {
@@ -170,7 +171,7 @@ export class PoleVault extends BarEvent {
     protected setup(): void {
         this.placeBench();
         this.stand.raise(5, true);
-        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "POLE VAULT", "FINAL", this.info.color);
+        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, t("POLE VAULT"), t("FINAL"), this.info.color);
         this.game.stadium.crowd.excitement = 0.3;
     }
 
@@ -213,14 +214,14 @@ export class PoleVault extends BarEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(VAULT.boxX - 7, 3.6, VAULT.z + 11), target: new Vector3(VAULT.barX - 1, 2.9, VAULT.z), fov: 0.85 }, true);
-        g.hud.badge(this.info, this.goes("Final, three attempts", "Final, one attempt"));
+        g.hud.badge(this.info, this.goes(t("Final · 3 attempts"), t("Final · 1 attempt")));
         await this.showIntro();
         await this.runRounds();
         g.hud.hidePrompt();
         this._pole.setEnabled(false);
         this._tape.setEnabled(false);
         await this.wait(0.8);
-        await this.celebrateWinner("celebrateJump", "POLE VAULT RESULTS");
+        await this.celebrateWinner("celebrateJump", t("POLE VAULT RESULTS"));
         this.finishField();
     }
 
@@ -268,7 +269,7 @@ export class PoleVault extends BarEvent {
         this._vault = v;
         this._carry(v);
         const note = this.attemptNote(c, this.round);
-        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.practicing ? note : `${bar.toFixed(2)} m · ${note}`);
+        g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.practicing ? note : t("{bar} m · {note}", { bar: bar.toFixed(2), note }));
         this._view = null;
         g.cam.follow((dt) => this._shot(v, dt), true, 5, 7);
         this.replayExtra = { frame: this._replayFrame(v), last: 7.2, tail: 0.9 };
@@ -276,11 +277,11 @@ export class PoleVault extends BarEvent {
             const ru = (this._runup = v.runup = new FieldRunup(g, a, RUNUP_TOP, this.take(c)));
             ru.onMicro = (n, grade) => {
                 const ok = grade === "perfect" || grade === "good";
-                g.hud.popup(ok ? `Step ${n}` : grade === "early" ? "Short step" : "Long step", 50, 66, ok ? TONE.good : TONE.warn);
+                g.hud.popup(ok ? t("Step {n}", { n }) : grade === "early" ? t("Short step") : t("Long step"), 50, 66, ok ? TONE.good : TONE.warn);
                 g.audio.blip(0.9 + n * 0.15);
             };
-            this.promptFor(c, ["left", "right"], "Tap on the beat down the runway");
-            g.hud.touch(["l", "r", "a"], "PLANT");
+            this.promptFor(c, ["left", "right"], tr("Tap on the beat down the runway"));
+            g.hud.touch(["l", "r", "a"], t("PLANT"));
             await this.until(() => ru.wantsStart());
             ru.begin();
             g.replay.begin([a], [...this._pole.parts, this.stand.bar, this.stand.pegs]);
@@ -459,10 +460,10 @@ export class PoleVault extends BarEvent {
             g.hud.speedlines((v.speed - 8.4) / 3);
             this._markFinder(v, left, dt);
             const ctl = g.controls(v.c);
-            if (left < 9) this.promptFor(v.c, ["action"], left > 0.3 ? `Plant on the beat at the tape, ${left.toFixed(1)} m` : "PLANT!");
+            if (left < 9) this.promptFor(v.c, ["action"], left > 0.3 ? t("Plant on the beat at the tape, {n} m", { n: left.toFixed(1) }) : tr("PLANT!"));
             if (!ctl.bot && ctl.pressed("action")) return this._plant(v, left);
             if (ctl.bot && this._botPlants(v, dt, left)) return this._plant(v, left);
-            if (left < -1.15) return this._balk(v, "ran through without planting");
+            if (left < -1.15) return this._balk(v, t("ran through without planting"));
         } else {
             v.speed = v.vmax * (1 - Math.exp(-v.t / 1.05));
             const len = runStrideLength(v.speed);
@@ -494,7 +495,7 @@ export class PoleVault extends BarEvent {
         const stride = v.speed / Math.max(0.1, st.cadence);
         if (!ru.micro && left > -0.2 && left < stride * 3.5 && st.speed > 4) {
             ru.micro = true;
-            ru.ribbon.gauge("board", "Tape", [
+            ru.ribbon.gauge("board", t("Tape"), [
                 [0.565, 0.655, "ok"],
                 [0.655, 0.745, "sweet"],
                 [0.745, 0.835, "ok"],
@@ -538,7 +539,7 @@ export class PoleVault extends BarEvent {
         const g = this.game;
         const isP = v.c.isPlayer;
         const a = v.a;
-        if (left > 2.4) return this._balk(v, `planted ${left.toFixed(1)} m short of the tape`);
+        if (left > 2.4) return this._balk(v, t("planted {n} m short of the tape", { n: left.toFixed(1) }));
         const beat = v.runup?.judge();
         v.runup?.ribbon.hideGauge("board");
         v.runup?.dispose();
@@ -552,10 +553,10 @@ export class PoleVault extends BarEvent {
             const plant = q === "perfect" ? 0.1 : q === "good" ? 0 : -0.2;
             const mark = off <= 0.15 * w ? 0.06 : off <= 0.45 * w ? 0 : -Math.min(0.75, (off - 0.45 * w) * 0.62);
             v.worth = 5.86 + run + plant + mark;
-            v.cost.push({ what: spd < 8.6 ? "a slow run-up" : "speed on the runway", m: Math.max(0, -run) }, { what: "a flat-footed plant", m: Math.max(0, -plant) }, { what: under ? "planting too late, under the bar" : "planting too early, short of the tape", m: Math.max(0, -mark) });
-            const line = { perfect: "On the beat!", good: "Solid plant", off: "Flat-footed" }[q];
-            const spot = off <= 0.15 * w ? "ON THE TAPE" : `${Math.round(off * 100)} cm ${under ? "past" : "short"}`;
-            g.hud.popup(`${line} ${spot}`, 50, 66, q === "off" || mark < 0 ? TONE.warn : q === "perfect" ? TONE.great : TONE.good);
+            v.cost.push({ what: spd < 8.6 ? "a slow run-up" : t("speed on the runway"), m: Math.max(0, -run) }, { what: "a flat-footed plant", m: Math.max(0, -plant) }, { what: under ? t("planting too late, under the bar") : t("planting too early, short of the tape"), m: Math.max(0, -mark) });
+            const line = { perfect: t("On the beat!"), good: t("Solid plant"), off: t("Flat-footed") }[q];
+            const spot = off <= 0.15 * w ? t("ON THE TAPE") : t(under ? "{n} cm past" : "{n} cm short", { n: Math.round(off * 100) });
+            g.hud.popup(`${shown(line)} ${spot}`, 50, 66, q === "off" || mark < 0 ? TONE.warn : q === "perfect" ? TONE.great : TONE.good);
             if (q === "perfect") {
                 g.audio.perfect();
                 this.credit(v.c, 0.5);
@@ -563,14 +564,14 @@ export class PoleVault extends BarEvent {
             if (off <= 0.15 * w) this.credit(v.c, 0.5, "perfectPlants");
             this.verdict = "";
             g.impact("medium");
-            g.replay.mark(q === "perfect" ? "ON THE BEAT" : q === "off" ? "FLAT-FOOTED" : "PLANT", { cam: "tele", slow: 0.4 });
+            g.replay.mark(q === "perfect" ? t("ON THE BEAT") : q === "off" ? t("FLAT-FOOTED") : t("PLANT"), { cam: "tele", slow: 0.4 });
             this._strip = new VaultStrip([
-                { label: "Invert", at: INVERT / LAST, good: (WIN.good * w) / RIDE / LAST, perfect: (WIN.perfect * w) / RIDE / LAST },
-                { label: "Fly", at: FLY / LAST, good: (WIN.good * w) / RIDE / LAST, perfect: (WIN.perfect * w) / RIDE / LAST },
+                { label: t("Invert"), at: INVERT / LAST, good: (WIN.good * w) / RIDE / LAST, perfect: (WIN.perfect * w) / RIDE / LAST },
+                { label: t("Fly"), at: FLY / LAST, good: (WIN.good * w) / RIDE / LAST, perfect: (WIN.perfect * w) / RIDE / LAST },
             ]);
             g.hud.custom("vault", this._strip.el);
-            this.promptFor(v.c, ["action"], "Pole bent double: swing up!");
-            g.hud.touch(["a"], "INVERT");
+            this.promptFor(v.c, ["action"], tr("Pole bent double: swing up!"));
+            g.hud.touch(["a"], t("INVERT"));
             g.hud.speedlines(0);
         } else v.worth = v.power;
         a.anim.params.side = 1;
@@ -682,7 +683,7 @@ export class PoleVault extends BarEvent {
         g.setTimeScale(1);
         v.a.play("cling", { fade: 0.2 });
         v.a.setExpression("shock");
-        this.verdict = "never let go of the pole";
+        this.verdict = t("never let go of the pole");
         this.credit(v.c, -0.4, "fouls");
         this.mishap("sender", v.c, { cam: "tele", slow: 0.6, hold: 2.6, core: 1.6 });
     }
@@ -724,8 +725,8 @@ export class PoleVault extends BarEvent {
         g.buzz("land", v.c);
         g.impact("medium", { stop: false });
         g.fx.burst("dust", new Vector3(v.x, 0.05, VAULT.z), 10, 0.3);
-        g.replay.mark("HOME AGAIN", { more: true, cam: "close", slow: 0.4, fx: () => g.audio.comic("splat") });
-        g.hud.stamp("No vault", { tone: TONE.bad, sub: this.verdict, ms: 1800 });
+        g.replay.mark(t("HOME AGAIN"), { more: true, cam: "close", slow: 0.4, fx: () => g.audio.comic("splat") });
+        g.hud.stamp(t("No vault"), { tone: TONE.bad, sub: this.verdict, ms: 1800 });
     }
 
     /** Flat out into the front of a very large cushion. */
@@ -762,9 +763,9 @@ export class PoleVault extends BarEvent {
             return;
         }
         v.worth += gain;
-        v.cost.push({ what: q === "missed" ? "never getting upside down" : err < 0 ? "swinging up too early" : "swinging up too late", m: Math.max(0, -gain) });
+        v.cost.push({ what: q === "missed" ? t("never getting upside down") : err < 0 ? t("swinging up too early") : t("swinging up too late"), m: Math.max(0, -gain) });
         if (!isNaN(err)) this._strip?.hit(v.s / LAST, q === "missed" ? "off" : q);
-        g.hud.popup(q === "perfect" ? "INVERTED!" : q === "good" ? "Up you go" : q === "missed" ? "Left hanging" : err < 0 ? "Early swing" : "Late swing", 50, 60, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.bad);
+        g.hud.popup(q === "perfect" ? t("INVERTED!") : q === "good" ? t("Up you go") : q === "missed" ? t("Left hanging") : err < 0 ? t("Early swing") : t("Late swing"), 50, 60, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.bad);
         if (q === "perfect") {
             g.audio.perfect();
             g.impact("light");
@@ -774,9 +775,9 @@ export class PoleVault extends BarEvent {
             v.a.setExpression("wince", 0.8);
         }
         g.audio.whoosh(1.2, 0.3);
-        g.replay.mark(q === "perfect" ? "UPSIDE DOWN" : q === "missed" ? "LEFT HANGING" : q === "off" ? (err < 0 ? "SWUNG EARLY" : "SWUNG LATE") : "", { cam: "close", slow: 0.32 });
-        this.promptFor(v.c, ["action"], "As it snaps straight: fly!");
-        g.hud.touch(["a"], "FLY");
+        g.replay.mark(q === "perfect" ? t("UPSIDE DOWN") : q === "missed" ? t("LEFT HANGING") : q === "off" ? (err < 0 ? t("SWUNG EARLY") : t("SWUNG LATE")) : "", { cam: "close", slow: 0.32 });
+        this.promptFor(v.c, ["action"], tr("As it snaps straight: fly!"));
+        g.hud.touch(["a"], t("FLY"));
     }
 
     private _doFly(v: Vaulter, err: number, w: number): void {
@@ -787,9 +788,9 @@ export class PoleVault extends BarEvent {
         const e = Math.abs(err);
         const gain = q === "perfect" ? 0.13 : q === "good" ? 0 : q === "off" ? -Math.min(0.42, 0.08 + 1.1 * (e - WIN.good * w)) : -0.4;
         v.worth += gain;
-        v.cost.push({ what: q === "missed" ? "holding on to the pole" : err < 0 ? "letting go early" : "letting go late", m: Math.max(0, -gain) });
+        v.cost.push({ what: q === "missed" ? t("holding on to the pole") : err < 0 ? t("letting go early") : t("letting go late"), m: Math.max(0, -gain) });
         if (!isNaN(err)) this._strip?.hit(v.s / LAST, q === "missed" ? "off" : q);
-        g.hud.popup(q === "perfect" ? "FLY!" : q === "good" ? "Off the top" : q === "missed" ? "Held on too long" : err < 0 ? "Let go early" : "Let go late", 50, 52, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.bad);
+        g.hud.popup(q === "perfect" ? t("FLY!") : q === "good" ? t("Off the top") : q === "missed" ? t("Held on too long") : err < 0 ? t("Let go early") : t("Let go late"), 50, 52, q === "perfect" ? TONE.great : q === "good" ? TONE.good : TONE.bad);
         if (q === "perfect") {
             g.audio.perfect();
             this.credit(v.c, 0.6, "perfectFlights");
@@ -875,18 +876,18 @@ export class PoleVault extends BarEvent {
             g.audio.clank();
         }
         const worst = v.cost.reduce((a, b) => (b.m > a.m ? b : a), { what: "", m: 0 });
-        const why = worst.m >= 0.03 ? `Biggest cost: ${worst.what} (${Math.round(worst.m * 100)} cm)` : "";
+        const why = worst.m >= 0.03 ? t("Biggest cost: {what} ({mark} cm)", { what: worst.what, mark: Math.round(worst.m * 100) }) : "";
         if (isP) {
             if (v.cleared) {
                 const brush = gap < BRUSH;
-                g.replay.mark(brush ? "IT STAYS UP!" : `${cm} CM TO SPARE`, { cam: "lead", slow: 0.22 });
-                this.decider(v.c, brush ? "IT STAYS UP!" : `CLEARED BY ${cm} CM`, brush ? "The bar is still thinking about it" : gap >= 0.3 ? "Daylight under there. Ask for more next time" : why || "Clean over the top", brush || gap >= 0.3 ? TONE.great : TONE.good, 0.55);
+                g.replay.mark(brush ? t("IT STAYS UP!") : t("{n} CM TO SPARE", { n: cm }), { cam: "lead", slow: 0.22 });
+                this.decider(v.c, brush ? t("IT STAYS UP!") : t("CLEARED BY {n} CM", { n: cm }), brush ? t("The bar is still thinking about it") : gap >= 0.3 ? t("Daylight under there. Ask for more next time") : why || t("Clean over the top"), brush || gap >= 0.3 ? TONE.great : TONE.good, 0.55);
                 this.credit(v.c, brush ? 1.2 : 0.7, "clears");
                 if (gap >= 0.3) this.credit(v.c, 0.4, "skyClears");
             } else {
-                g.replay.mark(`${cm} CM SHORT`, { cam: "lead", slow: 0.22 });
-                this.verdict = `${cm} cm short`;
-                this.decider(v.c, `${cm} CM SHORT`, why || "There was nothing wrong with it. The bar was just higher", TONE.bad, 0.55);
+                g.replay.mark(t("{n} CM SHORT", { n: cm }), { cam: "lead", slow: 0.22 });
+                this.verdict = t("{n} cm short", { n: cm });
+                this.decider(v.c, t("{n} CM SHORT", { n: cm }), why || t("There was nothing wrong with it. The bar was just higher"), TONE.bad, 0.55);
                 this.credit(v.c, -0.4, "fouls");
             }
         }
@@ -980,7 +981,7 @@ export class PoleVault extends BarEvent {
         g.audio.aww();
         g.audio.bad();
         a.setExpression("sad", 2.5);
-        g.hud.stamp("No vault", { tone: TONE.bad, sub: verdict, ms: 1800 });
+        g.hud.stamp(t("No vault"), { tone: TONE.bad, sub: verdict, ms: 1800 });
     }
 
     /** The pole with nobody on the end of it. */

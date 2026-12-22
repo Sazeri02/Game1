@@ -2,6 +2,7 @@ import type { Seat } from "../core/input";
 import { h } from "./dom";
 import { cap } from "./glyphs";
 import { seatMark } from "./seat";
+import { t } from "../text/t";
 
 /** The question put to whoever isn't up: which side of the line will this one land? */
 export interface SofaCall {
@@ -27,9 +28,9 @@ export class SofaCard {
             );
         }
         this.el = h("div", { class: "sofa" },
-            h("div", { class: "sofa-head" }, h("small", {}, "From the sofa"), h("b", {}, call.title)),
+            h("div", { class: "sofa-head" }, h("small", {}, t("From the sofa")), h("b", {}, call.title)),
             ...this._rows.values(),
-            noisy ? h("div", { class: "sofa-foot" }, ...seats.map((s) => cap("action", s)).filter((c, i, all) => all.findIndex((o) => o.textContent === c.textContent && o.className === c.className) === i), "makes a noise") : null);
+            noisy ? h("div", { class: "sofa-foot" }, ...seats.map((s) => cap("action", s)).filter((c, i, all) => all.findIndex((o) => o.textContent === c.textContent && o.className === c.className) === i), t("makes a noise")) : null);
     }
 
     public pick(seat: Seat, high: boolean): void {

@@ -16,7 +16,8 @@ import { createEvent, halfTime, water } from "../events/registry";
 import { EventAborted, type Stage } from "../events/stage";
 import { Hud, UI } from "../ui/ui";
 import { ShowtimePrimer } from "../ui/primer";
-import { learnKeys, setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
+import { learnKeys, setPadFamily, useGlyphs } from "../ui/glyphs";
+import { setTapping, shown, t, tr } from "../text/t";
 import { setTextSize } from "../ui/scale";
 import { seatColumn, shoutColumn } from "../ui/tone";
 import { platform } from "../platform";
@@ -78,7 +79,7 @@ export interface EventOptions {
     ghost?: Ghost | null;
 }
 
-const SEAT_NAMES = ["", "Player", "Player Two", "Player Three", "Player Four"];
+const SEAT_NAMES = ["", tr("Player One"), tr("Player Two"), tr("Player Three"), tr("Player Four")];
 
 /** A stable three-digit bib number for a competitor. */
 export function bibNumber(c: Competitor): string {
@@ -265,9 +266,10 @@ export class Game {
             this.machine.write();
         };
         platform.store.onFailed = () => this.save.couldNotWrite();
+        // not to be translated
         this.log.describe = () => ({ ...platform.about, Graphics: this.renderer.describe(), Window: `${innerWidth} by ${innerHeight}, ${platform.window}` });
         document.documentElement.dataset.window = platform.window;
-        this.input.onPadLost = (seat) => this.pause(`${this.party ? `Player ${seat}’s pad` : "The pad"} has gone. Plug it back in and press any button, or carry on without it.`);
+        this.input.onPadLost = (seat) => this.pause(this.party ? t("Player {n}’s pad has gone. Plug it back in and press any button, or carry on without it.", { n: seat }) : t("The pad has gone. Plug it back in and press any button, or carry on without it."));
     }
 
     public get hud(): Hud {
@@ -281,26 +283,26 @@ export class Game {
     // ------------------------------------------------------------------ boot
     public async boot(progress: (p: number, tip: string) => void): Promise<void> {
         const step = () => new Promise((r) => setTimeout(r, 16));
-        progress(0.05, "Setting the type");
+        progress(0.05, t("Setting the type"));
         await loadFonts();
-        progress(0.1, "Rolling out the track");
+        progress(0.1, t("Rolling out the track"));
         await step();
         this.sky = new Sky(this.scene, this.renderer.sunDir);
         this.mood = new MoodDirector(this.scene, this.sky, () => this.renderer.print);
-        progress(0.25, "Raising the stands");
+        progress(0.25, t("Raising the stands"));
         await step();
         this.stadium = new Stadium(this.scene);
         if (__PP_DEBUG__ && query("crowd") === "0") this.stadium.crowd.visible = false;
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
         this._bakeShade();
-        progress(0.55, "Letting the crowd in");
+        progress(0.55, t("Letting the crowd in"));
         await step();
-        progress(0.7, "Athletes warming up");
+        progress(0.7, t("Athletes warming up"));
         await step();
         this.applyStudio();
         this._attract = new Attract(this);
         this._attract.enter();
-        progress(0.9, "Mixing the inks");
+        progress(0.9, t("Mixing the inks"));
         this.fx.rehearse();
         this.stadium.marks.rehearse();
         hangSamples(this.scene);
@@ -308,11 +310,11 @@ export class Game {
         await this.renderer.ready(20000);
         // the first time here, and nothing carried over from another version: find out what this machine can do
         if (this.machine.fresh && !this.save.display && !this.manualTime) {
-            progress(0.95, "Checking the light");
+            progress(0.95, t("Checking the light"));
             await step();
             await this._firstLook();
         }
-        progress(1, "Gates open");
+        progress(1, t("Gates open"));
         const engine = this.renderer.engine;
         engine.onContextLostObservable.add(() => (this._dark = true));
         engine.onContextRestoredObservable.add(() => (this._dark = false));
@@ -714,7 +716,7 @@ export class Game {
         const p = this.save.profile(seat);
         const nation = nationByCode(p.nation);
         const kit = nation.kit;
-        return { id: seat === 1 ? "player" : `player${seat}`, name: p.name || SEAT_NAMES[seat], nation, appearance: { ...p.appearance, top: kit.top, topAccent: kit.accent, shorts: kit.shorts }, isPlayer: true, skill: 1, playerIndex: seat };
+        return { id: seat === 1 ? "player" : `player${seat}`, name: shown(p.name || SEAT_NAMES[seat]), nation, appearance: { ...p.appearance, top: kit.top, topAccent: kit.accent, shorts: kit.shorts }, isPlayer: true, skill: 1, playerIndex: seat };
     }
 
     /** Player 1, whose save this is. */
@@ -736,7 +738,7 @@ export class Game {
     /** Whose name goes on a seat. */
     public seatProfile(seat: Seat): { name: string; nation: Nation } {
         const p = this.save.profile(seat);
-        return { name: p.name || `Player ${seat}`, nation: nationByCode(p.nation) };
+        return { name: shown(p.name) || t("Player {n}", { n: seat }), nation: nationByCode(p.nation) };
     }
 
     /** What is different about the rules of the event that is on. */
@@ -1054,7 +1056,7 @@ export class Game {
     private _rescue(error: unknown): void {
         setTimeout(() => {
             if (!this._attract || this._event || this._ceremony || this.reel.running || this.ui.hasScreen || this._recovering) return;
-            void this._recover("The menus", error, { onQuit: () => Screens.mainMenu(this) });
+            void this._recover(t("the menus"), error, { onQuit: () => Screens.mainMenu(this) });
         }, 1500);
     }
 
@@ -1072,6 +1074,7 @@ export class Game {
             }
         };
         await this.ui.fadeOut();
+        // (for the log: from here on, not to be translated)
         await sure("the reel", () => this._forget());
         await sure("clearing the event", () => this.endEvent());
         await sure("putting the crowd back", () => this.hype.restore(this._crowdBefore));
@@ -1079,6 +1082,7 @@ export class Game {
         await sure("the stadium", () => this.setVenue("stadium"));
         await sure("the menus", () => this.enterMenus());
         await sure("the way back", () => this._leaveTo(opts.onBroken ?? opts.onQuit));
+        // to here
         if (!this.ui.hasScreen) Screens.mainMenu(this);
         this.ui.fadeIn();
         Screens.brokeDown(this, opts.again);
@@ -1134,7 +1138,7 @@ export class Game {
     public async runPartyCeremony(): Promise<void> {
         const table = this.tonight.table();
         const steps = [...new Set(table.map((r) => r.place))].map((place) => table.filter((r) => r.place === place).map((r) => this.partyNight!.field[r.seat - 1]));
-        await this._podium(steps.slice(0, 3), { id: "party", name: "Party night", color: PALETTE.rose }, steps[3]?.[0]);
+        await this._podium(steps.slice(0, 3), { id: "party", name: t("Party night"), color: PALETTE.rose }, steps[3]?.[0]);
     }
 
     /** The end of a meeting of the Season. A pair shares a step. */

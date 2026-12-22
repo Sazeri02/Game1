@@ -2,7 +2,7 @@ import { TONE } from "./tone";
 import type { Seat } from "../core/input";
 import { cap } from "./glyphs";
 import { h, lampDigits } from "./ui";
-import { t, tr } from "../text/t";
+import { shown, t, tr } from "../text/t";
 import "./vault.css";
 
 /** What the card says, for a bar that goes up. An event that asks for something else brings its own words. */
@@ -82,7 +82,7 @@ export class BarCard {
         }
         this._num.replaceChildren(lampDigits(v.toFixed(this._words.digits)));
         this._caret.style.left = `${this._pct(v)}%`;
-        this._tag.textContent = tag;
+        this._tag.textContent = shown(tag);
         this._tag.style.setProperty("--tone", tone);
         this._less.disabled = v <= min + 1e-6;
         this._more.disabled = v >= max - 1e-6;

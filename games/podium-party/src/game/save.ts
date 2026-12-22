@@ -16,6 +16,7 @@ import { GHOSTLY, packGhost, unpackGhost, type Ghost } from "./ghosts";
 import { LIST, NOTES, type Note } from "./notes";
 import { readSeason, type SeasonSave } from "./season/season";
 import { UNLOCKS, got, unlockById, type Unlock } from "./unlocks";
+import { t } from "../text/t";
 
 export interface RecordEntry {
     value: number;
@@ -200,10 +201,12 @@ function defaults(): SaveData {
     };
     return {
         version: VERSION,
+        // (shown in the language in use, see UNNAMED in nations.ts: from here on, not to be translated)
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
         profile3: { name: "Player Three", nation: nation3.code, appearance: app3 },
         profile4: { name: "Player Four", nation: nation4.code, appearance: app4 },
+        // to here
         settings: {
             time: "day", rain: false, difficulty: "normal", replays: true, pauseOnBlur: true,
             master: 1, music: 0.55, sfx: 0.9, crowd: 0.9, booth: 0.9, mono: false,
@@ -418,36 +421,36 @@ export function readSave(raw: string): Read {
 /** Friendly names for what was repaired. */
 function describe(bad: string[]): string[] {
     const NAMES: Record<string, string> = {
-        profile: "an athlete",
-        profile2: "an athlete",
-        profile3: "an athlete",
-        profile4: "an athlete",
-        settings: "a setting",
-        records: "a record",
-        personalBests: "a personal best",
-        personalBests2: "a personal best",
-        personalBests3: "a personal best",
-        personalBests4: "a personal best",
-        medals: "the medal count",
-        championships: "the Games count",
-        notes: "the coach's notes",
-        ticks: "Babs’s list",
-        ghosts: "a ghost",
-        rivalry: "a head to head",
-        rivalry2: "a head to head",
-        rivalry3: "a head to head",
-        rivalry4: "a head to head",
-        tour: "a tour stamp",
-        duel: "the party duel",
-        games: "the Summer Games in progress",
-        hints: "the hints",
-        bloopers: "the bloopers",
-        season: "the Season in progress",
-        seasons: "the Season’s record",
-        have: "the unlocks",
-        studio: "the studio",
+        profile: t("an athlete"),
+        profile2: t("an athlete"),
+        profile3: t("an athlete"),
+        profile4: t("an athlete"),
+        settings: t("a setting"),
+        records: t("a record"),
+        personalBests: t("a personal best"),
+        personalBests2: t("a personal best"),
+        personalBests3: t("a personal best"),
+        personalBests4: t("a personal best"),
+        medals: t("the medal count"),
+        championships: t("the Games count"),
+        notes: t("the coach's notes"),
+        ticks: t("Babs’s list"),
+        ghosts: t("a ghost"),
+        rivalry: t("a head to head"),
+        rivalry2: t("a head to head"),
+        rivalry3: t("a head to head"),
+        rivalry4: t("a head to head"),
+        tour: t("a tour stamp"),
+        duel: t("the party duel"),
+        games: t("the Summer Games in progress"),
+        hints: t("the hints"),
+        bloopers: t("the bloopers"),
+        season: t("the Season in progress"),
+        seasons: t("the Season’s record"),
+        have: t("the unlocks"),
+        studio: t("the studio"),
     };
-    return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? "a detail")));
+    return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? t("a detail"))));
 }
 
 export class Save {
@@ -616,6 +619,7 @@ export class Save {
 
     /** Current game record for an event (seeded with real-world-like marks). */
     public record(id: EventId): RecordEntry {
+        // not to be translated
         return this.data.records[id] ?? { value: EVENT_INFOS[id].record, name: "World Record", nation: "", date: 0 };
     }
 

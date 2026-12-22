@@ -25,6 +25,7 @@ export function savePlaytestLog(): void {
     a.download = `podium-playtest-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    // (only in a playtest’s build: not to be translated)
     if (confirm("Log saved. Clear it for the next player?")) localStorage.removeItem(KEY);
 }
 

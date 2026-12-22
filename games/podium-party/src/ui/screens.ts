@@ -12,7 +12,7 @@ import { UNLOCKS } from "../game/unlocks";
 import { seasonFinale, seasonGamesSoFar, seasonGo, seasonLeave, seasonStart } from "./season";
 import type { Ghost } from "../game/ghosts";
 import { findGhost, ghostLine, ghostRow } from "./ghosts";
-import { t } from "../text/t";
+import { shown, t, tn, tr } from "../text/t";
 import { choiceRow, unlockRow } from "./unlocks";
 import { studio } from "./studio";
 import type { Game } from "../game/game";
@@ -29,9 +29,10 @@ import { ICONS, icon, pictogram } from "./icons";
 import { coast, poster } from "./posters";
 import { portrait } from "./portrait";
 import { nameEntry } from "./naming";
-import { backBar, bar, capital, chip, number, ordinal, pageTitle, slider } from "./parts";
+import { backBar, bar, capital, chip, list, number, ordinal, pageTitle, slider } from "./parts";
 import { controlsCard, settings as settingsPage } from "./settings";
 import { saveNotice } from "./trouble";
+import { rich } from "./dom";
 import { h, lampDigits } from "./ui";
 import { seatMark } from "./seat";
 import { seatTag } from "./tone";
@@ -61,8 +62,10 @@ function wordmark(small = false): HTMLElement {
         "div",
         { class: `wordmark${small ? " small" : ""}` },
         small ? null : coast(),
+        // (the game’s name is the same everywhere: from here on, not to be translated)
         h("img", { src: mark, alt: "Podium Party" }),
-        h("div", { class: "tag" }, icon(ICONS.star), __PP_DEMO__ ? "Summer Games · Demo" : "Summer Games", icon(ICONS.star))
+        h("div", { class: "tag" }, icon(ICONS.star), document.createTextNode(__PP_DEMO__ ? "Summer Games · Demo" : "Summer Games"), icon(ICONS.star))
+        // to here
     );
 }
 
@@ -83,7 +86,7 @@ function quickControls(game: Game): HTMLElement {
     });
     const syncSound = () => {
         audio.replaceChildren(icon(s.master ? ICONS.sound : ICONS.muted));
-        audio.title = s.master ? "Mute" : "Unmute";
+        audio.title = s.master ? t("Mute") : t("Unmute");
         audio.setAttribute("aria-label", audio.title);
     };
     syncSound();
@@ -94,11 +97,11 @@ function quickControls(game: Game): HTMLElement {
     controls.append(h("button", {
         "data-nav": true,
         class: "full",
-        "aria-label": "Toggle full screen",
-        title: "Toggle full screen",
+        "aria-label": t("Toggle full screen"),
+        title: t("Toggle full screen"),
         onclick: async () => {
             const want = platform.window === "window" ? "fullscreen" : "window";
-            if ((await platform.setWindow(want)) !== want) game.ui.toast("Full screen is unavailable");
+            if ((await platform.setWindow(want)) !== want) game.ui.toast(t("Full screen is unavailable"));
         },
     }, icon(ICONS.fullscreen), icon(ICONS.window)));
     return controls;
@@ -109,17 +112,17 @@ function programmeStrip(): HTMLElement {
     return h(
         "div",
         { class: "programme-strip" },
-        h("span", { class: "players" }, icon(ICONS.players), "1–4 Players"),
+        h("span", { class: "players" }, icon(ICONS.players), t("1–4 Players")),
         h("div", { class: "stamps", "aria-hidden": true }, ...EVENT_ORDER.map((id) =>
             h("span", { style: { color: EVENT_INFOS[id].color } }, pictogram(id))
         )),
-        h("span", {}, `${EVENT_ORDER.length} Events`)
+        h("span", {}, tn(EVENT_ORDER.length, "{n} Event", "{n} Events"))
     );
 }
 
 export function medalDots(gold: number, silver: number, bronze: number): HTMLElement {
     const one = (kind: string, n: number, label: string) => h("span", { title: label, "aria-label": `${n} ${label}` }, h("span", { class: `medal-dot ${kind}` }), String(n));
-    return h("div", { class: "medal-counts" }, one("gold", gold, "Gold"), one("silver", silver, "Silver"), one("bronze", bronze, "Bronze"));
+    return h("div", { class: "medal-counts" }, one("gold", gold, t("Gold")), one("silver", silver, t("Silver")), one("bronze", bronze, t("Bronze")));
 }
 
 // ======================================================================================
@@ -131,7 +134,7 @@ export function title(game: Game): void {
     const start = h(
         "button",
         { class: "press-start", "data-nav": true },
-        worded({ touch: "Tap to start", gamepad: "Press {ok} to start", keyboard: "Press {ok} to start" }),
+        worded({ touch: tr("Tap to start"), gamepad: tr("Press {ok} to start"), keyboard: tr("Press {ok} to start") }),
         icon(ICONS.fast)
     );
     const el = h(
@@ -174,7 +177,7 @@ export async function firstRace(game: Game): Promise<void> {
             game.enterMenus();
             mainMenu(game);
             game.ui.fadeIn();
-            game.ui.toast(`That is the beat. ${capital(number(EVENT_ORDER.length))} events are built on it, in any order you like`, 5200);
+            game.ui.toast(tn(EVENT_ORDER.length, "That is the beat. There is an event built on it", "That is the beat. {number} events are built on it, in any order you like", { number: capital(number(EVENT_ORDER.length)) }), 5200);
         },
         onRetry: () => {
             game.endEvent();
@@ -199,8 +202,8 @@ export function mainMenu(game: Game): void {
         return b;
     };
     const first = saved
-        ? mode(`Resume the Games · ${saved.results.length}/${saved.events.length}`, "Continue your championship", "podium", () => resumeChampionship(game))
-        : mode("Summer Games", `${capital(number(EVENT_ORDER.length))}-event championship`, "podium", () => championshipStart(game));
+        ? mode(t("Resume the Games · {n}/{of}", { n: saved.results.length, of: saved.events.length }), t("Continue your championship"), "podium", () => resumeChampionship(game))
+        : mode(t("Summer Games"), tn(EVENT_ORDER.length, "One-event championship", "{number}-event championship", { number: capital(number(EVENT_ORDER.length)) }), "podium", () => championshipStart(game));
     const el = h(
         "div",
         { class: "main-menu" },
@@ -212,22 +215,22 @@ export function mainMenu(game: Game): void {
                 "div",
                 { class: "menu" },
                 first,
-                saved ? mode("New Summer Games", "Start a new championship", "podium", () => championshipStart(game)) : null,
+                saved ? mode(t("New Summer Games"), t("Start a new championship"), "podium", () => championshipStart(game)) : null,
                 __PP_DEMO__ ? null : season ? mode(t("Resume the Season"), t("Week {n} of {of} · {slot}", { n: season.week, of: WEEKS, slot: t(SLOTS[season.slot].name) }), "paper", () => seasonGo(game)) : mode(t("The Season"), t("Ten weeks on the air · Solo"), "paper", () => seasonStart(game)),
-                mode("Party night", __PP_DEMO__ ? "Three events and a mascot dash · 2–4 players" : "Seven events and a half-time show · 2–4 players", "players", () => partyStart(game)),
-                mode("Quick play", "Pick an event · 1–4 players", "stopwatch", () => eventSelect(game)),
-                mode("Sunset Circuit", "Daily score attack · Solo", "dusk", () => sunsetCircuit(game)),
-                __PP_DEMO__ ? mode("The full game", "What else is in the programme", "star", () => fullGame(game)) : mode("Rival tour", "Best of three · Solo", "flag", () => rivalTour(game)),
-                bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
-                bar("Records", () => records(game), { icon: ICONS.records }),
-                bar("How to play", () => howToPlay(game), { icon: ICONS.help }),
-                bar("Settings", () => settings(game), { icon: ICONS.settings }),
-                platform.quit ? bar("Quit", platform.quit, { icon: ICONS.flag }) : null,
-                PLAYTEST ? bar(`Save playtest log · ${playtestRows().length}`, () => (savePlaytestLog(), mainMenu(game)), { icon: ICONS.records, slim: true }) : null
+                mode(t("Party night"), __PP_DEMO__ ? t("Three events and a mascot dash · 2–4 players") : t("Seven events and a half-time show · 2–4 players"), "players", () => partyStart(game)),
+                mode(t("Quick play"), t("Pick an event · 1–4 players"), "stopwatch", () => eventSelect(game)),
+                mode(t("Sunset Circuit"), t("Daily score attack · Solo"), "dusk", () => sunsetCircuit(game)),
+                __PP_DEMO__ ? mode(t("The full game"), t("What else is in the programme"), "star", () => fullGame(game)) : mode(t("Rival tour"), t("Best of three · Solo"), "flag", () => rivalTour(game)),
+                bar(t("My athlete"), () => athleteEditor(game), { icon: ICONS.athlete }),
+                bar(t("Records"), () => records(game), { icon: ICONS.records }),
+                bar(t("How to play"), () => howToPlay(game), { icon: ICONS.help }),
+                bar(t("Settings"), () => settings(game), { icon: ICONS.settings }),
+                platform.quit ? bar(t("Quit"), platform.quit, { icon: ICONS.flag }) : null,
+                PLAYTEST ? bar(t("Save playtest log · {n}", { n: playtestRows().length }), () => (savePlaytestLog(), mainMenu(game)), { icon: ICONS.records, slim: true }) : null
             ),
             h(
                 "div",
-                { class: "pass", "aria-label": "Your accreditation" },
+                { class: "pass", "aria-label": t("Your accreditation") },
                 portrait(p.appearance),
                 h("div", { class: "identity" },
                     h("div", { class: "name" }, p.name),
@@ -303,7 +306,7 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
                     onclick: () => {
                         prof.nation = n.code;
                         app.accessoryColor = n.kit.accent;
-                        nationLabel.textContent = n.name;
+                        nationLabel.textContent = shown(n.name);
                         renderFlags();
                         rebuild();
                     },
@@ -314,9 +317,9 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
     const nationLabel = h("span", { class: "val" }, nationByCode(prof.nation).name);
     renderFlags();
     const nameField = h("button", {
-        class: "name-input", "data-nav": true, "aria-label": "Athlete name",
+        class: "name-input", "data-nav": true, "aria-label": t("Athlete name"),
         onclick: () => nameEntry(game, {
-            title: "What do we call you?", value: prof.name, max: 16,
+            title: t("What do we call you?"), value: prof.name, max: 16,
             done: (name) => {
                 prof.name = name;
                 nameField.firstChild!.textContent = name;
@@ -324,10 +327,10 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
             },
             closed: () => game.ui.setFocus(nameField, false),
         }),
-    }, h("span", {}, prof.name), h("small", {}, "Change"));
-    const buildSlider = slider("Build", () => app.build, (v) => (app.build = v), { done: rebuild });
-    const heightSlider = slider("Height", () => (app.height - 0.92) / 0.16, (v) => (app.height = 0.92 + v * 0.16), { done: rebuild });
-    const hairLabel: Record<HairStyle, string> = { crop: "Crop", spiky: "Spiky", ponytail: "Ponytail", bob: "Bob", afro: "Afro", buns: "Buns", mohawk: "Mohawk", long: "Long", curly: "Curly", bald: "Bald" };
+    }, h("span", {}, prof.name), h("small", {}, t("Change")));
+    const buildSlider = slider(t("Build"), () => app.build, (v) => (app.build = v), { done: rebuild });
+    const heightSlider = slider(t("Height"), () => (app.height - 0.92) / 0.16, (v) => (app.height = 0.92 + v * 0.16), { done: rebuild });
+    const hairLabel: Record<HairStyle, string> = { crop: t("Crop"), spiky: t("Spiky"), ponytail: t("Ponytail"), bob: t("Bob"), afro: t("Afro"), buns: t("Buns"), mohawk: t("Mohawk"), long: t("Long"), curly: t("Curly"), bald: t("Bald") };
     const pieces: Record<Celebration, string> = { celebrateJump: t("Jump"), celebrateFlex: t("Flex"), celebrateAirplane: t("Aeroplane"), celebrateDance: t("Two-step"), robot: t("The robot"), bow: t("Take a bow"), guitar: t("Air guitar"), meantIt: t("I meant that"), tea: t("Tea break") };
     type Party = Celebration | "any";
     const done = () => {
@@ -337,8 +340,8 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
         else mainMenu(game);
     };
     const tabs = h("div", { class: "tabs" }, ...SEATS.map((n) => {
-        const tab = chip(n === 1 ? "You" : `${seatTag(n)} ${shortName(save.profile(n).name)}`, n === which, () => n !== which && athleteEditor(game, onDone, n));
-        tab.setAttribute("aria-label", n === 1 ? "Your athlete" : `Player ${n}'s athlete`);
+        const tab = chip(n === 1 ? t("You") : `${seatTag(n)} ${shortName(save.profile(n).name)}`, n === which, () => n !== which && athleteEditor(game, onDone, n));
+        tab.setAttribute("aria-label", n === 1 ? t("Your athlete") : t("Player {n}’s athlete", { n }));
         return tab;
     }));
     const el = h(
@@ -347,19 +350,19 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
         h(
             "div",
             { class: "panel" },
-            h("div", { class: "editor-head", "data-sticky": true }, h("h1", {}, which === 1 ? "My athlete" : `Player ${which}`), tabs),
-            h("h3", {}, "Name"),
+            h("div", { class: "editor-head", "data-sticky": true }, h("h1", {}, which === 1 ? t("My athlete") : t("Player {n}", { n: which })), tabs),
+            h("h3", {}, t("Name")),
             nameField,
-            h("h3", {}, "Nation", nationLabel),
+            h("h3", {}, t("Nation"), nationLabel),
             flags,
-            h("h3", {}, "Skin"),
+            h("h3", {}, t("Skin")),
             swatchRow(SKIN_TONES, () => app.skin, (c) => (app.skin = c)),
-            h("h3", {}, "Hair"),
+            h("h3", {}, t("Hair")),
             chipRow(HAIR_STYLES, () => app.hairStyle, (v) => (app.hairStyle = v), (v) => hairLabel[v]),
             h("div", { style: { height: "10px" } }),
             swatchRow(HAIR_COLORS, () => app.hair, (c) => (app.hair = c)),
-            h("h3", {}, "Eyelashes"),
-            chipRow(["yes", "no"] as const, () => (app.lashes ? "yes" : "no"), (v) => (app.lashes = v === "yes"), (v) => (v === "yes" ? "On" : "Off")),
+            h("h3", {}, t("Eyelashes")),
+            chipRow(["yes", "no"] as const, () => (app.lashes ? "yes" : "no"), (v) => (app.lashes = v === "yes"), (v) => (v === "yes" ? t("On") : t("Off"))),
             h("h3", {}, t("Vest")),
             chipRow<Vest | "nation">(["nation", ...VESTS], () => app.vest ?? "nation", (v) => (app.vest = v === "nation" ? undefined : v), (v) => (v === "nation" ? t("Your nation’s") : t(VEST_NAMES[v])), (v) => (v === "nation" ? null : v)),
             h("h3", {}, t("On your feet")),
@@ -370,10 +373,10 @@ export function athleteEditor(game: Game, onDone?: () => void, which: Seat = 1):
             chipRow(ACCESSORIES, () => app.accessory, (v) => (app.accessory = v), (v) => t(ACCESSORY_NAMES[v]), (v) => (FREE_ACCESSORIES.includes(v) ? null : v)),
             h("h3", {}, t("When you win")),
             chipRow<Party>(["any", ...CELEBRATIONS, ...PARTY_PIECE_IDS], () => app.party ?? "any", (v) => ((app.party = v === "any" ? undefined : v), (show = v)), (v) => (v === "any" ? t("Whatever feels right") : pieces[v]), (v) => ((PARTY_PIECE_IDS as string[]).includes(v) ? v : null)),
-            h("h3", {}, "Shape"),
+            h("h3", {}, t("Shape")),
             buildSlider,
             heightSlider,
-            h("div", { class: "row editor-foot", "data-sticky": true }, bar(t("The studio"), () => (save.write(), studio(game, done)), { icon: ICONS.film }), bar("Done", done, { icon: ICONS.check, primary: true }))
+            h("div", { class: "row editor-foot", "data-sticky": true }, bar(t("The studio"), () => (save.write(), studio(game, done)), { icon: ICONS.film }), bar(t("Done"), done, { icon: ICONS.check, primary: true }))
         )
     );
     game.ui.show(el, { onBack: done, focus: flags.querySelector("img.selected") as HTMLElement });
@@ -398,7 +401,7 @@ export function ticket(game: Game, stage: StageId, onPick: () => void, opts: { b
     const pb = game.save.pbs(1)[id];
     // a party sees whose mark is the one to beat
     const bests = game.party ? SEATS.slice(0, game.players).map((s) => ({ s, v: game.save.pbs(s)[id] })).filter((b): b is { s: Seat; v: number } => b.v !== undefined).sort((a, b) => (isBetter(info, a.v, b.v) ? -1 : 1)) : [];
-    const meta = opts.meta ?? (bests.length ? h("span", {}, "Best here ", seatMark(bests[0].s), " ", h("b", {}, formatValue(info, bests[0].v))) : pb !== undefined && !game.party ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
+    const meta = opts.meta ?? (bests.length ? h("span", {}, ...rich(t("Best here {who} {mark}"), { who: seatMark(bests[0].s), mark: h("b", {}, formatValue(info, bests[0].v)) })) : pb !== undefined && !game.party ? h("span", {}, ...rich(t("Your best {mark}"), { mark: h("b", {}, formatValue(info, pb)) })) : info.tagline);
     const { babs, notes } = game.save.goals(id);
     const got = notes.filter((n) => n.done).length;
     const stars = h("div", { class: `stars${babs ? " babs" : ""}`, "aria-label": babs ? t("{n} of 3 on Babs’s list", { n: got }) : t("{n} of 3 coach’s notes", { n: got }) }, ...[0, 1, 2].map((i) => icon(babs ? ICONS.check : ICONS.star, `ico star${i < got ? " got" : ""}`)));
@@ -436,7 +439,7 @@ function playersGroup(game: Game, onChange: () => void): HTMLElement {
     const row = h("div", { class: "group" });
     const render = () => {
         row.innerHTML = "";
-        row.append(h("span", { class: "label" }, "Players"));
+        row.append(h("span", { class: "label" }, t("Players")));
         const set = (players: number) => {
             game.players = players;
             render();
@@ -444,23 +447,25 @@ function playersGroup(game: Game, onChange: () => void): HTMLElement {
             game.ui.setFocus(row.querySelector(".selected"), false);
         };
         row.append(
-            chip("Solo", !game.party, () => set(1)),
-            chip(game.party ? `Party of ${["two", "three", "four"][game.players - 2]}` : "Party", game.party, () => joinScreen(game, { done: set, cancel: () => set(game.players) }))
+            chip(t("Solo"), !game.party, () => set(1)),
+            chip(game.party ? t("Party of {n}", { n: number(game.players) }) : t("Party"), game.party, () => joinScreen(game, { done: set, cancel: () => set(game.players) }))
         );
     };
     render();
     return row;
 }
 
+export const LEVELS: Record<Difficulty, string> = { easy: tr("Easy"), normal: tr("Normal"), hard: tr("Hard"), legend: tr("Legend") };
+
 export function difficultyGroup(game: Game): HTMLElement {
     const row = h("div", { class: "group" });
     const render = () => {
         row.innerHTML = "";
-        row.append(h("span", { class: "label" }, "Rivals"));
+        row.append(h("span", { class: "label" }, t("Rivals")));
         const levels: Difficulty[] = game.save.unlocked("legend") ? ["easy", "normal", "hard", "legend"] : ["easy", "normal", "hard"];
         for (const d of levels) {
             row.append(
-                chip(d[0].toUpperCase() + d.slice(1), game.save.data.settings.difficulty === d, () => {
+                chip(LEVELS[d], game.save.data.settings.difficulty === d, () => {
                     game.save.data.settings.difficulty = d;
                     game.save.write();
                     render();
@@ -480,11 +485,11 @@ export function eventSelect(game: Game): void {
     const syncHint = () => {
         hint.style.display = game.party ? "" : "none";
         ghosts.style.display = game.party ? "none" : "";
-        hint.replaceChildren(...SEATS.slice(0, game.players).map((s) => h("span", {}, seatMark(s), caps(["left", "right", "action"], s))), h("span", {}, "Race side by side, or take turns in the field."));
+        hint.replaceChildren(...SEATS.slice(0, game.players).map((s) => h("span", {}, seatMark(s), caps(["left", "right", "action"], s))), h("span", {}, t("Race side by side, or take turns in the field.")));
     };
     const tickets = h("div", { class: `tickets ${EVENT_ORDER.length > 5 ? "many" : "few"}` });
-    const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
-    for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
+    const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": t("Time of day") }, h("span", { class: "label" }, t("Time")));
+    for (const [id, label] of [["day", t("Day")], ["dusk", t("Sunset")], ["night", t("Night")]] as const) {
         const button = chip(label, game.sessionTime === id, () => {
             game.setSessionTime(id);
             el.dataset.light = game.sessionTime;
@@ -497,8 +502,8 @@ export function eventSelect(game: Game): void {
         time.append(button);
     }
     // the pool has a roof: rain is for the stadium events
-    const sky = h("div", { class: "group sky-group session-sky", role: "group", "aria-label": "Weather" }, h("span", { class: "label" }, "Sky"));
-    for (const [rain, label] of [[false, "Dry"], [true, "Rain"]] as const) {
+    const sky = h("div", { class: "group sky-group session-sky", role: "group", "aria-label": t("Weather") }, h("span", { class: "label" }, t("Sky")));
+    for (const [rain, label] of [[false, t("Dry")], [true, t("Rain")]] as const) {
         const button = chip(label, game.sessionRain === rain, () => {
             game.setSessionRain(rain);
             for (const c of sky.querySelectorAll(".chip")) {
@@ -511,10 +516,10 @@ export function eventSelect(game: Game): void {
     }
     const refresh = () => {
         syncHint();
-        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))), game.party ? ticket(game, "halfTime", () => void playShow(game)) : "", wildTicket("lucky", "Lucky dip", "Any event, any hour, any weather.", () => luckyDip(game)));
+        tickets.replaceChildren(...EVENT_ORDER.map((id) => ticket(game, id, () => void playQuick(game, id))), game.party ? ticket(game, "halfTime", () => void playShow(game)) : "", wildTicket("lucky", t("Lucky dip"), t("Any event, any hour, any weather."), () => luckyDip(game)));
     };
     refresh();
-    const heading = pageTitle("Quick play");
+    const heading = pageTitle(t("Quick play"));
     heading.append(time, sky);
     const el = h(
         "div",
@@ -590,17 +595,17 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             { class: `${r.competitor.isPlayer ? "player" : ""}${mate ? " mate" : ""}`, style: { animationDelay: `${0.15 + i * 0.05}s` } },
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
             h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
-            h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? (game.party ? seatMark(r.competitor.playerIndex!) : h("span", { class: "stamp you" }, "You")) : null),
-            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: "This was on when the mark was set" }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
+            h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? (game.party ? seatMark(r.competitor.playerIndex!) : h("span", { class: "stamp you" }, t("You"))) : null),
+            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: t("This was on when the mark was set") }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? t("Record") : "PB"))),
             h("td", { class: "mk" }, lampDigits(r.display))
         );
     });
     const me = o.playerRow;
-    let headline = !me ? "Results" : !isFinite(me.value) ? "No mark" : me.rank === 1 ? "Gold" : me.rank === 2 ? "Silver" : me.rank === 3 ? "Bronze" : `${ordinal(me.rank)} place`;
+    let headline = !me ? t("Results") : !isFinite(me.value) ? t("No mark") : me.rank === 1 ? t("Gold") : me.rank === 2 ? t("Silver") : me.rank === 3 ? t("Bronze") : t("{place} place", { place: ordinal(me.rank) });
     const humans = o.rows.filter((r) => r.competitor.isPlayer);
     if (game.party && humans.length > 1) {
         const [a, b] = humans; // rows are sorted best-first
-        headline = !isFinite(a.value) ? "Nobody at all" : a.team !== undefined ? teamHeadline(humans) : a.value === b.value ? "Dead heat" : `${shortName(a.competitor.name)} ${humans.length === 2 ? "takes the duel" : "beats the sofa"}`;
+        headline = !isFinite(a.value) ? t("Nobody at all") : a.team !== undefined ? teamHeadline(humans) : a.value === b.value ? t("Dead heat") : ahead(a, humans.length);
     }
     const medalColor = me && isFinite(me.value) && me.rank <= 3 && !game.party ? ["var(--gold)", "var(--silver)", "var(--bronze)"][me.rank - 1] : "var(--paper)";
     // coach's notes: what was earned today, what is still to do
@@ -614,7 +619,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
         h("div", { class: "nh" }, was.babs ? t("Babs’s list") : t("Coach’s notes")),
         ...was.notes.map((n) => noteRow({ ...n, done: n.done || earned.includes(n) }, was.babs, earned.includes(n))),
         !was.babs && game.save.listed(o.eventId) ? h("div", { class: "note-row fresh" }, icon(ICONS.check, "ico star"), h("span", {}, t("The coach is happy. Babs has a list of her own."))) : null,
-        ...(o.bloopers ?? []).map((id) => h("div", { class: "unlock blooper" }, icon(ICONS.blooper, "ico star"), h("span", {}, `New blooper: ${BLOOPERS[id].name}`), h("small", {}, `${game.save.data.bloopers.indexOf(id) + 1} of ${BLOOPER_IDS.length}`))),
+        ...(o.bloopers ?? []).map((id) => h("div", { class: "unlock blooper" }, icon(ICONS.blooper, "ico star"), h("span", {}, t("New blooper: {name}", { name: BLOOPERS[id].name })), h("small", {}, t("{n} of {of}", { n: game.save.data.bloopers.indexOf(id) + 1, of: BLOOPER_IDS.length })))),
         ...fresh.map(unlockRow)
     );
     if (earned.length || fresh.length) game.audio.perfect();
@@ -627,7 +632,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
         h("span", {}, h("b", {}, `${stars} / ${TOTAL_STARS}`), next ? t("{thing} at {n} stars", { thing: t(next.name), n: next.need }) : t("All rewards unlocked")),
         h("div", { class: "progress" }, h("div", { style: { width: `${100 * stars / TOTAL_STARS}%` } }))
     );
-    const cont = bar("Continue", once(() => actions.onContinue()), { icon: ICONS.next, primary: true });
+    const cont = bar(t("Continue"), once(() => actions.onContinue()), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "score-screen", "data-light": game.hud.el.dataset.light },
@@ -639,17 +644,17 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
                 { class: "head" },
                 h("div", { class: `badge ${info.id}`, style: { background: info.color } }, poster(info.id)),
                 h("div", { class: "titles" },
-                    h("div", { class: "ev" }, `${info.name} final`),
+                    h("div", { class: "ev" }, t("{event} final", { event: info.name })),
                     h("h1", { class: "headline", style: { color: medalColor } }, medalColor !== "var(--paper)" ? icon(ICONS.medal) : null, headline)
                 ),
-                h("div", { class: "flags" }, o.newRecord ? h("span", { class: "stamp" }, "New record") : o.personalBest ? h("span", { class: "stamp pb" }, "Personal best") : null),
+                h("div", { class: "flags" }, o.newRecord ? h("span", { class: "stamp" }, t("New record")) : o.personalBest ? h("span", { class: "stamp pb" }, t("Personal best")) : null),
                 me && isFinite(me.value) && !game.party ? h("div", { class: "final-mark" }, lampDigits(me.display),
-                    h("small", {}, info.unit === "time" ? "Your time" : info.unit === "distance" ? "Your mark" : "Your score")) : null
+                    h("small", {}, info.unit === "time" ? t("Your time") : info.unit === "distance" ? t("Your mark") : t("Your score"))) : null
             ),
             actions.circuit ? h("div", { class: "circuit-score" }, icon(ICONS.dusk), actions.circuit) : (actions.strip ?? null),
-            h("table", { class: "standings", "aria-label": "Event results" }, ...rows),
+            h("table", { class: "standings", "aria-label": t("Event results") }, ...rows),
             h("div", { class: "res-extra" }, notesEl, quote),
-            h("div", { class: "foot" }, progress, filmReplay(game, o.eventId, () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar(game.party ? "Rematch" : "Retry", once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
+            h("div", { class: "foot" }, progress, filmReplay(game, o.eventId, () => (game.audio.playMusic("results"), game.ui.show(el, { focus: cont }))), actions.onRetry ? bar(game.party ? t("Rematch") : t("Retry"), once(() => actions.onRetry!()), { icon: ICONS.retry, slim: true }) : null, cont)
         )
     );
     if (o.newRecord) game.audio.record();
@@ -657,16 +662,18 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     // where that puts them in the world, if anybody out there is keeping count
     void game.honours.post(o).then((r) => {
         if (!r?.improved || !r.rank || !el.isConnected) return;
-        el.querySelector(".flags")!.append(h("span", { class: "stamp world" }, `${ordinal(r.rank)} in the world`));
+        el.querySelector(".flags")!.append(h("span", { class: "stamp world" }, t("{place} in the world", { place: ordinal(r.rank) })));
     });
 }
+
+const ahead = (a: ResultRow, of: number): string => t(of === 2 ? "{name} takes the duel" : "{name} beats the sofa", { name: shortName(a.competitor.name) });
 
 /** One team between them, or sides: who is allowed to be smug. */
 function teamHeadline(humans: readonly ResultRow[]): string {
     const [a] = humans;
     const winners = humans.filter((r) => r.team === a.team);
-    if (winners.length < humans.length) return winners.length > 1 ? `${winners.map((r) => shortName(r.competitor.name)).join(" & ")} take it` : `${shortName(a.competitor.name)} ${humans.length === 2 ? "takes the duel" : "beats the sofa"}`;
-    return `${["Gold", "Silver", "Bronze"][a.rank - 1] ?? ordinal(a.rank)}, ${humans.length === 2 ? "the pair of you" : `all ${humans.length === 3 ? "three" : "four"} of you`}`;
+    if (winners.length < humans.length) return winners.length > 1 ? t("{names} take it", { names: winners.map((r) => shortName(r.competitor.name)).join(" & ") }) : ahead(a, humans.length);
+    return t(humans.length === 2 ? "{medal}, the pair of you" : humans.length === 3 ? "{medal}, all three of you" : "{medal}, all four of you", { medal: [t("Gold"), t("Silver"), t("Bronze")][a.rank - 1] ?? ordinal(a.rank) });
 }
 
 function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElement | null {
@@ -680,7 +687,7 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
         const rv = speaker?.competitor.rival;
         if (rv && speaker) {
             const result = tourPoint(o);
-            line = result === "Draw" ? "A draw. No point this time." : pickLine(result === "You" ? rv.lines.beaten : rv.lines.win);
+            line = result === "Draw" ? t("A draw. No point this time.") : pickLine(result === "You" ? rv.lines.beaten : rv.lines.win);
         }
     } else if (me && me.rank === 1 && isFinite(me.value)) {
         speaker = o.rows.find((r) => r.competitor.rival && r !== me && (me.team === undefined || r.team !== me.team));
@@ -696,7 +703,7 @@ function rivalQuote(game: Game, o: EventOutcome, tourScore?: string): HTMLElemen
         "div",
         { class: "res-quote" },
         h("div", { class: "speaker" }, portrait(speaker.competitor.appearance), h("img", { class: "flag", src: flagDataUrl(speaker.competitor.nation), alt: speaker.competitor.nation.name })),
-        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, tourScore ?? `You ${rec.w}, ${shortName(rv.name)} ${rec.l} head to head`))
+        h("div", {}, h("q", {}, line), h("div", { class: "who" }, `${speaker.competitor.name}, ${rv.nickname}`), h("div", { class: "h2h" }, tourScore ?? t("You {mine}, {rival} {theirs} head to head", { mine: rec.w, rival: shortName(rv.name), theirs: rec.l })))
     );
 }
 
@@ -732,11 +739,11 @@ export function championshipStart(game: Game): void {
                 );
             })
     );
-    const go = bar("Begin the Games", begin, { icon: ICONS.next, primary: true });
+    const go = bar(t("Begin the Games"), begin, { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme championship" },
-        pageTitle("Summer Games", `${capital(number(ch.events.length))} events, one medal table`),
+        pageTitle(t("Summer Games"), tn(ch.events.length, "One event, one medal table", "{number} events, one medal table", { number: capital(number(ch.events.length)) })),
         h(
             "div",
             { class: "panel" },
@@ -744,8 +751,8 @@ export function championshipStart(game: Game): void {
                 "p",
                 { style: { fontSize: "var(--t1)", margin: "0 0 14px", lineHeight: "1.35" } },
                 ch.party
-                    ? `Face ${["six", "five", "four"][ch.humans.length - 2]} rivals and each other across ${number(ch.events.length)} events. You each have a place on the medal table. Finish on top to win the Games.`
-                    : `Represent ${game.save.nation.name} against seven rivals. The top three in each event earn medals. Finish on top of the table to win the Games.`
+                    ? tn(ch.events.length, "Face {rivals} rivals and each other. You each have a place on the medal table. Finish on top to win the Games.", "Face {rivals} rivals and each other across {number} events. You each have a place on the medal table. Finish on top to win the Games.", { rivals: number(8 - ch.humans.length), number: number(ch.events.length) })
+                    : t("Represent {nation} against seven rivals. The top three in each event earn medals. Finish on top of the table to win the Games.", { nation: game.save.nation.name })
             ),
             field,
             // re-draw the field for the other player count
@@ -774,7 +781,7 @@ function resumeChampionship(game: Game): void {
 
 export function medalTableEl(ch: Championship): HTMLElement {
     const table = h("table", { class: "medal-table" });
-    table.append(h("tr", { class: "head" }, h("td", {}, ""), h("td", { class: "nm" }, "Nation"), h("td", {}, h("span", { class: "medal-dot gold", title: "Gold" })), h("td", {}, h("span", { class: "medal-dot silver", title: "Silver" })), h("td", {}, h("span", { class: "medal-dot bronze", title: "Bronze" }))));
+    table.append(h("tr", { class: "head" }, h("td", {}, ""), h("td", { class: "nm" }, t("Nation")), h("td", {}, h("span", { class: "medal-dot gold", title: t("Gold") })), h("td", {}, h("span", { class: "medal-dot silver", title: t("Silver") })), h("td", {}, h("span", { class: "medal-dot bronze", title: t("Bronze") }))));
     ch.medalTable().forEach((r, i) =>
         table.append(
             h(
@@ -801,17 +808,17 @@ function partyLine(ch: Championship, id: EventId): HTMLElement {
 function outlook(ch: Championship, i: number): HTMLElement {
     const id = ch.events[i];
     const time = ch.timeOf(i);
-    const hour = { day: "Afternoon", dusk: "Sunset", night: "Floodlit" }[time];
+    const hour = { day: t("Afternoon"), dusk: t("Sunset"), night: t("Floodlit") }[time];
     const indoors = EVENT_INFOS[id].venue === "pool";
     const wet = ch.showers.includes(id);
-    return h("div", { class: `sky${wet ? " wet" : ""}` }, icon(wet ? ICONS.rain : ICONS[time]), indoors ? `${hour}, indoors` : wet ? `${hour}, rain` : `${hour}, dry`);
+    return h("div", { class: `sky${wet ? " wet" : ""}` }, icon(wet ? ICONS.rain : ICONS[time]), t(indoors ? "{hour}, indoors" : wet ? "{hour}, rain" : "{hour}, dry", { hour }));
 }
 
 /** The booth reads the forecast: what is still to come, not what has already fallen. */
 function forecastLine(ch: Championship): HTMLElement {
     const wet = ch.events.slice(ch.index).filter((id) => ch.showers.includes(id)).map((id) => EVENT_INFOS[id].name);
-    const said = wet.length === 0 ? "Dry from here to the ceremony. Don’t thank me." : wet[0] === EVENT_INFOS[ch.next!].name ? `Rain on the ${wet[0]}, and that is next. Shorter grip, softer feet.` : `Rain expected for the ${wet.join(", and again for the ")}. Bring a coat.`;
-    return h("div", { class: "note forecast" }, icon(wet.length ? ICONS.rain : ICONS.day), h("b", {}, "Forecast"), h("span", {}, said));
+    const said = wet.length === 0 ? t("Dry from here to the ceremony. Don’t thank me.") : wet[0] === EVENT_INFOS[ch.next!].name ? t("Rain on the {event}, and that is next. Shorter grip, softer feet.", { event: wet[0] }) : wet.length > 1 ? t("Rain expected for the {event}, and again for the {other}. Bring a coat.", { event: wet[0], other: list(wet.slice(1)) }) : t("Rain expected for the {event}. Bring a coat.", { event: wet[0] });
+    return h("div", { class: "note forecast" }, icon(wet.length ? ICONS.rain : ICONS.day), h("b", {}, t("Forecast")), h("span", {}, said));
 }
 
 export function championshipHub(game: Game): void {
@@ -840,21 +847,21 @@ export function championshipHub(game: Game): void {
         const res = ch.results.get(id);
         const said = (p: number, who: string) => {
             const r = ch.row(id, p);
-            return r ? h("span", {}, `${who} `, h("b", {}, r.display), isFinite(r.value) ? `, ${ordinal(r.rank)}` : "") : null;
+            return r ? h("span", {}, `${shown(who)} `, h("b", {}, r.display), isFinite(r.value) ? `, ${ordinal(r.rank)}` : "") : null;
         };
-        const meta = res ? (ch.party ? partyLine(ch, id) : (said(1, "You") ?? "Done")) : i === ch.index ? "Up next" : `Event ${i + 1}`;
+        const meta = res ? (ch.party ? partyLine(ch, id) : (said(1, t("You")) ?? t("Done"))) : i === ch.index ? t("Up next") : t("Event {n}", { n: i + 1 });
         const c = ticket(game, id, () => (i === ch.index ? void playChampionship(game) : game.audio.bad()), { badge, done: !!res, meta, no: i + 1, sky: res ? null : outlook(ch, i) });
         if (i === ch.index) c.classList.add("current");
         return c;
     });
-    const play = bar(`Next: ${EVENT_INFOS[next].name}`, () => void playChampionship(game), { icon: ICONS.next, primary: true });
+    const play = bar(t("Next: {event}", { event: EVENT_INFOS[next].name }), () => void playChampionship(game), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme schedule" },
-        pageTitle("Summer Games", `Event ${ch.index + 1} of ${ch.events.length}`),
-        h("div", { class: "hub" }, h("div", { class: `tickets${cards.length > 9 ? " many" : ""}` }, ...cards, wildTicket("ceremony", "The ceremony", "Medals and highlights")), h("div", { class: "panel" }, h("h3", {}, "Medal table"), medalTableEl(ch))),
+        pageTitle(t("Summer Games"), t("Event {n} of {of}", { n: ch.index + 1, of: ch.events.length })),
+        h("div", { class: "hub" }, h("div", { class: `tickets${cards.length > 9 ? " many" : ""}` }, ...cards, wildTicket("ceremony", t("The ceremony"), t("Medals and highlights"))), h("div", { class: "panel" }, h("h3", {}, t("Medal table")), medalTableEl(ch))),
         forecastLine(ch),
-        h("div", { class: "row actions" }, bar("Leave the Games", () => confirmQuit(game), { slim: true }), play)
+        h("div", { class: "row actions" }, bar(t("Leave the Games"), () => confirmQuit(game), { slim: true }), play)
     );
     game.ui.show(el, { onBack: () => confirmQuit(game), focus: play });
 }
@@ -871,21 +878,21 @@ function confirmQuit(game: Game): void {
         game.championship = null;
         mainMenu(game);
     };
-    const stay = bar("Stay", () => game.ui.overlay(null), { slim: true });
+    const stay = bar(t("Stay"), () => game.ui.overlay(null), { slim: true });
     const el = h(
         "div",
         { class: "veil" },
         h(
             "div",
             { class: "panel dialog" },
-            h("h2", {}, "Leave the Summer Games?"),
-            h("p", {}, ch?.season ? t("The Season saves after every event. It will all be here when you come back.") : "The Games save after every event. Resume from the main menu or abandon this run to start again."),
+            h("h2", {}, t("Leave the Summer Games?")),
+            h("p", {}, ch?.season ? t("The Season saves after every event. It will all be here when you come back.") : t("The Games save after every event. Resume from the main menu or abandon this run to start again.")),
             h(
                 "div",
                 { class: "row", style: { justifyContent: "flex-end", gap: "26px" } },
                 stay,
-                ch?.season ? null : bar("Abandon", () => leave(true), { slim: true }),
-                bar("Save and leave", () => leave(false), { primary: true, slim: true })
+                ch?.season ? null : bar(t("Abandon"), () => leave(true), { slim: true }),
+                bar(t("Save and leave"), () => leave(false), { primary: true, slim: true })
             )
         )
     );
@@ -940,13 +947,13 @@ export function championshipFinal(game: Game): void {
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
     game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
     game.cameraFlashes(120, 3);
-    const finish = bar("Finish", () => (game.reel.clear(), (game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), curtain(game)), { icon: ICONS.next, primary: true });
+    const finish = bar(t("Finish"), () => (game.reel.clear(), (game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), curtain(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme final" },
         pageTitle(
-            ch.party ? (myRank === 1 ? `Player ${top.player} wins the Games` : `Player ${top.player} leads the sofa home`) : myRank === 1 ? `${game.save.nation.name} win the Games` : `${game.save.nation.name} finish ${ordinal(myRank)}`,
-            ch.party ? `Final medal table · the best of you finished ${ordinal(myRank)}` : "Final medal table"
+            ch.party ? t(myRank === 1 ? "Player {n} wins the Games" : "Player {n} leads the sofa home", { n: top.player! }) : t(myRank === 1 ? "{nation} win the Games" : "{nation} finish {place}", { nation: game.save.nation.name, place: ordinal(myRank) }),
+            ch.party ? t("Final medal table · the best of you finished {place}", { place: ordinal(myRank) }) : t("Final medal table")
         ),
         h("div", { class: "panel" }, medalTableEl(ch), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), finish))
     );
@@ -964,31 +971,31 @@ export function howToPlay(game: Game): void {
     const el = h(
         "div",
         { class: "programme guide" },
-        pageTitle("How to play"),
+        pageTitle(t("How to play")),
         h(
             "div",
             { class: "panel scroll", tabindex: 0, "data-nav": true, "data-scroll": true },
             h("p", { class: "how-lead" }, worded({
-                keyboard: "{left} and {right} are your feet, {action} is the action button and {pause} pauses.",
-                gamepad: "{left} and {right} are your feet, and so are the triggers and the D-pad. {action} is the action button and {pause} pauses.",
-                touch: "The buttons appear on the screen when you need them.",
-            }), " Every one of them can be changed in Settings."),
+                keyboard: tr("{left} and {right} are your feet, {action} is the action button and {pause} pauses."),
+                gamepad: tr("{left} and {right} are your feet, and so are the triggers and the D-pad. {action} is the action button and {pause} pauses."),
+                touch: tr("The buttons appear on the screen when you need them."),
+            }), " ", t("Every one of them can be changed in Settings.")),
             h(
                 "div",
                 { class: "how-systems" },
-                h("div", {}, h("strong", {}, "The crowd"), h("p", {}, phrase("The stripe under the event name is the crowd. Perfect starts, take-offs, boards, releases and strokes light it up; fouls cool it down. Light all five bands and SHOWTIME is yours to call with {showtime}, or a tap on the stripe. For eight seconds every timing window is kinder. Save it for when it matters."))),
-                h("div", {}, h("strong", {}, "Showboating"), h("p", {}, phrase("Clear of the field late in the 100m? Hold {action} to play to the crowd. They love it, but you slow down, and the rivals know it."))),
-                h("div", {}, h("strong", {}, "Your rivals"), h("p", {}, "The same faces turn up everywhere, and they compete the way they talk. The Comet starts fast and fades; The Diesel finishes like a train. Records keeps the score between you.")),
-                h("div", {}, h("strong", {}, "Coach's notes"), h("p", {}, "Every event has three goals. Each one earns a star, and stars unlock kit and, eventually, the Legend rivals.")),
-                h("div", {}, h("strong", {}, "Company"), h("p", {}, "Up to four can play on one screen, on pads and either half of the keyboard. Races are side by side; for the rest you take turns, and whoever is waiting calls the mark. Party night picks the events for you, with a Half-time Show in the middle.")),
-                h("div", {}, h("strong", {}, "Proof"), h("p", {}, "Any replay can be saved as a film, from the results board. So can the highlights at the end of a Summer Games or a party night."))
+                h("div", {}, h("strong", {}, t("The crowd")), h("p", {}, phrase(tr("The stripe under the event name is the crowd. Perfect starts, take-offs, boards, releases and strokes light it up; fouls cool it down. Light all five bands and SHOWTIME is yours to call with {showtime}, or a tap on the stripe. For eight seconds every timing window is kinder. Save it for when it matters.")))),
+                h("div", {}, h("strong", {}, t("Showboating")), h("p", {}, phrase(tr("Clear of the field late in the 100m? Hold {action} to play to the crowd. They love it, but you slow down, and the rivals know it.")))),
+                h("div", {}, h("strong", {}, t("Your rivals")), h("p", {}, t("The same faces turn up everywhere, and they compete the way they talk. The Comet starts fast and fades; The Diesel finishes like a train. Records keeps the score between you."))),
+                h("div", {}, h("strong", {}, t("Coach's notes")), h("p", {}, t("Every event has three goals. Each one earns a star, and stars unlock kit and, eventually, the Legend rivals."))),
+                h("div", {}, h("strong", {}, t("Company")), h("p", {}, t("Up to four can play on one screen, on pads and either half of the keyboard. Races are side by side; for the rest you take turns, and whoever is waiting calls the mark. Party night picks the events for you, with a Half-time Show in the middle."))),
+                h("div", {}, h("strong", {}, t("Proof")), h("p", {}, t("Any replay can be saved as a film, from the results board. So can the highlights at the end of a Summer Games or a party night.")))
             ),
             ...EVENT_ORDER.map((id) => {
                 const info = EVENT_INFOS[id];
                 return h("div", { class: "how-row" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto")), h("strong", {}, info.name), h("span", { class: "hint", style: { fontSize: "var(--t0)" } }, info.tagline), h("div", {}, ...info.controls.map((c) => h("div", { class: "row", style: { marginTop: "6px" } }, caps(c.keys), phrase(c.text)))));
             })
         ),
-        h("div", { class: "row actions" }, backBar(() => mainMenu(game)), bar("Run the opening race", () => void firstRace(game), { icon: ICONS.play, slim: true }))
+        h("div", { class: "row actions" }, backBar(() => mainMenu(game)), bar(t("Run the opening race"), () => void firstRace(game), { icon: ICONS.play, slim: true }))
     );
     game.ui.show(el, { onBack: () => mainMenu(game) });
 }
@@ -998,15 +1005,15 @@ export function settings(game: Game): void {
 }
 
 /** The pause menu. `why` is a line for a pause the player did not ask for. */
-export function pause(game: Game, why?: string, at = "Resume"): void {
+export function pause(game: Game, why?: string, at = t("Resume")): void {
     const back = (to: string) => () => pause(game, undefined, to);
     const items = [
-        bar("Resume", () => game.resume(), { icon: ICONS.play, primary: true }),
-        game.canRestart ? bar("Restart event", () => void game.restartEvent(), { icon: ICONS.retry }) : null,
-        bar("Settings", () => settingsPage(game, back("Settings"), true), { icon: ICONS.settings }),
-        bar("Controls", () => controlsCard(game, back("Controls"), game.eventId), { icon: ICONS.help }),
-        bar("Quit event", () => void game.quitEvent(), { icon: ICONS.back }),
-        platform.quit ? bar("Quit to desktop", platform.quit, { icon: ICONS.flag }) : null,
+        bar(t("Resume"), () => game.resume(), { icon: ICONS.play, primary: true }),
+        game.canRestart ? bar(t("Restart event"), () => void game.restartEvent(), { icon: ICONS.retry }) : null,
+        bar(t("Settings"), () => settingsPage(game, back(t("Settings")), true), { icon: ICONS.settings }),
+        bar(t("Controls"), () => controlsCard(game, back(t("Controls")), game.eventId), { icon: ICONS.help }),
+        bar(t("Quit event"), () => void game.quitEvent(), { icon: ICONS.back }),
+        platform.quit ? bar(t("Quit to desktop"), platform.quit, { icon: ICONS.flag }) : null,
     ].filter((b): b is HTMLButtonElement => !!b);
     const el = h("div", { class: "veil pause" }, wordmark(true), why ? h("p", { class: "why", role: "alert" }, why) : null, h("div", { class: "menu" }, ...items));
     game.ui.overlay(el, { onBack: () => game.resume(), focus: items.find((b) => b.textContent === at) ?? items[0] });

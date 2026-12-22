@@ -11,13 +11,14 @@ import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type EventId, type EventInfo } from "../game/types";
 import { platform } from "../platform";
 import { eventBoard, toMark, type Placing } from "../platform/services";
-import { t } from "../text/t";
+import { locale, quiet, shown, t, tr } from "../text/t";
 import { ICONS, icon, pictogram } from "./icons";
 import { backBar, bar, choice, pageTitle, tabbed } from "./parts";
 import { ghostOf, raceable } from "./ghosts";
 import { medalDots, playQuick } from "./screens";
 import { seatMark } from "./seat";
 import { h } from "./ui";
+import { rich } from "./dom";
 import "./settings.css";
 import "./records.css";
 
@@ -25,7 +26,7 @@ type Page = "marks" | "career" | "honours" | "bloopers" | "world";
 type Which = "top" | "around" | "friends";
 
 /** Where the mark to beat came from, before anyone in the game had beaten it. */
-const SEED_LABEL: Record<EventInfo["seed"], string> = { world: "Real-world mark", house: "House mark", perfect: "A perfect score" };
+const SEED_LABEL: Record<EventInfo["seed"], string> = { world: tr("Real-world mark"), house: tr("House mark"), perfect: tr("A perfect score") };
 
 let page: Page = "marks";
 let event: EventId = "sprint";
@@ -40,10 +41,10 @@ export function records(game: Game, back: () => void): void {
         bloopers: () => [bloopers(game)],
         world: () => world(game, () => body.isConnected && page === "world"),
     };
-    const { tabs, body, show } = tabbed<Page>([["marks", "Marks"], ["career", "Career"], ["honours", "Honours"], ["bloopers", "Bloopers"], ...(platform.services ? ([["world", "World"]] as const) : [])], (to) => pages[(page = to)]());
+    const { tabs, body, show } = tabbed<Page>([["marks", t("Marks")], ["career", t("Career")], ["honours", t("Honours")], ["bloopers", t("Bloopers")], ...(platform.services ? ([["world", t("World")]] as const) : [])], (to) => pages[(page = to)]());
     if (page === "world" && !platform.services) page = "marks";
     show(page);
-    const el = h("div", { class: "programme settings records" }, pageTitle("Records"), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(back))));
+    const el = h("div", { class: "programme settings records" }, pageTitle(t("Records")), h("div", { class: "panel" }, tabs, body, h("div", { class: "set-foot" }, backBar(back))));
     game.ui.show(el, { onBack: back, focus: tabs.querySelector<HTMLElement>(".selected") });
 }
 
@@ -53,12 +54,12 @@ function marks(game: Game): HTMLElement {
     const who = SEATS.filter((s) => s === 1 || Object.keys(save.pbs(s)).length > 0);
     const best = (id: EventId, who: Seat) => {
         const pb = save.pbs(who)[id];
-        return h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(EVENT_INFOS[id], pb)) : h("span", { class: "hint" }, "Not yet"));
+        return h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(EVENT_INFOS[id], pb)) : h("span", { class: "hint" }, t("Not yet")));
     };
     return h(
         "table",
         { class: "ledger compact" },
-        h("tr", {}, h("th", {}, ""), h("th", {}, "Event"), h("th", {}, "Game record"), ...who.map((s) => h("th", {}, who.length > 1 ? h("span", { class: "seat-head" }, seatMark(s), shortName(save.profile(s).name)) : "Your best"))),
+        h("tr", {}, h("th", {}, ""), h("th", {}, t("Event")), h("th", {}, t("Game record")), ...who.map((s) => h("th", {}, who.length > 1 ? h("span", { class: "seat-head" }, seatMark(s), shortName(save.profile(s).name)) : t("Your best")))),
         ...EVENT_ORDER.map((id) => {
             const info = EVENT_INFOS[id];
             const rec = save.record(id);
@@ -68,7 +69,7 @@ function marks(game: Game): HTMLElement {
                 {},
                 h("td", { style: { width: "46px" } }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto"))),
                 h("td", {}, info.name),
-                h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${holder} · ${rec.assist.toLowerCase()}` : holder)),
+                h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${shown(holder)} · ${quiet(rec.assist)}` : holder)),
                 ...who.map((s) => best(id, s))
             );
         })
@@ -85,28 +86,28 @@ function career(game: Game): (HTMLElement | null)[] {
         h(
             "div",
             { class: "facts" },
-            fact("Medals", medalDots(m.gold, m.silver, m.bronze)),
-            fact("Summer Games won", `${c.won} of ${c.played}`),
-            fact("Rivals beaten on tour", `${RIVALS.filter((r) => tour[r.id]).length} of ${RIVALS.length}`),
-            fact("Best Sunset Circuit", circuit.record ? `${circuit.record} pts` : "Not yet"),
-            duel.p1 + duel.p2 > 0 ? fact("Duels for two", `P1 ${duel.p1} – ${duel.p2} P2`) : null
+            fact(t("Medals"), medalDots(m.gold, m.silver, m.bronze)),
+            fact(t("Summer Games won"), t("{n} of {of}", { n: c.won, of: c.played })),
+            fact(t("Rivals beaten on tour"), t("{n} of {of}", { n: RIVALS.filter((r) => tour[r.id]).length, of: RIVALS.length })),
+            fact(t("Best Sunset Circuit"), circuit.record ? t("{n} pts", { n: circuit.record }) : t("Not yet")),
+            duel.p1 + duel.p2 > 0 ? fact(t("Duels for two"), `P1 ${duel.p1} – ${duel.p2} P2`) : null
         ),
         h(
             "div",
             { class: "star-track" },
-            h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach’s notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${save.stars} of ${TOTAL_STARS}`)),
+            h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, t("Coach’s notes")), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, t("{n} of {of}", { n: save.stars, of: TOTAL_STARS }))),
             h("div", { class: "track" }, ...UNLOCKS.filter((u) => u.track === "stars").map((u) => h("div", { class: `step${save.stars >= u.need ? " got" : ""}` }, h("div", { class: "n" }, String(u.need)), h("div", { class: "t" }, u.name))))
         ),
         EVENT_ORDER.some((id) => save.listed(id))
             ? h("div", { class: "star-track" },
-                  h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, t("Babs’s list")), icon(ICONS.check, "ico star got"), h("span", { class: "num" }, t("{n} of {total}", { n: save.ticks, total: TOTAL_TICKS }))),
+                  h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, t("Babs’s list")), icon(ICONS.check, "ico star got"), h("span", { class: "num" }, t("{n} of {of}", { n: save.ticks, of: TOTAL_TICKS }))),
                   h("p", { class: "hint" }, t("For when the coach has nothing left to say. Next: {what}", { what: nextTick(game) })))
             : null,
         met.length
             ? h(
                   "div",
-                  { class: "h2h-list", "aria-label": "Head to head against your rivals" },
-                  h("strong", {}, "You against"),
+                  { class: "h2h-list", "aria-label": t("Head to head against your rivals") },
+                  h("strong", {}, t("You against")),
                   ...met.map(({ r, w, l }) => h("span", { class: w > l ? "up" : w < l ? "down" : "" }, h("img", { class: "flag", src: flagDataUrl(nationByCode(r.nation)), alt: "" }), shortName(r.name), h("b", {}, `${w}–${l}`)))
               )
             : null,
@@ -124,11 +125,11 @@ function nextTick(game: Game): string {
 
 function honours(game: Game): HTMLElement {
     const board = game.save.data.honours;
-    const date = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const date = (at: number) => new Date(at).toLocaleDateString(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "short", year: "numeric" });
     return h(
         "div",
         { class: "honours" },
-        h("p", { class: "tally" }, h("b", {}, `${game.honours.count} of ${HONOURS.length}`), " on the board"),
+        h("p", { class: "tally" }, ...rich(t("{count} on the board"), { count: h("b", {}, t("{n} of {of}", { n: game.honours.count, of: HONOURS.length })) })),
         h(
             "ul",
             {},
@@ -146,7 +147,7 @@ function bloopers(game: Game): HTMLElement {
     return h(
         "div",
         { class: "honours bloopers" },
-        h("p", { class: "tally" }, h("b", {}, `${game.save.bloopers} of ${BLOOPER_IDS.length}`), " ways to go wrong, seen in person"),
+        h("p", { class: "tally" }, ...rich(t("{count} ways to go wrong, seen in person"), { count: h("b", {}, t("{n} of {of}", { n: game.save.bloopers, of: BLOOPER_IDS.length })) })),
         ...EVENT_ORDER.filter((id) => BLOOPER_IDS.some((b) => BLOOPERS[b].event === id)).map((id) =>
             h(
                 "section",
@@ -157,7 +158,7 @@ function bloopers(game: Game): HTMLElement {
                     {},
                     ...BLOOPER_IDS.filter((b) => BLOOPERS[b].event === id).map((b) => {
                         const won = seen.has(b);
-                        return h("li", { class: won ? "won" : "", "data-nav": true, tabindex: 0 }, icon(ICONS.blooper), h("div", {}, h("strong", {}, won ? BLOOPERS[b].name : "Not yet"), h("span", {}, won ? BLOOPERS[b].what : "Somebody will manage it.")));
+                        return h("li", { class: won ? "won" : "", "data-nav": true, tabindex: 0 }, icon(ICONS.blooper), h("div", {}, h("strong", {}, won ? BLOOPERS[b].name : t("Not yet")), h("span", {}, won ? BLOOPERS[b].what : t("Somebody will manage it."))));
                     })
                 )
             )
@@ -173,14 +174,14 @@ function world(game: Game, still: () => boolean): (HTMLElement | null)[] {
     const ask = async () => {
         const info = EVENT_INFOS[event];
         const turn = ++asked;
-        name.textContent = info.name;
-        sheet.replaceChildren(h("p", { class: "quiet" }, "Ringing round for the results…"));
+        name.textContent = shown(info.name);
+        sheet.replaceChildren(h("p", { class: "quiet" }, t("Ringing round for the results…")));
         const got = await service.scores(eventBoard(event, info.better === "low"), which, 10);
         if (turn !== asked || !still()) return;
         const sound = got?.filter((r) => possible(info.id, toMark(r.score))) ?? [];
-        if (!got) sheet.replaceChildren(h("p", { class: "quiet" }, "No answer from Steam. Your own marks are safe on the first page."));
+        if (!got) sheet.replaceChildren(h("p", { class: "quiet" }, t("No answer from Steam. Your own marks are safe on the first page.")));
         // (nobody runs the hundred in four seconds: what cannot be done is not printed)
-        else if (!sound.length) sheet.replaceChildren(h("p", { class: "quiet" }, which === "around" ? "Set a mark here and we will tell you where it stands." : "Nobody has set a mark here yet. It could be you."));
+        else if (!sound.length) sheet.replaceChildren(h("p", { class: "quiet" }, which === "around" ? t("Set a mark here and we will tell you where it stands.") : t("Nobody has set a mark here yet. It could be you.")));
         else sheet.replaceChildren(h("table", { class: "ledger compact" }, ...sound.map((r) => place(game, r, info))));
     };
     const turn = (by: number) => {
@@ -195,10 +196,10 @@ function world(game: Game, still: () => boolean): (HTMLElement | null)[] {
     };
     void ask();
     return [
-        h("div", { class: "world-pick" }, arrow(-1, "The event before"), name, arrow(1, "The next event")),
-        choice<Which>("Show", [["around", "Around you"], ["top", "The best"], ["friends", "Friends"]], () => which, (v) => ((which = v), void ask())),
+        h("div", { class: "world-pick" }, arrow(-1, t("The event before")), name, arrow(1, t("The next event"))),
+        choice<Which>(t("Show"), [["around", t("Around you")], ["top", t("The best")], ["friends", t("Friends")]], () => which, (v) => ((which = v), void ask())),
         sheet,
-        h("p", { class: "hint" }, "Marks set with wider timing or a slower clock stay in your own book."),
+        h("p", { class: "hint" }, t("Marks set with wider timing or a slower clock stay in your own book.")),
     ];
 }
 

@@ -2,7 +2,7 @@ import { STAND, WINDOW, type PlantGrade } from "../events/stride";
 import type { Channel, Seat } from "../core/input";
 import { h } from "./dom";
 import { short } from "./glyphs";
-import { t } from "../text/t";
+import { shown, t, tr } from "../text/t";
 
 /**
  * The stride ribbon: the athlete's footfalls as a broadcast-graphics ticker. Foot strikes slide in
@@ -30,7 +30,7 @@ export interface Footfalls {
     suggested(beat: number): "left" | "right" | "action";
 }
 
-const GRADE_TEXT: Record<PlantGrade, string> = { perfect: "Perfect", good: "Good", early: "Early", late: "Late", miss: "Missed", double: "Alternate" };
+const GRADE_TEXT: Record<PlantGrade, string> = { perfect: tr("Perfect"), good: tr("Good"), early: tr("Early"), late: tr("Late"), miss: tr("Missed"), double: tr("Alternate") };
 
 export class StrideRibbon {
     public readonly el: HTMLElement;
@@ -59,7 +59,7 @@ export class StrideRibbon {
         danger.style.left = `${(STAND.to / span) * 100}%`;
         danger.style.width = `${((span - STAND.to) / span) * 100}%`;
         this._leanCur = h("i", { class: "cur" });
-        this._leanRow = h("div", { class: "st-lean" }, sweet, danger, this._leanCur, h("span", {}, "Lean"));
+        this._leanRow = h("div", { class: "st-lean" }, sweet, danger, this._leanCur, h("span", {}, t("Lean")));
         this._tag = h("div", { class: "st-tag" });
         this._speed = h("div", { class: "st-speed" });
         this._track = h("div", { class: "st-track" }, h("i", { class: "zone good" }), h("i", { class: "zone perfect" }), h("i", { class: "line" }));
@@ -124,7 +124,7 @@ export class StrideRibbon {
             return;
         }
         if (!this._pips) {
-            this._pips = h("div", { class: "st-pips" }, h("b", {}, "1"), h("b", {}, "2"), h("b", {}, "3"), h("b", { class: "up" }, "UP"), h("em", {}));
+            this._pips = h("div", { class: "st-pips" }, h("b", {}, "1"), h("b", {}, "2"), h("b", {}, "3"), h("b", { class: "up" }, t("UP")), h("em", {}));
             this.el.append(this._pips);
         }
         const kids = this._pips.querySelectorAll("b");
@@ -148,10 +148,10 @@ export class StrideRibbon {
         if (beat > 0) {
             this._results.set(beat, grade);
         }
-        this._tag.textContent = GRADE_TEXT[grade];
+        this._tag.textContent = shown(GRADE_TEXT[grade]);
         if (grade !== "miss" && grade !== "double") {
             const ms = Math.round(err * 1000);
-            this._tag.append(h("small", {}, `${ms > 0 ? "+" : ""}${ms} ms`));
+            this._tag.append(h("small", {}, t("{n} ms", { n: `${ms > 0 ? "+" : ""}${ms}` })));
         }
         this._tag.className = `st-tag on ${grade}`;
         this._tagTimer = 0.5;
