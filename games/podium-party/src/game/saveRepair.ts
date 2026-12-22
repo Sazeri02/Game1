@@ -40,7 +40,7 @@ export const text =
     };
 
 export const oneOf =
-    <T extends string>(...of: readonly T[]): Check<T> =>
+    <T extends string | number>(...of: readonly T[]): Check<T> =>
     (v, def, bad) => {
         if (of.includes(v as T)) return v as T;
         bad("");

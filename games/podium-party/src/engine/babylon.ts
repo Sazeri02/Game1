@@ -56,7 +56,6 @@ export type { BaseTexture } from "core/Materials/Textures/baseTexture";
 export { ImageProcessingConfiguration } from "core/Materials/imageProcessingConfiguration";
 
 export { ParticleSystem } from "core/Particles/particleSystem";
-export { DefaultRenderingPipeline } from "core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 export { PostProcess } from "core/PostProcesses/postProcess";
 
 export type { SubMesh } from "core/Meshes/subMesh";

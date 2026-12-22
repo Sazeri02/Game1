@@ -75,6 +75,14 @@ export function dialog(game: Game, title: string, body: (string | HTMLElement)[]
     game.ui.overlay(el, { onBack, focus });
 }
 
+/** Gives the player a file to keep. */
+export function handOver(game: Game, name: string, text: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    h("a", { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    game.ui.toast(`Saved as ${name}`, 3200);
+}
+
 export function ordinal(n: number): string {
     const s = ["th", "st", "nd", "rd"];
     const v = n % 100;

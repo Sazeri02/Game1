@@ -6,11 +6,12 @@ import { LongJump } from "./longJump";
 import { Javelin } from "./javelin";
 import { Hammer } from "./hammer";
 import { PoleVault } from "./poleVault";
-import { Swimming } from "./swimming";
 import { Archery } from "./archery";
-import { Diving } from "./diving";
 
-export function createEvent(id: EventId, game: Game, field: Competitor[]): SportEvent {
+/** Nobody needs the pool to reach the title, so it is not in the way of it. */
+export const water = () => import("./water");
+
+export async function createEvent(id: EventId, game: Game, field: Competitor[]): Promise<SportEvent> {
     const info = EVENT_INFOS[id];
     switch (id) {
         case "sprint":
@@ -26,9 +27,9 @@ export function createEvent(id: EventId, game: Game, field: Competitor[]): Sport
         case "poleVault":
             return new PoleVault(game, info, field);
         case "swim":
-            return new Swimming(game, info, field);
+            return new (await water()).Swimming(game, info, field);
         case "dive":
-            return new Diving(game, info, field);
+            return new (await water()).Diving(game, info, field);
         case "archery":
             return new Archery(game, info, field);
     }

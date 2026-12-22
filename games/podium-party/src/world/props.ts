@@ -1,5 +1,6 @@
 import { Color3, CreateCylinder, CreatePlane, CreateSphere, CreateTorus, DynamicTexture, Mesh, StandardMaterial, TransformNode, Vector3, type Scene } from "../engine/babylon";
 import { INK_WEIGHT, PALETTE, setInk } from "../engine/look";
+import { oneShader } from "../engine/ready";
 import { toonMaterial } from "../engine/toon";
 import { ClothWave } from "../engine/wave";
 import { FONT_DISPLAY } from "./paint";
@@ -90,6 +91,7 @@ export function buildHammer(scene: Scene): { ball: Mesh; wire: Mesh; handle: Mes
     hero(ball);
     hero(handle);
     setInk(wire, INK_WEIGHT.light);
+    oneShader(wire);
     return { ball, wire, handle };
 }
 
@@ -115,6 +117,7 @@ export function buildBow(scene: Scene): { bow: Mesh; stringTop: Mesh; stringBott
     const mk = (name: string) => {
         const s = CreateCylinder(name, { diameter: 0.006, height: 1, tessellation: 3 }, scene);
         s.material = smat;
+        oneShader(s);
         return s;
     };
     return { bow, stringTop: mk("stringTop"), stringBottom: mk("stringBottom") };

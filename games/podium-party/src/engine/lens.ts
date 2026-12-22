@@ -291,6 +291,16 @@ void main(void) {
 `;
 
 
+/** What a camera remembers of the last picture, to smear the next one by. */
+class Eye {
+    public readonly prev = new Matrix();
+    public readonly cur = new Matrix();
+    public readonly pos = new Vector3();
+    public readonly dir = new Vector3();
+    public shutter = 0;
+    public seen = false;
+}
+
 /** Seconds the shutter stays open: a broadcast camera at roughly 1/70. */
 const SHUTTER = 0.0145;
 
@@ -327,16 +337,14 @@ export class LensStack {
     private readonly _passes: PostProcess[] = [];
     private readonly _bright: PostProcess;
     private readonly _tight: PostProcess;
-    private readonly _prev = new Matrix();
-    private readonly _cur = new Matrix();
+    /** The usual camera's own memory of where it was, and one more for each part of a split screen. */
+    private readonly _eyes: Eye[] = [new Eye()];
+    private _eye = this._eyes[0];
     private readonly _reproject = new Matrix();
     private readonly _view = new Matrix();
     private readonly _world = new Matrix();
-    private _shutter = 0;
-    private _seen = false;
     private _time = 0;
-    private readonly _lastPos = new Vector3();
-    private readonly _lastDir = new Vector3();
+    private _dt = 0;
 
     constructor(
         private readonly _scene: Scene,
@@ -373,12 +381,12 @@ export class LensStack {
             const ty = Math.tan(fov / 2);
             effect.setFloat4("lensView", (ty * w) / h, ty, 1 / w, 1 / h);
             _camera.getViewMatrix().invertToRef(this._world);
-            this._world.multiplyToRef(this._prev, this._reproject);
+            this._world.multiplyToRef(this._eye.prev, this._reproject);
             effect.setMatrix("reproject", this._reproject);
             effect.setMatrix("viewToWorld", this._world);
             Vector3.TransformNormalToRef(Vector3.UpReadOnly, _camera.getViewMatrix(), up);
             effect.setVector3("upV", up);
-            effect.setFloat4("lensA", this.focusDistance, 6.2 * px, this.backdrop * px, this.motionBlur ? this._shutter : 0);
+            effect.setFloat4("lensA", this.focusDistance, 6.2 * px, this.backdrop * px, this.motionBlur ? this._eye.shutter : 0);
             effect.setFloat4("lensB", this.wetness, this.polish, this._time, 0);
             const focal = h / (2 * ty);
             effect.setFloat4("lensC", focal * this.aoRadius, this.ao, this.aoRadius, this.rain);
@@ -439,19 +447,26 @@ export class LensStack {
     /** Once per simulated frame, after the camera has moved: remembers where it came from. */
     public frame(realDt: number): void {
         this._time += realDt;
+        this._dt = realDt;
+        this.look(0);
+    }
+
+    /** The camera stands where this picture is taken from: 0 is the usual one, the rest are parts of a split screen. */
+    public look(picture: number): void {
         const cam = this._camera as FreeCamera;
+        const e = (this._eye = this._eyes[picture] ??= new Eye());
         this._view.copyFrom(cam.getViewMatrix(true));
-        this._prev.copyFrom(this._cur);
-        this._view.multiplyToRef(cam.getProjectionMatrix(true), this._cur);
+        e.prev.copyFrom(e.cur);
+        this._view.multiplyToRef(cam.getProjectionMatrix(true), e.cur);
         const m = this._view.m;
         const dir = new Vector3(m[2], m[6], m[10]);
         // a cut is not a movement
-        const jump = Vector3.Distance(this._lastPos, cam.position) > Math.max(0.6, 45 * realDt) || Vector3.Dot(dir, this._lastDir) < 0.97;
-        this._shutter = this._seen && !jump && realDt > 1e-4 ? Math.min(1.2, SHUTTER / realDt) : 0;
-        if (jump) this._prev.copyFrom(this._cur);
-        this._seen = true;
-        this._lastPos.copyFrom(cam.position);
-        this._lastDir.copyFrom(dir);
+        const jump = Vector3.Distance(e.pos, cam.position) > Math.max(0.6, 45 * this._dt) || Vector3.Dot(dir, e.dir) < 0.97;
+        e.shutter = e.seen && !jump && this._dt > 1e-4 ? Math.min(1.2, SHUTTER / this._dt) : 0;
+        if (jump) e.prev.copyFrom(e.cur);
+        e.seen = true;
+        e.pos.copyFrom(cam.position);
+        e.dir.copyFrom(dir);
     }
 
     public dispose(): void {

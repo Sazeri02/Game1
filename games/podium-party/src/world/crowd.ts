@@ -1,4 +1,4 @@
-import { BoundingInfo, Color3, Constants, DynamicTexture, MaterialPluginBase, Matrix, Mesh, Quaternion, StandardMaterial, Vector3, type Material, type Scene, type UniformBuffer } from "../engine/babylon";
+import { BoundingInfo, Color3, Constants, DynamicTexture, MaterialPluginBase, Matrix, Mesh, Quaternion, StandardMaterial, Vector3, type Material, type Scene, type TransformNode, type UniformBuffer } from "../engine/babylon";
 import { ToonPlugin } from "../engine/toon";
 import { PALETTE } from "../engine/look";
 import { NATIONS, drawFlag, type Nation } from "../game/nations";
@@ -1005,11 +1005,36 @@ class FanBuilder {
 /**
  * One seated fan facing +Z (seat at the origin), in the athletes' proportions: a big round head
  * on a short body. Bones (for the shader): 0 body, 1-2 left upper arm / forearm, 3-4 right,
- * 5-6 left thigh / shin, 7-8 right, 9 head. `fine` picks the near or the far level of detail.
+ * 5-6 left thigh / shin, 7-8 right, 9 head.
  */
-function buildFan(fine: boolean): FanBuilder {
+function buildFan(level: Level): FanBuilder {
     const f = new FanBuilder();
-    if (!fine) {
+    if (level === DISTANT) {
+        // Fifty pixels tall at most and always seen from in front: the shape of a person, and arms
+        // that still go up. Each side of the lap and the shins hangs on its own leg.
+        f.lathe(0, 0, [[0.2, 0.165, 0.12], [0.62, 0.195, 0.135], [0.79, 0.05, 0.05]], 4, M_SHIRT, 0);
+        f.lathe(0, 0, [[0.765, 0.085, 0.075], [0.905, 0.187, 0.174], [1.06, 0.115, 0.11]], 6, M_SKIN, 9);
+        const g = f.g;
+        const row = (y: number, z: number, joint: number) => [-1, 1].map((sx) => {
+            f.bones[g.vertexCount] = (sx > 0 ? 5 : 7) + joint;
+            return g.vertex(sx * 0.15, y, z, M_PANTS);
+        });
+        const strip = (a: number[], b: number[], hint: V3) => {
+            const from = g.indices.length;
+            g.quad(a[0], a[1], b[1], b[0]);
+            g.orient(() => hint, from);
+        };
+        strip(row(0.32, 0.02, 0), row(0.32, 0.35, 0), [0, 1, 0]);
+        strip(row(0.32, 0.35, 1), row(0.0, 0.36, 1), [0, 0, 1]);
+        for (const sx of [1, -1]) {
+            const arm = sx > 0 ? 1 : 3;
+            const x = 0.19 * sx;
+            f.tube([x, 0.7, 0], [x, 0.451, 0], 0.075, 0.05, 3, M_SHIRT, arm, false, false);
+            f.tube([x, 0.46, 0], [x, 0.215, 0], 0.048, 0.052, 3, M_SKIN, arm + 1, false, false);
+        }
+        return f;
+    }
+    if (level === PLAIN) {
         // At broadcast distances heads are only a few pixels wide. Keep all nine joints,
         // but let the boots, mitten hands and neck share rings with the adjoining limbs.
         f.lathe(0, 0, [[0.22, 0.16, 0.115], [0.66, 0.18, 0.129], [0.78, 0.052, 0.05]], 5, M_SHIRT, 0);
@@ -1152,7 +1177,7 @@ function buildHair(style: number, seg: number): GeoBuilder {
         case 2:
             shell(() => 0.19, line(1.0, 2.15), fine ? 4 : 2);
             for (const side of [-1, 1]) {
-                g.ellipsoid(0.142 * side, cy + 0.141, -0.08, 0.087, 0.086, 0.081, white, fine ? 9 : 5, fine ? 6 : 3);
+                g.ellipsoid(0.142 * side, cy + 0.141, -0.08, 0.087, 0.086, 0.081, white, fine ? 9 : seg > 5 ? 5 : 4, fine ? 6 : seg > 5 ? 3 : 2);
                 if (fine) {
                     lock(side * 0.069, 1.045, 0.109, 0.098, 0.037, 0.072, side * -0.19, 1.14);
                     lock(side * 0.157, 0.946, 0.068, 0.019, 0.091, 0.034, side * 0.13);
@@ -1177,10 +1202,22 @@ function buildHair(style: number, seg: number): GeoBuilder {
 }
 
 /** Broad straw boaters with ribbon bands, or two-tone baseball caps. */
-function buildHat(kind: number): GeoBuilder {
+function buildHat(kind: number, fine: boolean): GeoBuilder {
     const g = new GeoBuilder();
     const white = new Color3(1, 1, 1);
     const dark = new Color3(0.32, 0.24, 0.4);
+    if (!fine) {
+        if (kind === 0) {
+            g.cylinder(0, 1.022, -0.01, 0.256, 0.2, 1.056, white, 7);
+            g.cylinder(0, 1.04, -0.01, 0.185, 0.155, 1.159, white, 6);
+        } else {
+            g.cylinder(0, 0.985, -0.01, 0.197, 0.13, 1.135, white, 6);
+            const from = g.indices.length;
+            g.quad(g.vertex(-0.14, 1.03, 0.13, dark), g.vertex(0.14, 1.03, 0.13, dark), g.vertex(0.11, 1.005, 0.285, dark), g.vertex(-0.11, 1.005, 0.285, dark));
+            g.orient(() => [0, 1, 0], from);
+        }
+        return g;
+    }
     if (kind === 0) {
         g.cylinder(0, 1.025, -0.01, 0.256, 0.25, 1.049, white, 12);
         g.cylinder(0, 1.048, -0.01, 0.185, 0.16, 1.159, white, 12);
@@ -1221,8 +1258,18 @@ export interface CrowdOptions {
 
 /** Angular slices of the bowl: each is culled on its own and picks its own level of detail. */
 const SECTORS = 12;
-/** Slices nearer the camera than this (metres) draw the fine fans. */
-const LOD_NEAR = 10;
+/** How much of a person is drawn: a portrait, a figure, or a shape with its arms up. */
+const PORTRAIT = 0;
+const PLAIN = 1;
+const DISTANT = 2;
+type Level = typeof PORTRAIT | typeof PLAIN | typeof DISTANT;
+/**
+ * Where a slice changes level (metres). Portraits go by the distance itself; the far stands by how
+ * large people come out, so a long lens gets its figures back.
+ */
+const LEVELS = { full: { portrait: 10, distant: 22 }, plain: { portrait: 4.75, distant: 9 } };
+/** Half the view of the lens those distances were chosen with. */
+const LENS = Math.tan(0.4);
 /** The apron and the upper seating have separate bounds. A cut to the first
  * row should never promote an entire terrace of thousands to portrait detail. */
 const PORTRAIT_ROWS = 6;
@@ -1230,11 +1277,9 @@ const PORTRAIT_ROWS = 6;
 interface Sector {
     min: Vector3;
     max: Vector3;
-    fine: Mesh[];
-    coarse: Mesh[];
-    /** drawn at any distance (hats) */
-    always: Mesh[];
-    near: boolean | null;
+    /** the meshes of each level (the upper seating has no portraits) */
+    levels: [Mesh[], Mesh[], Mesh[]];
+    level: Level | null;
 }
 
 /** Instance data gathered for one mesh. */
@@ -1252,13 +1297,20 @@ class Bucket {
     public get count(): number {
         return this.s.length / 4;
     }
+    public static both(p: Bucket, q: Bucket): Bucket {
+        const out = new Bucket();
+        out.m = p.m.concat(q.m);
+        out.s = p.s.concat(q.s);
+        out.a = p.a.concat(q.a);
+        return out;
+    }
 }
 
 export class Crowd {
-    /** Every crowd mesh (parent them to the venue). */
+    /** Every crowd mesh. */
     public readonly meshes: Mesh[] = [];
-    /** Fewer polygons everywhere (low quality). */
-    public static lowDetail = false;
+    /** Fewer portraits and more distant figures, for machines that need it. */
+    public static simple = false;
     private _t = 0;
     private _excite = 0.15;
     private _exciteTarget = 0.15;
@@ -1307,19 +1359,17 @@ export class Crowd {
         // --- the meshes every slice of the bowl shares ---
         const fanMat = crowdMaterial(scene, "crowdFanMat", "fan", null, st);
         const wearMat = crowdMaterial(scene, "crowdWearMat", "headwear", null, st);
-        const fanMesh = (fine: boolean) => {
-            const f = buildFan(fine);
-            const mesh = f.g.build(fine ? "crowdFan" : "crowdFanFar", scene, fanMat);
+        const fanMesh = (level: Level) => {
+            const f = buildFan(level);
+            const mesh = f.g.build(["crowdFan", "crowdFanFar", "crowdFanDistant"][level], scene, fanMat);
             const bones = new Float32Array(f.bones.length * 2);
             for (let i = 0; i < f.bones.length; i++) bones[i * 2] = f.bones[i];
             mesh.setVerticesData("crowdBone", bones, false, 2);
             return mesh;
         };
-        const fanFine = fanMesh(true);
-        const fanCoarse = fanMesh(false);
-        const hairFine = [0, 1, 2, 3].map((k) => buildHair(k, 17).build(`crowdHair${k}`, scene, wearMat));
-        const hairCoarse = [0, 1, 2, 3].map((k) => buildHair(k, 7).build(`crowdHairFar${k}`, scene, wearMat));
-        const hats = [0, 1].map((k) => buildHat(k).build(`crowdHat${k}`, scene, wearMat));
+        const fans = [fanMesh(PORTRAIT), fanMesh(PLAIN), fanMesh(DISTANT)];
+        const hair = [17, 7, 5].map((seg, l) => [0, 1, 2, 3].map((k) => buildHair(k, seg).build(`crowdHair${["", "Far", "Distant"][l]}${k}`, scene, wearMat)));
+        const hats = [true, false].map((fine) => [0, 1].map((k) => buildHat(k, fine).build(`crowdHat${fine ? "" : "Far"}${k}`, scene, wearMat)));
         // --- the card every fan keeps under their seat ---
         const card = new GeoBuilder();
         card.quad(card.vertex(-0.29, 0.985, 0.21), card.vertex(0.29, 0.985, 0.21), card.vertex(0.29, 1.565, 0.21), card.vertex(-0.29, 1.565, 0.21));
@@ -1460,7 +1510,7 @@ export class Crowd {
         let si = 0;
         for (const sec of sectors) {
             if (!sec.fan.count) continue;
-            const sector: Sector = { min: sec.min.clone(), max: sec.max.clone(), fine: [], coarse: [], always: [], near: null };
+            const sector: Sector = { min: sec.min.clone(), max: sec.max.clone(), levels: [[], [], []], level: null };
             const box = { min: sec.min, max: sec.max };
             const add = (base: Mesh, b: Bucket, attrs: "fan" | "color", list: Mesh[]) => {
                 if (!b.count) return;
@@ -1469,17 +1519,23 @@ export class Crowd {
                 setup(mesh, b, attrs, box);
                 list.push(mesh);
             };
-            if (sec.portrait) add(fanFine, sec.fan, "fan", sector.fine);
-            add(fanCoarse, sec.fan, "fan", sector.coarse);
-            sec.hair.forEach((b, k) => {
-                if (sec.portrait) add(hairFine[k], b, "color", sector.fine);
-                add(hairCoarse[k], b, "color", sector.coarse);
-            });
-            sec.hats.forEach((b, k) => add(hats[k], b, "color", sector.always));
+            for (const level of sec.portrait ? [PORTRAIT, PLAIN, DISTANT] : [PLAIN, DISTANT]) {
+                const list = sector.levels[level];
+                add(fans[level], sec.fan, "fan", list);
+                if (level === DISTANT) {
+                    // from across the stadium hair is short or long, and a hat is a hat
+                    add(hair[level][0], Bucket.both(sec.hair[0], sec.hair[3]), "color", list);
+                    add(hair[level][1], Bucket.both(sec.hair[1], sec.hair[2]), "color", list);
+                    add(hats[1][0], Bucket.both(sec.hats[0], sec.hats[1]), "color", list);
+                    continue;
+                }
+                sec.hair.forEach((b, k) => add(hair[level][k], b, "color", list));
+                sec.hats.forEach((b, k) => add(hats[level === PORTRAIT ? 0 : 1][k], b, "color", list));
+            }
             this._sectors.push(sector);
             si++;
         }
-        for (const base of [fanFine, fanCoarse, ...hairFine, ...hairCoarse, ...hats]) base.dispose();
+        for (const base of [...fans, ...hair.flat(), ...hats.flat()]) base.dispose();
         if (cards.count) setup(this._cardMesh, cards, "none", null);
         if (scarves.count) {
             const scarf = buildScarf().build("crowdScarf", scene, crowdMaterial(scene, "crowdScarfMat", "scarf", null, st));
@@ -1509,10 +1565,18 @@ export class Crowd {
         if ((previous > 0.37) !== (this._state.night > 0.37)) this._lights?.setEnabled(this._visible && this._state.night > 0.37);
     }
 
+    /** Gives the crowd its place in a venue, for good: two hundred meshes nobody has to look up again. */
+    public sitDown(venue: TransformNode): void {
+        for (const m of this.meshes) {
+            m.parent = venue;
+            m.freezeWorldMatrix();
+        }
+    }
+
     /** Hides or shows the whole crowd. */
     public set visible(v: boolean) {
         this._visible = v;
-        for (const s of this._sectors) s.near = null;
+        for (const s of this._sectors) s.level = null;
         if (!v) {
             for (const mesh of this.meshes) mesh.setEnabled(false);
         } else {
@@ -1552,7 +1616,9 @@ export class Crowd {
         if (!this._visible) return;
         const cam = this._scene.activeCamera;
         const p = this._tmpV;
-        const nearDistance = Crowd.lowDetail ? 4.75 : LOD_NEAR;
+        const at = Crowd.simple ? LEVELS.plain : LEVELS.full;
+        const zoom = LENS / Math.tan((cam?.fov ?? 0.8) / 2);
+        const far = at.distant * zoom;
         // An unparented broadcast camera can cut several times between renders.
         // Its globalPosition is cached until the next view-matrix evaluation.
         if (cam) this._toCrowd(cam.parent ? cam.globalPosition : cam.position, p);
@@ -1562,12 +1628,13 @@ export class Crowd {
             const dx = Math.max(s.min.x - p.x, 0, p.x - s.max.x);
             const dy = Math.max(s.min.y - p.y, 0, p.y - s.max.y);
             const dz = Math.max(s.min.z - p.z, 0, p.z - s.max.z);
-            const near = s.fine.length > 0 && dx * dx + dy * dy + dz * dz < nearDistance * nearDistance;
-            if (near === s.near) continue;
-            if (s.near === null) for (const mesh of s.always) mesh.setEnabled(true);
-            s.near = near;
-            for (const mesh of s.fine) mesh.setEnabled(near);
-            for (const mesh of s.coarse) mesh.setEnabled(!near);
+            const d2 = dx * dx + dy * dy + dz * dz;
+            const level: Level = s.levels[PORTRAIT].length && d2 < at.portrait * at.portrait ? PORTRAIT : d2 < far * far ? PLAIN : DISTANT;
+            if (level === s.level) continue;
+            s.level = level;
+            s.levels.forEach((list, k) => {
+                for (const mesh of list) mesh.setEnabled(k === level);
+            });
         }
     }
 

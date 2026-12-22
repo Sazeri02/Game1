@@ -284,6 +284,7 @@ export function setInk(m: AbstractMesh | { getChildMeshes(): AbstractMesh[]; met
 
 export interface PrintPassOptions {
     ink: boolean;
+    lens: boolean;
     samples: number;
 }
 
@@ -356,9 +357,16 @@ export class PrintPass {
                 }
                 // Only solid, opaque geometry draws lines. The crowd (GPU-animated thin instances),
                 // the sky dome, decals and blob shadows opt out with metadata.noInk.
-                (gbr as any)._multiRenderTarget.renderListPredicate = (m: AbstractMesh) => !m.metadata?.noInk && m.isEnabled() && m.isVisible;
+                // (Picked from what the camera sees, into a list of our own: the engine would look at every
+                // mesh there is, and work all the lighting out again each time its list was refilled.)
+                const inked: AbstractMesh[] = [];
+                gbr.getGBuffer().getCustomRenderList = (_layer, seen, count) => {
+                    inked.length = 0;
+                    for (let i = 0; i < count; i++) if (!seen![i].metadata?.noInk) inked.push(seen![i]);
+                    return inked;
+                };
                 this._gbuffer = gbr;
-                if (this._ids) this.lens = new LensStack(_scene, camera, gbr, opts.samples);
+                if (this._ids && opts.lens) this.lens = new LensStack(_scene, camera, gbr, opts.samples);
             }
         }
         const lens = this.lens;
@@ -415,7 +423,13 @@ export class PrintPass {
             effect.setColor3("lightTint", this.lightTint);
         };
         this.postProcess = pp;
-        if (lens) this._smooth = new FxaaPostProcess("smooth", 1, camera, Texture.BILINEAR_SAMPLINGMODE, engine, false);
+        // (ink is drawn from a picture without samples of its own, so its lines are smoothed afterwards)
+        if (this._gbuffer) this._smooth = new FxaaPostProcess("smooth", 1, camera, Texture.BILINEAR_SAMPLINGMODE, engine, false);
+    }
+
+    /** Depth, normals and who is who, for the ink lines (null without them). */
+    public get gbuffer(): GeometryBufferRenderer | null {
+        return this._gbuffer;
     }
 
     /** Impacts fade by themselves, in real time (so they still fade during slow motion). */

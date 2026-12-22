@@ -410,6 +410,20 @@ export class Save {
         this._store.write(`${DAMAGED}${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${kept.length + 1}`, raw);
     }
 
+    /**
+     * Plays on with a copy of the career, and saves nothing, until the function this returns is called:
+     * then everything is as it was. For when the game plays itself.
+     */
+    public rehearse(): () => void {
+        const { data, _locked } = this;
+        this.data = structuredClone(data);
+        this._locked = true;
+        return () => {
+            this.data = data;
+            this._locked = _locked;
+        };
+    }
+
     /** Can this session's progress be saved at all? */
     public get locked(): boolean {
         return this._locked;

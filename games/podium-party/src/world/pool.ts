@@ -252,7 +252,7 @@ export class Pool {
         for (const n of this._hall.nodes) this._add(n);
         this.shadeCasters.push(...this._hall.shadeCasters);
         this.crowd = new Crowd(_scene, this._hall.seats, { seatTop: 0.21 });
-        for (const m of this.crowd.meshes) m.parent = this.root;
+        this.crowd.sitDown(this.root);
         this.scoreboard = this._buildScoreboard();
         this.drawBoard("50m FREESTYLE", "FINAL");
     }

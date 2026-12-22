@@ -5,6 +5,8 @@ import { PALETTE } from "../engine/look";
 import { disposeModels, toonMaterial } from "../engine/toon";
 import { faceMaterial, type FacePlugin } from "../engine/face";
 import { hairMaterial, type HairPlugin } from "../engine/hair";
+import { oneShader } from "../engine/ready";
+import { draw, prepare } from "../engine/thrift";
 import { FONT_DISPLAY } from "../world/paint";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
@@ -343,7 +345,38 @@ export class Athlete {
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
         this._blob.metadata = { noInk: true };
+        for (const m of [...this.meshes, this._blob]) {
+            prepare(m);
+            oneShader(m);
+        }
+        for (const h of this._hands) draw(h.mesh, 1);
     }
+
+    /** How large the athlete comes out on screen (pixels, head to foot): small figures are drawn simply. */
+    public seenAt(px: number): void {
+        if (this._hull !== Athlete.hulls) {
+            this._hull = Athlete.hulls;
+            for (const m of this.meshes) if (m.metadata?.hull) m.renderOutline = this._hull;
+        }
+        // (a little slack, so nobody stands on the line and flickers)
+        const small = px < (this._small ? 290 : 260);
+        const bare = px < (this._bare ? 660 : 600);
+        if (small !== this._small) {
+            this._small = small;
+            for (const m of this.meshes) if (!this._hands.some((h) => h.mesh === m)) draw(m, small ? 1 : 0);
+        }
+        if (bare !== this._bare) {
+            this._bare = bare;
+            // a hand alone has as many triangles as a head
+            for (const h of this._hands) draw(h.mesh, bare ? 1 : 0);
+        }
+    }
+
+    private _small = false;
+    private _bare = true;
+    private _hull = false;
+    /** Draw a dark shell around heads and hair: the outline of a picture that is printed without ink. */
+    public static hulls = false;
 
     /**
      * Gives the hair mesh a two-bone skeleton: bone 0 stays with the head, bone 1 is pushed by
@@ -833,6 +866,7 @@ export class Athlete {
             vd.indices = flipWinding(indices);
             vd.uvs = uvs;
             vd.applyToMesh(p);
+            oneShader(p);
             p.material = mat;
             p.parent = this._nodes.get("bib")!;
             p.isPickable = false;

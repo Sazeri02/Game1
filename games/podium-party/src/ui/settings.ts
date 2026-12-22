@@ -4,12 +4,10 @@ import { SPEEDS, TEXT_SIZES, type Assist } from "../game/save";
 import { EVENT_INFOS, type EventId } from "../game/types";
 import { PAD_FAMILIES, type PadFamily } from "../core/keyNames";
 import { platform, type WindowMode } from "../platform";
-import { calibrate } from "./calibrate";
 import { caps, phrase } from "./glyphs";
 import { ICONS, pictogram } from "./icons";
-import { backBar, bar, choice, dialog, pageTitle, slider, tabbed, toggle } from "./parts";
+import { backBar, bar, choice, dialog, handOver, pageTitle, slider, tabbed, toggle } from "./parts";
 import { rebinding } from "./rebind";
-import { credits } from "./credits";
 import { copyLog } from "./trouble";
 import { h } from "./ui";
 import "./settings.css";
@@ -26,6 +24,8 @@ const PADS: Record<PadFamily | "auto", string> = { auto: "Automatic", xbox: "Xbo
  * leaving goes; during an event the save tools stay away (nobody should swap careers mid-race).
  */
 export function settings(game: Game, back: () => void, over = false): void {
+    /** Pages hardly anybody opens are fetched when somebody does. */
+    const open = <T>(page: Promise<T>, show: (page: T) => void) => void page.then(show).catch((e) => game.log.report("Settings", e));
     const s = game.save.data.settings;
     const m = game.machine.data;
     const applied = <T>(set: (v: T) => void) => (v: T) => {
@@ -37,6 +37,11 @@ export function settings(game: Game, back: () => void, over = false): void {
         set(v);
         m.preset = presetOf(m);
         game.applyMachine();
+    };
+    /** ... and printed again, for the parts that change what the rest of the page says. */
+    const picture = <T>(set: (v: T) => void) => (v: T) => {
+        fitted(set)(v);
+        again();
     };
     const pages: Record<Page, () => (HTMLElement | null)[]> = {
         display: () => [
@@ -55,12 +60,16 @@ export function settings(game: Game, back: () => void, over = false): void {
                 game.machine.use(v as Exclude<Preset, "custom">);
                 game.applyMachine();
                 again();
-            }),
+            }, m.picked === m.preset ? "Picked for this computer the first time you played here." : ""),
             slider("Resolution", () => m.resolution, fitted((v) => (m.resolution = v)), { show: (v) => `${Math.round(v * 100)}%`, range: [0.5, 2, 0.05] }),
-            toggle("Shadows", () => m.shadows, fitted((v) => (m.shadows = v))),
-            toggle("Ink outlines", () => m.post, fitted((v) => (m.post = v))),
+            toggle("Shadows", () => m.shadows, picture((v) => (m.shadows = v))),
+            toggle("Ink outlines", () => m.post, picture((v) => ((m.post = v), (m.lens &&= v)))),
+            toggle("Lens", () => m.lens, picture((v) => ((m.lens = v), (m.post ||= v))), "Focus, glow, and reflections on wet ground."),
+            choice("Crowd", [["simple", "Simple"], ["full", "Full"]] as const, () => m.crowd, picture((v) => (m.crowd = v)), "How many of them get a face when the camera comes close."),
+            choice("Smooth edges", [[1, "Off"], [2, "2×"], [4, "4×"]] as const, () => m.edges, picture((v) => (m.edges = v))),
             platform.setSync ? toggle("VSync", () => m.vsync, fitted((v) => (platform.setSync!((m.vsync = v)))), "Takes effect the next time you start the game.") : null,
             choice("Frame cap", FRAME_CAPS.map((f) => [f, f ? String(f) : "None"] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
+            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "How does it run here?"), bar("Benchmark", () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, "Two minutes of the heaviest moments, and one file with the numbers.")),
         ],
         audio: () => [
             slider("Overall", () => s.master, applied((v) => (s.master = v))),
@@ -89,14 +98,14 @@ export function settings(game: Game, back: () => void, over = false): void {
             toggle("High contrast", () => s.contrast, applied((v) => (s.contrast = v))),
             toggle("Sounds in words", () => s.soundCues, applied((v) => (s.soundCues = v)), "The gun, the whistle and the crowd, written on screen as they happen."),
             toggle("Mono sound", () => s.mono, applied((v) => (s.mono = v))),
-            h("div", { class: "option-row" }, h("span", { class: "label" }, "Late picture or sound?"), bar("Check the timing", () => calibrate(game, () => settings(game, back, over), over), { slim: true }), h("span", { class: "hint" }, m.displayLag || m.audioLag ? `Allowing for ${m.displayLag} ms of picture and ${m.audioLag} ms of sound.` : "For televisions and wireless headphones. It takes half a minute.")),
+            h("div", { class: "option-row" }, h("span", { class: "label" }, "Late picture or sound?"), bar("Check the timing", () => open(import("./calibrate"), (p) => p.calibrate(game, () => settings(game, back, over), over)), { slim: true }), h("span", { class: "hint" }, m.displayLag || m.audioLag ? `Allowing for ${m.displayLag} ms of picture and ${m.audioLag} ms of sound.` : "For televisions and wireless headphones. It takes half a minute.")),
         ],
         game: () => [
             toggle("Instant replays", () => s.replays, applied((v) => (s.replays = v))),
             toggle("Pause when the window loses focus", () => s.pauseOnBlur, applied((v) => (s.pauseOnBlur = v))),
             over ? null : saveTools(game),
             h("div", { class: "option-row" }, h("span", { class: "label" }, "Something wrong?"), bar("Copy details", () => void copyLog(game), { slim: true }), platform.openLogs ? bar("Show the files", platform.openLogs, { slim: true }) : null, h("span", { class: "hint" }, "Nothing is sent anywhere. Paste it into a message to us.")),
-            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "Who made this?"), bar("Credits", () => credits(game, () => settings(game, back)), { slim: true })),
+            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "Who made this?"), bar("Credits", () => open(import("./credits"), (p) => p.credits(game, () => settings(game, back))), { slim: true })),
         ],
     };
     const { tabs, body, show } = tabbed(PAGES, (to) => {
@@ -144,11 +153,7 @@ function saveTools(game: Game): HTMLElement {
 }
 
 function exportSave(game: Game): void {
-    const name = `podium-party-save-${new Date().toISOString().slice(0, 10)}.json`;
-    const url = URL.createObjectURL(new Blob([game.save.exportText()], { type: "application/json" }));
-    h("a", { href: url, download: name }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    game.ui.toast(`Saved as ${name}`, 3200);
+    handOver(game, `podium-party-save-${new Date().toISOString().slice(0, 10)}.json`, game.save.exportText());
 }
 
 /** Shows whose career is in the file before it replaces the one in play. */

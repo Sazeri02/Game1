@@ -85,7 +85,6 @@ export function partsToBabylon(part: Part, scene: Scene, opts: BridgeOptions = {
             toVertexData(o.geo).applyToMesh(mesh, false);
             mesh.material = convertMaterial(scene, o.material);
             if (o.userData.outline) {
-                mesh.renderOutline = true;
                 mesh.outlineWidth = opts.outlineWidth ?? 0.005;
                 mesh.outlineColor = opts.outlineColor ?? new Color3(0.13, 0.09, 0.12);
             }
@@ -93,6 +92,7 @@ export function partsToBabylon(part: Part, scene: Scene, opts: BridgeOptions = {
             // painted-on face details (eyes, brows, mouths) sit on the head: no ink of their own
             const decal = o.material.kind === "flat" || o.material.kind === "unlit";
             mesh.metadata = { bridged: true, noInk: decal, ...o.userData };
+            if (o.userData.outline) mesh.metadata.hull = true;
             meshes.push(mesh);
             node = mesh;
         } else {

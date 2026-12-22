@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, transformWithEsbuild, type Plugin } from "vite";
+import { leaveOut } from "./scripts/leaveOut.mjs";
 import { notices } from "./scripts/notices.mjs";
 
 // The game consumes the Babylon.js engine straight from this repository's sources
@@ -73,7 +74,7 @@ export default defineConfig(({ command, mode }) => ({
         __PP_VERSION__: JSON.stringify(version),
     },
     oxc: false,
-    plugins: [babylonDecoratorLowering(), stubOptionalPeers(), notices()],
+    plugins: [leaveOut(), babylonDecoratorLowering(), stubOptionalPeers(), notices()],
     resolve: {
         alias: {
             core: enginePackage("core"),
@@ -93,5 +94,17 @@ export default defineConfig(({ command, mode }) => ({
         outDir: mode === "test" ? "dist-test" : "dist",
         chunkSizeWarningLimit: 4000,
         sourcemap: false,
+        rolldownOptions: {
+            output: {
+                codeSplitting: {
+                    // the engine and its shaders arrive whole: a shader fetched when something first
+                    // appears is a hitch, and an update to the game leaves both of them as they were
+                    groups: [
+                        { name: "shaders", test: /[\\/]packages[\\/]dev[\\/]core[\\/]src[\\/]Shaders[\\/]/, priority: 2 },
+                        { name: "engine", test: /[\\/]packages[\\/]dev[\\/]/, priority: 1 },
+                    ],
+                },
+            },
+        },
     },
 }));

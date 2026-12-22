@@ -7,12 +7,11 @@ import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
 import { Controls, Input, type Channel, type Seat } from "../core/input";
 import { Rumble, type Pulse } from "../core/rumble";
-import { Renderer, SUN } from "../core/renderer";
+import { HALL_SUN, Renderer, SUN } from "../core/renderer";
 import { Cap, Pace } from "../core/pace";
 import { deal } from "../core/chance";
 import { Glide, settle, TICK, Ticker } from "../core/ticks";
-import { HALL_SUN } from "../world/natatorium";
-import { createEvent } from "../events/registry";
+import { createEvent, water } from "../events/registry";
 import { EventAborted, type SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
 import { learnKeys, setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
@@ -23,16 +22,17 @@ import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
 import { loadFonts } from "../world/paint";
 import { MoodDirector, type MoodName } from "../world/mood";
-import { Pool } from "../world/pool";
+import type { Pool } from "../world/pool";
 import { Crowd } from "../world/crowd";
+import { hangSamples } from "../world/samples";
 import { Attract, type AttractMode } from "./attract";
-import { Ceremony } from "./ceremony";
+import type { Ceremony } from "./ceremony";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
 import { NATIONS, nationByCode, randomName, type Nation } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save, type Settings } from "./save";
-import { Machine } from "./machine";
+import { Machine, type MachineData } from "./machine";
 import { ErrorLog } from "./log";
 import { Honours } from "./honours";
 import { present } from "./presence";
@@ -140,6 +140,15 @@ export class Game {
         this.audio.setNight(night);
     }
 
+    /** The game is playing itself: whoever wants it to stop calls this, and nothing pauses it. */
+    public unattended: (() => void) | null = null;
+    /** Straight into the event: without the card that waits for a button, or without the introductions either. */
+    public brisk: false | "card" | "all" = false;
+    /** Told about every picture: how long since the last, and how much of that was the game's own work (ms). */
+    public onFrame: ((took: number, work: number) => void) | null = null;
+    /** When the title could first be seen (ms since the page began). */
+    public readyAt = 0;
+
     /** Real (unscaled) duration of the current frame. */
     public realDt = 0;
     /** Current simulation time scale (slow motion < 1). */
@@ -156,6 +165,8 @@ export class Game {
     /** the crowd as it stood before this event: an abandoned attempt neither earns nor costs any of it */
     private _crowdBefore: number[] = [];
     private _event: SportEvent | null = null;
+    /** built, and not yet begun */
+    private _staged: SportEvent | null = null;
     private _ceremony: Ceremony | null = null;
     private _attract: Attract | null = null;
     private _paused = false;
@@ -173,12 +184,11 @@ export class Game {
     constructor(canvas: HTMLCanvasElement) {
         const s = this.machine.data;
         if (__PP_DEBUG__ && query("quality") === "low") {
-            Crowd.lowDetail = true;
-            s.post = false;
-            s.shadows = false;
-            s.resolution = 0.5;
+            Object.assign(s, { preset: "custom", post: false, lens: false, shadows: false, crowd: "simple", edges: 4, resolution: 0.5 } satisfies Partial<MachineData>);
         }
-        this.renderer = new Renderer(canvas, { shadows: s.shadows, post: s.post, resolution: s.resolution });
+        Crowd.simple = s.crowd === "simple";
+        Athlete.hulls = !s.post;
+        this.renderer = new Renderer(canvas, s);
         this.ui = new UI(this.input, this.audio);
         this.cam = new CameraDirector(this.renderer.camera);
         this.fx = new FX(this.renderer.scene);
@@ -252,13 +262,40 @@ export class Game {
         this._attract = new Attract(this);
         this._attract.enter();
         progress(0.9, "Mixing the inks");
+        this.fx.rehearse();
+        this.stadium.marks.rehearse();
+        hangSamples(this.scene);
         await this.scene.whenReadyAsync();
+        await this.renderer.ready(20000);
+        // the first time here, and nothing carried over from another version: find out what this machine can do
+        if (this.machine.fresh && !this.save.display && !this.manualTime) {
+            progress(0.95, "Checking the light");
+            await step();
+            await this._firstLook();
+        }
         progress(1, "Gates open");
         const engine = this.renderer.engine;
         engine.onContextLostObservable.add(() => (this._dark = true));
         engine.onContextRestoredObservable.add(() => (this._dark = false));
         requestAnimationFrame(this._frame);
         Screens.title(this);
+        this.readyAt = performance.now();
+    }
+
+    /** Draws the title a few times at one preset or two, and starts with the one that suits. */
+    private async _firstLook(): Promise<void> {
+        try {
+            const { pickPreset, tryPreset } = await import("./measure");
+            await this.step(1 / 60);
+            const picked = await pickPreset((p) => tryPreset(this, p));
+            this.machine.use(picked);
+            this.machine.data.picked = picked;
+        } catch (e) {
+            this.machine.use("high");
+            this.log.report("The first measurement", e);
+        }
+        this.applyMachine();
+        await this.renderer.ready(20000);
     }
 
     // ------------------------------------------------------------------ main loop
@@ -280,6 +317,11 @@ export class Game {
         if (!this._cap.open(now, cap)) return;
         const took = Math.max(0, now - this._last);
         this._last = now;
+        if (this.onFrame) {
+            const began = performance.now();
+            void this._draw(Math.min(this._maxDt, took / 1000), now).then(() => this.onFrame?.(took, performance.now() - began));
+            return;
+        }
         if (this.pace.frame(took, cap)) this._applyPace();
         void this._draw(Math.min(this._maxDt, took / 1000), now);
     };
@@ -383,7 +425,9 @@ export class Game {
         this.ui.hud.tick(realDt);
         this.honours.update(realDt);
 
-        if (this._event?.canPause && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
+        if (this.unattended && (this.input.pressed("pause") || this.input.pressed("back"))) {
+            this.unattended();
+        } else if (this._event?.canPause && !this._paused && (this.input.pressed("pause") || (this.input.pressed("back") && this.input.lastDevice !== "gamepad"))) {
             this.pause();
         } else {
             this.ui.update();
@@ -452,6 +496,8 @@ export class Game {
         // the stands watch whatever the camera is watching
         (this.venue === "pool" && this.pool ? this.pool.crowd : this.stadium.crowd).lookAt(this.cam.target);
         this.renderer.updateShadows();
+        const lens = this.renderer.engine.getRenderHeight() / (2 * Math.tan(this.renderer.camera.fov / 2));
+        for (const a of this._athletes.values()) if (a.visible) a.seenAt((lens * a.dims.height) / Math.max(0.3, Vector3.Distance(this.cam.position, a.root.position)));
     }
 
     /** Camera flashes popping in the stands. */
@@ -671,6 +717,7 @@ export class Game {
 
     public async setVenue(v: Venue): Promise<void> {
         if (v === "pool" && !this.pool) {
+            const { Pool } = await water();
             this.pool = new Pool(this.scene);
             this._lastNight = -1;
             this._syncLights();
@@ -759,14 +806,30 @@ export class Game {
         this.hud.circuitGoal = field.find((c) => c.isPlayer)?.circuitGoal ?? "";
         this.hud.el.dataset.light = time;
         this.hud.wet = this.wet;
-        const ev = createEvent(id, this, field);
+        const ev = await createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);
+        // (from here on it is ours to clear away, whatever happens to it)
+        this._staged = ev;
+        ev.build();
+        await this.renderer.ready();
+        this._staged = null;
         this._event = ev;
         ev.start();
         if (TOUCH.matches) this.hud.pauseButton(true);
+        await this._drawn();
         this.ui.fadeIn();
         return ev.done;
+    }
+
+    /** The next picture has been drawn: what it took to draw it the first time stays behind the wipe. */
+    private _drawn(): Promise<void> {
+        if (this.manualTime) return Promise.resolve();
+        return new Promise((done) => {
+            this.scene.onAfterRenderObservable.addOnce(() => done());
+            // (a page nobody can see draws nothing)
+            setTimeout(done, 400);
+        });
     }
 
     // ------------------------------------------------------------------ when something breaks
@@ -854,8 +917,8 @@ export class Game {
         this.replay.cancel();
         this.stadium.showMarkers(null);
         this.stadium.marks.clear();
-        const ev = this._event;
-        this._event = null;
+        const ev = this._event ?? this._staged;
+        this._event = this._staged = null;
         try {
             ev?.abort();
             ev?.dispose();
@@ -881,9 +944,12 @@ export class Game {
         // the medals are already in the book: if the ceremony fails, the evening goes on without it
         try {
             await this.setVenue("stadium");
+            const { Ceremony } = await import("./ceremony");
             this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
             // A late final goes straight into a floodlit ceremony.
             this.mood.set(this.mood.current === "night" ? "night" : "dusk", 0);
+            await this.renderer.ready();
+            await this._drawn();
             this.ui.fadeIn();
             await this._ceremony.run();
         } catch (e) {
@@ -895,6 +961,15 @@ export class Game {
             this.log.report("The ceremony, clearing up", e);
         }
         this._ceremony = null;
+    }
+
+    /** What is going on in the stadium: an event, the medals, or nothing. */
+    public get stage(): "event" | "ceremony" | null {
+        return this._event ? "event" : this._ceremony ? "ceremony" : null;
+    }
+
+    public skipCeremony(): void {
+        this._ceremony?.skip();
     }
 
     /** The event being played. */
@@ -919,7 +994,7 @@ export class Game {
     // ------------------------------------------------------------------ pause
     /** Stops the event and shows the pause menu, with a word about why if the player did not ask for it. */
     public pause(why?: string): void {
-        if (!this._event?.canPause || (this._paused && !why)) return;
+        if (this.unattended || !this._event?.canPause || (this._paused && !why)) return;
         this._paused = true;
         this.audio.back();
         Screens.pause(this, why);
@@ -951,6 +1026,11 @@ export class Game {
         return opts;
     }
 
+    /** Ends the event being played with nothing counted from it, and leaves the wipe down. */
+    public async cutShort(): Promise<void> {
+        await this._abandon();
+    }
+
     public async quitEvent(): Promise<void> {
         const { onQuit } = await this._abandon();
         await this.setVenue("stadium");
@@ -979,14 +1059,20 @@ export class Game {
 
     /** The same for what belongs to this machine: the picture. */
     public applyMachine(): void {
+        this.dressMachine();
+        this.machine.write();
+    }
+
+    /** ... without keeping it: only trying it on. */
+    public dressMachine(): void {
         const m = this.machine.data;
-        this.renderer.setPostProcessing(m.post);
+        this.renderer.setPicture(m);
         if (this.renderer.print) this.mood.dress(this.renderer.print);
-        this.renderer.shadows.getShadowMap()!.refreshRate = m.shadows ? 1 : 0;
+        Crowd.simple = m.crowd === "simple";
+        Athlete.hulls = !m.post;
         this.pace.reset();
         this._applyPace();
         this._applyPlayer(this.save.data.settings);
-        this.machine.write();
     }
 
     private _applyPlayer(s: Settings): void {
@@ -1009,7 +1095,7 @@ export class Game {
     /** Draws at the player's resolution, or as much of it as the machine turned out to manage. */
     private _applyPace(): void {
         this.renderer.setResolution(this.machine.data.resolution * this.pace.scale);
-        this.stadium.turf.thin(this.pace.level);
+        this.stadium.turf.thin(this.pace.level + (this.machine.data.crowd === "simple" ? 2 : 0));
     }
 
     /** Small helper for screen-space popups at a world position. */

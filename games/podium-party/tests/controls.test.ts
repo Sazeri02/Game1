@@ -94,12 +94,21 @@ test("a machine keeps its own settings, and takes over what an older save knew",
     first.write();
     const next = new Machine(shelf as any, { resolution: 1 });
     assert.ok(!next.fresh);
-    assert.deepEqual([next.data.displayLag, next.data.cap, next.data.resolution], [45, 60, 0.6]);
+    assert.deepEqual([next.data.displayLag, next.data.cap, next.data.resolution], [45, 60, PRESETS.low.resolution]);
     next.use("high");
     assert.equal(presetOf(next.data), "high");
     next.data.shadows = false;
     assert.equal(presetOf(next.data), "custom");
     assert.ok(Object.values(PRESETS).every((p) => p.resolution > 0));
+});
+
+test("settings from before the lens had a switch keep their look", () => {
+    const shelf = new Shelf();
+    const old = (d: object) => (shelf.write("podium-party-display-v1", JSON.stringify(d)), new Machine(shelf as any).data);
+    const plain = old({ preset: "custom", resolution: 0.9, shadows: true, post: false });
+    assert.deepEqual([plain.preset, plain.lens, plain.resolution], ["custom", false, 0.9]);
+    const ultra = old({ preset: "ultra", resolution: 1.4, shadows: true, post: true });
+    assert.deepEqual([ultra.preset, ultra.resolution], ["ultra", PRESETS.ultra.resolution]);
 });
 
 test("damaged machine settings are mended one by one", () => {

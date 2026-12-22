@@ -302,7 +302,7 @@ export class TrackRace extends SportEvent {
         await this.showIntro();
 
         // ---- lane introductions
-        let skip = false;
+        let skip = g.brisk === "all";
         hud.skip();
         for (const r of this._runners.slice().sort((a, b) => a.lane - b.lane)) {
             const p = r.a.position;

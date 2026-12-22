@@ -156,8 +156,12 @@ export abstract class SportEvent {
     }
 
     /** Called by the game: set up and run the script. */
-    public start(): void {
+    /** Puts the props out and the athletes in their places. Then `start`, once all of it is ready to be drawn. */
+    public build(): void {
         this.setup();
+    }
+
+    public start(): void {
         this.script().catch((e) => this.fail(e));
     }
 
@@ -229,6 +233,7 @@ export abstract class SportEvent {
 
     /** Shows the intro card and resolves when the player is ready. */
     protected async showIntro(): Promise<void> {
+        if (this.game.brisk) return;
         const rec = this.game.save.record(this.info.id);
         const pb = this.game.save.pbs(1)[this.info.id];
         const pb2 = this.game.party ? this.game.save.pbs(2)[this.info.id] : undefined;

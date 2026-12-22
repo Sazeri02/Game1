@@ -5,14 +5,27 @@ import type { Store } from "./store";
 
 export type Preset = "low" | "medium" | "high" | "ultra" | "custom";
 
-/** What belongs to this screen, sound card and pad rather than to the player: it is never synced. */
-export interface MachineData {
-    window: WindowMode;
-    preset: Preset;
+/** What the picture is made of: everything a preset decides. */
+export interface Picture {
     /** share of the window's own resolution */
     resolution: number;
     shadows: boolean;
+    /** the ink outlines */
     post: boolean;
+    /** the broadcast lens: focus, glow, reflections on wet ground and soft shade in the creases */
+    lens: boolean;
+    /** the whole crowd in portrait detail when the camera comes close, or plainer figures */
+    crowd: "simple" | "full";
+    /** samples along the edges of things */
+    edges: 1 | 2 | 4;
+}
+
+/** What belongs to this screen, sound card and pad rather than to the player: it is never synced. */
+export interface MachineData extends Picture {
+    window: WindowMode;
+    preset: Preset;
+    /** the preset the game picked by itself the first time it ran here */
+    picked: Preset | "none";
     vsync: boolean;
     /** frames a second at most; 0 is as many as the screen shows */
     cap: number;
@@ -23,25 +36,36 @@ export interface MachineData {
     pad: PadFamily | "auto";
 }
 
-export const PRESETS: Record<Exclude<Preset, "custom">, Pick<MachineData, "resolution" | "shadows" | "post">> = {
-    low: { resolution: 0.6, shadows: false, post: false },
-    medium: { resolution: 0.8, shadows: true, post: true },
-    high: { resolution: 1, shadows: true, post: true },
-    ultra: { resolution: 1.4, shadows: true, post: true },
+/**
+ * Low is the poster: flat colour, ink lines and shadows, nothing in front of the camera. Medium adds
+ * the lens. High is the game as it was drawn. Ultra is High printed on better paper.
+ */
+export const PRESETS: Record<Exclude<Preset, "custom">, Picture> = {
+    low: { resolution: 0.75, shadows: true, post: true, lens: false, crowd: "simple", edges: 1 },
+    medium: { resolution: 0.85, shadows: true, post: true, lens: true, crowd: "simple", edges: 2 },
+    high: { resolution: 1, shadows: true, post: true, lens: true, crowd: "full", edges: 4 },
+    ultra: { resolution: 1.25, shadows: true, post: true, lens: true, crowd: "full", edges: 4 },
 };
+
+/** What the presets used to be made of. */
+const OLD: Record<string, Preset> = { "0.6 false false": "low", "0.8 true true": "medium", "1 true true": "high", "1.4 true true": "ultra" };
 
 export const FRAME_CAPS = [0, 30, 40, 60, 90, 120] as const;
 
 const KEY = "podium-party-display-v1";
 
-export const defaultMachine = (): MachineData => ({ window: "window", preset: "high", ...PRESETS.high, vsync: true, cap: 0, displayLag: 0, audioLag: 0, pad: "auto" });
+export const defaultMachine = (): MachineData => ({ window: "window", preset: "high", picked: "none", ...PRESETS.high, vsync: true, cap: 0, displayLag: 0, audioLag: 0, pad: "auto" });
 
 const SOUND: Check<MachineData> = shape<MachineData>({
     window: oneOf("window", "fullscreen"),
     preset: oneOf("low", "medium", "high", "ultra", "custom"),
+    picked: oneOf("low", "medium", "high", "ultra", "none"),
     resolution: number(0.3, 2),
     shadows: flag,
     post: flag,
+    lens: flag,
+    crowd: oneOf("simple", "full"),
+    edges: oneOf(1, 2, 4),
     vsync: flag,
     cap: number(0, 1000),
     displayLag: number(-100, 400),
@@ -64,8 +88,16 @@ export class Machine {
         } catch {
             // unreadable: this machine starts again from the defaults
         }
-        if (kept) this.data = SOUND(kept, this.data, () => {});
-        if (this.fresh && old) this.data.preset = presetOf(this.data);
+        if (kept) {
+            this.data = SOUND(kept, this.data, () => {});
+            // version 0.6 and before knew three parts of the picture, and no lens
+            if ((kept as Partial<Picture>).lens === undefined) {
+                this.data.lens = this.data.post;
+                this.data.preset = this.data.preset !== "custom" && !this.fresh ? this.data.preset : OLD[`${this.data.resolution} ${this.data.shadows} ${this.data.post}`] ?? "custom";
+            }
+        }
+        // a preset means what it means in this version of the game
+        if (this.data.preset !== "custom") this.use(this.data.preset);
     }
 
     public write(): void {
@@ -79,7 +111,7 @@ export class Machine {
 }
 
 export function presetOf(d: MachineData): Preset {
-    for (const [name, p] of Object.entries(PRESETS)) if (p.resolution === d.resolution && p.shadows === d.shadows && p.post === d.post) return name as Preset;
+    for (const [name, p] of Object.entries(PRESETS)) if ((Object.keys(p) as (keyof Picture)[]).every((k) => p[k] === d[k])) return name as Preset;
     return "custom";
 }
 

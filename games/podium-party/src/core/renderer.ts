@@ -1,7 +1,11 @@
 import { Color3, Color4, DirectionalLight, Engine, FreeCamera, Scene, ShadowGenerator, Vector3, type AbstractMesh } from "../engine/babylon";
 import { PALETTE, PrintPass } from "../engine/look";
+import type { Picture } from "../game/machine";
 import { ToonLighting } from "../engine/toon";
+import { readyEverything } from "../engine/ready";
 import { SunShade } from "../engine/sunShade";
+import { thriftyShadows } from "../engine/thrift";
+import { SplitView } from "./split";
 
 /**
  * The afternoon sun: high enough to light the faces of the far stand and the infield, low
@@ -9,6 +13,8 @@ import { SunShade } from "../engine/sunShade";
  * Azimuth is measured from +Z (the main stand) toward +X, in degrees.
  */
 export const SUN = { azimuth: 78, elevation: 39 };
+/** Afternoon sun for the pool hall: low, through the +z glazing, so the light reaches the water. */
+export const HALL_SUN = { azimuth: 24, elevation: 34 };
 
 export function sunDirection(azDeg: number, elDeg: number): Vector3 {
     const az = (azDeg * Math.PI) / 180;
@@ -16,11 +22,6 @@ export function sunDirection(azDeg: number, elDeg: number): Vector3 {
     return new Vector3(-Math.sin(az) * Math.cos(el), -Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 
-export interface QualitySettings {
-    shadows: boolean;
-    post: boolean;
-    resolution: number;
-}
 
 /**
  * Owns the Babylon engine, the scene and its global rendering setup: right-handed scene
@@ -35,6 +36,8 @@ export class Renderer {
     public readonly sun: DirectionalLight;
     public readonly shadows: ShadowGenerator;
     public print: PrintPass | null = null;
+    /** For several pictures at once. */
+    public readonly split: SplitView;
     /** Baked shade of the venue architecture (see engine/sunShade.ts). */
     public readonly sunShade: SunShade;
     /** Direction the sunlight travels (from the sun toward the ground). */
@@ -42,9 +45,11 @@ export class Renderer {
     /** Point the shadow map is centred on (usually the camera target). */
     public readonly focus = new Vector3();
     private readonly _casters: AbstractMesh[] = [];
+    /** those close enough to the action to be worth a shadow this frame */
+    private readonly _near: AbstractMesh[] = [];
     private _shadowRadius = 22;
 
-    constructor(canvas: HTMLCanvasElement, quality: QualitySettings) {
+    constructor(canvas: HTMLCanvasElement, quality: Picture) {
         this.engine = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" }, false);
         this.setResolution(quality.resolution);
         const scene = new Scene(this.engine);
@@ -80,13 +85,35 @@ export class Renderer {
         this.shadows.bias = 0.0015;
         this.shadows.normalBias = 0.01;
         this.shadows.darkness = 0.0;
-        this.shadows.getShadowMap()!.refreshRate = 1;
-        if (!quality.shadows) {
-            this.shadows.getShadowMap()!.refreshRate = 0;
-        }
+        const map = this.shadows.getShadowMap()!;
+        // The engine watches this list, and works every material's lighting out again when it stops being
+        // empty: it gets all the casters once, and what is worth drawing is picked beside it.
+        map.renderList = this._casters;
+        map.getCustomRenderList = () => this._near;
+        thriftyShadows(this.shadows);
 
-        this.setPostProcessing(quality.post);
-        window.addEventListener("resize", () => this.engine.resize());
+        this.split = new SplitView(
+            this.engine,
+            scene,
+            this.camera,
+            (shot, i) => {
+                const lens = this.print?.lens;
+                if (!lens) return;
+                lens.focusDistance = Math.max(Vector3.Distance(shot.position, shot.target), 10.5);
+                lens.look(i + 1);
+            },
+            () => this.print?.gbuffer?.getGBuffer() ?? null
+        );
+        this.setPicture(quality);
+        window.addEventListener("resize", () => {
+            this.engine.resize();
+            if (this.split.count) this.split.fit();
+        });
+    }
+
+    /** Compiles whatever is in the scene and has not been drawn yet. Call it while nobody can see. */
+    public ready(patience?: number): Promise<boolean> {
+        return readyEverything({ scene: this.scene, camera: this.camera, shadows: this.shadows, casters: this._casters, ink: this.print?.gbuffer ?? null }, patience);
     }
 
     /** The graphics chip and driver as they describe themselves, for an error report. */
@@ -99,6 +126,7 @@ export class Renderer {
     public setResolution(share: number): void {
         const dpr = Math.min(window.devicePixelRatio || 1, 2) * share;
         this.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
+        if (this.split?.count) this.split.fit();
     }
 
     /** Moves the sun (lighting, dynamic shadows and the baked shade). The caller re-bakes. */
@@ -109,7 +137,9 @@ export class Renderer {
         this.sunShade.setSunDirection(ToonLighting.sunDir);
     }
 
-    public setPostProcessing(on: boolean): void {
+    /** Sets up the picture as the settings ask for it (all but its resolution). */
+    public setPicture(q: Picture): void {
+        this.shadows.getShadowMap()!.refreshRate = q.shadows ? 1 : 0;
         if (this.print) {
             this.print.dispose(this.camera);
             this.print = null;
@@ -119,9 +149,9 @@ export class Renderer {
         ip.exposure = 1.0;
         ip.toneMappingEnabled = false;
         ip.vignetteEnabled = false;
-        // The print pass is the whole look (ink lines + paper grade). "Post-processing off" keeps
-        // the paper grade and MSAA but drops the geometry buffer the ink lines need.
-        this.print = new PrintPass(this.scene, this.camera, { ink: on, samples: this.engine.webGLVersion >= 2 ? 4 : 1 });
+        // The print pass is the whole look (ink lines + paper grade). Without ink there is no geometry
+        // buffer, and so no lens either: only the paper grade and smooth edges.
+        this.print = new PrintPass(this.scene, this.camera, { ink: q.post, lens: q.lens, samples: q.edges });
     }
 
     public addShadowCaster(m: AbstractMesh): void {
@@ -131,9 +161,8 @@ export class Renderer {
     public removeShadowCaster(m: AbstractMesh): void {
         const i = this._casters.indexOf(m);
         if (i >= 0) this._casters.splice(i, 1);
-        const list = this.shadows.getShadowMap()!.renderList!;
-        const j = list.indexOf(m);
-        if (j >= 0) list.splice(j, 1);
+        const j = this._near.indexOf(m);
+        if (j >= 0) this._near.splice(j, 1);
     }
 
     public set shadowRadius(r: number) {
@@ -150,7 +179,7 @@ export class Renderer {
         this.sun.orthoRight = r;
         this.sun.orthoTop = r;
         this.sun.orthoBottom = -r;
-        const list = this.shadows.getShadowMap()!.renderList!;
+        const list = this._near;
         list.length = 0;
         const r2 = (r + 4) * (r + 4);
         for (const m of this._casters) {

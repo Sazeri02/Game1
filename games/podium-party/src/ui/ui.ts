@@ -268,9 +268,15 @@ export class UI {
     /** The screens a choice has just been made on: they take no more presses while the wipe covers them. */
     private _spent: HTMLElement[] = [];
 
+    /** When the wipe that began last has covered the picture. */
+    private _wiped = 0;
+
     public fadeOut(): Promise<void> {
         this._spent = [this._screen, this._overlay].filter((el): el is HTMLElement => !!el);
         const w = this._fade;
+        // down already, or on its way
+        if (this.wiping) return new Promise((r) => setTimeout(r, Math.max(0, this._wiped - performance.now())));
+        this._wiped = performance.now() + 430;
         w.classList.add("reset");
         w.classList.remove("on", "off");
         void w.offsetWidth;

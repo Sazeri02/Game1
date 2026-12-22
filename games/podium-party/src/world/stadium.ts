@@ -111,7 +111,7 @@ export class Stadium {
         });
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats, { seatTop: SEAT_TOP });
-        for (const m of this.crowd.meshes) m.parent = this.root;
+        this.crowd.sitDown(this.root);
         this.rainfall = new Rainfall(_scene, this.root, seats);
         this._buildScreens();
         this.finishClock = this._buildFinishClock();

@@ -138,9 +138,9 @@ export class Input {
     public readonly padAim = SEATS.map(() => ({ x: 0, y: 0 }));
     public pointerAim = false;
 
-    /** Debug: simulate an expert (used by automated playtests, ?bot=1). */
+    /** The game plays itself, and well: the benchmark, and the automated playtests (?bot=1). */
     public bot = false;
-    /** Seats the test bot plays: 1 (solo / P1), or up to n with ?bot=n. */
+    /** Seats it plays: 1 (solo / P1), or up to n with ?bot=n. */
     public botSeats = 1;
     /** Called on any press (unlocks the audio). */
     public onAnyPress: ((a: Action) => void) | null = null;
@@ -403,7 +403,7 @@ export class Input {
 
     /** Correct alternating presses (and same-side repeats) since the last call. */
     public consumeMash(ch = 0): { good: number; bad: number } {
-        if (__PP_DEBUG__ && this.bot && ch <= this.botSeats) return { good: 2, bad: 0 };
+        if (this.bot && ch <= this.botSeats) return { good: 2, bad: 0 };
         const m = this._mash[ch];
         const r = { good: m.good, bad: m.bad };
         m.good = 0;
@@ -413,7 +413,7 @@ export class Input {
 
     /** Alternating presses per second over the last `window` seconds. */
     public mashRate(window = 0.6, ch = 0): number {
-        if (__PP_DEBUG__ && this.bot && ch <= this.botSeats) return 12.5;
+        if (this.bot && ch <= this.botSeats) return 12.5;
         const m = this._mash[ch];
         const cutoff = this._now - window;
         while (m.times.length && m.times[0] < cutoff) m.times.shift();
@@ -625,7 +625,7 @@ export class Controls {
     }
 
     public get bot(): boolean {
-        return __PP_DEBUG__ && this._input.bot && this.channel <= this._input.botSeats;
+        return this._input.bot && this.channel <= this._input.botSeats;
     }
 
     public pressed(a: Button): boolean {

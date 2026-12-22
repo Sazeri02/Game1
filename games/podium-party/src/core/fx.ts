@@ -295,6 +295,11 @@ export class FX {
         return ps;
     }
 
+    /** One of every effect, so that nothing is made for the first time in the middle of an event. */
+    public rehearse(): void {
+        for (const kind of Object.keys(PRESETS) as Kind[]) if (!this._systems.has(kind)) this._get(kind);
+    }
+
     public burst(kind: Kind, pos: Vector3, count: number, spread = 0.2, power = 1, aim?: BurstAim): void {
         if (this.wet && kind === "dust") {
             kind = "spray";

@@ -26,6 +26,30 @@ type Path = { t: number; p: Vector3 }[];
 /** Test harness: the automated player calls for a retake whenever it is offered (URL flag `?retake=1`). */
 const BOT_RETAKE = __PP_DEBUG__ && query("retake") === "1";
 
+/** A ghost's disc: the flag of whoever set the mark, printed see-through. */
+export function discMaterial(scene: Scene, tex: DynamicTexture): StandardMaterial {
+    const mat = new StandardMaterial("ghostMat", scene);
+    mat.disableLighting = true;
+    mat.diffuseColor = new Color3(0, 0, 0);
+    mat.specularColor = new Color3(0, 0, 0);
+    mat.emissiveColor = new Color3(0, 0, 0);
+    mat.emissiveTexture = tex;
+    mat.opacityTexture = tex;
+    mat.alpha = 0.72;
+    mat.backFaceCulling = false;
+    return mat;
+}
+
+/** The dots along its flight. */
+export function dotMaterial(scene: Scene): StandardMaterial {
+    const mat = new StandardMaterial("ghostDotMat", scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = Color3.FromHexString(PALETTE.butter);
+    mat.specularColor = new Color3(0, 0, 0);
+    mat.alpha = 0.85;
+    return mat;
+}
+
 /**
  * Shared structure for field events (long jump, javelin, hammer): three rounds, the player
  * competes live, one rival per round is shown live too, the rest get simulated marks, and a
@@ -215,15 +239,7 @@ export abstract class FieldEvent extends SportEvent {
         ctx.stroke();
         tex.hasAlpha = true;
         tex.update(true);
-        const mat = new StandardMaterial("ghostMat", scene);
-        mat.disableLighting = true;
-        mat.diffuseColor = new Color3(0, 0, 0);
-        mat.specularColor = new Color3(0, 0, 0);
-        mat.emissiveColor = new Color3(0, 0, 0);
-        mat.emissiveTexture = tex;
-        mat.opacityTexture = tex;
-        mat.alpha = 0.72;
-        mat.backFaceCulling = false;
+        const mat = discMaterial(scene, tex);
         const m = CreatePlane("ghost", { size: this.ghostSize }, scene);
         m.material = mat;
         m.billboardMode = Mesh.BILLBOARDMODE_ALL;
@@ -240,12 +256,7 @@ export abstract class FieldEvent extends SportEvent {
     private _ghostDots(path: Path): { dots: Mesh; times: number[] } {
         const scene = this.game.scene;
         const dots = CreateSphere("ghostDots", { diameter: this.ghostSize * 0.12, segments: 4 }, scene);
-        const mat = new StandardMaterial("ghostDotMat", scene);
-        mat.disableLighting = true;
-        mat.emissiveColor = Color3.FromHexString(PALETTE.butter);
-        mat.specularColor = new Color3(0, 0, 0);
-        mat.alpha = 0.85;
-        dots.material = mat;
+        dots.material = dotMaterial(scene);
         dots.metadata = { noInk: true };
         dots.isPickable = false;
         const step = this.ghostSize * 0.6;
