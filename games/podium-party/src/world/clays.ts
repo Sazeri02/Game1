@@ -45,15 +45,17 @@ export class Target {
     private _spin = 0;
 
     constructor(scene: Scene, tint: string, big = 1) {
-        const mat = toonMaterial(scene, "propVC", {});
+        // Printed rather than lit: it is as bright in the rain at dusk as it is at noon, with an edge that shows
+        // against a pale sky and a rim that shows against everything else.
+        const mat = toonMaterial(scene, "clayVC", { unlit: true });
         const c = hex(tint);
-        const pale = mixColor(c, hex(PALETTE.paper), 0.62);
-        const dark = mixColor(c, hex(PALETTE.ink), 0.2);
+        const pale = mixColor(c, hex(PALETTE.paper), 0.86);
+        const dark = hex(PALETTE.ink);
         const r = DISC * big;
         const seg = 25;
         /** Rings of the saucer, from the rim up to the middle: how far out, how high, and which colour. */
         const rings = [
-            [0.93, -0.07, dark], [1, -0.03, pale], [0.97, 0.03, pale], [0.86, 0.05, pale], [0.85, 0.055, c], [0.62, 0.2, c], [0.6, 0.2, pale], [0.5, 0.215, pale], [0.49, 0.215, c], [0, 0.23, c],
+            [0.93, -0.07, dark], [1.02, -0.04, dark], [0.99, 0.02, dark], [0.94, 0.035, dark], [0.93, 0.04, pale], [0.72, 0.13, pale], [0.71, 0.135, c], [0.42, 0.21, c], [0.41, 0.215, pale], [0.28, 0.225, pale], [0.27, 0.225, c], [0, 0.23, c],
         ] as const;
         const slice = (g: GeoBuilder, from: number, to: number) => {
             const at = (k: number, i: number) => {
