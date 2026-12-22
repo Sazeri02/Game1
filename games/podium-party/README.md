@@ -39,10 +39,22 @@ npm run dev          # http://localhost:5173
 ```
 
 ```bash
-npm run build        # production bundle in dist/
-npm run preview      # serve the production bundle
-npm run typecheck    # type-check the game sources
+npm run build        # release bundle in dist/ (no test hooks)
+npm run preview      # serve the release bundle on this computer
+npm run build:test   # the same game with the test hooks and URL flags, in dist-test/
+npm run playtest     # build that and serve it to the room, with the playtest log on
 ```
+
+```bash
+npm test             # unit tests and the motion check, under a second
+npm run check        # everything: types, tests, builds, scans and every browser harness
+npm run check -- --quick     # only what needs no browser
+npm run check -- --only savecheck,partycheck
+```
+
+`npm run check` starts and stops its own servers, prints one table and exits non-zero if anything
+failed; each step's output is kept in `tools/out/check/`. The development server listens on this
+computer only. Use `npm run playtest` to put the game in front of other people.
 
 `npm run dev`/`build` first run `scripts/prepare-engine.mjs`, which uses the repository's own
 `packages/dev/buildTools` to generate Babylon's shader modules (`.fx` → `.ts`, git-ignored).

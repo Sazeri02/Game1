@@ -4,7 +4,7 @@
 //   archery : P1 draws on Space, P2 on ↑ (then on Enter), arrow by arrow; the other player's keys do nothing.
 //   dive    : the Dive Sheet's half twist toggles on S (P1) and ↓ (P2), and from the ½ TWIST touch button.
 //   longJump, javelin, hammer : P2's ←/→ run the run-up and ↑ takes off / throws; P1's keys do not.
-// Needs the dev server (npm run dev) on http://127.0.0.1:5173.
+// GAME_URL points at a served test build (npm run check starts one).
 import { gameURL, launch } from "./browser.mjs";
 
 const ids = (process.argv[2] ?? "archery,dive,longJump,javelin,hammer").split(",");

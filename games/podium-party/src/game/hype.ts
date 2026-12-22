@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import type { Game } from "./game";
 import type { Competitor } from "./types";
 
@@ -319,4 +320,4 @@ export class Hype {
 }
 
 /** Test harness: `?showtime=hold` keeps a full stripe banked (so a retake can be bought with it). */
-const BOT_HOLD = new URLSearchParams(location.search).get("showtime") === "hold";
+const BOT_HOLD = __PP_DEBUG__ && query("showtime") === "hold";

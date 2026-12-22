@@ -72,6 +72,22 @@ export function isBetter(info: EventInfo, a: number, b: number): boolean {
     return info.better === "low" ? a < b : a > b;
 }
 
+/** Best first; athletes with no mark last; equal marks (and equal tie-breaks) share a place. */
+export function rankRows(info: EventInfo, rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number }[]): ResultRow[] {
+    const sorted = rows.slice().sort((a, b) => {
+        if (!isFinite(a.value) && !isFinite(b.value)) return 0;
+        if (!isFinite(a.value)) return 1;
+        if (!isFinite(b.value)) return -1;
+        return (info.better === "low" ? a.value - b.value : b.value - a.value) || (a.tie ?? 0) - (b.tie ?? 0);
+    });
+    const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1 }));
+    for (let i = 1; i < out.length; i++) {
+        const level = out[i].value === out[i - 1].value && (sorted[i].tie ?? 0) === (sorted[i - 1].tie ?? 0);
+        if (level && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
+    }
+    return out;
+}
+
 export const EVENT_INFOS: Record<EventId, EventInfo> = {
     sprint: {
         id: "sprint",

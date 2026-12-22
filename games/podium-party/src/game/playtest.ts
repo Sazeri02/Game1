@@ -1,3 +1,5 @@
+import { query } from "../debug";
+
 /**
  * Playtest log, on with `?playtest=1`: each human's deciding frame, field attempt and result, with
  * the input used last, goes to `localStorage["pp-playtest"]` and the console. A session with
@@ -5,7 +7,7 @@
  * Phones have no console, so the main menu saves the log as a file and offers to clear it for the
  * next player (`savePlaytestLog`). `node tools/playtest-report.mjs <files>` summarises the files.
  */
-export const PLAYTEST = new URLSearchParams(location.search).get("playtest") === "1";
+export const PLAYTEST = __PP_DEBUG__ && query("playtest") === "1";
 const KEY = "pp-playtest";
 
 export function playtestRows(): unknown[] {

@@ -147,7 +147,7 @@ export class Input {
 
     /** Correct alternating presses (and same-side repeats) since the last call. */
     public consumeMash(ch = 0): { good: number; bad: number } {
-        if (this.bot && ch <= this.botSeats) return { good: 2, bad: 0 };
+        if (__PP_DEBUG__ && this.bot && ch <= this.botSeats) return { good: 2, bad: 0 };
         const m = this._mash[ch];
         const r = { good: m.good, bad: m.bad };
         m.good = 0;
@@ -157,7 +157,7 @@ export class Input {
 
     /** Alternating presses per second over the last `window` seconds. */
     public mashRate(window = 0.6, ch = 0): number {
-        if (this.bot && ch <= this.botSeats) return 12.5;
+        if (__PP_DEBUG__ && this.bot && ch <= this.botSeats) return 12.5;
         const m = this._mash[ch];
         const cutoff = this._now - window;
         while (m.times.length && m.times[0] < cutoff) m.times.shift();
@@ -304,7 +304,7 @@ export class Controls {
     }
 
     public get bot(): boolean {
-        return this._input.bot && this.channel <= this._input.botSeats;
+        return __PP_DEBUG__ && this._input.bot && this.channel <= this._input.botSeats;
     }
 
     public pressed(a: Button): boolean {

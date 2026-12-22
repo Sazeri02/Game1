@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { Color3, CreatePlane, CreateSphere, DynamicTexture, Matrix, Mesh, StandardMaterial, Vector3, type Observer, type Scene } from "../engine/babylon";
 import type { ClipName } from "../anim/clips";
 import { PALETTE } from "../engine/look";
@@ -21,7 +22,7 @@ const RETAKE_TIME = 5;
 type Path = { t: number; p: Vector3 }[];
 
 /** Test harness: the automated player calls for a retake whenever it is offered (URL flag `?retake=1`). */
-const BOT_RETAKE = new URLSearchParams(location.search).get("retake") === "1";
+const BOT_RETAKE = __PP_DEBUG__ && query("retake") === "1";
 
 /**
  * Shared structure for field events (long jump, javelin, hammer): three rounds, the player

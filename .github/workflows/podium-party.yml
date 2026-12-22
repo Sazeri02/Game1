@@ -1,0 +1,59 @@
+name: Podium Party
+
+# The game in games/podium-party only. Fast checks on every push that touches it; the browser
+# harnesses every night and on demand.
+on:
+  push:
+    paths:
+      - "games/podium-party/**"
+      - "packages/dev/core/src/**"
+      - "packages/dev/materials/src/**"
+      - "packages/dev/buildTools/**"
+      - ".github/workflows/podium-party.yml"
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Harnesses to run (comma separated; empty for all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: podium-party-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: games/podium-party
+
+jobs:
+  fast:
+    name: Types, tests and builds
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run check -- --quick
+
+  browser:
+    name: Browser harnesses
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      ONLY: ${{ inputs.only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      # the runner's own Chrome draws with SwiftShader, as the harnesses expect
+      - run: npm run check -- ${ONLY:+--only "build:test,$ONLY"}

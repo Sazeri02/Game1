@@ -8,9 +8,13 @@
         "prepare-engine": "node scripts/prepare-engine.mjs",
         "dev": "npm run prepare-engine && vite",
         "build": "npm run prepare-engine && vite build",
-        "preview": "vite preview",
+        "build:test": "npm run prepare-engine && vite build --mode test",
+        "preview": "node tools/serve.mjs dist",
+        "playtest": "npm run build:test && node tools/serve.mjs dist-test --lan --path \"/?playtest=1\"",
         "typecheck": "node scripts/typecheck.mjs",
-        "simulate:stride": "node --import tsx tools/simulate-stride.ts",
+        "test": "node tools/test.mjs",
+        "check": "node tools/check.mjs",
+        "simulate:stride": "node --import ./tests/setup.mjs --import tsx tools/simulate-stride.ts",
         "shoot": "node tools/shoot.mjs"
     },
     "dependencies": {
@@ -21,10 +25,10 @@
     "devDependencies": {
         "chokidar": "~5.0.0",
         "esbuild": "0.28.2",
-        "glob": "^14.0.3",
+        "glob": "^14.0.6",
         "playwright-core": "^1.65.2",
         "tsx": "4.23.15",
         "typescript": "~6.0.3",
-        "vite": "8.3.5"
+        "vite": "8.3.7"
     }
 }

@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { Matrix, Vector3 } from "../engine/babylon";
 import { Athlete } from "../characters/athlete";
 import { randomAppearance, rng } from "../characters/appearance";
@@ -133,13 +134,12 @@ export class Game {
 
     public readonly pace = new Pace();
 
-    /** Debug/testing overrides from the URL (?quality=low&maxdt=0.25&crowd=0). */
-    public readonly debug = new URLSearchParams(location.search);
-    private readonly _maxDt = parseFloat(this.debug.get("maxdt") ?? "0.1");
+    /** The longest step one displayed frame may take (test builds can raise it: ?maxdt=0.25). */
+    private readonly _maxDt = __PP_DEBUG__ ? parseFloat(query("maxdt") ?? "0.1") : 0.1;
 
     constructor(canvas: HTMLCanvasElement) {
         const s = this.save.data.settings;
-        if (this.debug.get("quality") === "low") {
+        if (__PP_DEBUG__ && query("quality") === "low") {
             Crowd.lowDetail = true;
             s.post = false;
             s.shadows = false;
@@ -154,8 +154,11 @@ export class Game {
         this.replay = new Replay(this);
         this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
         this.input.onAnyPress = () => this.audio.unlock();
-        this.input.bot = this.debug.get("bot") === "1" || this.debug.get("bot") === "2";
-        this.input.botSeats = this.debug.get("bot") === "2" ? 2 : 1;
+        if (__PP_DEBUG__) {
+            const bot = Number(query("bot") ?? 0);
+            this.input.bot = bot > 0;
+            this.input.botSeats = Math.max(1, bot);
+        }
         this.ui.hud.onPause = () => this.pause();
         window.addEventListener("pointerdown", () => this.audio.unlock());
         // auto-pause when the tab/app goes to the background mid-event
@@ -184,7 +187,7 @@ export class Game {
         progress(0.25, "Raising the stands");
         await step();
         this.stadium = new Stadium(this.scene);
-        if (this.debug.get("crowd") === "0") this.stadium.crowd.visible = false;
+        if (__PP_DEBUG__ && query("crowd") === "0") this.stadium.crowd.visible = false;
         for (const m of this.stadium.shadowCasters) this.renderer.addShadowCaster(m);
         this._bakeShade();
         progress(0.55, "Letting the crowd in");
@@ -217,22 +220,12 @@ export class Game {
      * Debug/testing (?manual=1): the render loop stops advancing time and tests step the
      * simulation deterministically with `advance(seconds)` before taking a screenshot.
      */
-    public manualTime = this.debug.get("manual") === "1";
+    public manualTime = __PP_DEBUG__ && query("manual") === "1";
 
-    /**
-     * Steps the simulation by `seconds` in fixed `step`s, yielding between steps so async event
-     * scripts keep running, then renders one frame.
-     */
-    public async advance(seconds: number, step = 1 / 30, render = true): Promise<void> {
-        let t = 0;
-        while (t < seconds - 1e-6) {
-            const dt = Math.min(step, seconds - t);
-            this._simulate(dt);
-            this.input.endFrame();
-            t += dt;
-            await new Promise((r) => setTimeout(r, 0));
-        }
-        if (render) this.scene.render();
+    /** One step of the whole game. The frame loop calls it; so do the harnesses and the capture tools. */
+    public step(dt: number): void {
+        this._simulate(dt);
+        this.input.endFrame();
     }
 
     private _simulate(realDt: number): void {

@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { PALETTE } from "../engine/look";
 import { disposeModels } from "../engine/toon";
 import { Vector3, type Mesh, type TransformNode } from "../engine/babylon";
@@ -86,7 +87,7 @@ export class Ceremony {
         g.hud.skip();
         // Cut to the flag-waving home straight, then back to the podium on the applause.
         // The cards have been put down, so the trackside camera can see individual faces.
-        if (g.debug.get("crowd") !== "0") {
+        if (!__PP_DEBUG__ || query("crowd") !== "0") {
             const z = TRACK.radius + STAND.front;
             g.stadium.crowd.cheer(1.1, 0.58);
             g.cam.follow(() => {

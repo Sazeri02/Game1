@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import type { Game } from "../game/game";
@@ -5,7 +6,7 @@ import { flagDataUrl, shortName } from "../game/nations";
 import { NOTES } from "../game/notes";
 import { Drill, DRILLS } from "../game/warmup";
 import { TONE, seatTag } from "../ui/tone";
-import { formatValue, isBetter, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
+import { formatValue, isBetter, rankRows, type Competitor, type EventInfo, type EventOutcome, type ResultRow } from "../game/types";
 import type { Controls } from "../core/input";
 import { playtest } from "../game/playtest";
 
@@ -229,7 +230,7 @@ export abstract class SportEvent {
         let warm = false;
         // party: both players warm up side by side, each on their own keys and their own stripe
         const warmable = true;
-        const queryWarm = new URLSearchParams(location.search).get("warmup");
+        const queryWarm = __PP_DEBUG__ ? query("warmup") : null;
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
         const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
         const target = this.field.find((c) => c.tourOpponent);
@@ -433,15 +434,7 @@ export abstract class SportEvent {
     /** Ranks the rows, checks records/PBs and completes the event. */
     protected finish(rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number }[]): void {
         const info = this.info;
-        const sorted = rows.slice().sort((a, b) => {
-            if (!isFinite(a.value) && !isFinite(b.value)) return 0;
-            if (!isFinite(a.value)) return 1;
-            if (!isFinite(b.value)) return -1;
-            return (info.better === "low" ? a.value - b.value : b.value - a.value) || (a.tie ?? 0) - (b.tie ?? 0);
-        });
-        const out: ResultRow[] = sorted.map((r, i) => ({ competitor: r.competitor, value: r.value, display: formatValue(info, r.value), note: r.note, rank: i + 1 }));
-        // shared ranks for ties
-        for (let i = 1; i < out.length; i++) if (out[i].value === out[i - 1].value && (sorted[i].tie ?? 0) === (sorted[i - 1].tie ?? 0) && isFinite(out[i].value)) out[i].rank = out[i - 1].rank;
+        const out = rankRows(info, rows);
         // records/PBs belong to player 1's profile
         const playerRow = out.find((r) => r.competitor.isPlayer && (r.competitor.playerIndex ?? 1) === 1);
         let newRecord = false;

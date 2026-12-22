@@ -1,6 +1,6 @@
 // Save check: a two-player Summer Games is checkpointed after every result and resumes after the
 // tab is closed; each player's rivalry and the party duel go on their own profile.
-//   node tools/savecheck.mjs        (needs npm run dev on http://127.0.0.1:5173)
+//   node tools/savecheck.mjs        (GAME_URL points at a served test build)
 import { gameURL, launch } from "./browser.mjs";
 
 const browser = await launch();

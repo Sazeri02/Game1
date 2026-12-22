@@ -158,7 +158,13 @@ export class UI {
         }
     }
 
-    private _move(dx: number, dy: number): void {
+    /** The item the keyboard and pads are on. */
+    public get focused(): HTMLElement | null {
+        return this._focus;
+    }
+
+    /** Moves the focus to the nearest item in a direction. */
+    public move(dx: number, dy: number): void {
         const root = this._activeRoot();
         if (!root) return;
         const items = Array.from(root.querySelectorAll("[data-nav]")) as HTMLElement[];
@@ -197,10 +203,10 @@ export class UI {
         if (!root) return;
         const tag = (document.activeElement as HTMLElement | null)?.tagName;
         if (tag === "INPUT") return;
-        if (i.pressed("up")) this._move(0, -1);
-        if (i.pressed("down")) this._move(0, 1);
-        if (i.pressed("aimLeft")) this._move(-1, 0);
-        if (i.pressed("aimRight")) this._move(1, 0);
+        if (i.pressed("up")) this.move(0, -1);
+        if (i.pressed("down")) this.move(0, 1);
+        if (i.pressed("aimLeft")) this.move(-1, 0);
+        if (i.pressed("aimRight")) this.move(1, 0);
         if ((i.pressed("confirm") || i.pressed("action")) && this._focus && root.contains(this._focus)) {
             this._focus.click();
         }

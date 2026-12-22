@@ -92,7 +92,7 @@ export class StrideRunner {
         this.strideScale = strideScale;
         // the first foot strike lands about 0.2 s after the gun: it is the reaction to it
         this.steps = 0.5;
-        if (bot) this._bot = new BotPlayer();
+        if (__PP_DEBUG__ && bot) this._bot = new BotPlayer();
     }
 
     /** Played by the test bot? */

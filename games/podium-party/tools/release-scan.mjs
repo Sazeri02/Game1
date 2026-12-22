@@ -1,0 +1,43 @@
+// Proves that no test hook reaches a player: the release bundle must not contain the harness, the
+// bot or any URL flag, and (so the scan can't pass by looking for the wrong thing) the test bundle must.
+//   node tools/release-scan.mjs        (after npm run build and npm run build:test)
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const quoted = (name) => new RegExp("[\"'`]" + name + "[\"'`]");
+const MARKS = [
+    ["window.__game", /__game/],
+    ["window.__screens", /__screens/],
+    ["URL flags (?name=value)", /URLSearchParams\(location\.search\)/],
+    ...["bot", "manual", "maxdt", "greed", "sheet", "playtest"].map((n) => [`?${n}=`, quoted(n)]),
+];
+
+/** Every script in a build, joined. */
+function bundle(dir) {
+    const out = [];
+    const walk = (d) => {
+        for (const f of readdirSync(d)) {
+            const p = resolve(d, f);
+            if (statSync(p).isDirectory()) walk(p);
+            else if (/\.(m?js|html)$/.test(f)) out.push(readFileSync(p, "utf8"));
+        }
+    };
+    if (!existsSync(dir)) throw new Error(`${dir} has not been built`);
+    walk(dir);
+    return out.join("\n");
+}
+
+const release = bundle(resolve(root, "dist"));
+const test = bundle(resolve(root, "dist-test"));
+let failed = 0;
+for (const [name, re] of MARKS) {
+    const inRelease = re.test(release);
+    const inTest = re.test(test);
+    const ok = !inRelease && inTest;
+    if (!ok) failed++;
+    console.log(`${ok ? "  ok  " : "  FAIL"} ${name.padEnd(26)} release: ${inRelease ? "FOUND" : "absent"}, test build: ${inTest ? "present" : "MISSING (the scan would prove nothing)"}`);
+}
+console.log(failed ? `${failed} FAILED` : "no test hook is in the release bundle");
+process.exit(failed ? 1 : 0);

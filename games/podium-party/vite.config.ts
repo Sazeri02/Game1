@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, transformWithEsbuild, type Plugin } from "vite";
@@ -59,8 +60,17 @@ function stubOptionalPeers(): Plugin {
     };
 }
 
-export default defineConfig({
+const { version } = JSON.parse(readFileSync(path.resolve(here, "package.json"), "utf8")) as { version: string };
+
+// One switch for every test hook, URL flag and bot. On under `npm run dev` and in the test build
+// (`npm run build:test`, mode "test", written to dist-test); off in `npm run build`, where the code
+// behind it is dropped from the bundle. tools/release-scan.mjs checks that it really is gone.
+export default defineConfig(({ command, mode }) => ({
     base: "./",
+    define: {
+        __PP_DEBUG__: JSON.stringify(command === "serve" || mode === "test"),
+        __PP_VERSION__: JSON.stringify(version),
+    },
     oxc: false,
     plugins: [babylonDecoratorLowering(), stubOptionalPeers()],
     resolve: {
@@ -72,13 +82,15 @@ export default defineConfig({
     },
     server: {
         port: 5173,
-        host: true,
+        // This computer only. A development server runs the project's own source and must not face a
+        // network; to put the game in front of a room, use `npm run playtest` (a plain file server).
+        host: "127.0.0.1",
         fs: { allow: [repoRoot] },
     },
     build: {
         target: "es2022",
-        outDir: "dist",
+        outDir: mode === "test" ? "dist-test" : "dist",
         chunkSizeWarningLimit: 4000,
         sourcemap: false,
     },
-});
+}));

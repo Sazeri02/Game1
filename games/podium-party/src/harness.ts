@@ -1,0 +1,44 @@
+import { EVENT_ORDER } from "./game/types";
+import type { Game } from "./game/game";
+import * as Screens from "./ui/screens";
+
+declare module "./game/game" {
+    interface Game {
+        advance(seconds: number, step?: number, render?: boolean, fast?: boolean): Promise<void>;
+        eventIds(): string[];
+    }
+}
+
+/**
+ * What the browser harnesses in tools/ hold on to. Loaded only when `__PP_DEBUG__` is on, so it is
+ * not in a release build at all.
+ */
+export function installHarness(game: Game): void {
+    const w = window as unknown as Record<string, unknown>;
+    w.__game = game;
+    w.__screens = Screens;
+    game.eventIds = () => EVENT_ORDER.slice();
+
+    // a macrotask without a timer's 4 ms floor, for harnesses that play for hours
+    const channel = new MessageChannel();
+    const waiting: (() => void)[] = [];
+    channel.port1.onmessage = () => waiting.shift()?.();
+    const yieldFast = () => new Promise<void>((r) => (waiting.push(r), channel.port2.postMessage(0)));
+    const yieldTimer = () => new Promise<void>((r) => setTimeout(r, 0));
+
+    /**
+     * Steps the simulation by `seconds` in fixed `step`s, yielding between steps so async event
+     * scripts keep running, then renders one frame. `fast` yields without a timer: wall-clock timers
+     * (the screen wipe) then lag far behind game time.
+     */
+    game.advance = async (seconds, step = 1 / 30, render = true, fast = false) => {
+        let t = 0;
+        while (t < seconds - 1e-6) {
+            const dt = Math.min(step, seconds - t);
+            game.step(dt);
+            t += dt;
+            await (fast ? yieldFast() : yieldTimer());
+        }
+        if (render) game.scene.render();
+    };
+}

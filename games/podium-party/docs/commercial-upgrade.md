@@ -748,8 +748,9 @@ anything that feels unfair or unclear, with the event and the moment.
 
 **Readability with people (goal item 6 of the readability pass, §2.9).** Recruit at least three
 first-timers per input (keyboard, one pad, a phone by touch) and two skilled players. Serve the game
-to the room with `npm run dev -- --host` and open `http://<laptop's address>:5173/?playtest=1` on
-each laptop and phone. The log records each deciding measure, attempt, foul, false start, arrow and
+to the room with `npm run playtest`: it builds the game with the playtest log switched on, serves
+the finished files from a plain file server and prints the address to open on each laptop and phone.
+(Never put `npm run dev` on a network: a development server can run code on your computer.) The log records each deciding measure, attempt, foul, false start, arrow and
 result with the input used. After each person, *Save playtest log* on the main menu downloads it and
 clears it for the next; `node tools/playtest-report.mjs` on the files gives each person's fouls and
 whether attempt two improved, by input (§2.6). Beside it, write down for each

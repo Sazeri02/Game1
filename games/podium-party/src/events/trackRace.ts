@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { InstancedMesh, Vector3, type Mesh } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import { CELEBRATIONS, DISAPPOINTMENTS, faceplantPitch, type ClipName } from "../anim/clips";
@@ -19,7 +20,7 @@ import { trait } from "../game/rivals";
 const MARGIN_CAP = 2;
 
 /** Test harness: the bot holds its jumps (`?skim=1` clean take-offs, `?skim=2` greedy ones, `?skim=3` held past the bar). */
-const BOT_SKIM = Number(new URLSearchParams(location.search).get("skim") ?? 0);
+const BOT_SKIM = __PP_DEBUG__ ? Number(query("skim") ?? 0) : 0;
 
 interface Runner {
     c: Competitor;

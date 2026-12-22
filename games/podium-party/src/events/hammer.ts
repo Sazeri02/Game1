@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { Color3, CreateCylinder, DynamicTexture, Mesh, Quaternion, StandardMaterial, TrailMesh, Vector3, VertexData, type Scene, type TransformNode } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
@@ -31,7 +32,7 @@ const GREED_BOOST = 0.28;
 /** Release speed per unit of hand speed: a perfect throw with no greed lands ~87 m (a Legend win without greed), each greedy turn adds ~2.9 m. */
 const RELEASE_K = 0.975;
 /** Test harness: how many greed turns the automated player takes (URL flag `?greed=2`). */
-const BOT_GREED = clamp(Math.floor(Number(new URLSearchParams(location.search).get("greed")) || 0), 0, GREED_MAX);
+const BOT_GREED = __PP_DEBUG__ ? clamp(Math.floor(Number(query("greed")) || 0), 0, GREED_MAX) : 0;
 const TIME_SQUEEZE = 2.0;
 /** The release beam painted on the grass: length (m) and half-width (rad). */
 const CONE_LEN = 30;

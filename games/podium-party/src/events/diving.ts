@@ -1,3 +1,4 @@
+import { query } from "../debug";
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
@@ -50,8 +51,8 @@ const SHEET: SheetDive[] = [
  * Test harness: the sheet the automated player goes for (URL flag `?sheet=safe|balanced|risky`,
  * with `?twist=0|1`); by default it plans like an AI diver of its skill (the Risky sheet).
  */
-const BOT_SHEET = new URLSearchParams(location.search).get("sheet");
-const BOT_TWIST = new URLSearchParams(location.search).get("twist");
+const BOT_SHEET = __PP_DEBUG__ ? query("sheet") : null;
+const BOT_TWIST = __PP_DEBUG__ ? query("twist") : null;
 /** Seconds the sheet waits before it declares whatever is selected. */
 const SHEET_TIME = 9;
 /**
