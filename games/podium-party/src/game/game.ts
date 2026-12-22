@@ -5,12 +5,12 @@ import { randomAppearance, rng } from "../characters/appearance";
 import { AudioSystem } from "../core/audio";
 import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
-import { Controls, Input } from "../core/input";
+import { Controls, Input, type Channel } from "../core/input";
 import { Renderer, SUN } from "../core/renderer";
 import { Pace } from "../core/pace";
 import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
-import type { SportEvent } from "../events/base";
+import { EventAborted, type SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
 import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
@@ -26,12 +26,26 @@ import { Championship } from "./championship";
 import { NATIONS, nationByCode, randomName } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
 import { Save } from "./save";
+import { ErrorLog } from "./log";
 import { Hype } from "./hype";
 import { Replay } from "./replay";
 import { Commentary } from "./commentary";
 import { EVENT_INFOS, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export type Venue = "stadium" | "pool";
+
+/** How an event is run, and where each way out of it leads. */
+export interface EventOptions {
+    /** the hour and the weather (default: the session's, or the Games' own programme) */
+    time?: MoodName;
+    rain?: boolean;
+    /** after "Quit event" (default: the Summer Games schedule, or Quick Play) */
+    onQuit?: () => void;
+    /** starts this event again from the top: the pause menu offers it, and so does a breakdown */
+    again?: () => void;
+    /** after a breakdown, where quitting would have cost something (default: as onQuit) */
+    onBroken?: () => void;
+}
 
 /** A stable three-digit bib number for a competitor. */
 export function bibNumber(c: Competitor): string {
@@ -45,6 +59,8 @@ export class Game {
     public readonly input = new Input();
     public readonly audio = new AudioSystem();
     public readonly save = new Save();
+    /** What has gone wrong on this machine. It stays here until the player copies it out. */
+    public readonly log = new ErrorLog();
     public readonly ui: UI;
     public readonly cam: CameraDirector;
     public readonly fx: FX;
@@ -92,10 +108,7 @@ export class Game {
 
     /** Events in the championship advance through a single tournament day. */
     public get eventTime(): MoodName {
-        const ch = this.championship;
-        if (!ch) return this.sessionTime;
-        const fraction = ch.index / Math.max(1, ch.events.length - 1);
-        return fraction < 0.4 ? "day" : fraction < 0.75 ? "dusk" : "night";
+        return this.championship?.timeOf(this.championship.index) ?? this.sessionTime;
     }
 
     private _syncLights(): void {
@@ -121,7 +134,9 @@ export class Game {
     private _timeTarget = 1;
     private _slowTimer = 0;
     private readonly _athletes = new Map<string, Athlete>();
-    private _onQuit?: () => void;
+    private _options: EventOptions = {};
+    /** the crowd as it stood before this event: an abandoned attempt neither earns nor costs any of it */
+    private _crowdBefore: number[] = [];
     private _event: SportEvent | null = null;
     private _ceremony: Ceremony | null = null;
     private _attract: Attract | null = null;
@@ -161,10 +176,15 @@ export class Game {
         }
         this.ui.hud.onPause = () => this.pause();
         window.addEventListener("pointerdown", () => this.audio.unlock());
-        // auto-pause when the tab/app goes to the background mid-event
+        this._catchStrays();
+        // the event waits when nobody can be playing it
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden && this._event && !this._paused) this.pause();
+            if (document.hidden) this.pause();
         });
+        window.addEventListener("blur", () => {
+            if (this.save.data.settings.pauseOnBlur) this.pause();
+        });
+        this.input.onPadLost = (seat) => this.pause(`${this.party ? `Player ${seat}’s pad` : "The pad"} has gone. Plug it back in and press any button, or carry on without it.`);
     }
 
     public get hud(): Hud {
@@ -211,8 +231,14 @@ export class Game {
         this._last = now;
         if (this.manualTime) return;
         if (this.pace.frame(took)) this._applyPace();
-        this._simulate(realDt);
-        this.scene.render();
+        // an error that got out of here would stop the engine's render loop for good
+        try {
+            this._simulate(realDt);
+            this.scene.render();
+            this._badFrames = 0;
+        } catch (e) {
+            this._frameBroke(e);
+        }
         this.input.endFrame();
     }
 
@@ -224,7 +250,12 @@ export class Game {
 
     /** One step of the whole game. The frame loop calls it; so do the harnesses and the capture tools. */
     public step(dt: number): void {
-        this._simulate(dt);
+        try {
+            this._simulate(dt);
+            this._badFrames = 0;
+        } catch (e) {
+            this._frameBroke(e);
+        }
         this.input.endFrame();
     }
 
@@ -267,15 +298,7 @@ export class Game {
         const steps = this._event && !this._paused && !replaying ? Math.max(1, Math.round(this.fastForward)) : 1;
         for (let k = 0; k < steps; k++) {
             if (!this._paused && !replaying) {
-                try {
-                    this._event?.update(dt, realDt);
-                } catch (e) {
-                    // never leave the player stuck in a broken event: report and go back to the menus
-                    console.error("Event crashed", e);
-                    this._event?.abort();
-                    this.ui.toast("Oops! Something went wrong in that event.");
-                    void this.quitEvent();
-                }
+                this._event?.update(dt, realDt);
                 this._ceremony?.update(dt, realDt);
                 this._attract?.update(dt, realDt);
             }
@@ -431,14 +454,14 @@ export class Game {
 
     /** True while a 2-player party game is running. */
     public party = false;
-    private readonly _controls = new Map<number, Controls>();
+    private readonly _controls = new Map<Channel, Controls>();
 
     /** Input for a human competitor: solo players use every key; party players their own set. */
     public controls(c: Competitor): Controls {
-        const ch = this.party && c.playerIndex ? c.playerIndex : 0;
+        const ch = (this.party && c.playerIndex ? c.playerIndex : 0) as Channel;
         let ctl = this._controls.get(ch);
         if (!ctl) {
-            ctl = new Controls(this.input, ch as 0 | 1 | 2);
+            ctl = new Controls(this.input, ch);
             this._controls.set(ch, ctl);
         }
         return ctl;
@@ -541,7 +564,22 @@ export class Game {
         this._attract?.setMode("editor", c);
     }
 
-    public async runEvent(id: EventId, field: Competitor[], onQuit?: () => void, time = this.eventTime, rain = this.rainOn(id)): Promise<EventOutcome | null> {
+    /**
+     * Runs one event from the wipe in to its result. Null means there is none: the player quit, or
+     * it broke down - and then this has already logged it and put them back in a menu.
+     */
+    public async runEvent(id: EventId, field: Competitor[], opts: EventOptions = {}): Promise<EventOutcome | null> {
+        this._options = opts;
+        this._crowdBefore = this.hype.snapshot();
+        try {
+            return await this._runEvent(id, field, opts.time ?? this.eventTime, opts.rain ?? this.rainOn(id));
+        } catch (e) {
+            if (!(e instanceof EventAborted)) await this._recover(EVENT_INFOS[id].name, e, opts);
+            return null;
+        }
+    }
+
+    private async _runEvent(id: EventId, field: Competitor[], time: MoodName, rain: boolean): Promise<EventOutcome> {
         await this.ui.fadeOut();
         this._attract?.exit();
         this._menuActive = false;
@@ -574,32 +612,103 @@ export class Game {
         const ev = createEvent(id, this, field);
         this.hype.beginEvent(!!this.championship);
         this.commentary.beginEvent(id);
-        this._onQuit = onQuit;
         this._event = ev;
         ev.start();
         if (matchMedia("(pointer: coarse)").matches) this.hud.pauseButton(true);
         this.ui.fadeIn();
-        let outcome: EventOutcome | null = null;
-        try {
-            outcome = await ev.done;
-        } catch {
-            outcome = null;
+        return ev.done;
+    }
+
+    // ------------------------------------------------------------------ when something breaks
+    private _badFrames = 0;
+
+    /** A frame threw. The event it belongs to ends there (runEvent recovers); anything else carries on. */
+    private _frameBroke(error: unknown): void {
+        this._badFrames++;
+        if (this._ceremony) {
+            this.log.report("The ceremony", error);
+            this._ceremony.skip();
+        } else if (this._event?.canPause) {
+            this._event.fail(error);
+        } else {
+            this.log.report(this._event ? `${this._event.info.name}, after the finish` : "The menus", error);
+            this._event?.abort();
         }
-        return outcome;
+        // two seconds of nothing but errors: stop pretending, and offer a clean start
+        if (this._badFrames === 120) Screens.cannotCarryOn(this);
+    }
+
+    /** Errors from outside the frame: a button's handler, a promise nobody was waiting for. */
+    private _catchStrays(): void {
+        window.addEventListener("error", (e) => {
+            if (!e.error) return;
+            this.log.report("A stray error", e.error);
+            this._rescue(e.error);
+        });
+        window.addEventListener("unhandledrejection", (e) => {
+            this.log.report("A stray promise", e.reason);
+            this._rescue(e.reason);
+        });
+    }
+
+    /** If a stray error left the player looking at nothing they can use, take them to a menu. */
+    private _rescue(error: unknown): void {
+        setTimeout(() => {
+            if (!this._attract || this._event || this._ceremony || this.reel.running || this.ui.hasScreen || this._recovering) return;
+            void this._recover("The menus", error, { onQuit: () => Screens.mainMenu(this) });
+        }, 1500);
+    }
+
+    private _recovering = false;
+
+    /** Clears up after a breakdown, whatever state it left behind, and hands the player a menu. */
+    private async _recover(where: string, error: unknown, opts: EventOptions): Promise<void> {
+        this._recovering = true;
+        this.log.report(where, error);
+        const sure = async (what: string, fn: () => unknown) => {
+            try {
+                await fn();
+            } catch (e) {
+                this.log.report(`${where}, ${what}`, e);
+            }
+        };
+        await this.ui.fadeOut();
+        await sure("the reel", () => this._forget());
+        await sure("clearing the event", () => this.endEvent());
+        await sure("putting the crowd back", () => this.hype.restore(this._crowdBefore));
+        await sure("clearing the field", () => this.hideAllAthletes());
+        await sure("the stadium", () => this.setVenue("stadium"));
+        await sure("the menus", () => this.enterMenus());
+        await sure("the way back", () => this._leaveTo(opts.onBroken ?? opts.onQuit));
+        if (!this.ui.hasScreen) Screens.mainMenu(this);
+        this.ui.fadeIn();
+        Screens.brokeDown(this, opts.again);
+        this._recovering = false;
+    }
+
+    /** The menu an event was started from. */
+    private _leaveTo(way?: () => void): void {
+        if (way) way();
+        else if (this.championship) Screens.championshipHub(this);
+        else Screens.eventSelect(this);
     }
 
     /** Called after results to clean up the event scene. */
     public endEvent(): void {
         if (this._paused) this.resume();
-        this._onQuit = undefined;
+        this._options = {};
         this.hud.circuitGoal = "";
         this.replay.cancel();
         this.stadium.showMarkers(null);
         this.stadium.marks.clear();
-        if (this._event) {
-            this._event.abort();
-            this._event.dispose();
-            this._event = null;
+        const ev = this._event;
+        this._event = null;
+        try {
+            ev?.abort();
+            ev?.dispose();
+        } catch (e) {
+            // an event that broke while it was being built has holes in it
+            this.log.report(`${ev!.info.name}, clearing up`, e);
         }
         this.audio.playBand(null);
         this.hud.clear();
@@ -616,26 +725,49 @@ export class Game {
         this.ui.show(null);
         this.hud.clear();
         this.hideAllAthletes();
-        await this.setVenue("stadium");
-        this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
-        // A late final goes straight into a floodlit ceremony.
-        this.mood.set(this.mood.current === "night" ? "night" : "dusk", 0);
-        this.ui.fadeIn();
-        await this._ceremony.run();
-        this._ceremony.dispose();
+        // the medals are already in the book: if the ceremony fails, the evening goes on without it
+        try {
+            await this.setVenue("stadium");
+            this._ceremony = new Ceremony(this, top.map((r) => r.competitor), EVENT_INFOS[outcome.eventId]);
+            // A late final goes straight into a floodlit ceremony.
+            this.mood.set(this.mood.current === "night" ? "night" : "dusk", 0);
+            this.ui.fadeIn();
+            await this._ceremony.run();
+        } catch (e) {
+            this.log.report("The ceremony", e);
+        }
+        try {
+            this._ceremony?.dispose();
+        } catch (e) {
+            this.log.report("The ceremony, clearing up", e);
+        }
         this._ceremony = null;
     }
+
+    /** The event being played. */
+    public get eventId(): EventId | undefined {
+        return this._event?.info.id;
+    }
+
+    /** The main menu. */
+    public home(): void {
+        Screens.mainMenu(this);
+    }
+
+    /** Closes the program: only where there is a desktop to go back to. */
+    public quitToDesktop: (() => void) | null = null;
 
     public get eventActive(): boolean {
         return !!this._event;
     }
 
     // ------------------------------------------------------------------ pause
-    public pause(): void {
-        if (this._paused || !this._event?.canPause) return;
+    /** Stops the event and shows the pause menu, with a word about why if the player did not ask for it. */
+    public pause(why?: string): void {
+        if (!this._event?.canPause || (this._paused && !why)) return;
         this._paused = true;
         this.audio.back();
-        Screens.pause(this);
+        Screens.pause(this, why);
     }
 
     public resume(): void {
@@ -643,22 +775,44 @@ export class Game {
         this.ui.overlay(null);
     }
 
-    public async quitEvent(): Promise<void> {
+    /** The highlight reel keeps nothing from an attempt that did not count. */
+    private _forget(): void {
+        if (this._event && !this.championship?.results.has(this._event.info.id)) this.reel.drop(this._event.info.id);
+    }
+
+    /** Ends the event being played, behind the wipe, with nothing counted from it. */
+    private async _abandon(): Promise<EventOptions> {
+        const opts = this._options;
         // Cancel before the wipe. The render loop keeps ticking during the fade,
         // so an unpaused event could otherwise finish and spend a circuit double.
         this._paused = true;
         this._event?.abort();
         this.ui.overlay(null);
-        const onQuit = this._onQuit;
         await this.ui.fadeOut();
+        this._forget();
         this.endEvent();
+        this.hype.restore(this._crowdBefore);
         this.hideAllAthletes();
+        return opts;
+    }
+
+    public async quitEvent(): Promise<void> {
+        const { onQuit } = await this._abandon();
         await this.setVenue("stadium");
         this.enterMenus();
-        if (onQuit) onQuit();
-        else if (this.championship) Screens.championshipHub(this);
-        else Screens.eventSelect(this);
+        this._leaveTo(onQuit);
         this.ui.fadeIn();
+    }
+
+    /** Can the event being played be started again? (Not in a Rival Tour, where leaving is conceding.) */
+    public get canRestart(): boolean {
+        return !!this._options.again;
+    }
+
+    public async restartEvent(): Promise<void> {
+        if (!this.canRestart) return;
+        const { again } = await this._abandon();
+        again!();
     }
 
     public applySettings(): void {

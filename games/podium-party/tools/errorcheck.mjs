@@ -5,7 +5,8 @@ import { open, scorer } from "./lib/harness.mjs";
 const { check, done } = scorer();
 const g = await open();
 const { page } = g;
-const menu = () => g.until(() => !!document.querySelector("#ui > .screen:not(.leaving) button") && !window.__game._event, { seconds: 8 });
+// back at a menu, and the wipe has gone
+const menu = () => g.until(() => !!document.querySelector("#ui > .screen:not(.leaving):not([role=dialog]) button") && !window.__game._event && !window.__game._recovering && !document.querySelector(".wipe.on"), { seconds: 60 });
 const apology = () => page.evaluate(() => /went wrong|stopped|broke down/i.test(document.body.innerText));
 
 /** Starts Quick Play's sprint and breaks it at `where`. */
@@ -20,7 +21,7 @@ async function broken(where, breakIt) {
         await g.step(0.5);
         await page.evaluate(breakIt);
     }
-    const back = await menu();
+    const back = (await g.until(() => !!document.querySelector("[role=dialog]"), { seconds: 60 })) && (await menu());
     check(back, `${where}: the player is back at a menu`);
     check(await apology(), `${where}: a short message says so`);
     check(await page.evaluate(() => window.__game.save.data.medals.gold === 5), `${where}: progress is intact`);
@@ -56,9 +57,31 @@ await g.press(/^Next:/);
 await page.waitForFunction(() => !!window.__game._event, null, { timeout: 60000 });
 await g.step(0.5);
 await page.evaluate(() => { window.__game._event.tick = () => { throw new Error("planted in the Games"); }; });
+await g.until(() => !!document.querySelector("[role=dialog]"), { seconds: 60 });
 await menu();
 check(await page.evaluate(() => window.__game.championship?.index === 0 && !!window.__game.save.data.games), "Summer Games: the Games is still there, at the same event");
 check(await g.press(/play .*again|replay|try .*again/i, 5), "Summer Games: it offers to play that event again");
 check(await g.until(() => !!window.__game._event, { seconds: 10 }), "Summer Games: and that starts it");
+
+// two quick presses, and another ticket's, before the wipe has covered the screen
+await page.evaluate(() => {
+    const w = window.__game;
+    w.endEvent();
+    w.enterMenus();
+    window.__starts = 0;
+    const real = w.runEvent;
+    w.runEvent = function (...a) { window.__starts++; return real.apply(this, a); };
+    window.__screens.eventSelect(w);
+});
+await g.step(0.5);
+await page.evaluate(() => {
+    const ticket = (name) => [...document.querySelectorAll("#ui > .screen:not(.leaving) [data-nav]")].find((b) => b.textContent.includes(name));
+    ticket("Long Jump").click();
+    ticket("Long Jump").click();
+    ticket("Hammer").click();
+});
+await g.step(0.5);
+check(await page.evaluate(() => window.__starts === 1), "pressing twice on an event starts it once");
+check(await g.until(() => window.__game._event?.info.id === "longJump", { seconds: 10 }), "and it is the one that was pressed");
 check(g.errors.length === 0, `nothing escaped as an unhandled error${g.errors.length ? `: ${g.errors[0]}` : ""}`);
 await done(g.browser);

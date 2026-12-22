@@ -52,7 +52,13 @@ async function playLeg(game: Game, index: number, series: Series): Promise<void>
     game.ui.show(null);
     // a decider is always run late and in the rain: that is how anyone remembers them
     const decider = series.points.length === 2;
-    const outcome = await game.runEvent(series.events[series.points.length], field, () => rivalTour(game, index), decider ? "night" : undefined, decider || undefined);
+    const outcome = await game.runEvent(series.events[series.points.length], field, {
+        time: decider ? "night" : undefined,
+        rain: decider || undefined,
+        onQuit: () => rivalTour(game, index),
+        // a breakdown is not a walkover: the series stands, with this leg still to play
+        onBroken: () => rivalTour(game, index, series),
+    });
     if (!outcome) return;
     tallyMedals(game, outcome);
     series.points.push(tourPoint(outcome));

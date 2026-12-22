@@ -26,7 +26,7 @@ async function play(game: Game, card: CircuitSave, tier: Tier, boost: boolean): 
     const field = [player, ...game.makeOpponents(7, card.day * 61 + index)];
     game.pruneAthletes(new Set(field.map((c) => c.id)));
     game.ui.show(null);
-    const outcome = await game.runEvent(id, field, () => sunsetCircuit(game), STAGES[index]);
+    const outcome = await game.runEvent(id, field, { time: STAGES[index], onQuit: () => sunsetCircuit(game), again: () => void play(game, card, tier, boost) });
     if (!outcome) return;
     const value = outcome.playerRow?.value ?? NaN;
     const leg = { tier, boost, mark: Number.isFinite(value) ? value : null };

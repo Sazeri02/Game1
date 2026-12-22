@@ -1,4 +1,4 @@
-import type { Action, Input } from "../core/input";
+import { seatAction, type Action, type Channel, type Input, type MenuAction } from "../core/input";
 import type { AudioSystem } from "../core/audio";
 import type { EventInfo } from "../game/types";
 import { ICONS, icon, pictogram } from "./icons";
@@ -43,6 +43,24 @@ export function keycaps(keys: string[]): HTMLElement {
     return h("span", {}, ...keys.map((k) => h("span", { class: "keycap" }, k)));
 }
 
+/** A line of text that is written again whenever the player picks up a different device. */
+export function live(input: Input, write: () => string): HTMLElement {
+    const el = h("span", {}, write());
+    const redo = () => {
+        if (el.isConnected) el.textContent = write();
+        else input.onDevice.delete(redo);
+    };
+    input.onDevice.add(redo);
+    return el;
+}
+
+const NAV: readonly [MenuAction, number, number][] = [
+    ["navUp", 0, -1],
+    ["navDown", 0, 1],
+    ["navLeft", -1, 0],
+    ["navRight", 1, 0],
+];
+
 interface ScreenOpts {
     onBack?: () => void;
     focus?: HTMLElement | null;
@@ -75,6 +93,16 @@ export class UI {
         };
         this.root.addEventListener("pointerover", follow);
         this.root.addEventListener("focusin", follow);
+        // a second press while the bands sweep over must not start a second event
+        this.root.addEventListener(
+            "click",
+            (e) => {
+                if (!this._spent.some((el) => el.contains(e.target as Node))) return;
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            },
+            true
+        );
         // Changing an option can rebuild its row. Preserve that spot for the next key press.
         this.root.addEventListener("click", (e) => {
             const root = this._activeRoot();
@@ -145,6 +173,11 @@ export class UI {
         return !!this._overlay;
     }
 
+    /** Is there anything on screen for the player to use? */
+    public get hasScreen(): boolean {
+        return !!(this._screen ?? this._overlay);
+    }
+
     public setFocus(el: HTMLElement | null, sound = true): void {
         if (this._focus) this._focus.classList.remove("focus");
         this._focus = el;
@@ -175,19 +208,24 @@ export class UI {
             return;
         }
         const r = this._focus.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
         let best: HTMLElement | null = null;
         let bestScore = Infinity;
         for (const e of visible) {
             if (e === this._focus) continue;
             const b = e.getBoundingClientRect();
-            const ex = b.left + b.width / 2 - cx;
-            const ey = b.top + b.height / 2 - cy;
+            const ex = (b.left + b.right - r.left - r.right) / 2;
+            const ey = (b.top + b.bottom - r.top - r.bottom) / 2;
             const along = ex * dx + ey * dy;
             if (along <= 2) continue;
-            const perp = Math.abs(ex * dy - ey * dx);
-            const score = along + perp * 2.2;
+            // the gap to cross, and how far to the side it lies: nothing, if the two overlap that way
+            const gapX = Math.max(b.left - r.right, r.left - b.right);
+            const gapY = Math.max(b.top - r.bottom, r.top - b.bottom);
+            const [gap, aside, size] = dx ? [gapX, gapY, Math.min(b.width, r.width)] : [gapY, gapX, Math.min(b.height, r.height)];
+            // side by side is not one above the other
+            if (gap < -size / 2) continue;
+            // a bar stuck to the edge of a scrolling sheet floats over the rows it hides: those come first
+            const floats = e.closest("[data-sticky]") && !this._focus.closest("[data-sticky]") ? 1e5 : 0;
+            const score = Math.max(0, gap) + Math.max(0, aside) * 2.2 + Math.abs(dx ? ey : ex) * 0.2 + along * 0.1 + floats;
             if (score < bestScore) {
                 bestScore = score;
                 best = e;
@@ -200,14 +238,14 @@ export class UI {
     public update(): void {
         const i = this._input;
         const root = this._activeRoot();
-        if (!root) return;
-        const tag = (document.activeElement as HTMLElement | null)?.tagName;
-        if (tag === "INPUT") return;
-        if (i.pressed("up")) this.move(0, -1);
-        if (i.pressed("down")) this.move(0, 1);
-        if (i.pressed("aimLeft")) this.move(-1, 0);
-        if (i.pressed("aimRight")) this.move(1, 0);
-        if ((i.pressed("confirm") || i.pressed("action")) && this._focus && root.contains(this._focus)) {
+        if (!root || this._spent.includes(root)) return;
+        // letters typed into a field never get here; a pad's buttons still do
+        for (const [action, dx, dy] of NAV) {
+            if (!this._nav(action)) continue;
+            if (dx && this._focus && this._nudge(this._focus, dx)) continue;
+            this.move(dx, dy);
+        }
+        if ((i.pressed("ok") || i.pressed("confirm")) && this._focus && root.contains(this._focus)) {
             this._focus.click();
         }
         if (i.pressed("back")) {
@@ -219,7 +257,39 @@ export class UI {
         }
     }
 
+    /** A direction was pressed, or has been held long enough to repeat. */
+    private _nav(action: MenuAction): boolean {
+        if (this._input.pressed(action)) {
+            this._repeat = 0.42;
+            return true;
+        }
+        if (!this._input.down(action) || this._input.heldFor(action) < this._repeat) return false;
+        this._repeat += 0.09;
+        return true;
+    }
+
+    private _repeat = Infinity;
+
+    /** Left and right on a slider move it rather than the focus. */
+    private _nudge(el: HTMLElement, dx: number): boolean {
+        const range = el instanceof HTMLInputElement && el.type === "range" ? el : el.querySelector<HTMLInputElement>("input[type=range]");
+        if (!range) return false;
+        const by = Number(range.dataset.by ?? 5) * dx;
+        const before = range.value;
+        range.value = String(Number(range.value) + by);
+        if (range.value !== before) {
+            range.dispatchEvent(new Event("input", { bubbles: true }));
+            range.dispatchEvent(new Event("change", { bubbles: true }));
+            this._audio.blip(1 + Number(range.value) / Number(range.max || 100) / 2);
+        }
+        return true;
+    }
+
+    /** The screens a choice has just been made on: they take no more presses while the wipe covers them. */
+    private _spent: HTMLElement[] = [];
+
     public fadeOut(): Promise<void> {
+        this._spent = [this._screen, this._overlay].filter((el): el is HTMLElement => !!el);
         const w = this._fade;
         w.classList.add("reset");
         w.classList.remove("on", "off");
@@ -230,6 +300,7 @@ export class UI {
     }
 
     public fadeIn(): void {
+        this._spent = [];
         const w = this._fade;
         if (!w.classList.contains("on")) return;
         w.classList.remove("on");
@@ -318,8 +389,8 @@ export class Hud {
     public readonly el: HTMLElement;
     private readonly _parts = new Map<string, HTMLElement>();
     private _touch: HTMLElement;
-    /** Whose buttons the on-screen controls press: 0 solo, 1 / 2 the party player whose turn it is. */
-    public touchChannel: 0 | 1 | 2 = 0;
+    /** Whose buttons the on-screen controls press: 0 solo, else the party player whose turn it is. */
+    public touchChannel: Channel = 0;
 
     constructor(
         root: HTMLElement,
@@ -664,11 +735,11 @@ export class Hud {
     public prompt(keys: string[], text: string): void {
         const p = this._part("prompt", () => h("div", { class: "prompt" }));
         p.innerHTML = "";
-        p.append(keycaps(this._deviceKeys(keys)), h("span", {}, this._deviceText(text)));
+        p.append(keycaps(this.deviceKeys(keys)), h("span", {}, this._deviceText(text)));
     }
 
     /** Translate keyboard labels for the device the player is using. */
-    private _deviceKeys(keys: string[]): string[] {
+    public deviceKeys(keys: string[]): string[] {
         const dev = this._input.lastDevice;
         if (dev === "keyboard") return keys;
         const pad: Record<string, string> = { "←": "A", "→": "B", SPACE: "X", "HOLD SPACE": "HOLD X", "↑": "↑", "↓": "↓" };
@@ -704,7 +775,7 @@ export class Hud {
     public skip(text = "Skip"): void {
         const p = this._part("skip", () => h("div", { class: "skip" }));
         p.innerHTML = "";
-        p.append(keycaps(this._deviceKeys(["SPACE"])), h("span", {}, text));
+        p.append(keycaps(this.deviceKeys(["SPACE"])), h("span", {}, text));
     }
 
     public hideSkip(): void {
@@ -868,13 +939,13 @@ export class Hud {
                 { class: "body" },
                 h("h2", {}, info.name),
                 h("div", { class: "tag" }, info.tagline),
-                ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
+                ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this.deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
                 notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
                 h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
                 h(
                     "div",
                     { class: "go" },
-                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, this._input.lastDevice === "touch" ? null : keycaps(this._deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
+                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, this._input.lastDevice === "touch" ? null : keycaps(this.deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
                     h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next))
                 )
             )
@@ -893,7 +964,7 @@ export class Hud {
         this.el.classList.toggle("warm-pair", title !== null && !skipKeys);
         if (title === null) return;
         // party: no skip key (Enter is player 2's action); the drills run their course
-        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skipKeys ? h("span", { class: "skip" }, keycaps(this._deviceKeys([skipKeys])), h("i", {}, "skip")) : null));
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skipKeys ? h("span", { class: "skip" }, keycaps(this.deviceKeys([skipKeys])), h("i", {}, "skip")) : null));
     }
 
     public speedlines(v: number): void {
@@ -1001,7 +1072,7 @@ export class Hud {
                     // a pointer the browser no longer tracks: the press still counts
                 }
                 // a party's turn-based events hand the one screen to whoever is up
-                held = this.touchChannel ? (`p${this.touchChannel}${base[0]}` as Action) : base;
+                held = this.touchChannel ? seatAction(this.touchChannel, base) : base;
                 this._input.virtual(held, true, `touch-${cls}`);
             };
             const up = (e: PointerEvent) => {

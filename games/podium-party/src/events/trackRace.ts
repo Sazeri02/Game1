@@ -314,7 +314,7 @@ export class TrackRace extends SportEvent {
             let t = 0;
             await this.until(() => {
                 t += g.realDt;
-                if (g.input.pressed("action") || g.input.pressed("confirm")) skip = true;
+                if (g.input.anyAction) skip = true;
                 return skip || t > 1.0;
             });
             r.a.play("ready", { fade: 0.4 });
@@ -425,6 +425,7 @@ export class TrackRace extends SportEvent {
         const planted = this._plantAt !== null;
         const other = g.party ? done[1] : undefined;
         const w = mine.c.playerIndex ?? 1;
+        const close = [place - 1, place + 1].some((i) => this._finishOrder[i] && Math.abs(this._finishOrder[i].time - mine.time) < 0.08);
         // past MARGIN_CAP the other player had stopped racing: no silly numbers from the booth
         const gap = other ? cm.margin(other.time - mine.time, MARGIN_CAP) : null;
         const lines = other
@@ -434,11 +435,10 @@ export class TrackRace extends SportEvent {
             : planted
             ? ["Too much lean, too soon. Gravity wins the first round.", "Out of the blocks and straight into the lane. We'll go again, slowly.", "That's the drive phase, and that is the drive phase going wrong."]
             : place === 0
-              ? ["Stride for stride, then the lean. That is how you win a race.", "Every foot on the beat. Watch the last three strides.", "And that's the gold. Here's the lean at the line."]
+              ? ["Stride for stride, then the lean. That is how you win a race.", "First to the line. Watch the last three strides.", "And that's the gold. Here's the lean at the line."]
               : place < 3
-                ? ["Close at the line. Watch the finish again.", "A podium, and a story. Here's how it unfolded.", "The last ten metres, one more time."]
+                ? [close ? "Close at the line. Watch the finish again." : "On the podium. Watch the finish again.", "A podium, and a story. Here's how it unfolded.", "The last ten metres, one more time."]
                 : ["Another look at the finish.", "The wind-down is the best part. Here it is again.", "Not your day, but a lovely stride. Replay."];
-        const close = this._finishOrder[1] && Math.abs(this._finishOrder[1].time - this._finishOrder[0].time) < 0.08;
         await g.replay.play({
             focus: mine.a,
             reel: { event: this.info.id, score: 1 + (planted ? 2 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },

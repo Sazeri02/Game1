@@ -54,8 +54,10 @@ export interface EventInfo {
     unit: "time" | "distance" | "points";
     /** Decimals shown for points (diving totals keep their hundredths). */
     decimals?: number;
-    /** Seed record for the game ("world record"). */
+    /** The mark to beat until someone in the game beats it. */
     record: number;
+    /** What that mark is: a real-world best, one we made up, or as many points as there are. */
+    seed: "world" | "house" | "perfect";
     color: string;
 }
 
@@ -102,6 +104,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "low",
         unit: "time",
         record: 9.58,
+        seed: "world",
         color: PALETTE.vermilion,
     },
     hurdles: {
@@ -117,6 +120,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "low",
         unit: "time",
         record: 12.8,
+        seed: "world",
         color: PALETTE.tangerine,
     },
     longJump: {
@@ -133,6 +137,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "distance",
         record: 8.95,
+        seed: "world",
         color: PALETTE.butter,
     },
     javelin: {
@@ -148,6 +153,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "distance",
         record: 98.48,
+        seed: "world",
         color: PALETTE.teal,
     },
     hammer: {
@@ -163,6 +169,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "distance",
         record: 86.74,
+        seed: "world",
         color: PALETTE.cobalt,
     },
     poleVault: {
@@ -178,7 +185,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         ],
         better: "high",
         unit: "distance",
-        record: 6.3,
+        record: 6.31,
+        seed: "world",
         color: PALETTE.olive,
     },
     swim: {
@@ -194,6 +202,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "low",
         unit: "time",
         record: 19.9,
+        seed: "world",
         color: PALETTE.lagoon,
     },
     dive: {
@@ -211,6 +220,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         unit: "points",
         decimals: 2,
         record: 285,
+        seed: "house",
         color: PALETTE.rose,
     },
     archery: {
@@ -226,6 +236,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         better: "high",
         unit: "points",
         record: 60,
+        seed: "perfect",
         color: PALETTE.plum,
     },
 };

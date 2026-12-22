@@ -6,6 +6,7 @@ import { FieldLines, type TargetSpec } from "../world/broadcast";
 import type { Competitor } from "../game/types";
 import type { ReplayRequest } from "../game/replay";
 import { SportEvent } from "./base";
+import { standingOf, worthShowing, type Standing } from "./standing";
 import { drawFlag, flagDataUrl } from "../game/nations";
 import { TONE } from "../ui/tone";
 import { h } from "../ui/ui";
@@ -353,7 +354,8 @@ export abstract class FieldEvent extends SportEvent {
         if (pick && who) this._ghost = { c: who, ...pick[1], mesh: this._ghostDisc(who), ...this._ghostDots(pick[1].path) };
         const specs: TargetSpec[] = [];
         const rec = this.game.save.record(this.info.id).value;
-        if (isFinite(rec)) specs.push({ id: "record", label: "Game record", value: `${rec.toFixed(2)} m`, at: rec, color: PALETTE.butter });
+        const today = Math.max(-Infinity, ...this.field.map((o) => this.best(o)).filter((x) => isFinite(x)));
+        if (isFinite(rec) && rec >= today) specs.push({ id: "record", label: "Game record", value: `${rec.toFixed(2)} m`, at: rec, color: PALETTE.butter });
         const leader = this.standings().find((o) => o !== c && isFinite(this.best(o)));
         if (leader) {
             const last = leader.name.split(" ").slice(-1)[0];
@@ -505,7 +507,7 @@ export abstract class FieldEvent extends SportEvent {
     private async _cutaways(list: { c: Competitor; v: number; why: "bust" | "lead" }[]): Promise<void> {
         const g = this.game;
         const cm = g.commentary;
-        const picks = list.sort((a, b) => Number(!!b.c.rival) - Number(!!a.c.rival)).slice(0, 2);
+        const picks = worthShowing(list.map((x) => ({ ...x, rival: !!x.c.rival })));
         for (const { c, v, why } of picks) {
             const note = why === "bust" ? bustLine(c.rival) : c.rival ? pickLine(c.rival.lines.win) : "";
             // reaction shot: the rival steps out front of the bench and reacts, the camera cuts to them
@@ -634,7 +636,7 @@ export abstract class FieldEvent extends SportEvent {
         let ff = false;
         const hook = () => {
             if (ff) return;
-            if (g.input.pressed("action") || g.input.pressed("confirm") || g.input.pressed("p1a") || g.input.pressed("p2a")) {
+            if (g.input.anyAction) {
                 ff = true;
                 g.fastForward = 4;
                 g.hud.prompt(["4×"], "Fast forward");
@@ -658,17 +660,24 @@ export abstract class FieldEvent extends SportEvent {
      * what the mark means - a new game record, the lead, or a personal improvement.
      */
     protected showMark(c: Competitor, v: number): void {
-        const others = this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x));
-        const lead = others.length ? Math.max(...others) : -Infinity;
-        const prev = this.best(c);
-        const rec = this.game.save.record(this.info.id).value;
-        // a record only once: the save's record isn't updated until the event ends
-        const record = isFinite(rec) && v > Math.max(rec, lead, isFinite(prev) ? prev : -Infinity);
-        const leads = v > lead;
-        const better = !isFinite(prev) || v > prev;
-        const tag = record ? "New game record" : leads ? (this.round === 1 && !others.length ? "First mark" : "Takes the lead") : c.isPlayer && better ? "Personal improvement" : undefined;
-        const tone = record || leads ? TONE.great : c.isPlayer && better ? TONE.good : TONE.paper;
+        const at = this.standingAfter(c, v);
+        const first = this.round === 1 && !this.field.some((o) => o !== c && isFinite(this.best(o)));
+        const tag = {
+            record: "New game record",
+            leads: first ? "First mark" : "Takes the lead",
+            extends: "Extends the lead",
+            improves: c.isPlayer ? "Personal improvement" : undefined,
+            stays: undefined,
+            behind: undefined,
+        }[at];
+        const tone = at === "record" || at === "leads" || at === "extends" ? TONE.great : tag ? TONE.good : TONE.paper;
         this.game.hud.mark(this.formatMark(v), { unit: "m", name: c.name, flag: this.flag(c), tag, tone, ms: 2400 });
+    }
+
+    /** What a mark does for someone, before it goes on the board. */
+    protected standingAfter(c: Competitor, v: number): Standing {
+        const others = Math.max(-Infinity, ...this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)));
+        return standingOf(v, { mine: this.best(c), others, record: this.game.save.record(this.info.id).value });
     }
 
     /** The booth on a rival's attempt that didn't count, off camera and live. */
@@ -688,11 +697,11 @@ export abstract class FieldEvent extends SportEvent {
             cm.say(cm.pick(this.foulCalls(cm.name(c))), 3);
             return;
         }
-        const lead = Math.max(-Infinity, ...this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)));
-        const mine = this.best(c);
         const m = this.formatMark(v);
-        if (!isFinite(lead) || v > lead) cm.say(cm.pick([`${cm.call(c)} goes top with ${m}!`, `${m}! That's the best of the day from ${cm.name(c)}.`]), 3);
-        else if (isFinite(mine) && v > mine) cm.say(`${m}, an improvement from ${cm.name(c)}.`, 2);
+        const at = this.standingAfter(c, v);
+        if (at === "extends") cm.say(cm.pick([`${m}! ${cm.name(c)} pulls further clear.`, `Already in front, and now ${m}.`]), 3);
+        else if (at === "record" || at === "leads") cm.say(cm.pick([`${cm.call(c)} goes top with ${m}!`, `${m}! That's the best of the day from ${cm.name(c)}.`]), 3);
+        else if (at === "improves" && isFinite(this.best(c))) cm.say(`${m}, an improvement from ${cm.name(c)}.`, 2);
         else cm.say(cm.pick([`${m} for ${cm.name(c)}.`, `${cm.name(c)} with ${m}.`]), 1);
     }
 
@@ -732,7 +741,7 @@ export abstract class FieldEvent extends SportEvent {
         g.stadium.drawScreensList(title, order.map((c) => ({ name: this.short(c), value: this.formatMark(this.best(c)) })));
         g.hud.clearBanners();
         g.hud.hideLeaderboard();
-        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, `Champion, ${this.formatMark(this.best(winner))}${this.unitSuffix}`);
+        g.hud.lowerThird("", flagDataUrl(winner.nation, 66, 44), winner.name, isFinite(this.best(winner)) ? `Champion, ${this.formatMark(this.best(winner))}${this.unitSuffix}` : "Nobody has a mark to their name");
         await this.wait(2.8);
         g.hud.hideLowerThird();
     }

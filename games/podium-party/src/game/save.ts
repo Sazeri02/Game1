@@ -1,7 +1,10 @@
-import { randomAppearance, rng, type Appearance } from "../characters/appearance";
+import { ACCESSORIES, HAIR_STYLES, randomAppearance, rng, type Appearance } from "../characters/appearance";
+import { KIT_PATTERNS } from "../characters/sculpt/body";
 import { NATIONS, nationByCode } from "./nations";
-import { EVENT_INFOS, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
+import { EVENT_INFOS, EVENT_ORDER, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
 import { dailyCard, circuitDay, type CircuitSave } from "./circuitRules";
+import { colour, count, dict, flag, list, number, oneOf, rule, shape, text, whole, type Check } from "./saveRepair";
+import { BrowserStore, type Store } from "./store";
 import type { MoodName } from "../world/mood";
 import { NOTES, UNLOCKS, type Note, type Unlock } from "./notes";
 
@@ -47,7 +50,7 @@ export interface SaveData {
     profile: { name: string; nation: string; appearance: Appearance };
     /** Second player for party mode. */
     profile2: { name: string; nation: string; appearance: Appearance };
-    settings: { time: MoodName; /** Quick Play in the rain */ rain: boolean; master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean };
+    settings: { time: MoodName; /** Quick Play in the rain */ rain: boolean; master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean; /** pause when the window loses focus */ pauseOnBlur: boolean };
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
     /** Player 2's personal bests (their own profile's). */
@@ -72,6 +75,12 @@ export interface SaveData {
 }
 
 const KEY = "podium-party-save-v1";
+/** The save before the last write. */
+const PREVIOUS = "podium-party-save-previous";
+/** Files that could not be read, each under its own name. */
+const DAMAGED = "podium-party-save-damaged-";
+/** What an imported save replaced. */
+const BEFORE_IMPORT = "podium-party-save-before-import";
 /**
  * Save format. 2: the 50 m freestyle is short course (two 25 m lengths), seeded with the 19.90
  * short-course mark instead of the 20.91 long-course one.
@@ -98,7 +107,7 @@ function defaults(): SaveData {
         version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
-        settings: { time: "day", rain: false, master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true },
+        settings: { time: "day", rain: false, master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true, pauseOnBlur: true },
         records: {},
         personalBests: {},
         personalBests2: {},
@@ -115,41 +124,230 @@ function defaults(): SaveData {
     };
 }
 
+// ---------------------------------------------------------------- what a sound save looks like
+const DIFFICULTIES: Difficulty[] = ["easy", "normal", "hard", "legend"];
+const EVENTS = Object.keys(EVENT_INFOS) as EventId[];
+const NATION = oneOf(...NATIONS.map((n) => n.code));
+const LOOK = shape<Appearance>(
+    {
+        portrait: text(40),
+        skin: colour,
+        hair: colour,
+        hairStyle: oneOf(...HAIR_STYLES),
+        eyes: colour,
+        lashes: flag,
+        top: colour,
+        topAccent: colour,
+        shorts: colour,
+        shoes: colour,
+        shoeAccent: colour,
+        accessory: oneOf(...ACCESSORIES),
+        accessoryColor: colour,
+        build: number(0, 1),
+        height: number(0.8, 1.2),
+        kitPattern: oneOf(...KIT_PATTERNS),
+    },
+    ["portrait", "kitPattern"]
+);
+const PROFILE = shape<SaveData["profile"]>({ name: text(24), nation: NATION, appearance: LOOK });
+const MARKS = dict<number>(EVENTS, number(0, 1e6) as Check<number | undefined>);
+const TALLY = dict<{ w: number; l: number }>(/^[a-z]{2,20}$/, shape({ w: count, l: count }) as Check<any>);
+const present = <T>(check: Check<T>): Check<any> => (v, def, bad) => (v === undefined ? (bad(""), def) : check(v, def, bad));
+const CHECKPOINT = whole<GamesCheckpoint>(
+    rule(
+        shape<GamesCheckpoint>(
+            {
+                party: flag,
+                difficulty: oneOf(...DIFFICULTIES),
+                events: list(oneOf(...EVENTS) as Check<any>, 40),
+                field: list(shape({ id: text(60), name: text(60), nation: NATION, appearance: LOOK, isPlayer: flag, skill: number(0, 2), playerIndex: number(1, 4), rival: text(40) }, ["playerIndex", "rival"]) as Check<any>, 16),
+                results: list(
+                    shape({ eventId: oneOf(...EVENTS), newRecord: flag, personalBest: flag, rows: list(shape({ id: text(60), value: ((v, _d, bad) => (v === null || (typeof v === "number" && isFinite(v)) ? v : (bad(""), null))) as Check<number | null>, display: text(40), note: text(200), rank: number(1, 32) }, ["note"]) as Check<any>, 16) }) as Check<any>,
+                    40
+                ),
+                showers: list(oneOf(...EVENTS) as Check<any>, 40),
+                hype: list(number(0, 10) as Check<any>, 8),
+                savedAt: number(0),
+            },
+            ["showers"]
+        ),
+        // enough of it must be there to carry on: a field with a player in it, and results that belong to it
+        (g) => !!g.field && g.field.length >= 2 && g.field.every((c) => !!c.id && !!c.nation && !!c.appearance?.skin) && g.field.some((c) => c.isPlayer) && Array.isArray(g.results) && g.results.every((r) => !!r.eventId && Array.isArray(r.rows)) && g.results.length <= Math.max(EVENT_ORDER.length, g.events?.length ?? 0)
+    )
+);
+const SOUND = shape<SaveData>({
+    version: number(1, 9999),
+    profile: PROFILE,
+    profile2: PROFILE,
+    settings: shape<SaveData["settings"]>({
+        time: oneOf("day", "dusk", "night"),
+        rain: flag,
+        master: number(0, 1),
+        music: number(0, 1),
+        sfx: number(0, 1),
+        difficulty: oneOf(...DIFFICULTIES),
+        shadows: flag,
+        post: flag,
+        resolution: number(0.3, 2),
+        cameraShake: flag,
+        replays: flag,
+        pauseOnBlur: flag,
+    }),
+    records: dict<RecordEntry>(EVENTS, shape({ value: present(number(0, 1e6)), name: text(60), nation: text(4), date: number(0) }) as Check<any>) as Check<any>,
+    personalBests: MARKS as Check<any>,
+    personalBests2: MARKS as Check<any>,
+    medals: shape({ gold: count, silver: count, bronze: count }),
+    championships: shape({ played: count, won: count }),
+    notes: dict<string[]>(EVENTS, list(text(24) as Check<any>, 12) as Check<any>) as Check<any>,
+    rivalry: TALLY as Check<any>,
+    rivalry2: TALLY as Check<any>,
+    tour: dict<Difficulty>(/^[a-z]{2,20}$/, oneOf(...DIFFICULTIES) as Check<any>) as Check<any>,
+    circuit: ((v) => v) as Check<CircuitSave>,
+    duel: dict<{ p1: number; p2: number }>(EVENTS, shape({ p1: count, p2: count }) as Check<any>) as Check<any>,
+    games: CHECKPOINT,
+    hints: list(text(40) as Check<any>, 100) as Check<any>,
+});
+
+/** What happened to the save on the way in, for the player to be told once. */
+export type SaveNotice =
+    /** parts were unreadable and went back to their defaults */
+    | { kind: "repaired"; what: string[] }
+    /** the save was unreadable: the previous copy is in use */
+    | { kind: "recovered"; at: number | null }
+    /** the save was unreadable and so was the copy: a fresh start, the damaged file is kept */
+    | { kind: "lost" }
+    /** written by a newer version: left alone, and nothing is saved this session */
+    | { kind: "newer"; version: number }
+    /** writing failed: storage is full or blocked */
+    | { kind: "unwritable" };
+
+type Read = { data: SaveData; bad: string[] } | { newer: number } | null;
+
+/** Text to a sound save: null if it is not a save at all. */
+export function readSave(raw: string): Read {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return null;
+    }
+    // an exported file wraps the save in an envelope
+    if (parsed && typeof parsed === "object" && (parsed as { podiumParty?: unknown }).podiumParty === "save") parsed = (parsed as { data?: unknown }).data;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const v = (parsed as { version?: unknown }).version;
+    if (typeof v === "number" && Number.isSafeInteger(v) && v > VERSION && v < 10_000) return { newer: v };
+    const known = parsed as Record<string, unknown>;
+    // an empty or foreign object is not a career
+    if (!["profile", "settings", "medals", "records"].some((k) => k in known)) return null;
+    const bad: string[] = [];
+    const d = defaults();
+    const data = SOUND(parsed, d, (where) => bad.push(where));
+    data.circuit = dailyCard(circuitDay(), typeof known.circuit === "object" && known.circuit ? (known.circuit as CircuitSave) : undefined);
+    if (typeof v !== "number") data.version = 1;
+    return { data, bad };
+}
+
+/** Friendly names for what was repaired. */
+function describe(bad: string[]): string[] {
+    const NAMES: Record<string, string> = {
+        profile: "an athlete",
+        profile2: "an athlete",
+        settings: "a setting",
+        records: "a record",
+        personalBests: "a personal best",
+        personalBests2: "a personal best",
+        medals: "the medal count",
+        championships: "the Games count",
+        notes: "the coach's notes",
+        rivalry: "a head to head",
+        rivalry2: "a head to head",
+        tour: "a tour stamp",
+        duel: "the party duel",
+        games: "the Summer Games in progress",
+        hints: "the hints",
+    };
+    return Array.from(new Set(bad.map((w) => NAMES[w.split(".")[0]] ?? "a detail")));
+}
+
 export class Save {
     public data: SaveData;
+    /** Something the player should be told about their save (the first menu shows it, once). */
+    public notice: SaveNotice | null = null;
+    /** The file belongs to a newer version of the game: never write over it. */
+    private _locked = false;
+    /** The last text that was read or written and known to be sound. */
+    private _sound: string | null = null;
 
-    constructor() {
+    constructor(private readonly _store: Store = new BrowserStore()) {
         this.data = defaults();
-        try {
-            const raw = localStorage.getItem(KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw) as SaveData;
-                const d = defaults();
-                this.data = {
-                    ...d,
-                    ...parsed,
-                    profile: { ...d.profile, ...parsed.profile, appearance: { ...d.profile.appearance, ...parsed.profile?.appearance } },
-                    profile2: { ...d.profile2, ...parsed.profile2, appearance: { ...d.profile2.appearance, ...parsed.profile2?.appearance } },
-                    settings: { ...d.settings, ...parsed.settings, time: parsed.settings?.time === "night" || parsed.settings?.time === "dusk" ? parsed.settings.time : "day", rain: parsed.settings?.rain === true },
-                    medals: { ...d.medals, ...parsed.medals },
-                    championships: { ...d.championships, ...parsed.championships },
-                    notes: { ...parsed.notes },
-                    rivalry: { ...parsed.rivalry },
-                    rivalry2: { ...parsed.rivalry2 },
-                    personalBests: { ...parsed.personalBests },
-                    personalBests2: { ...parsed.personalBests2 },
-                    tour: { ...parsed.tour },
-                    circuit: dailyCard(circuitDay(), parsed.circuit),
-                    duel: { ...parsed.duel },
-                    games: parsed.games && Array.isArray(parsed.games.field) && Array.isArray(parsed.games.results) ? parsed.games : null,
-                    hints: Array.isArray(parsed.hints) ? parsed.hints : [],
-                    version: typeof parsed.version === "number" ? parsed.version : 1,
-                };
-                this._migrate();
-            }
-        } catch {
-            // storage unavailable (private mode etc.) - play without persistence
+        const raw = this._store.read(KEY);
+        const got = raw === null ? null : readSave(raw);
+        if (got && "newer" in got) {
+            this._locked = true;
+            this.notice = { kind: "newer", version: got.newer };
+            return;
         }
+        if (got) {
+            this.data = got.data;
+            if (got.bad.length) {
+                this._setAside(raw!);
+                this.notice = { kind: "repaired", what: describe(got.bad) };
+            } else this._sound = raw;
+            this._migrate();
+            return;
+        }
+        // nothing readable in the main slot: the previous copy, if there is one
+        const copy = this._store.read(PREVIOUS);
+        const old = copy === null ? null : readSave(copy);
+        if (raw === null && copy === null) return; // a first launch
+        if (raw !== null) this._setAside(raw);
+        if (old && !("newer" in old)) {
+            this.data = old.data;
+            this.notice = { kind: "recovered", at: null };
+            if (old.bad.length) this._setAside(copy!);
+            else this._sound = copy;
+            this._migrate();
+            this.write();
+        } else {
+            if (copy !== null) this._setAside(copy);
+            this.notice = { kind: "lost" };
+        }
+    }
+
+    /** Keeps text that could not be (fully) read under a slot of its own, once. */
+    private _setAside(raw: string): void {
+        const kept = this._store.slots().filter((s) => s.startsWith(DAMAGED));
+        if (kept.some((s) => this._store.read(s) === raw)) return;
+        this._store.write(`${DAMAGED}${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${kept.length + 1}`, raw);
+    }
+
+    /** Can this session's progress be saved at all? */
+    public get locked(): boolean {
+        return this._locked;
+    }
+
+    /** The save as a file the player can keep, or carry to another computer. */
+    public exportText(): string {
+        return JSON.stringify({ podiumParty: "save", game: __PP_VERSION__, exported: new Date().toISOString(), data: this.data }, null, 1);
+    }
+
+    /** Reads a file made by `exportText` (or a raw save) without using it yet. */
+    public inspect(textIn: string): { data: SaveData; bad: string[] } | { error: "newer" | "unreadable" } {
+        const got = readSave(textIn);
+        if (!got) return { error: "unreadable" };
+        if ("newer" in got) return { error: "newer" };
+        return got;
+    }
+
+    /** Replaces everything with an inspected save. What was there is kept in a slot of its own. */
+    public adopt(data: SaveData): void {
+        const now = this._store.read(KEY);
+        if (now !== null) this._store.write(BEFORE_IMPORT, now);
+        this.data = data;
+        this._locked = false;
+        this.notice = null;
+        this._migrate();
+        this.write();
     }
 
     /**
@@ -178,12 +376,17 @@ export class Save {
         return [d.profile, d.profile2].some((p) => p.name === rec.name && p.nation === rec.nation);
     }
 
+    /**
+     * Writes the save. The last sound text moves to the previous slot first, so whatever happens to
+     * the main one (a power cut, a full disk) there is a whole copy to go back to.
+     */
     public write(): void {
-        try {
-            localStorage.setItem(KEY, JSON.stringify(this.data));
-        } catch {
-            // ignore
-        }
+        if (this._locked) return;
+        const next = JSON.stringify(this.data);
+        if (next === this._sound) return;
+        if (this._sound !== null) this._store.write(PREVIOUS, this._sound);
+        if (this._store.write(KEY, next)) this._sound = next;
+        else if (!this.notice) this.notice = { kind: "unwritable" };
     }
 
     public get nation() {

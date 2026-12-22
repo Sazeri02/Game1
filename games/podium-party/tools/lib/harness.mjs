@@ -105,9 +105,53 @@ export function fakePads() {
     };
 }
 
+/**
+ * The directions that take the focus from where it is to a control whose label matches: worked out by
+ * trying every move the game itself would make. Null if it cannot be reached.
+ */
+const route = (page, re) => page.evaluate(([src, flags]) => {
+    const ui = window.__game.ui;
+    const want = new RegExp(src, flags);
+    const says = (e) => want.test((e.getAttribute("aria-label") ?? e.textContent).trim());
+    const start = ui.focused;
+    const scrolls = [...document.querySelectorAll("#ui *")].map((e) => [e, e.scrollTop]).filter(([e]) => e.scrollHeight > e.clientHeight);
+    const from = new Map([[start, []]]);
+    const queue = [start];
+    let found = null;
+    while (queue.length && !found) {
+        const at = queue.shift();
+        if (at && says(at)) found = from.get(at);
+        else for (const [name, dx, dy] of [["DOWN", 0, 1], ["UP", 0, -1], ["RIGHT", 1, 0], ["LEFT", -1, 0]]) {
+            // left and right work a slider; they do not leave it
+            if (dx && at?.querySelector?.("input[type=range]")) continue;
+            ui.setFocus(at, true);
+            ui.move(dx, dy);
+            if (!from.has(ui.focused)) {
+                from.set(ui.focused, [...from.get(at), name]);
+                queue.push(ui.focused);
+            }
+        }
+    }
+    for (const [e, top] of scrolls) e.scrollTop = top;
+    ui.setFocus(start, false);
+    return found;
+}, [re.source, re.flags]);
+
 /** Pad presses through the fake pads, stepping the game around each one. */
 export function padDriver({ page, step }) {
     return {
+        /** Walks the focus onto a control with the D-pad alone, and says whether it got there. */
+        async walk(re) {
+            for (const name of (await route(page, re)) ?? []) await this.tap(name);
+            return page.evaluate(([src, flags]) => { const f = window.__game.ui.focused; return !!f && new RegExp(src, flags).test((f.getAttribute("aria-label") ?? f.textContent).trim()); }, [re.source, re.flags]);
+        },
+        /** Walks to a control and presses A. */
+        async pick(re) {
+            const there = await this.walk(re);
+            if (there) await this.tap("A");
+            await step(0.3);
+            return there;
+        },
         plug: (i = 0, id) => page.evaluate(([i, id]) => window.__pads.plug(i, id ?? undefined), [i, id]),
         unplug: (i = 0) => page.evaluate((i) => window.__pads.unplug(i), i),
         async tap(name, i = 0, hold = 0.07) {

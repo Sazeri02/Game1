@@ -1,6 +1,7 @@
 import { query } from "../debug";
-import { Color3, CreateCylinder, DynamicTexture, Mesh, Quaternion, StandardMaterial, TrailMesh, Vector3, VertexData, type Scene, type TransformNode } from "../engine/babylon";
+import { Color3, CreateCylinder, DynamicTexture, Mesh, Quaternion, StandardMaterial, Vector3, VertexData, type Scene, type TransformNode } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
+import { Streamer } from "../core/fx";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
@@ -141,10 +142,10 @@ export class Hammer extends FieldEvent {
     private readonly _handle: Mesh;
     protected override replayExtra = { base: "lead" as const };
     protected override replayLines = {
-        ok: ["Four turns, all of it in the hips. Watch the release.", "Here's the spin again, from the cheap seats.", "Let go at exactly the right moment, and the hammer does the rest.", "The wire never lies. Another look."],
+        ok: ["Round and round, all of it in the hips. Watch the release.", "Here's the spin again, from the cheap seats.", "Let go at exactly the right moment, and the hammer does the rest.", "The wire never lies. Another look."],
         foul: ["Into the net, or near enough. Again, slower.", "The hammer went where the hammer wanted.", "Let's see where that left the cage.", "Officials, look away. Replay, look closer."],
     };
-    private _trail: TrailMesh | null = null;
+    private _trail: Streamer | null = null;
     private readonly _props: Mesh[] = [];
     private _slow = false;
     private readonly _cone: Mesh;
@@ -258,8 +259,7 @@ export class Hammer extends FieldEvent {
         s.phase = "spin";
         s.omega = 4.5;
         this._trail?.dispose();
-        this._trail = new TrailMesh("hammerTrail", this._ball, g.scene, 0.12, 40, true);
-        this._trail.material = toonMaterial(g.scene, "trail", { color: hex("#f6eedc"), alpha: 0.5, unlit: true, backFaceCulling: false });
+        this._trail = new Streamer(g.scene, this._ball, { width: 0.12, length: 40, alpha: 0.5 });
         await this.until(() => s.phase === "done");
         g.hud.hideRing();
         g.hud.touch(null);

@@ -1,0 +1,47 @@
+/* Typing a name: a printed keyboard under the field. */
+.dialog.naming { width: min(760px, 94vw); }
+
+.naming .field {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+    margin: 6px 0 16px;
+}
+
+.naming .left {
+    font: 700 var(--t0)/1 var(--font-body);
+    font-variant-numeric: tabular-nums;
+}
+
+.typewriter { display: grid; gap: 7px; margin-bottom: 20px; }
+.typewriter .keys { display: flex; gap: 7px; justify-content: center; }
+
+.typewriter .key {
+    flex: 0 1 60px;
+    min-width: 0;
+    height: 50px;
+    padding: 0;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    box-shadow: 0 3px 0 var(--ink);
+    font: 800 var(--t2)/1 var(--font-display);
+}
+
+.typewriter .key.wide { flex-basis: 150px; font-size: var(--t1); }
+.typewriter .key.space { flex-basis: 260px; font-size: var(--t1); }
+.typewriter.shift .shift-key { background: var(--butter); }
+.typewriter .key.focus { background: #d83a21; color: var(--paper); }
+.typewriter .key:active { transform: translateY(3px); box-shadow: none; }
+
+@media (max-width: 620px) {
+    .typewriter, .typewriter .keys { gap: 4px; }
+    .typewriter .key { height: 42px; font-size: var(--t1); }
+}
+
+@media (max-height: 560px) {
+    .typewriter .key { height: 34px; font-size: var(--t1); }
+    .typewriter, .typewriter .keys { gap: 5px; }
+    .naming .field, .typewriter { margin-bottom: 8px; }
+}

@@ -46,7 +46,7 @@ export class Ceremony {
     public update(dt: number, _realDt: number): void {
         this._t += dt;
         const g = this._game;
-        if (this._t > 1 && (g.input.pressed("action") || g.input.pressed("confirm"))) this._skip = true;
+        if (this._t > 1 && g.input.anyAction) this._skip = true;
         if (this._flagT >= 0) {
             this._flagT += dt;
             this._fountains(this._flagT);
@@ -56,6 +56,11 @@ export class Ceremony {
                 f.flag.rotation.y = Math.sin(this._t * 2.4 + f.target) * 0.25;
             }
         }
+    }
+
+    /** Straight to the end. */
+    public skip(): void {
+        this._skip = true;
     }
 
     private async _wait(s: number): Promise<void> {

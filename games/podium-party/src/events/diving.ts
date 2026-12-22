@@ -29,7 +29,7 @@ const DD_HEAD = [1.4, 1.9, 2.8, 3.1, 3.7];
 const DD_TWIST = 0.2;
 
 /**
- * The dive sheet: before each round a diver declares the dive (FINA style: forward group, tuck).
+ * The dive sheet: before each round a diver declares the dive (as in real diving: forward group, tuck).
  * The declaration sets the degree of difficulty and the rotations to turn; a dive that differs
  * from the sheet is marked down by every judge.
  */
@@ -871,11 +871,12 @@ export class Diving extends FieldEvent {
         const cm = this.game.commentary;
         const before = this.best(c);
         const total = (isFinite(before) ? before : 0) + v;
-        const lead = Math.max(-Infinity, ...this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)));
+        const at = this.standingAfter(c, total);
         const m = v.toFixed(2);
         if (v >= 85) cm.say(cm.pick([`${m}! That's a stunning dive from ${cm.name(c)}.`, `The judges love it. ${m} for ${cm.name(c)}!`]), 3);
         else if (v < 25) cm.say(cm.pick([`Oh dear. ${m} for ${cm.name(c)}.`, `${cm.name(c)} will want that one back.`]), 2);
-        else if (!isFinite(lead) || total > lead) cm.say(`${m}, and ${cm.call(c)} goes top on ${total.toFixed(2)}.`, 2);
+        else if (at === "record" || at === "leads") cm.say(`${m}, and ${cm.call(c)} goes top on ${total.toFixed(2)}.`, 2);
+        else if (at === "extends") cm.say(`${m}, and ${cm.call(c)} stays top on ${total.toFixed(2)}.`, 2);
         else cm.say(cm.pick([`${m} for ${cm.name(c)}.`, `${cm.name(c)} scores ${m}.`]), 1);
     }
 

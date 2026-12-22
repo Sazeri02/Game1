@@ -1,4 +1,5 @@
-import { CreateCylinder, CreatePlane, Mesh, Quaternion, TrailMesh, Vector3 } from "../engine/babylon";
+import { CreateCylinder, CreatePlane, Mesh, Quaternion, Vector3 } from "../engine/babylon";
+import { Streamer } from "../core/fx";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
@@ -84,7 +85,7 @@ export class Javelin extends FieldEvent {
         foul: ["Over the line. The replay doesn't lie.", "The arc is lovely; the foot is not.", "Let's see how far past the line that was.", "Right, that's a foul in high definition."],
     };
     private _slow = false;
-    private _trail: TrailMesh | null = null;
+    private _trail: Streamer | null = null;
     private _aero: AeroGauge | null = null;
 
     constructor(...args: ConstructorParameters<typeof FieldEvent>) {
@@ -548,9 +549,7 @@ export class Javelin extends FieldEvent {
         // rigid tracking in flight (it is fast-forwarded), soften again on landing
         g.cam.follow(() => this._shot(t), false, 40, 50);
         this._trail?.dispose();
-        this._trail = new TrailMesh("javelinTrail", this._javelin, g.scene, 0.1, 30, true);
-        this._trail.material = toonMaterial(g.scene, "javTrail", { color: hex("#f6eedc"), alpha: 0.55, unlit: true, backFaceCulling: false });
-        this._trail.metadata = { noInk: true };
+        this._trail = new Streamer(g.scene, this._javelin, { width: 0.1, length: 30, alpha: 0.55 });
         if (t.c.isPlayer && !t.foul) g.impact(Math.abs(t.angle - 40) <= 1.5 * g.hype.window ? "medium" : "light");
         if (t.foul) {
             g.hud.stamp("Foul", { tone: TONE.bad, sub: t.c.isPlayer && this.verdict ? this.verdict : "Over the line", ms: 1800 });

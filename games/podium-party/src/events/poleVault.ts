@@ -148,7 +148,7 @@ export class PoleVault extends FieldEvent {
     protected override liveDrill = { title: "PLANT, INVERT, FLY", coach: "The whole vault, with a friendly bar. We stop over the top and measure the gap." };
     protected override foulWord = "Missed";
     protected override replayLines = {
-        ok: ["Watch the pole load up. All that energy has to go somewhere.", "Upside down and enjoying it. One more time.", "Over the top, and look at the hips clear it.", "Six metres of nothing underneath. Here it is again."],
+        ok: ["Watch the pole load up. All that energy has to go somewhere.", "Upside down and enjoying it. One more time.", "Over the top, and look at the hips clear it.", "Nothing underneath but air. Here it is again."],
         foul: ["The bar disagreed. Let's see where the height went.", "So close to flying. Here's what it cost.", "Down it comes. In slow motion, it's almost graceful.", "The pole did its half."],
     };
 
@@ -271,7 +271,8 @@ export class PoleVault extends FieldEvent {
         const rec = this.game.save.record(this.info.id).value;
         const lead = this._lead(c);
         const mine = this.best(c);
-        if (isFinite(rec) && v > rec + 1e-6) return ["A new game record", TONE.great];
+        // the save's record only moves when the event ends: someone may have gone past it already
+        if (isFinite(rec) && v > Math.max(rec, isFinite(lead) ? lead : 0, isFinite(mine) ? mine : 0) + 1e-6) return ["A new game record", TONE.great];
         if (isFinite(mine) && (!isFinite(lead) || mine > lead + 1e-6)) return ["Extends your lead", TONE.good];
         if (isFinite(lead) && v > lead + 1e-6) return ["Takes the lead", TONE.great];
         if (isFinite(lead) && v > lead - 1e-6) return ["Level with the leader", TONE.info];

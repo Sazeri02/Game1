@@ -56,7 +56,6 @@
 }
 
 .programme .panel, .editor .panel { scrollbar-width: thin; }
-.programme.settings { --sheet: min(94vw, 600px); }
 .programme.final { --sheet: min(92vw, 710px); }
 .programme.final .page-title { font-size: clamp(32px, 5.6vh, 59px); }
 .programme.guide .scroll {
@@ -82,16 +81,6 @@
 .slider b {
     font: italic 800 var(--t2)/1 var(--font-display);
     text-align: right;
-}
-
-.settings .option-row .label {
-    width: 32%;
-    font-size: var(--t1);
-}
-
-.settings .option-row {
-    border-top: 1px solid var(--paper-3);
-    padding-top: 10px;
 }
 
 .championship .actions { margin-top: 22px; }
@@ -351,6 +340,42 @@
     font: italic 900 clamp(26px, 3.6vh, 44px)/1 var(--font-display);
     text-transform: uppercase;
 }
+
+/* the programme's hour and weather, along the foot of a ticket still to come */
+.ticket .sky {
+    display: flex;
+    align-items: center;
+    gap: .4em;
+    margin-top: auto;
+    padding: .28em .7em .34em;
+    border-top: 2px solid var(--paper-3);
+    font-size: clamp(14px, 1.7vh, 19px);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.ticket .sky .ico { width: 1.25em; height: 1.25em; flex: none; }
+.ticket .sky.wet { background: var(--cobalt); color: var(--paper); border-top-color: var(--ink); }
+
+.forecast {
+    display: flex;
+    align-items: center;
+    gap: .6em;
+    padding: .5em 1em;
+    margin-top: calc(-.3 * var(--gap));
+    background: var(--ink) var(--grain);
+    color: var(--paper);
+    font-size: clamp(16px, 2.1vh, 23px);
+}
+.forecast .ico { width: 1.4em; height: 1.4em; color: var(--butter); flex: none; }
+.forecast b { font: italic 800 1.1em/1 var(--font-display); text-transform: uppercase; color: var(--butter); }
+
+/* Records: the score against each rival */
+.h2h-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 10px; padding-top: 10px; border-top: 2px dashed var(--paper-3); font-size: var(--t0); }
+.h2h-list span { display: inline-flex; align-items: center; gap: 7px; }
+.h2h-list .flag { width: 24px; }
+.h2h-list b { font: italic 800 19px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.h2h-list .up b { color: #1c7268; }
+.h2h-list .down b { color: #b83823; }
 
 .hub .medal-table { flex: 1; }
 .schedule .actions { padding-right: 16px; }

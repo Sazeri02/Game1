@@ -1121,7 +1121,7 @@ table.ledger tr.player td {
     outline-offset: 2px;
 }
 
-input.name-input {
+.name-input {
     width: 100%;
     font-family: var(--font-display);
     font-style: italic;
@@ -1136,6 +1136,10 @@ input.name-input {
     user-select: text;
     -webkit-user-select: text;
 }
+
+button.name-input { display: flex; align-items: baseline; justify-content: space-between; text-align: left; cursor: pointer; }
+button.name-input small { font: 700 var(--t0)/1 var(--font-body); color: var(--ink-3); }
+button.name-input.focus { background: #fff8ea; box-shadow: 4px 4px 0 var(--vermilion); }
 
 input.name-input:focus {
     background: #fff8ea;

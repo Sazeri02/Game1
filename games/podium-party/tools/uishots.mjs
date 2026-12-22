@@ -1,0 +1,71 @@
+// Pictures of the interface at the two sizes we hold ourselves to: a 1080p television and the
+// Steam Deck. For looking at, not for pixel comparison.
+//   node tools/uishots.mjs [--only pause,records] [--sizes 1920x1080,1280x800] [--out dir]
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { fakePads, launch, open, padDriver } from "./lib/harness.mjs";
+
+const args = process.argv.slice(2);
+const opt = (name, def) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : def);
+const only = opt("only", null)?.split(",");
+const sizes = opt("sizes", "1920x1080,1280x800").split(",").map((s) => s.split("x").map(Number));
+const out = resolve(opt("out", "tools/out/ui"));
+mkdirSync(out, { recursive: true });
+
+/** Each scene gets the page at the title, does what it needs, and is photographed at the end. */
+const menu = (name, ...rest) => (g) => g.page.evaluate(([n, r]) => window.__screens[n](window.__game, ...r), [name, rest]);
+const event = (id, seconds = 1) => async (g) => {
+    await g.page.evaluate((id) => { const w = window.__game; w.runEvent(id, [w.playerCompetitor(), ...w.makeOpponents(7, 3)], { again: () => {} }); }, id);
+    await g.page.waitForFunction(() => !!window.__game._event, null, { timeout: 90000 });
+    await g.step(seconds);
+};
+const games = async (g) => {
+    await menu("championshipStart")(g);
+    await g.step(0.4);
+    await g.press(/Begin the Games/);
+};
+export const SCENES = {
+    title: () => {},
+    mainMenu: menu("mainMenu"),
+    quickPlay: menu("eventSelect"),
+    editor: menu("athleteEditor"),
+    records: async (g) => {
+        await g.page.evaluate(() => { const d = window.__game.save.data; d.rivalry = { vance: { w: 4, l: 2 }, okafor: { w: 1, l: 5 }, lund: { w: 3, l: 3 } }; d.personalBests.sprint = 9.91; });
+        await menu("records")(g);
+    },
+    howToPlay: menu("howToPlay"),
+    settings: menu("settings"),
+    settingsAudio: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Audio$/)),
+    settingsGame: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Game$/)),
+    championshipStart: menu("championshipStart"),
+    forecast: games,
+    pause: async (g) => (await event("sprint")(g), await g.page.evaluate(() => window.__game.pause())),
+    pauseWhy: async (g) => (await event("sprint")(g), await g.pad.plug(0), await g.step(0.2), await g.pad.tap("X"), await g.step(0.2), await g.pad.unplug(0)),
+    pauseControls: async (g) => (await SCENES.pause(g), await g.press(/^Controls$/)),
+    pauseSettings: async (g) => (await SCENES.pause(g), await g.press(/^Settings$/)),
+    brokeDown: async (g) => (await games(g), await g.press(/^Next:/), await g.page.waitForFunction(() => !!window.__game._event), await g.step(0.5), await g.page.evaluate(() => { window.__game._event.tick = () => { throw new Error("planted for the picture"); }; }), await g.until(() => window.__game._recovering)),
+    saveNotice: async (g) => { await g.page.evaluate(() => { window.__game.save.notice = { kind: "recovered", at: null }; window.__screens.title(window.__game); }); },
+    naming: async (g) => (await menu("athleteEditor")(g), await g.step(0.3), await g.press(/^Athlete name$/)),
+    importSave: async (g) => (await menu("settings")(g), await g.page.evaluate(() => window.__screens.confirmImport(window.__game, window.__game.save.exportText()))),
+};
+
+if (process.argv[1]?.endsWith("uishots.mjs")) {
+    const browser = await launch();
+    for (const [width, height] of sizes) {
+        for (const [name, run] of Object.entries(SCENES)) {
+            if (only && !only.includes(name)) continue;
+            const g = await open({ browser, viewport: { width, height }, query: "manual=1", init: fakePads });
+            g.pad = padDriver(g);
+            await run(g);
+            // the wipe runs on the wall clock
+            await g.page.waitForFunction(() => !window.__game._recovering && !document.querySelector(".wipe.on"), null, { timeout: 20000 });
+            await g.page.waitForTimeout(500);
+            await g.step(0.8, true);
+            await g.page.screenshot({ path: `${out}/${name}-${width}.png` });
+            if (g.errors.length) console.log(`${name} at ${width}: ${g.errors[0]}`);
+            await g.context.close();
+            console.log(`${name}-${width}.png`);
+        }
+    }
+    await browser.close();
+}

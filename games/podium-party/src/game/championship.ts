@@ -2,6 +2,7 @@ import type { Game } from "./game";
 import { nationByCode, type Nation } from "./nations";
 import { rivalById } from "./rivals";
 import type { GamesCheckpoint } from "./save";
+import type { MoodName } from "../world/mood";
 import { EVENT_INFOS, EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
 
 export interface MedalRow {
@@ -38,6 +39,12 @@ export class Championship {
     public index = 0;
     /** The forecast: two of the stadium events are run in the rain. */
     public readonly showers: EventId[] = [];
+    /** The programme: finals run from the afternoon into the night. */
+    public timeOf(index: number): MoodName {
+        const fraction = index / Math.max(1, this.events.length - 1);
+        return fraction < 0.4 ? "day" : fraction < 0.75 ? "dusk" : "night";
+    }
+
     /** The closing highlight reel has run. */
     public reelShown = false;
 

@@ -298,7 +298,7 @@ and writes a spectrogram, so the arrangement can be checked without speakers.
 ## The booth
 
 Two voices call the Games (`src/game/commentary.ts`). **Ray Dunmore** does the play-by-play: breathless,
-statistical, never quiet. **Babs Pryce** is the colour commentator: three Olympic silvers, no bronze, a dry
+statistical, never quiet. **Babs Pryce** is the colour commentator: three silvers at the Games, no bronze, a dry
 tongue. Before each event they trade a line ("Eight lanes, one gun, and about ten seconds of everyone's
 life." / "Nine if they're any good."); during it Ray calls the race (rivals by nickname) and Babs, now and
 then, reacts to what he just said, with an event-specific line when it was a great or a terrible one ("The
@@ -557,5 +557,5 @@ server address. Audio checks and the development line-up use source modules and 
 
 ## Originality note
 
-Podium Party is an original game in the multi-event sports genre. It does not use any official Olympic,
-IOC or London 2012 names, logos, mascots, music or assets; nations are represented with simplified flags.
+Podium Party is an original game in the multi-event sports genre. It does not use the names, logos,
+mascots, music or assets of any real games, federation or broadcaster; nations are represented with simplified flags.

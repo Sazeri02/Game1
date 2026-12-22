@@ -38,7 +38,7 @@ export abstract class SportEvent {
         return !this._aborted && !this._finished;
     }
     private _resolve!: (o: EventOutcome) => void;
-    private _reject!: (e: Error) => void;
+    private _reject!: (e: unknown) => void;
     public readonly done: Promise<EventOutcome>;
     /**
      * Live practice reps are running (see reps): nothing counts, and the event stops each rep at
@@ -155,14 +155,18 @@ export abstract class SportEvent {
     /** Called by the game: set up and run the script. */
     public start(): void {
         this.setup();
-        this.script()
-            .then(() => undefined)
-            .catch((e) => {
-                if (!(e instanceof EventAborted)) {
-                    console.error(e);
-                    this._reject(e);
-                }
-            });
+        this.script().catch((e) => this.fail(e));
+    }
+
+    /**
+     * Something in the event threw. Before the finish it ends the event, and whoever is waiting on
+     * `done` gets the real error; after it the result stands, and the error only goes in the log.
+     */
+    public fail(error: unknown): void {
+        if (error instanceof EventAborted || this._aborted) return;
+        if (this._finished) this.game.log.report(`${this.info.name}, after the finish`, error);
+        this._reject(error);
+        this.abort();
     }
 
     /** Build props, place athletes. */

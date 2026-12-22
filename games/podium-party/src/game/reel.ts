@@ -11,6 +11,8 @@ import type { Game } from "./game";
  */
 export class HighlightReel {
     private readonly _clips = new Map<EventId, Clip>();
+    /** The reel has the picture. */
+    public running = false;
 
     public get size(): number {
         return this._clips.size;
@@ -25,6 +27,12 @@ export class HighlightReel {
     public add(clip: Clip): void {
         this._dispose(this._clips.get(clip.event));
         this._clips.set(clip.event, clip);
+    }
+
+    /** Forgets an event's clip (it was abandoned: nothing in it counted). */
+    public drop(event: EventId): void {
+        this._dispose(this._clips.get(event));
+        this._clips.delete(event);
     }
 
     public clear(): void {
@@ -62,6 +70,7 @@ export class HighlightReel {
             }
         };
         g.frameHooks.add(hook);
+        this.running = true;
         try {
             // let the caller's own fade-in land first, then take the picture back to black
             await new Promise((r) => setTimeout(r, 60));
@@ -90,6 +99,7 @@ export class HighlightReel {
                 if (i < clips.length - 1 && (g.venue !== EVENT_INFOS[clips[i + 1].event].venue || clip.time !== clips[i + 1].time || clip.rain !== clips[i + 1].rain)) await g.ui.fadeOut();
             }
         } finally {
+            this.running = false;
             g.frameHooks.delete(hook);
             g.audio.playBand(null);
             g.hideAllAthletes();

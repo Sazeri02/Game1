@@ -7,7 +7,7 @@ type Mood = "great" | "bad" | "pass" | "close" | "crowd";
 
 /**
  * The booth. RAY DUNMORE calls the play-by-play (breathless, loves a statistic, has never once
- * been quiet). BABS PRYCE is the colour commentator: three Olympic silvers, no bronze, a dry
+ * been quiet). BABS PRYCE is the colour commentator: three silvers at the Games, no bronze, a dry
  * tongue and a long memory. Ray calls it; Babs, now and then, says what everyone at home is thinking.
  */
 const BABS: Record<Mood, string[]> = {
@@ -23,7 +23,7 @@ const BABS_EVENT: Record<EventId, { great: string; bad: string }> = {
     longJump: { great: "The sand's going to need a minute.", bad: "The board is not a suggestion." },
     javelin: { great: "That one is still travelling.", bad: "Pointy end forward. That's the whole sport, Ray." },
     hammer: { great: "Somebody check the car park.", bad: "Physics: undefeated." },
-    poleVault: { great: "Upside down, six metres up, on a stick. Marvellous.", bad: "The bar had other plans. So did the ground." },
+    poleVault: { great: "Upside down, over a bar, on a stick. Marvellous.", bad: "The bar had other plans. So did the ground." },
     swim: { great: "That's a lot of water moved.", bad: "Breathing. Optional, until it isn't." },
     dive: { great: "Barely a ripple. Disgusting.", bad: "Gravity ten, judges nil." },
     archery: { great: "Straight through the heart of it.", bad: "Wind. Always the wind. Never the archer." },
@@ -31,12 +31,12 @@ const BABS_EVENT: Record<EventId, { great: string; bad: string }> = {
 /** Two-hander before each event: Ray sets the scene, Babs lets the air out. */
 const BANTER: Record<EventId, [string, string][]> = {
     sprint: [["Eight lanes, one gun, and about ten seconds of everyone's life.", "Nine if they're any good."], ["The fastest ten seconds in sport, Babs!", "Longest ten seconds in the false-start box."]],
-    hurdles: [["Ten barriers, ninety-one centimetres each, and not one of them moves.", "That's the cruel thing about them."], ["It's all about rhythm over these barriers, Babs.", "It's all about not hitting them, Ray."]],
+    hurdles: [["Ten barriers, over a metre high, and not one of them gets out of the way.", "That's the cruel thing about them."], ["It's all about rhythm over these barriers, Babs.", "It's all about not hitting them, Ray."]],
     longJump: [["The runway, the board, and the sand beyond it.", "Two of those are friendly."], ["Hit the board, hold the angle, land deep!", "Or hit the board, hold the angle, land in the stands."]],
-    javelin: [["Carry it fast and let it go high!", "And keep it pointing away from me."], ["A javelin leaves the hand at nearly ninety kilometres an hour.", "Which is why I sit behind the glass."]],
+    javelin: [["Carry it fast and let it go high!", "And keep it pointing away from me."], ["A javelin leaves the hand at a hundred kilometres an hour.", "Which is why I sit behind the glass."]],
     hammer: [["Four turns, then send it down the sector.", "Hammer throwers are the only people who spin on purpose."], ["Seven and a quarter kilos of steel on a wire.", "I've got a handbag that heavy. Different sport."]],
     poleVault: [["You name the height, you clear the height. That's the bargain today, Babs!", "I named mine once. The bar disagreed."], ["Plant it, bend it, fly over it.", "Then fall six metres and call it a good day at work."]],
-    swim: [["One length, flat out, no place to hide.", "Fifty metres of other people's feet."], ["Stroke in time, breathe on cue, Babs!", "Same as the rest of life, Ray. Badly."]],
+    swim: [["Two lengths, flat out, no place to hide.", "Fifty metres of other people's feet."], ["Stroke in time, breathe on cue, Babs!", "Same as the rest of life, Ray. Badly."]],
     dive: [["Ten metres up. Nothing between them and the water but nerve.", "And a very small towel."], ["Spin hard, open late, slip in clean.", "Or spin soft, open early, slap in loud."]],
     archery: [["Seventy metres, six arrows, and a flag that won't sit still.", "The flag's got the best seat in the house."], ["Total silence, please, for the archers.", "We'll try. Ray's contractually unable."]],
 };

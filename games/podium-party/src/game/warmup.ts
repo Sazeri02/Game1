@@ -146,7 +146,7 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         verdict: {
             tight: ["STREAMLINED", "Water: displaced efficiently."],
             ok: ["SOME SPLASH", "Splash is a form of expression."],
-            cold: ["SWALLOWED THE POOL", "The pool is still 50 metres. You are still wet."],
+            cold: ["SWALLOWED THE POOL", "The pool is no shorter. You are no drier."],
         },
     },
     dive: {

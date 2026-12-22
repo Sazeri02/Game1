@@ -420,7 +420,7 @@ export class Swimming extends SportEvent {
             : place === 0
               ? close
                   ? [`By ${margin.toFixed(2)} seconds. That is a fingernail.`, "Touch it and pray. They did both.", "Look at that finish. Nobody breathes in the last five metres."]
-                  : ["Clean from the dive to the wall. Textbook.", "Stroke after stroke, on the beat. That's a swimmer.", "And the breath, right where you want it."]
+                  : ["First from the dive to the wall. Here it is again.", "Dive, flip, breakout, wall. That's a swimmer.", "And the breath, right where you want it."]
                 : place < 3
                   ? close
                       ? [`${margin.toFixed(2)} seconds. One more stroke and it is a different story.`, "So close. The wall does not care how close.", "The last stretch again. Count the strokes."]
