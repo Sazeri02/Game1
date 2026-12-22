@@ -1058,7 +1058,8 @@ export class Game {
     private _rescue(error: unknown): void {
         setTimeout(() => {
             if (!this._attract || this._event || this._ceremony || this.reel.running || this.ui.hasScreen || this._recovering) return;
-            void this._recover(t("the menus"), error, { onQuit: () => Screens.mainMenu(this) });
+            // (for the log: not to be translated)
+            void this._recover("the menus", error, { onQuit: () => Screens.mainMenu(this) });
         }, 1500);
     }
 

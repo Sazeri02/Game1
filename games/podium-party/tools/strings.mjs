@@ -65,6 +65,8 @@ export function strings() {
         };
         visit(source, false);
     }
+    // (what src/text/t.ts itself says: places in a race, which not every language makes by adding letters)
+    for (const key of ["1st", "{n}th"]) found.set(key, { key, file: "src/text/t.ts" });
     return { all: [...found.values()], problems };
 }
 

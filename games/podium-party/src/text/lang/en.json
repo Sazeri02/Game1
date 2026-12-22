@@ -3494,5 +3494,7 @@
  "Set the bar": "Set the bar",
  "Knocks it": "Knocks it",
  "Clears it": "Clears it",
- "Cleared": "Cleared"
+ "Cleared": "Cleared",
+ "1st": "1st",
+ "{n}th": "{n}th"
 }
