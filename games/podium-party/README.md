@@ -62,6 +62,11 @@ npm run desktop              # the Windows build, in desktop/out/win32-x64/
 npm run desktop:check        # package it for this computer, play it, close it, open it again (Linux)
 ```
 
+```bash
+npm run demo                 # the demo, packaged for Windows, in desktop/out/demo-win32-x64/
+npm run build:demo           # only its web build, in dist-demo/
+```
+
 `npm run dev`/`build` first run `scripts/prepare-engine.mjs`, which uses the repository's own
 `packages/dev/buildTools` to generate Babylon's shader modules (`.fx` → `.ts`, git-ignored).
 Use Node.js 20.19+ on the 20.x line or Node.js 22.12+.
@@ -411,12 +416,14 @@ a list, `node tools/capsules.mjs` composes the store's artwork, and both leave t
   The 20 routes repeat in a fixed order and leave the Summer Games checkpoint intact.
 * **Rival Tour** — best of three against a rival within the full field. Your best stamp for each
   rival stays on your profile. Leaving a series ends that challenge and preserves your Summer Games checkpoint.
-* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 9
+* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all ten
   events; top 3 earn medals for their nation's medal table; podium ceremony with medals, rising flags and
   an anthem after each event. Crowd hype carries between events.
 * **Quick Play** remembers your choice of Day, Sunset or Night, and Dry or Rain. **Lucky dip** draws the
   event, the hour and the weather. Retry any single event solo
-  or as a **2-player party**. Summer Games advances the lighting as the meet progresses.
+  or as a **party of two to four**. Summer Games advances the lighting as the meet progresses.
+* **Party night** — two to four players, seven events and the Half-time Show, about 45 minutes, with a
+  running score and an award for everybody at the end.
 * **My Athlete** — name, nation (33 nations with drawn flags), skin, 10 hairstyles, hair colour, lashes,
   shoes, accessory (headband / glasses / wristbands), build and height. Kit colours follow your nation.
 * **Records** — game records (seeded with real-world marks), personal bests, career medals and the
@@ -476,13 +483,13 @@ src/
                 registry.ts, timing.ts (finish crossings and stroke timing)
   game/         game.ts (loop, slow-motion, hit-stop, fast-forward, venues, flow), attract.ts, ceremony.ts, championship.ts, tour.ts,
                 circuit.ts, circuitRules.ts (daily schedule and scoring), streamers.ts, replay.ts, reel.ts,
-                film.ts and webm.ts (replays as video), playlist.ts and partyNight.ts, evening.ts (the running score),
+                film.ts and webm.ts (replays as video), edition.ts (what only the demo says), playlist.ts and partyNight.ts, evening.ts (the running score),
                 rivals.ts (the named cast), hype.ts (crowd hype / SHOWTIME), notes.ts (coach's notes,
                 unlocks), nations.ts, save.ts, types.ts
   core/         renderer.ts, pace.ts (steps the resolution down on slow machines), camera.ts, input.ts, audio.ts (Web Audio mix), acoustics.ts, foley.ts, audience.ts,
                 sampleBank.ts, samples.worker.ts, samples.ts, synth.ts, coastalSounds.ts, sunset.ts,
                 band.ts (the house band), master.ts, fx.ts
-  ui/           ui.ts (screen manager, spatial navigation, HUD, callout director), screens.ts, styles.css (design system),
+  ui/           ui.ts (screen manager, spatial navigation, HUD, callout director), screens.ts, fullGame.ts, feedback.ts and carryOver.ts (the demo), styles.css (design system),
                 posters.ts, portrait.ts, icons.ts (pictograms + icons), tone.ts (semantic feedback colours)
 ```
 
@@ -508,6 +515,23 @@ browser version can be imported in *Settings → Game*.
 The game never talks to Steam directly and plays the same without it. See
 [why this Steam library](docs/steam/steam-library.md), [what to type into Steamworks](docs/steam/steamworks.md),
 [how to upload](desktop/steampipe/README.md) and [the one-page script for a real PC](docs/steam/confirm-on-your-pc.md).
+
+### The demo
+
+Three events (100 m, long jump, archery), one round of the Half-time Show, a daily route of its own, one to
+four players, and no limit on how often it is played. It is the same code built with `--mode demo`:
+
+* `scripts/demo.mjs` says what is in it, and takes every table entry, `case` and comparison that names
+  another event out of the source before it is bundled. What nothing refers to any more is then left out by
+  the bundler. `tools/democheck.mjs --scan` looks for every line of text of the other events in the result.
+* It keeps its own save (`podium-party-save-demo-v1`) and, packaged, its own folder and Steam numbers. The
+  full game finds that save at its first start and offers to carry it over (`src/ui/carryOver.ts`).
+* It ends on `src/ui/fullGame.ts`: what else there is, and a button that opens the store page. From there a
+  player may open a short form (`src/ui/feedback.ts`), which shows the whole message before anything is
+  done with it. It is sent to the address in `demo.config.json` when they press *Send*; with no address
+  there, as now, it can only be copied.
+* A new event has to be added to `FULL_ONLY` in `scripts/demo.mjs` and to `REST` in `src/game/edition.ts`.
+  `tests/demo.test.ts` fails until it is.
 
 Every build writes `THIRD_PARTY_NOTICES.txt` from what is actually in it; the same list is under
 *Settings → Game → Credits*.
@@ -610,6 +634,7 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/flashcheck.mjs` | Flashes per second in the brightest moments, counted as WCAG 2.3.1 counts them |
 | `node tools/accessshots.mjs`, `node tools/eyeshots.mjs` | Pictures: each accessibility option before and after; each gauge through colour-blind eyes |
 | `node tools/desktopcheck.mjs` | The packaged game: starts sandboxed, plays an event with a stand-in for Steam, saves, closes and reopens with everything there; refuses scripts, sites, files and the network; recovers a save torn in half |
+| `node tools/democheck.mjs [--scan]` | The demo has nothing of the full game in it; is finished by one to four players; ends on its highlights, the full game and a wishlist button; sends nothing; and hands its save to the full game |
 | `node tools/steamfiles.mjs --check` | What Steam is told is what the game does |
 | `node tools/firsthour.mjs` | Which honours turn up in a first hour of play |
 | `node tools/partycheck.mjs` | One, two, three and four players finish every event, and two to four the Half-time Show |

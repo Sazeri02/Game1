@@ -71,9 +71,14 @@ export const ACHIEVEMENTS = [
 
 export type AchievementId = (typeof ACHIEVEMENTS)[number]["id"];
 
+/** For things the demo has only a corner of. A three-event Games does not make a champion of anybody. */
+const LATER: readonly string[] = ["ALL_EVENTS", "GAMES_DONE", "GAMES_WON", "GAMES_WON_HARD", "HAT_TRICK", "TOUR_WIN", "CIRCUIT_DONE", "CIRCUIT_GOLD"];
+/** The ones that can be won here. */
+export const HONOURS: readonly Achievement[] = __PP_DEMO__ ? (ACHIEVEMENTS as readonly Achievement[]).filter((a) => !LATER.includes(a.id)) : ACHIEVEMENTS;
+
 /** Everything one finished event has earned, whether or not it was already on the board. */
 export function earnedBy(x: Occasion): AchievementId[] {
-    return (ACHIEVEMENTS as readonly Achievement[]).filter((a) => a.won?.(x)).map((a) => a.id as AchievementId);
+    return HONOURS.filter((a) => a.won?.(x)).map((a) => a.id as AchievementId);
 }
 
 /** Numbers Steam keeps beside the achievements. Whole numbers that only ever go up. */

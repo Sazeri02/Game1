@@ -811,7 +811,7 @@ export class Game {
     }
 
     public async setVenue(v: Venue): Promise<void> {
-        if (v === "pool" && !this.pool) {
+        if (!__PP_DEMO__ && v === "pool" && !this.pool) {
             const { Pool } = await water();
             this.pool = new Pool(this.scene);
             this._lastNight = -1;

@@ -41,7 +41,7 @@ await page.evaluate(() => {
             tape.splice(tape.indexOf(p), 1);
         }
     });
-    window.__begin = async (event, id) => {
+    window.__begin = async (event, id, luck) => {
         for (const k of Object.keys(seen)) seen[k].length = 0;
         window.__player.stop();
         for (const code of Object.values(KEYS)) window.dispatchEvent(new KeyboardEvent("keyup", { code, bubbles: true }));
@@ -55,7 +55,7 @@ await page.evaluate(() => {
         g.hype.reset();
         window.__over = false;
         const before = g._event;
-        g.runEvent(event, [g.playerCompetitor(), ...g.makeOpponents(7, 11)], { luck: 4242, time: "day", rain: false }).then(() => (window.__over = true), () => (window.__over = true));
+        g.runEvent(event, [g.playerCompetitor(), ...g.makeOpponents(7, 11)], { luck, time: "day", rain: false }).then(() => (window.__over = true), () => (window.__over = true));
         for (let i = 0; i < 400 && (!g._event || g._event === before); i++) await new Promise((r) => setTimeout(r, 10));
         tape = [];
         from = g._clock;
@@ -64,9 +64,11 @@ await page.evaluate(() => {
     window.__state = (id) => ({ got: g.save.data.bloopers, over: window.__over, replaying: g.replay.playing, seen, id });
 });
 
+// (the hands are not perfect: if it did not happen at all, one more go on another day's wind)
+const again = new Set();
 for (const id of ids) {
     const b = BLOOPERS[id];
-    await page.evaluate(([event, id]) => window.__begin(event, id), [b.event, id]);
+    await page.evaluate(([event, id, luck]) => window.__begin(event, id, luck), [b.event, id, again.has(id) ? 1976 : 4242]);
     let at = null;
     let shots = 0;
     let state;
@@ -81,6 +83,12 @@ for (const id of ids) {
         if (at !== null && dir && shots < 48 && (shots < 14 || state.replaying)) await page.screenshot({ path: `${dir}/${id}-${String(shots++).padStart(2, "0")}.jpg`, type: "jpeg", quality: 72 });
         const replayed = state.seen.replays.some(([, sub]) => sub === b.what);
         if (state.over || (at !== null && replayed && !state.replaying && t > at + 1) || (at !== null && t > at + 75)) break;
+    }
+    if (at === null && !again.has(id)) {
+        again.add(id);
+        ids.push(id);
+        console.log(`       ${b.event}: ${b.name}: not this time, once more at the end`);
+        continue;
     }
     const { seen, got } = state;
     const others = got.filter((x) => x !== id);

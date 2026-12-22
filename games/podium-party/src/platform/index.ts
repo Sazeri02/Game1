@@ -34,6 +34,10 @@ export interface Platform {
     keepFilm(film: Blob, name: string): Promise<string>;
     /** Shows the last film in its folder; null where the page cannot. */
     readonly showFilm: (() => void) | null;
+    /** Shows the full game's page in the shop. */
+    openStore(): Promise<void>;
+    /** Sends what the player wrote on the demo's form to the address in the build. Says whether it arrived. */
+    sendFeedback(text: string): Promise<boolean>;
     /** Steam, or the stand-in, or nothing. */
     readonly services: Services | null;
     /** The service has opened something over the game, or closed it. */
@@ -72,6 +76,16 @@ export class WebPlatform implements Platform {
             // the browser said no: the window stays as it is
         }
         return this.window;
+    }
+
+    public async openStore(): Promise<void> {
+        if (!(await this.services?.store())) open(__PP_STORE__, "_blank", "noopener");
+    }
+
+    public async sendFeedback(text: string): Promise<boolean> {
+        if (!__PP_FEEDBACK__) return false;
+        // (no cookies, no referrer, and as plain text: nothing goes that is not on the form)
+        return fetch(__PP_FEEDBACK__, { method: "POST", body: text, credentials: "omit", referrerPolicy: "no-referrer" }).then((r) => r.ok, () => false);
     }
 
     public async keepFilm(film: Blob, name: string): Promise<string> {

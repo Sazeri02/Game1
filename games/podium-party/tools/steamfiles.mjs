@@ -15,6 +15,7 @@ import { gamedata } from "./lib/gamedata.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(root, "docs/steam");
 const { ACHIEVEMENTS, STATS, EVENT_INFOS, EVENT_ORDER, HALF_TIME, ICONS, PICTOGRAMS, eventBoard } = await gamedata("game/achievements", "game/types", "ui/icons", "platform/services");
+const { DEMO_EVENTS } = await import("../scripts/demo.mjs");
 const checking = process.argv.includes("--check");
 mkdirSync(resolve(out, "achievements"), { recursive: true });
 
@@ -34,6 +35,8 @@ const files = {
     ]),
     "achievements.vdf": vdf(ACHIEVEMENTS.flatMap((a) => [[`${a.id}_NAME`, a.name], [`${a.id}_DESC`, a.what]])),
 };
+/** The row of a leaderboard. */
+const row = (id, name) => { const b = eventBoard(id, EVENT_INFOS[id].unit === "time"); return `| \`${name(b.name)}\` | ${EVENT_INFOS[id].name} | ${b.lowest ? "Ascending" : "Descending"} | ${b.time ? "Milliseconds" : "Numeric (thousandths)"} |`; };
 files["steamworks.md"] = `# What to type into Steamworks
 
 Written by \`tools/steamfiles.mjs\` from the game's own data. Do not edit it here: change the game and
@@ -65,7 +68,7 @@ client. Reads: everybody. Only marks set without an assist are sent.
 
 | Name | Community name | Sort | Display |
 |---|---|---|---|
-${EVENT_ORDER.map((id) => { const b = eventBoard(id, EVENT_INFOS[id].unit === "time"); return `| \`${b.name}\` | ${EVENT_INFOS[id].name} | ${b.lowest ? "Ascending" : "Descending"} | ${b.time ? "Milliseconds" : "Numeric (thousandths)"} |`; }).join("\n")}
+${EVENT_ORDER.map((id) => row(id, (n) => n)).join("\n")}
 
 ## Rich presence
 
@@ -98,6 +101,31 @@ So are the spare copies in \`saves\`, which are there to rescue that computer's 
 *Application → Steam Input.* Template: Gamepad. The game reads pads itself and shows the right buttons
 for Xbox, PlayStation, Switch and Deck. In the store questionnaire: full controller support, no
 launcher, text entry by controller, no text under 12 px at 1280 × 800.
+
+## The demo
+
+On Steam a demo is an app of its own, with its own number, depot and builds, made from the full game's
+page: *All Associated Packages, DLC, Demos and Tools → Add Demo*. Put its number in \`demoAppId\` in
+\`desktop/steam.config.json\`, next to the game's own. \`npm run demo\` packages it into
+\`desktop/out/demo-win32-x64\`; it is uploaded the same way as the game (\`desktop/steampipe/README.md\`).
+
+| Setting | Value |
+|---|---|
+| Launch option | \`Podium Party Demo.exe\`, Windows, 64-bit, no arguments |
+| Achievements | none: it never reports any. What was earned is handed over when the save is carried across |
+| Rich presence | the same \`rich-presence.vdf\` |
+| Steam Cloud | root \`WinAppDataRoaming\`, subdirectory \`Podium Party Demo/saves\`, pattern \`save-demo-v1.json\` |
+| Shared cloud app ID (on the demo) | the full game's number |
+
+For the save to follow somebody to a second computer, add that same demo path to the **full game's**
+Auto-Cloud list as well. Valve says a demo's shared cloud does not sync until the full game is out. On
+one computer none of this matters: the full game looks in the demo's folder.
+
+Its marks go on boards of its own, on the demo's own app:
+
+| Name | Community name | Sort | Display |
+|---|---|---|---|
+${DEMO_EVENTS.map((id) => row(id, (n) => n.replace(/^best_/, "demo_"))).join("\n")}
 `;
 
 // ---- pictures

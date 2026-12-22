@@ -12,8 +12,8 @@ or **needs a person**.
 - [x] **M3 Desktop build and Steam.** A Windows build made by one command, saves as files, thirty honours, leaderboards and rich presence through one small layer, credits and licences. The Steam half waits for a real client.
 - [x] **M4 Performance and load.** A fifth fewer bytes to download, a quarter to three fifths fewer triangles, nothing compiled during play, four picture presets and a benchmark in Settings. Real frame rates wait for real machines.
 - [ ] **M5 Store page kit.**
-- [ ] **M6 First ten minutes, and four players.**
-- [ ] **M7 The demo.**
+- [x] **M6 First ten minutes, and four players.** Running within half a minute of the first press, thirty-seven ways to fall over, a relay, a Half-time Show, a Party night, films of the best bits, and one to four players everywhere. Whether it is funny waits for people.
+- [x] **M7 The demo.** Three events, a round of the show and a daily route in a build of its own, which ends on the wishlist button and hands its save to the full game. It needs a Steam number, and an address for the form.
 - [ ] **M8 Season, progression and the daily.**
 - [ ] **M9 Four more events.**
 - [ ] **M10 Languages.**
@@ -145,10 +145,52 @@ Found while doing it, and fixed:
 4. **Ink outlines and motion blur in a split picture came from the first camera only.** Each view now has its own.
 5. **The replay of a race you had won was labelled "Second, by this much"**, and a second place "The line". Found on a contact sheet for the store page.
 
-## Decisions
+## M6: how each "done when" is known
 
+| Done when | How it is known |
+|---|---|
+| Harnesses run every event with one to four players | **ran it:** `partycheck`, all ten events with 1, 2, 3 and 4 players and the Half-time Show with 2 to 4, no errors. The relay again on every difficulty and in the rain. `textcheck`: 36 event line-ups at five window sizes, and every button of 46 menu screens within reach |
+| A scripted first launch reaches the first race within 30 seconds of input | **ran it:** `firstlaunch`: running 5.6 s after the first press, the gun after 13 s |
+| Screenshots prove four players can be told apart in greyscale | **ran it and looked:** `greyshots` for races, the pool, the long jump, the results and the show at 1280×800 and 1920×1080: a circle 1, a triangle 2, a square 3 and a diamond 4 over each player, on their row and on their gauge |
+| A one-page playtest script for five newcomers and one party of four | [playtest.md](playtest.md). Holding them: **needs a person** |
+
+| What was added | How it is known |
+|---|---|
+| Bloopers: 37 ways of going wrong, each with its own noise, line and slow-motion replay, kept in a collection | **ran it:** `bloopercheck` makes every one of them happen |
+| 4×100 m relay, together or against each other | **ran it** with 1 to 4 players; ceremony and replays looked at |
+| Half-time Show: mascot dash, tug of war, sack race | **ran it** with 2 to 4 |
+| Party night: seven events and a show, a running score, an award for everybody | **ran it** to its last board: 41 to 48 minutes as a party that reads and watches everything (simulated) |
+| Save a replay, or the highlight reel, as a video | **ran it:** `filmcheck` opens each one in another browser and checks its length; `desktopcheck` finds the file on disk. On a real graphics card: **needs a person** |
+
+## M7: how each "done when" is known
+
+| Done when | How it is known |
+|---|---|
+| Builds from one command | **ran it:** `npm run demo`, 316 MB in `desktop/out/demo-win32-x64` |
+| Passes its own harness run | **ran it:** `democheck`: one to four players through its events and its round of the show; a first evening from the title to the last page; the daily route; a party night of four |
+| Contains no full-game events, checked in the bundle | **ran it:** `democheck --scan` looks for every line of text belonging to the other seven events and two rounds: all found in the full game, none in the demo |
+| Carries a save into the full game under test | **ran it** in the browser and in the packaged programs, both answers: bringing it, and starting fresh |
+| Ends on a high | **ran it:** highlight reel, medal table, then what the full game adds. The wishlist button opens the full game's page in the stand-in for Steam. In Steam: **needs a person** |
+| Its own leaderboard | **ran it** against the stand-in: `demo_sprint`, `demo_longJump`, `demo_archery` |
+| An optional, anonymous form | **ran it:** nothing leaves the game by itself; the box shows the whole message; with no address in `demo.config.json` it can only be copied |
+| About 25 minutes on a first play | *estimated.* The automated player needs 9 minutes of play for the first race, a Games and a circuit, without reading, repeating or watching anything. A first Season week joins it in M8 |
+
+Next Fest, June 2027, from Steam's own page: registration closes 25 April; page and demo in review by
+10 May to be ready for the press preview on 3 June (24 May at the very latest); the festival is 14 to 21
+June, and the game must not come out before it ends.
+
+## Decisions
 | When | Decision | Why |
 |---|---|---|
+| M7 | What is not in the demo is taken out of the source before it is bundled | A flag that hides events would still ship them |
+| M7 | The full game looks for the demo's save and asks | Nobody should have to know what a save file is. Both answers leave the demo's save alone |
+| M7 | The demo reports no achievements to Steam, and hands them over later | Valve's own advice |
+| M7 | A Games of three events does not count as winning the Games | It would make the real one a second time |
+| M6 | Up to four seats, each with a shape, a number and a colour | Colour alone fails one man in twelve, and any photograph of the screen |
+| M6 | The first race is the 100 m with a shorter start and gentler rivals | Winning something in the first minute is worth more than a tutorial |
+| M6 | The Half-time Show is not in the blooper collection | Everything in it is a blooper |
+| M6 | A Party night is not saved half-way | The people are the state |
+| M6 | Films are made on the player's own computer, and kept there | Nothing is uploaded |
 | M4 | The rules run at 120 ticks a second, whatever the screen does | The same on every machine, and one tick is only 8 ms |
 | M4 | Luck that counts comes from the event's own seed; decoration may use any | Recorded inputs can only give the same result if the wind does |
 | M4 | Four presets, picked at first launch by drawing the title a few times and timing it | A guess from the name of the graphics card is wrong too often. Settings says which was picked and lets it be changed |
@@ -184,7 +226,9 @@ Frame rates measured by the harnesses use a software renderer and say nothing ab
 - [ ] Check that the names "Podium Party" and "Summer Games" are free to use for a game.
 - [ ] Open a Steamworks account. *Blocks: real app and depot numbers, the store page.*
 - [ ] Submit the store page, and register for Next Fest.
-- [ ] Playtests: at least five newcomers and two groups of four before the demo, and again before release.
+- [ ] Make a demo app on Steamworks and put its number in `desktop/steam.config.json` (`demoAppId`): [the settings](steamworks.md#the-demo).
+- [ ] Decide where the demo's form should go: an `https` address in `demo.config.json`, or leave it as it is (it can be copied, not sent).
+- [ ] Playtests: at least five newcomers and two groups of four before the demo, and again before release: [the script](playtest.md). *Ready now.*
 - [ ] Listen on laptop speakers, desktop speakers and headphones.
 - [ ] Run the benchmark on at least three PCs and a Steam Deck, and send the files back: [which, and how](benchmark.md). *Ready now.*
 - [ ] Upload builds and confirm the Steam features with [the one-page script](confirm-on-your-pc.md). Steps 1 to 8 need no app ID. *Ready now.*

@@ -6,6 +6,8 @@ import { rivalById, rivalCompetitor } from "./game/rivals";
 import { platform } from "./platform";
 import { EVENTS_LAYOUT } from "./world/layout";
 import * as Screens from "./ui/screens";
+import { feedback } from "./ui/feedback";
+import { fullGame } from "./ui/fullGame";
 import { partyHub } from "./ui/partyNight";
 
 declare module "./game/game" {
@@ -22,7 +24,7 @@ declare module "./game/game" {
 export function installHarness(game: Game): void {
     const w = window as unknown as Record<string, unknown>;
     w.__game = game;
-    w.__screens = { ...Screens, partyHub };
+    w.__screens = { ...Screens, partyHub, ...(__PP_DEMO__ ? { fullGame, feedback } : {}) };
     w.__platform = platform;
     w.__layout = EVENTS_LAYOUT;
     const capture = new Capture(game);

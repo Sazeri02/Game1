@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld("podiumDesktop", {
     copy: (text) => ipcRenderer.invoke("copy", String(text)),
     openLogs: () => ipcRenderer.send("logs"),
     showFilm: () => ipcRenderer.send("film"),
+    storePage: () => ipcRenderer.send("store"),
+    feedback: (text) => ipcRenderer.invoke("feedback", String(text)),
     quit: () => ipcRenderer.send("quit"),
     steam: (what, ...args) => ipcRenderer.invoke("steam", String(what), args),
     /** overlay (open or not), window (its mode), failed (a slot that could not be written), film (where the last one went, or nothing), closing */

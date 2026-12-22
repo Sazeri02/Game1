@@ -1,4 +1,4 @@
-import type { EventId } from "./types";
+import { EVENT_ORDER, type EventId } from "./types";
 
 /** The pole vault joins the rotation on this day; cards from before it keep the events they were played on. */
 export const VAULT_DAY = 20_809;
@@ -6,6 +6,11 @@ export const VAULT_DAY = 20_809;
 /** Three different disciplines every UTC day. Every block of twenty days covers all 5 × 2 × 2
  * line-ups (sixteen before the vault came in). The score depends on the player's mark alone. */
 export function dailyEvents(day: number): EventId[] {
+    // (the demo has three, in a different order every day of the week but one)
+    if (__PP_DEMO__) {
+        const [a, b, c] = EVENT_ORDER.slice(day % 3).concat(EVENT_ORDER.slice(0, day % 3));
+        return day % 2 ? [a, b, c] : [b, a, c];
+    }
     const field: EventId[] = ["longJump", "hammer", "javelin", "archery"];
     if (day >= VAULT_DAY) field.push("poleVault");
     const slot = day % field.length;

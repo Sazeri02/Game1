@@ -10,8 +10,10 @@ import { claimScheme, ORIGIN, servePage } from "./page.mjs";
 import { openSteam, steamConfig } from "./steam/index.mjs";
 import { here, openWindow, setMode } from "./window.mjs";
 
-const NAME = "Podium Party";
 const build = existsSync(here("build.json")) ? JSON.parse(readFileSync(here("build.json"), "utf8")) : { channel: "dev", version: app.getVersion() };
+/** The demo is a program of its own, with a folder of its own. */
+const DEMO = "Podium Party Demo";
+const NAME = build.demo ? DEMO : "Podium Party";
 /** What a release build will not do, whatever it is asked: the stand-in for Steam, developer tools, another folder. */
 const release = build.channel === "release";
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? null;
@@ -47,7 +49,7 @@ async function prepare() {
     // nobody attaches a debugger to a game that was bought
     if (release) for (const s of ["remote-debugging-port", "remote-debugging-pipe", "remote-allow-origins", "load-extension", "disable-web-security", "proxy-server"]) app.commandLine.removeSwitch(s);
     claimScheme();
-    if (process.platform === "win32") app.setAppUserModelId("com.podiumparty.summergames");
+    if (process.platform === "win32") app.setAppUserModelId(`com.podiumparty.summergames${build.demo ? ".demo" : ""}`);
 
     // ---- Steam comes first: it may want to start the game itself, and its overlay needs two switches early
     const config = steamConfig(here("."));
@@ -85,6 +87,32 @@ async function prepare() {
     return { steam, config };
 }
 
+/** What the demo left on this computer (or Steam Cloud brought here), for the full game to carry on from. */
+function demoSave() {
+    if (build.demo) return {};
+    const slot = "podium-party-save-demo-v1";
+    const file = join(elsewhere ? join(home, "demo") : join(app.getPath("appData"), DEMO), "saves", "save-demo-v1.json");
+    try {
+        return existsSync(file) ? { [slot]: readFileSync(file, "utf8").slice(0, 8 * 1024 * 1024) } : {};
+    } catch (e) {
+        log.write(`the demo's save: ${e.message}`);
+        return {};
+    }
+}
+
+/** The demo's form, once the player has pressed Send: to the one address in the build, and nowhere if it has none. */
+async function sendFeedback(text) {
+    if (!build.feedback || typeof text !== "string" || !text || text.length > 2000) return false;
+    try {
+        const r = await fetch(build.feedback, { method: "POST", body: text, headers: { "Content-Type": "text/plain;charset=UTF-8" }, redirect: "error", signal: AbortSignal.timeout(10_000) });
+        log.write(`feedback: ${r.status}`);
+        return r.ok;
+    } catch (e) {
+        log.write(`feedback: ${e.message}`);
+        return false;
+    }
+}
+
 async function run({ steam, config }) {
     let win = null;
     let closing = false;
@@ -105,7 +133,7 @@ async function run({ steam, config }) {
             version: build.version,
             channel: build.channel,
             platform: process.platform,
-            slots: files.all(),
+            slots: { ...demoSave(), ...files.all() },
             window: win?.isFullScreen() ? "fullscreen" : "window",
             home,
             steam: steam && { name: steam.name, player: steam.player, language: steam.language, deck: steam.deck },
@@ -118,6 +146,8 @@ async function run({ steam, config }) {
     on("remove", (slot) => files.remove(slot));
     on("logs", () => void shell.openPath(join(home, "logs")));
     on("film", () => film && shell.showItemInFolder(film));
+    on("store", () => build.store && void shell.openExternal(build.store));
+    answer("feedback", (text) => sendFeedback(text));
     on("quit", () => win?.close());
     answer("window", async (mode) => setMode(win, mode === "fullscreen" ? "fullscreen" : "window"));
     answer("copy", (text) => clipboard.writeText(text.slice(0, 400_000)));
@@ -134,6 +164,7 @@ async function run({ steam, config }) {
         scores: (b, which, count) => board(b) && ["top", "around", "friends"].includes(which) ? steam.scores(board(b), which, Math.min(50, Math.max(1, count | 0))) : null,
         keyboard: (r) => [r?.x, r?.y, r?.width, r?.height].every(number) && steam.keyboard(r),
         invite: () => steam.invite(),
+        store: () => (config.fullAppId ? steam.store(config.fullAppId) : false),
         ...(steam?.pretend ? { pretend: (open) => steam.pretend(!!open) } : {}),
     };
     answer("steam", (what, args) => (steam && Object.hasOwn(QUESTIONS, what) && Array.isArray(args) ? QUESTIONS[what](...args) : null));

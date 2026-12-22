@@ -25,7 +25,9 @@ await build({
     entryNames: "[name]",
     outExtension: { ".js": ".cjs" },
     tsconfig: resolve(root, "tsconfig.json"),
-    define: { __PP_DEBUG__: "true", __PP_VERSION__: '"test"' },
+    define: { __PP_DEBUG__: "true", __PP_VERSION__: '"test"', __PP_DEMO__: "false", __PP_STORE__: '"https://store.example/"', __PP_FEEDBACK__: "null" },
+    // (only the build plugins ask for it, for its parser)
+    external: ["vite"],
     loader: { ".svg": "text", ".css": "empty" },
     logLevel: "error",
 });

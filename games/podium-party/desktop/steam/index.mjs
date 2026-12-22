@@ -16,6 +16,7 @@ import { join } from "node:path";
  * @property {(board: Board, which: "top" | "around" | "friends", count: number) => Promise<Entry[] | null>} scores
  * @property {(rect: { x: number, y: number, width: number, height: number }) => boolean} keyboard
  * @property {() => boolean} invite Remote Play Together
+ * @property {(appId: number) => boolean} store opens an app's page in the shop, over the game
  * @property {(fn: (open: boolean) => void) => void} onOverlay
  * @property {() => void} tick
  * @property {() => void} close
@@ -28,7 +29,7 @@ import { join } from "node:path";
 export function steamConfig(dir) {
     const file = join(dir, "steam.config.json");
     const c = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-    return { appId: Number(process.env.PODIUM_APP_ID ?? c.appId ?? 0) || 0, overlay: c.overlay !== false };
+    return { appId: Number(process.env.PODIUM_APP_ID ?? c.appId ?? 0) || 0, fullAppId: Number(process.env.PODIUM_FULL_APP_ID ?? c.fullAppId ?? c.appId ?? 0) || 0, overlay: c.overlay !== false };
 }
 
 /**

@@ -20,7 +20,7 @@ export async function gamedata(...modules) {
         format: "cjs",
         outfile: file,
         tsconfig: resolve(root, "tsconfig.json"),
-        define: { __PP_DEBUG__: "true", __PP_VERSION__: '"data"' },
+        define: { __PP_DEBUG__: "true", __PP_VERSION__: '"data"', __PP_DEMO__: "false", __PP_STORE__: '""', __PP_FEEDBACK__: "null" },
         loader: { ".svg": "text", ".css": "empty" },
         logLevel: "error",
     });

@@ -609,7 +609,7 @@ export class Input {
 function typing(t: EventTarget | null): boolean {
     const el = t as HTMLElement | null;
     if (el?.tagName === "TEXTAREA") return true;
-    return el?.tagName === "INPUT" && !["range", "checkbox", "button"].includes((el as HTMLInputElement).type);
+    return el?.tagName === "TEXTAREA" || (el?.tagName === "INPUT" && !["range", "checkbox", "button"].includes((el as HTMLInputElement).type));
 }
 
 /** The controls of one competitor: solo (channel 0) uses every key, party players use their own set. */

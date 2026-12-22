@@ -39,6 +39,7 @@ export function mockSteam({ root, log }) {
         },
         scores: async (b, which, count) => sorted(b).filter((e) => which !== "friends" || e.me || e.rank % 2).slice(0, count),
         keyboard: () => ((seen.keyboard += 1), keep(), process.env.PODIUM_MOCK_DECK === "1"),
+        store: (id) => ((seen.store = id), keep(), true),
         invite: () => ((seen.invites += 1), keep(), true),
         onOverlay: (fn) => (overlay = fn),
         /** For the check: as if Shift and Tab had been pressed. */

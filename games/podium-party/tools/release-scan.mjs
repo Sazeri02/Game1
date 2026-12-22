@@ -1,6 +1,6 @@
-// Proves that no test hook reaches a player: the release bundle must not contain the harness, the
+// Proves that no test hook reaches a player: neither release bundle may contain the harness, the
 // bot or any URL flag, and (so the scan can't pass by looking for the wrong thing) the test bundle must.
-//   node tools/release-scan.mjs        (after npm run build and npm run build:test)
+//   node tools/release-scan.mjs        (after npm run build, build:demo and build:test)
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +30,7 @@ function bundle(dir) {
     return out.join("\n");
 }
 
-const release = bundle(resolve(root, "dist"));
+const release = bundle(resolve(root, "dist")) + bundle(resolve(root, "dist-demo"));
 const test = bundle(resolve(root, "dist-test"));
 let failed = 0;
 for (const [name, re] of MARKS) {
@@ -40,5 +40,5 @@ for (const [name, re] of MARKS) {
     if (!ok) failed++;
     console.log(`${ok ? "  ok  " : "  FAIL"} ${name.padEnd(26)} release: ${inRelease ? "FOUND" : "absent"}, test build: ${inTest ? "present" : "MISSING (the scan would prove nothing)"}`);
 }
-console.log(failed ? `${failed} FAILED` : "no test hook is in the release bundle");
+console.log(failed ? `${failed} FAILED` : "no test hook is in either release bundle");
 process.exit(failed ? 1 : 0);

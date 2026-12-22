@@ -4,7 +4,7 @@ import { gameURL, launch } from "../browser.mjs";
 export { gameURL, launch };
 
 /** Opens the game and waits for the title. `query` is the test build's flags. */
-export async function open({ query = "manual=1&bot=1&quality=low", viewport = { width: 1280, height: 720 }, init, save, browser: shared, context: options = {}, args = [] } = {}) {
+export async function open({ query = "manual=1&bot=1&quality=low", viewport = { width: 1280, height: 720 }, init, save, browser: shared, context: options = {}, args = [], url = gameURL } = {}) {
     const browser = shared ?? (await launch(args));
     const context = await browser.newContext({ viewport, ...options });
     const page = await context.newPage();
@@ -13,7 +13,7 @@ export async function open({ query = "manual=1&bot=1&quality=low", viewport = { 
     if (init) await page.addInitScript(init);
     if (save !== undefined) await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(k, v); } }, ["podium-party-save-v1", typeof save === "string" ? save : JSON.stringify(save)]);
     const boot = async (q = query) => {
-        await page.goto(`${gameURL}/?${q}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+        await page.goto(`${url}/?${q}`, { waitUntil: "domcontentloaded", timeout: 120000 });
         await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
         await page.evaluate(() => window.__game.audio.unlock());
     };

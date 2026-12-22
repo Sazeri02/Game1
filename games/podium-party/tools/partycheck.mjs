@@ -1,7 +1,7 @@
 // Smoke test for the party: runs each event with one to four players and the bot in every seat (each
 // player's turn waits on that player's own keys, so an idle seat would hold the event up), and
 // reports page errors, whether the event completes, and how long it takes them.
-//   node tools/partycheck.mjs [eventId,...] [--players 1,2,3,4] [--rain] [--patient]
+//   node tools/partycheck.mjs [eventId,...] [--players 1,2,3,4] [--rain] [--level easy|normal|hard|legend] [--patient]
 // --patient reads the card and then skips nothing, so the seconds are what a party that watches every
 // replay would spend. The Half-time Show (halfTime) is run too, for anything but a party of one.
 import { gameURL, launch } from "./browser.mjs";
@@ -25,6 +25,7 @@ await page.evaluate(() => {
     g.save.data.settings.cameraShake = false;
     g.cam.shake = () => { throw new Error("Camera shake occurred while disabled"); };
 });
+if (opt("level", "")) await page.evaluate((d) => (window.__game.save.data.settings.difficulty = d), opt("level", ""));
 for (const id of ids) for (const players of counts) {
     if (id === "halfTime" && players < 2) continue;
     await page.evaluate(([ev, players]) => {

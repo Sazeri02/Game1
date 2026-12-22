@@ -20,7 +20,7 @@ export class PartyNight {
         this.stages = drawNight(Math.random, last?.stages);
         this.field = game.makeField();
         const open = this.stages.slice(2).filter((id): id is EventId => id !== "halfTime" && EVENT_INFOS[id].venue === "stadium");
-        this.shower = Math.random() < 0.6 ? open[Math.floor(Math.random() * open.length)] : null;
+        this.shower = Math.random() < 0.6 ? (open[Math.floor(Math.random() * open.length)] ?? null) : null;
     }
 
     public get next(): StageId | null {

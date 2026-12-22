@@ -1,6 +1,7 @@
 // The packaged game, started the way a player starts it (on Linux, under a virtual screen, with
 // Chromium's sandbox on): it plays an event with the stand-in for Steam, saves, closes, and opens
-// again with everything still there. Then it is asked for things it should refuse.
+// again with everything still there. Then it is asked for things it should refuse. The demo goes the
+// same way first, and what is done in it is carried into the game.
 //   node tools/desktopcheck.mjs [--no-build] [--shots dir]
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -20,14 +21,14 @@ const asRoot = process.getuid?.() === 0;
 const NOBODY = 65534;
 if (process.platform !== "linux") throw new Error("this check starts the Linux package: run it on Linux");
 
-const pack = (channel) => {
-    if (!args.includes("--no-package")) execFileSync(process.execPath, [join(desk, "package.mjs"), "--platform", "linux", "--channel", channel, ...(args.includes("--no-build") ? ["--no-build"] : [])], { stdio: ["ignore", "ignore", "inherit"] });
-    const dir = join(desk, "out", channel === "test" ? "linux-x64-test" : "linux-x64");
+const pack = (channel, edition = "full") => {
+    if (!args.includes("--no-package")) execFileSync(process.execPath, [join(desk, "package.mjs"), "--platform", "linux", "--channel", channel, "--edition", edition, ...(args.includes("--no-build") ? ["--no-build"] : [])], { stdio: ["ignore", "ignore", "inherit"] });
+    const dir = join(desk, "out", `${edition === "demo" ? "demo-" : ""}linux-x64${channel === "test" ? "-test" : ""}`);
     // the helper that builds the sandbox has to belong to root
     if (asRoot) (chownSync(join(dir, "chrome-sandbox"), 0, 0), chmodSync(join(dir, "chrome-sandbox"), 0o4755));
-    return join(dir, "podium-party");
+    return join(dir, edition === "demo" ? "podium-party-demo" : "podium-party");
 };
-const program = { test: pack("test"), release: pack("release") };
+const program = { test: pack("test"), release: pack("release"), demo: pack("test", "demo") };
 const home = mkdtempSync(join(desk, "out", "home-"));
 if (asRoot) chownSync(home, NOBODY, NOBODY);
 
@@ -43,9 +44,9 @@ await sleep(800);
 const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 /** Starts the program as an ordinary user would, and hands back its page. */
-async function start({ channel = "test", query = "manual=1&bot=1&quality=low", env = {}, more = [], attach = true } = {}) {
+async function start({ channel = "test", query = "manual=1&bot=1&quality=low", env = {}, more = [], attach = true, at = home } = {}) {
     const port = await freePort();
-    const flags = [`--remote-debugging-port=${port}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--home=${home}`, ...(query ? [`--query=${query}`] : []), ...more];
+    const flags = [`--remote-debugging-port=${port}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--home=${at}`, ...(query ? [`--query=${query}`] : []), ...more];
     const [cmd, first] = asRoot ? ["setpriv", [`--reuid=${NOBODY}`, `--regid=${NOBODY}`, "--clear-groups", program[channel]]] : [program[channel], []];
     const child = spawn(cmd, [...first, ...flags], { env: { PATH: process.env.PATH, DISPLAY: display, HOME: home, XDG_CONFIG_HOME: join(home, "config"), XDG_CACHE_HOME: join(home, "cache"), PODIUM_STEAM: "mock", ...env }, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
@@ -77,6 +78,37 @@ if (shots) mkdirSync(shots, { recursive: true });
 const shot = (app, name) => shots && app.page.screenshot({ path: join(shots, `${name}.png`) });
 const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
 
+// ---- the demo, on this same computer, some weeks earlier
+let before = null;
+{
+    const at = join(home, "demo");
+    mkdirSync(at);
+    if (asRoot) chownSync(at, NOBODY, NOBODY);
+    const app = await start({ channel: "demo", at, env: { PODIUM_FULL_APP_ID: "480" } });
+    const seen = await app.page.evaluate(() => {
+        const g = window.__game;
+        g.brisk = "all";
+        g.save.data.profile.name = "Demo Player";
+        void g.runEvent("sprint", g.makeField(), { rain: false }).then((o) => ((window.__ran = o), window.__screens.results(g, o, { onContinue() {} })));
+        return { events: g.eventIds(), title: document.title };
+    });
+    check(seen.events.join(" ") === "sprint longJump archery", `the demo is packaged with ${seen.events.length} events`);
+    await app.until(() => window.__ran, { seconds: 90 });
+    await app.step(1);
+    await sleep(300);
+    const steam = saved("demo/mock-steam.json");
+    before = await app.page.evaluate(() => window.__game.save.data.personalBests.sprint);
+    check(before > 5 && before < 30 && Object.keys(steam.achievements).length === 0 && !!steam.boards.demo_sprint && !steam.boards.best_sprint, `its 100 m is run in ${before?.toFixed(2)} s and goes on a board of its own (${Object.keys(steam.boards).join(", ")}), and no honour is claimed`);
+    await app.page.evaluate(() => window.__screens.fullGame(window.__game, true));
+    await app.step(0.4);
+    await shot(app, "demo-last-page");
+    await app.press(/^Put it on your wishlist$/);
+    await sleep(300);
+    check(saved("demo/mock-steam.json").store === 480, "its wishlist button opens the full game's page in Steam");
+    check(app.errors.length === 0, `no page errors${app.errors.length ? `: ${app.errors[0]}` : ""}`);
+    check((await quit(app, () => app.page.evaluate(() => window.podiumDesktop.quit()).catch(() => {}))) === 0 && existsSync(join(at, "saves/save-demo-v1.json")), "it saves in its own folder, and closes");
+}
+
 // ---- the first start, filmed: is there ever a white window?
 {
     const film = spawn("ffmpeg", ["-loglevel", "error", "-f", "x11grab", "-framerate", "30", "-video_size", "1280x800", "-i", display, "-t", "9", "-vf", "scale=160:100", "-f", "rawvideo", "-pix_fmt", "gray", "-"], { stdio: ["ignore", "pipe", "ignore"] });
@@ -105,9 +137,13 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
         origin: location.origin,
         secure: isSecureContext,
     }));
+    const asks = await app.text();
+    check(/Back for the rest, Demo Player\?/i.test(asks) && asks.includes(before.toFixed(2)), "the full game has found what the demo left");
+    await shot(app, "carry-over");
+    await app.press(/^Start fresh$/);
     check(inside.node === "undefined".repeat(4), "the page has no Node in it");
     check(inside.origin === "podium://game" && inside.secure, `it is served at ${inside.origin}, not from a file`);
-    check(inside.bridge === "boot copy on openLogs quit remove setWindow showFilm steam write", `and can ask for ${inside.bridge}`);
+    check(inside.bridge === "boot copy feedback on openLogs quit remove setWindow showFilm steam storePage write", `and can ask for ${inside.bridge}`);
 
     // ---- things it should refuse
     const refused = await app.page.evaluate(async () => {
@@ -243,6 +279,22 @@ const saved = (name) => JSON.parse(readFileSync(join(home, name), "utf8"));
     check(/the game stopped: crashed/.test(logged()), "a page that crashes is written in the log");
     third.child.kill("SIGKILL");
     await third.ended;
+}
+
+// ---- on a computer where the player says yes
+{
+    const at = join(home, "kept");
+    mkdirSync(join(at, "demo/saves"), { recursive: true });
+    copyFileSync(join(home, "demo/saves/save-demo-v1.json"), join(at, "demo/saves/save-demo-v1.json"));
+    if (asRoot) execFileSync("chown", ["-R", `${NOBODY}:${NOBODY}`, at]);
+    const app = await start({ at });
+    await app.press(/^Bring it all$/);
+    await sleep(400);
+    const now = saved("kept/saves/save-v1.json");
+    check(now.personalBests.sprint === before && now.profile.name === "Demo Player" && now.career.events === 1, `what was done in the demo is in the full game's own save (${now.personalBests.sprint?.toFixed(2)})`);
+    check(!!saved("kept/mock-steam.json").achievements.FIRST_EVENT, "and Steam hears of the honour that goes with it");
+    check(existsSync(join(at, "demo/saves/save-demo-v1.json")), "the demo still has its own");
+    await quit(app, () => app.page.evaluate(() => window.podiumDesktop.quit()).catch(() => {}));
 }
 
 // ---- the release build: the same, with every way in shut

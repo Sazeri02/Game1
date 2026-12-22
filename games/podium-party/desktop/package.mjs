@@ -2,6 +2,7 @@
 // and for Linux (what the checks can start here; the Steam Deck runs the Windows one through Proton).
 //   node desktop/package.mjs                         Windows x64, release
 //   node desktop/package.mjs --platform linux --channel test
+//   node desktop/package.mjs --edition demo          the demo, a program of its own
 //   node desktop/package.mjs --no-build              reuse dist / dist-test as they are
 // The same sources give the same files: manifest.json lists every one with its SHA-256.
 import { execFileSync } from "node:child_process";
@@ -23,20 +24,21 @@ const opt = (name, def) => (args.includes(`--${name}`) ? args[args.indexOf(`--${
 const platform = opt("platform", "win32");
 const channel = opt("channel", "release");
 const arch = "x64";
-const NAME = "Podium Party";
+const demo = opt("edition", "full") === "demo";
+const NAME = demo ? "Podium Party Demo" : "Podium Party";
 const { version } = JSON.parse(readFileSync(join(game, "package.json"), "utf8"));
 const lock = JSON.parse(readFileSync(join(here, "package-lock.json"), "utf8")).packages;
 const electron = lock["node_modules/electron"].version;
-const out = resolve(opt("out", join(here, "out", `${platform}-${arch}${channel === "release" ? "" : `-${channel}`}`)));
-const stage = join(here, "out", `stage-${platform}-${channel}`);
+const out = resolve(opt("out", join(here, "out", `${demo ? "demo-" : ""}${platform}-${arch}${channel === "release" ? "" : `-${channel}`}`)));
+const stage = join(here, "out", `stage-${demo ? "demo-" : ""}${platform}-${channel}`);
 const cache = join(here, "out", "cache");
 const say = (m) => console.log(`  ${m}`);
 if (!["win32", "linux"].includes(platform) || !["release", "test"].includes(channel)) throw new Error("--platform win32|linux, --channel release|test");
 mkdirSync(cache, { recursive: true });
 
 // ---- the game itself
-const web = join(game, channel === "test" ? "dist-test" : "dist");
-if (!args.includes("--no-build")) execFileSync("npm", ["run", channel === "test" ? "build:test" : "build"], { cwd: game, stdio: ["ignore", "ignore", "inherit"], shell: process.platform === "win32" });
+const web = join(game, `dist${demo ? "-demo" : ""}${channel === "test" ? "-test" : ""}`);
+if (!args.includes("--no-build")) execFileSync("npm", ["run", `build${demo ? ":demo" : ""}${channel === "test" ? ":test" : ""}`], { cwd: game, stdio: ["ignore", "ignore", "inherit"], shell: process.platform === "win32" });
 if (!existsSync(join(web, "index.html"))) throw new Error(`${web} has not been built`);
 
 // ---- what goes in the package, and nothing else
@@ -46,8 +48,13 @@ for (const f of ["main.mjs", "bridge.cjs", "files.mjs", "log.mjs", "page.mjs", "
 if (channel === "release") rmSync(join(stage, "steam/mock.mjs"));
 cpSync(web, join(stage, "game"), { recursive: true });
 cpSync(join(here, "art/icon.png"), join(stage, "icon.png"));
-writeFileSync(join(stage, "build.json"), JSON.stringify({ channel, version }));
-writeFileSync(join(stage, "package.json"), JSON.stringify({ name: "podium-party", productName: NAME, version, type: "module", main: "main.mjs" }, null, 1));
+const config = JSON.parse(readFileSync(join(here, "steam.config.json"), "utf8"));
+const store = config.appId ? `https://store.steampowered.com/app/${config.appId}/` : "https://store.steampowered.com/search/?term=Podium%20Party";
+const { feedback } = JSON.parse(readFileSync(join(game, "demo.config.json"), "utf8"));
+writeFileSync(join(stage, "build.json"), JSON.stringify({ channel, version, ...(demo ? { demo, store, feedback } : {}) }));
+// (the demo has an app number of its own, and has to know the full game's to show its page)
+writeFileSync(join(stage, "steam.config.json"), JSON.stringify({ appId: demo ? config.demoAppId : config.appId, fullAppId: config.appId, overlay: config.overlay }));
+writeFileSync(join(stage, "package.json"), JSON.stringify({ name: demo ? "podium-party-demo" : "podium-party", productName: NAME, version, type: "module", main: "main.mjs" }, null, 1));
 
 /** The parts of the Steam library a running game needs: no sources, no build tools, no other platforms. */
 const native = `@koromix/koffi-${platform}-${arch}`;
@@ -117,7 +124,7 @@ if (existsSync(sdk)) {
 } else say("Steam's library: not here (desktop/steamworks is empty), so this build plays without Steam");
 
 // ---- the program: its name, its icon, its version, and the seal on the game
-const exe = join(out, platform === "win32" ? `${NAME}.exe` : "podium-party");
+const exe = join(out, platform === "win32" ? `${NAME}.exe` : demo ? "podium-party-demo" : "podium-party");
 renameSync(join(out, platform === "win32" ? "electron.exe" : "electron"), exe);
 if (platform === "win32") {
     const pe = ResEdit.NtExecutable.from(readFileSync(exe));
@@ -162,6 +169,6 @@ const walk = (d) => {
 walk(out);
 const bytes = files.reduce((n, f) => n + f[1], 0);
 const whole = createHash("sha256").update(files.map((f) => `${f[2]}  ${f[0]}`).join("\n")).digest("hex");
-writeFileSync(join(here, "out", `manifest-${platform}-${channel}.json`), JSON.stringify({ name: NAME, version, channel, platform, arch, electron, bytes, sha256: whole, files: Object.fromEntries(files.map(([f, size, sha256]) => [f, { size, sha256 }])) }, null, 1));
+writeFileSync(join(here, "out", `manifest-${demo ? "demo-" : ""}${platform}-${channel}.json`), JSON.stringify({ name: NAME, version, channel, platform, arch, electron, bytes, sha256: whole, files: Object.fromEntries(files.map(([f, size, sha256]) => [f, { size, sha256 }])) }, null, 1));
 say(`${NAME} ${version} (${channel}) for ${platform}-${arch}: ${files.length} files, ${(bytes / 1048576).toFixed(0)} MB, ${whole.slice(0, 16)}`);
 say(relative(process.cwd(), exe));

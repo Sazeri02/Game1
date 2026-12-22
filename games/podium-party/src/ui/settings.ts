@@ -1,10 +1,10 @@
 import type { Game } from "../game/game";
 import { FRAME_CAPS, presetOf, type Preset } from "../game/machine";
-import { SPEEDS, TEXT_SIZES, type Assist, type SaveData } from "../game/save";
+import { SPEEDS, TEXT_SIZES, type Assist } from "../game/save";
 import { EVENT_INFOS, type EventId } from "../game/types";
-import { SEATS } from "../core/input";
 import { PAD_FAMILIES, type PadFamily } from "../core/keyNames";
 import { platform, type WindowMode } from "../platform";
+import { become } from "./career";
 import { caps, phrase } from "./glyphs";
 import { ICONS, pictogram } from "./icons";
 import { backBar, bar, choice, dialog, handOver, pageTitle, slider, tabbed, toggle } from "./parts";
@@ -70,7 +70,7 @@ export function settings(game: Game, back: () => void, over = false): void {
             choice("Smooth edges", [[1, "Off"], [2, "2×"], [4, "4×"]] as const, () => m.edges, picture((v) => (m.edges = v))),
             platform.setSync ? toggle("VSync", () => m.vsync, fitted((v) => (platform.setSync!((m.vsync = v)))), "Takes effect the next time you start the game.") : null,
             choice("Frame cap", FRAME_CAPS.map((f) => [f, f ? String(f) : "None"] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
-            over ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "How does it run here?"), bar("Benchmark", () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, "Two minutes of the heaviest moments, and one file with the numbers.")),
+            over || __PP_DEMO__ ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, "How does it run here?"), bar("Benchmark", () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, "Two minutes of the heaviest moments, and one file with the numbers.")),
         ],
         audio: () => [
             slider("Overall", () => s.master, applied((v) => (s.master = v))),
@@ -156,18 +156,6 @@ function saveTools(game: Game): HTMLElement {
 
 function exportSave(game: Game): void {
     handOver(game, `podium-party-save-${new Date().toISOString().slice(0, 10)}.json`, game.save.exportText());
-}
-
-/** Another career takes over from the one in play. */
-function become(game: Game, data: SaveData): void {
-    game.championship = null;
-    game.partyNight = null;
-    game.party = false;
-    game.save.adopt(data);
-    game.honours.refresh();
-    for (const seat of SEATS) game.refreshPlayer(seat);
-    game.freshEvening();
-    game.applySettings();
 }
 
 function confirmStartOver(game: Game): void {

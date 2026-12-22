@@ -100,6 +100,11 @@ export async function realSteam({ appId, sdk, log, release }) {
         }),
         // Steam's floating keyboard types into whatever field has the cursor, like a real one
         keyboard: (r) => now("the keyboard", false, () => api.utils.showFloatingGamepadTextInput(0, r.x, r.y, r.width, r.height)),
+        store: (id) => now("the shop", false, () => {
+            if (!api.utils.isOverlayEnabled()) return false;
+            api.overlay.activateGameOverlayToStore(id, 0);
+            return true;
+        }),
         invite: () => now("the invitation", false, () => {
             if (!api.utils.isOverlayEnabled()) return false;
             api.overlay.activateGameOverlayRemotePlayTogetherInviteDialog("0");

@@ -27,7 +27,9 @@ import { caps, phrase, worded } from "./glyphs";
 import { joinScreen } from "./join";
 import { eveningStrip, partyStart, playShow } from "./partyNight";
 import { records as recordsPage } from "./records";
+import { carryOver } from "./carryOver";
 import { flashNote, newcomer } from "./firstRun";
+import { fullGame } from "./fullGame";
 import { filmReel, filmReplay } from "./film";
 import mark from "./wordmark.svg";
 
@@ -47,7 +49,7 @@ function wordmark(small = false): HTMLElement {
         { class: `wordmark${small ? " small" : ""}` },
         small ? null : coast(),
         h("img", { src: mark, alt: "Podium Party" }),
-        h("div", { class: "tag" }, icon(ICONS.star), "Summer Games", icon(ICONS.star))
+        h("div", { class: "tag" }, icon(ICONS.star), __PP_DEMO__ ? "Summer Games · Demo" : "Summer Games", icon(ICONS.star))
     );
 }
 
@@ -137,7 +139,7 @@ export function title(game: Game): void {
     );
     game.ui.show(el, { focus: start });
     saveNotice(game);
-    flashNote(game);
+    if (__PP_DEMO__ || !carryOver(game)) flashNote(game);
 }
 
 /**
@@ -197,10 +199,10 @@ export function mainMenu(game: Game): void {
                 { class: "menu" },
                 first,
                 saved ? mode("New Summer Games", "Start a new championship", "podium", () => championshipStart(game)) : null,
-                mode("Party night", "Seven events and a half-time show · 2–4 players", "players", () => partyStart(game)),
+                mode("Party night", __PP_DEMO__ ? "Three events and a mascot dash · 2–4 players" : "Seven events and a half-time show · 2–4 players", "players", () => partyStart(game)),
                 mode("Quick play", "Pick an event · 1–4 players", "stopwatch", () => eventSelect(game)),
                 mode("Sunset Circuit", "Daily score attack · Solo", "dusk", () => sunsetCircuit(game)),
-                mode("Rival tour", "Best of three · Solo", "flag", () => rivalTour(game)),
+                __PP_DEMO__ ? mode("The full game", "What else is in the programme", "star", () => fullGame(game)) : mode("Rival tour", "Best of three · Solo", "flag", () => rivalTour(game)),
                 bar("My athlete", () => athleteEditor(game), { icon: ICONS.athlete }),
                 bar("Records", () => records(game), { icon: ICONS.records }),
                 bar("How to play", () => howToPlay(game), { icon: ICONS.help }),
@@ -482,7 +484,7 @@ export function eventSelect(game: Game): void {
         hint.style.display = game.party ? "" : "none";
         hint.replaceChildren(...SEATS.slice(0, game.players).map((s) => h("span", {}, seatMark(s), caps(["left", "right", "action"], s))), h("span", {}, "Race side by side, or take turns in the field."));
     };
-    const tickets = h("div", { class: "tickets many" });
+    const tickets = h("div", { class: `tickets ${EVENT_ORDER.length > 5 ? "many" : "few"}` });
     const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
     for (const [id, label] of [["day", "Day"], ["dusk", "Sunset"], ["night", "Night"]] as const) {
         const button = chip(label, game.sessionTime === id, () => {
@@ -912,6 +914,9 @@ async function playChampionship(game: Game): Promise<void> {
     });
 }
 
+/** After the last board of a Games or a party night: back to the menu, or what the demo has to say for itself. */
+export const curtain = (game: Game): void => (__PP_DEMO__ ? fullGame(game, true) : mainMenu(game));
+
 export function championshipFinal(game: Game): void {
     const ch = game.championship!;
     const table = ch.medalTable();
@@ -929,7 +934,7 @@ export function championshipFinal(game: Game): void {
     game.fx.confettiRain(game.cam.target.add(new Vector3(0, 6, 0)), 12, 8);
     game.fx.fireworks(new Vector3(0, 50, 0), 12, 90);
     game.cameraFlashes(120, 3);
-    const finish = bar("Finish", () => (game.reel.clear(), (game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), mainMenu(game)), { icon: ICONS.next, primary: true });
+    const finish = bar("Finish", () => (game.reel.clear(), (game.stadium.crowd.waving = false), (game.championship = null), game.audio.playMusic("menu"), curtain(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme final" },

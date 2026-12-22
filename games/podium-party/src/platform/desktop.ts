@@ -21,6 +21,8 @@ interface Bridge {
     copy(text: string): Promise<void>;
     openLogs(): void;
     showFilm(): void;
+    storePage(): void;
+    feedback(text: string): Promise<boolean>;
     quit(): void;
     steam(what: string, ...args: unknown[]): Promise<unknown>;
     on(name: "overlay" | "window" | "failed" | "film" | "closing", fn: (value: never) => void): void;
@@ -107,6 +109,10 @@ class SteamServices implements Services {
         return !!(await this._ask("keyboard", { x: Math.round(field.x * k), y: Math.round(field.y * k), width: Math.round(field.width * k), height: Math.round(field.height * k) }));
     }
 
+    public async store(): Promise<boolean> {
+        return !!(await this._ask("store"));
+    }
+
     public async invite(): Promise<boolean> {
         return !!(await this._ask("invite"));
     }
@@ -141,6 +147,15 @@ export class DesktopPlatform implements Platform {
     public readonly quit = () => this._bridge.quit();
     public readonly openLogs = () => this._bridge.openLogs();
     public readonly showFilm = () => this._bridge.showFilm();
+
+    public async openStore(): Promise<void> {
+        if (!(await this.services?.store())) this._bridge.storePage();
+    }
+
+    /** The shell has the address, and it is the only one it will write to. */
+    public sendFeedback(text: string): Promise<boolean> {
+        return this._bridge.feedback(text).catch(() => false);
+    }
 
     /** The shell knows a film by its name, and files it without asking. */
     public keepFilm(film: Blob, name: string): Promise<string> {

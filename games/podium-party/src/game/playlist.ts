@@ -18,7 +18,8 @@ export const LENGTH: Readonly<Record<StageId, readonly [number, number, number]>
     dive: [187, 191, 211],
     archery: [111, 150, 196],
     relay: [64, 62, 62],
-    halfTime: [120, 120, 120],
+    // (three rounds; the demo has the first)
+    halfTime: __PP_DEMO__ ? [42, 42, 42] : [120, 120, 120],
 };
 /** Around every stage: the card, the wipe, the board, and somebody asking who won that. */
 const AROUND = 32;
@@ -26,7 +27,7 @@ const AROUND = 32;
 const CLOSING = 80;
 
 /** The running order: everybody, two that take turns, the show, and out on a race with the points doubled. */
-const SHAPE = ["race", "turns", "turns", "show", "turns", "race", "turns", "race"] as const;
+const SHAPE: readonly ("race" | "turns" | "show")[] = __PP_DEMO__ ? ["race", "turns", "show", "turns"] : ["race", "turns", "turns", "show", "turns", "race", "turns", "race"];
 
 /** Minutes for a running order, near enough to plan an evening round. */
 export function minutes(stages: readonly StageId[], players: number): number {

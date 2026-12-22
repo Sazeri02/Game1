@@ -14,6 +14,7 @@ export class MockServices implements Services {
     public readonly marks: Record<string, { score: number; details: number[] }> = {};
     public keyboards = 0;
     public invites = 0;
+    public visits = 0;
 
     constructor(deck = false) {
         this.deck = deck;
@@ -56,6 +57,11 @@ export class MockServices implements Services {
     public async keyboard(): Promise<boolean> {
         this.keyboards++;
         return this.deck;
+    }
+
+    public async store(): Promise<boolean> {
+        this.visits++;
+        return true;
     }
 
     public async invite(): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS } from "../game/achievements";
+import { HONOURS } from "../game/achievements";
 import { BLOOPERS, BLOOPER_IDS } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { honourMark } from "../game/honours";
@@ -110,11 +110,11 @@ function honours(game: Game): HTMLElement {
     return h(
         "div",
         { class: "honours" },
-        h("p", { class: "tally" }, h("b", {}, `${game.honours.count} of ${ACHIEVEMENTS.length}`), " on the board"),
+        h("p", { class: "tally" }, h("b", {}, `${game.honours.count} of ${HONOURS.length}`), " on the board"),
         h(
             "ul",
             {},
-            ...ACHIEVEMENTS.map((a) =>
+            ...HONOURS.map((a) =>
                 // each one takes the focus, so a pad can read down the whole board
                 h("li", { class: game.honours.has(a.id) ? "won" : "", "data-nav": true, tabindex: 0 }, honourMark(a), h("div", {}, h("strong", {}, a.name), h("span", {}, a.what), board[a.id] ? h("small", {}, date(board[a.id])) : null))
             )

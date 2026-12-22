@@ -16,11 +16,11 @@ const svg = (tag: string, at: Record<string, string | number>, ...kids: Element[
 };
 
 /** Before a round: what it is called, the one thing to know, and what everybody presses. */
-export function roundCard(no: number, name: string, idea: string, cues: readonly string[], seats: readonly Seat[]): HTMLElement {
+export function roundCard(no: number, of: number, name: string, idea: string, cues: readonly string[], seats: readonly Seat[]): HTMLElement {
     return h(
         "div",
         { class: "round-card" },
-        h("div", { class: "rc-no" }, h("small", {}, "Round"), h("b", {}, String(no)), h("small", {}, "of 3")),
+        h("div", { class: "rc-no" }, h("small", {}, "Round"), h("b", {}, String(no)), h("small", {}, `of ${of}`)),
         h("div", { class: "rc-body" }, h("h2", {}, name), h("p", {}, phrase(idea)), h("div", { class: "rc-keys" }, ...seats.map((s) => h("span", {}, seatMark(s), caps(cues, s)))))
     );
 }

@@ -32,7 +32,8 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
     constructor(game: Game, field: Competitor[]) {
         super(game, HALF_TIME.name, field);
         const racers = field.slice(0, LANES);
-        this._rounds.push(new MascotDash(this, racers), new TugOfWar(this, field), new SackRace(this, racers));
+        this._rounds.push(new MascotDash(this, racers));
+        if (!__PP_DEMO__) this._rounds.push(new TugOfWar(this, field), new SackRace(this, racers));
     }
 
     // (the rounds are written the way the events are, so they need the same words)
@@ -72,7 +73,7 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
     protected async script(): Promise<void> {
         const g = this.game;
         const out: ShowOutcome["rounds"] = [];
-        g.hud.badge({ ...HALF_TIME, id: "halfTime" }, "Round 1 of 3");
+        g.hud.badge({ ...HALF_TIME, id: "halfTime" }, `Round 1 of ${this._rounds.length}`);
         g.audio.applause(2.5, 0.8);
         for (const [i, round] of this._rounds.entries()) {
             if (i) {
@@ -80,7 +81,7 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
                 this._enter(round);
                 g.ui.fadeIn();
             }
-            g.hud.badge({ ...HALF_TIME, id: "halfTime" }, `Round ${i + 1} of 3`);
+            g.hud.badge({ ...HALF_TIME, id: "halfTime" }, `Round ${i + 1} of ${this._rounds.length}`);
             await this._introduce(round, i + 1);
             const lines = await round.play();
             for (const l of lines) this._points[l.seat] += l.points;
@@ -96,7 +97,7 @@ export class HalfTimeShow extends Stage<ShowOutcome> {
         const g = this.game;
         if (g.brisk) return;
         const seats = SEATS.slice(0, g.players);
-        g.hud.custom("round", roundCard(no, round.name, round.idea, round.cues, seats));
+        g.hud.custom("round", roundCard(no, this._rounds.length, round.name, round.idea, round.cues, seats));
         g.audio.fanfare("short");
         const [ray, babs] = g.commentary.pick([...round.opening]);
         g.commentary.exchange(ray, babs, 2.6);

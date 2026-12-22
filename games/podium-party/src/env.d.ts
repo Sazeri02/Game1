@@ -6,3 +6,12 @@
 declare const __PP_DEBUG__: boolean;
 /** package.json's version. */
 declare const __PP_VERSION__: string;
+/**
+ * True in the demo's build. Behind a plain `if (__PP_DEMO__)`, like the switch above. Whatever is filed
+ * under an event the demo has not got leaves by itself (scripts/demo.mjs).
+ */
+declare const __PP_DEMO__: boolean;
+/** The full game's page on Steam. */
+declare const __PP_STORE__: string;
+/** Where the demo's feedback form may send to, if anywhere. */
+declare const __PP_FEEDBACK__: string | null;

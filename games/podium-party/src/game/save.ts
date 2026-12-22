@@ -135,9 +135,12 @@ export interface SaveData {
     career: { events: number };
 }
 
-const KEY = "podium-party-save-v1";
+const FULL_KEY = "podium-party-save-v1";
+/** The demo's own save. The full game can read it, once, and leaves it where it is. */
+const DEMO_KEY = "podium-party-save-demo-v1";
+const KEY = __PP_DEMO__ ? DEMO_KEY : FULL_KEY;
 /** The save before the last write. */
-const PREVIOUS = "podium-party-save-previous";
+const PREVIOUS = __PP_DEMO__ ? "podium-party-save-demo-previous" : "podium-party-save-previous";
 /** Files that could not be read, each under its own name. */
 const DAMAGED = "podium-party-save-damaged-";
 /** What an imported save replaced. */
@@ -484,6 +487,18 @@ export class Save {
         if (!got) return { error: "unreadable" };
         if ("newer" in got) return { error: "newer" };
         return got;
+    }
+
+    /**
+     * What somebody did in the demo, ready to carry on from: null if there is no demo here, or nothing was
+     * done in it. Its three-event Games and its shorter circuit stay behind; everything else comes along.
+     */
+    public fromDemo(): SaveData | null {
+        const text = __PP_DEMO__ ? null : this._store.read(DEMO_KEY);
+        const got = text === null ? null : readSave(text);
+        if (!got || "newer" in got || !got.data.career.events) return null;
+        const fresh = defaults();
+        return { ...got.data, games: null, championships: fresh.championships, circuit: fresh.circuit };
     }
 
     /** A career nobody has started. The settings are about the person and the room, so they stay. */

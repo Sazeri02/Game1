@@ -3,13 +3,15 @@ import { eventBoard, toScore } from "../platform/services";
 import { ICONS, icon, pictogram } from "../ui/icons";
 import { h } from "../ui/ui";
 import "../ui/honours.css";
-import { ACHIEVEMENTS, earnedBy, type Achievement, type AchievementId, type StatId } from "./achievements";
+import { HONOURS, earnedBy, type Achievement, type AchievementId, type StatId } from "./achievements";
 import type { Game } from "./game";
 import { circuitTotal } from "./circuitRules";
 import { RIVALS } from "./rivals";
 import { EVENT_INFOS, EVENT_ORDER, type EventOutcome } from "./types";
 
-const byId = new Map<string, Achievement>(ACHIEVEMENTS.map((a) => [a.id, a]));
+const byId = new Map<string, Achievement>(HONOURS.map((a) => [a.id, a]));
+/** Steam asks that a demo has no achievements. They wait in the save, and the full game hands them over. */
+const tell = (id: string) => (__PP_DEMO__ ? undefined : platform.services?.unlock(id));
 
 export const honourMark = (a: Achievement): HTMLElement => (a.mark in ICONS ? icon(ICONS[a.mark as keyof typeof ICONS]) : pictogram(a.mark as never, "ico"));
 
@@ -24,8 +26,7 @@ export class Honours {
 
     constructor(private readonly _game: Game) {
         this._lookBack();
-        const service = platform.services;
-        if (service) for (const id of Object.keys(this._board)) if (byId.has(id)) service.unlock(id);
+        for (const id of Object.keys(this._board)) if (byId.has(id)) tell(id);
         this._tell();
     }
 
@@ -38,14 +39,14 @@ export class Honours {
     }
 
     public get count(): number {
-        return ACHIEVEMENTS.filter((a) => this.has(a.id)).length;
+        return HONOURS.filter((a) => this.has(a.id)).length;
     }
 
     public award(id: AchievementId): void {
-        if (this.has(id)) return;
+        if (this.has(id) || !byId.has(id)) return;
         this._board[id] = Date.now();
         this._game.save.write();
-        platform.services?.unlock(id);
+        tell(id);
         this._queue.push(byId.get(id)!);
     }
 
@@ -96,14 +97,14 @@ export class Honours {
             ["CIRCUIT_GOLD", d.circuit.record >= 1200],
         ];
         let news = false;
-        for (const [id, yes] of past) if (yes && !this.has(id)) ((this._board[id] = Date.now()), (news = true));
+        for (const [id, yes] of past) if (yes && byId.has(id) && !this.has(id)) ((this._board[id] = Date.now()), (news = true));
         if (news) save.write();
     }
 
     /** Steam's own copy of the numbers. */
     private _tell(): void {
         const service = platform.services;
-        if (!service) return;
+        if (!service || __PP_DEMO__) return;
         const d = this._game.save.data;
         const now: Record<StatId, number> = {
             events_finished: d.career.events,
@@ -120,7 +121,7 @@ export class Honours {
     public refresh(): void {
         this._queue.length = 0;
         this._lookBack();
-        for (const id of Object.keys(this._board)) if (byId.has(id)) platform.services?.unlock(id);
+        for (const id of Object.keys(this._board)) if (byId.has(id)) tell(id);
         this._tell();
     }
 

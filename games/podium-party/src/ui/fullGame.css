@@ -1,0 +1,40 @@
+/* The demo's last page, and its form. (ui/fullGame.ts, ui/feedback.ts) */
+.programme.full-game { --sheet: min(calc(92 * var(--vw)), calc(150 * var(--vh)), 1300px); }
+.fg { width: var(--sheet); display: grid; grid-template-columns: 1fr minmax(290px, 32%); gap: clamp(16px, calc(1.8 * var(--vw)), 30px); }
+.fg-more { list-style: none; margin: 0; padding: 14px 22px; display: flex; flex-direction: column; justify-content: space-evenly; }
+.fg-more li { display: flex; align-items: center; gap: 16px; padding: clamp(7px, calc(1.3 * var(--vh)), 16px) 0; }
+.fg-more li + li { border-top: 2px solid var(--paper-3); }
+.fg-more .ico { flex: none; width: clamp(30px, calc(4.6 * var(--vh)), 52px); height: clamp(30px, calc(4.6 * var(--vh)), 52px); color: var(--vermilion); }
+.fg-more strong { font: italic 900 var(--t2)/1.05 var(--font-display); text-transform: uppercase; }
+.fg-more p { margin: 3px 0 0; font-size: var(--t0); line-height: 1.35; }
+.fg-you { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.fg-you h3 { margin: 0; font: italic 900 var(--t2)/1 var(--font-display); text-transform: uppercase; }
+.fg-who { display: flex; align-items: center; gap: 14px; }
+.fg-who > :first-child { width: 92px; height: 92px; flex: none; }
+.fg-who > div:last-child { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.fg-who b { font: italic 800 var(--t1)/1.05 var(--font-display); }
+.fg-who span { display: flex; align-items: center; gap: 8px; font-size: var(--t0); }
+.fg-who .flag { width: 27px; }
+.fg-you dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: var(--t0); }
+.fg-you dt, .fg-you dd { margin: 0; padding: 8px 0; border-top: 2px solid var(--paper-3); }
+.fg-you dd { text-align: right; font-weight: 700; }
+.fg-you dd i { font-style: normal; margin-left: 10px; letter-spacing: 1px; color: #1f1a2e33; }
+.fg-you dd .lit { color: var(--tangerine); }
+
+.feedback .panel { display: flex; flex-direction: column; }
+.feedback .fb-say { margin: 0 0 4px; font-size: var(--t0); line-height: 1.35; }
+.feedback .option-row { flex-wrap: nowrap; padding-block: 7px; }
+.feedback .option-row .label { flex: none; }
+.fb-chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 9px 6px; }
+.fb-more { flex: 1; min-width: 0; min-height: 3.2em; resize: none; padding: 7px 10px; font: 500 var(--t0)/1.35 var(--font-ui, inherit); color: var(--ink); background: #fff8e6; border: 2px solid var(--ink); }
+.fb-letter { margin: 8px 0 0; padding: 10px 14px; min-height: 5.6em; max-height: 9em; overflow: auto; background: #0000000f; border-left: 5px solid var(--teal); font: 500 14px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-foot { display: flex; gap: 14px; }
+
+@container ui (max-width: 760px) {
+    .fg { grid-template-columns: 1fr; }
+}
+
+/* three events and a lucky dip: tickets worth looking at */
+.quick-play .tickets.few { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+.quick-play .tickets.few .ticket .field { height: clamp(120px, calc(34 * var(--vh)), 420px); }
+@container ui (max-width: 760px) { .quick-play .tickets.few { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }

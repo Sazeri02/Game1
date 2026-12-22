@@ -37,13 +37,15 @@ export interface Services {
     scores(board: Board, which: "top" | "around" | "friends", count: number): Promise<Placing[] | null>;
     /** Brings up the service's own keyboard over a text field; false if it has none to offer here. */
     keyboard(field: DOMRect): Promise<boolean>;
+    /** Opens the full game's page over this one; false if it could not. */
+    store(): Promise<boolean>;
     /** Invites a friend to play on this sofa from their own; false if it could not ask. */
     invite(): Promise<boolean>;
 }
 
-/** Each event's own leaderboard. */
+/** Each event's own leaderboard. The demo keeps to its own. */
 export function eventBoard(id: EventId, lowest: boolean): Board {
-    return { name: `best_${id}`, lowest, time: lowest };
+    return { name: `${__PP_DEMO__ ? "demo" : "best"}_${id}`, lowest, time: lowest };
 }
 
 /** A mark as a board keeps it: seconds to milliseconds, metres to millimetres, points to thousandths. */

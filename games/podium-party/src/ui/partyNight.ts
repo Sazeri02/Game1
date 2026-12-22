@@ -11,7 +11,7 @@ import { ICONS, icon } from "./icons";
 import { joinScreen } from "./join";
 import { backBar, bar, capital, dialog, number, pageTitle } from "./parts";
 import { poster } from "./posters";
-import { eventSelect, difficultyGroup, mainMenu, results, tallyMedals, ticket, wildTicket } from "./screens";
+import { curtain, eventSelect, difficultyGroup, mainMenu, results, tallyMedals, ticket, wildTicket } from "./screens";
 import { seatMark } from "./seat";
 import { h, lampDigits } from "./ui";
 import "./partyNight.css";
@@ -200,7 +200,7 @@ function word(game: Game, night: PartyNight): string {
     if (night.finale) return lead > 0 ? `${name} leads by ${number(lead)}, and this last one counts double. Nobody is safe.` : "All square at the top, and the last one counts double. Imagine.";
     if (lead === 0) return "Level at the top. Pass the biscuits and say nothing.";
     if (lead >= 12) return `${name} leads by ${number(lead)}. The rest of you might like to try.`;
-    return night.next === "halfTime" ? `${name} leads by ${number(lead)}. Now, something with sacks in it.` : `${name} leads by ${number(lead)}, and knows it.`;
+    return night.next === "halfTime" ? `${name} leads by ${number(lead)}. Now, something with foam heads in it.` : `${name} leads by ${number(lead)}, and knows it.`;
 }
 
 /** Between events: the running order with what everybody made of it, and the score. */
@@ -293,7 +293,7 @@ function partyFinal(game: Game): void {
         game.partyNight = null;
         game.audio.playMusic("menu");
     };
-    const finish = bar("Finish", () => (over(), mainMenu(game)), { icon: ICONS.next, primary: true });
+    const finish = bar("Finish", () => (over(), curtain(game)), { icon: ICONS.next, primary: true });
     const el = h(
         "div",
         { class: "programme final party-night" },
