@@ -3,7 +3,7 @@
 Written by `tools/steamfiles.mjs` from the game's own data. Do not edit it here: change the game and
 run `npm run steam:files`.
 
-## Achievements (33)
+## Achievements (38)
 
 *Steamworks Settings → Stats & Achievements → Achievements.* Set by: client. None is hidden. The two
 pictures for each are in `docs/steam/achievements/`: `ID.png` and `ID-locked.png`. The names and
@@ -21,6 +21,7 @@ descriptions can also be uploaded in one go from `achievements.vdf` once the ids
 | `PARTY` | Sofa So Good | Finish an event with a second player | yes |
 | `NO_MARK` | Well, You Were There | Finish an event with nothing to show for it | yes |
 | `LAST` | Somebody Has To | Come last | yes |
+| `BLOOPER` | One for the Christmas Tape | Get something wrong in a way they will want to see again | yes |
 | `KIT` | Kitted Out | Dress your athlete the way you like | yes |
 | `RECORD` | Stop the Presses | Break a game record |  |
 | `ALL_EVENTS` | The Whole Programme | Set a mark in every event |  |
@@ -34,6 +35,10 @@ descriptions can also be uploaded in one go from `achievements.vdf` once the ids
 | `SIX_METRES` | Six Metres of Nothing | Clear 6.00 m in the pole vault |  |
 | `INNER_TENS` | Ten, Ten, Ten | Shoot three inner 10s in one final |  |
 | `EXTRA_TURN` | One More for Luck | Risk an extra turn in the hammer and still set a mark |  |
+| `HIGH_JUMP` | Backwards, in Public | Clear 2.30 m in the high jump |  |
+| `FOUR_ROUND` | Which Way Is Up | Go round four times in one bounce |  |
+| `TWO_HUNDRED` | Mind Your Back | Lift 200 kg |  |
+| `TWO_FOR_ONE` | Two for One | Break two clays with one shot | yes |
 | `GAMES_DONE` | Closing Ceremony | See a Summer Games through to the end |  |
 | `GAMES_WON` | Champion of the Games | Finish top of the medal table |  |
 | `GAMES_WON_HARD` | Against the Good Ones | Finish top of the medal table on Hard or Legend |  |
@@ -58,7 +63,7 @@ descriptions can also be uploaded in one go from `achievements.vdf` once the ids
 | `rivals_stamped` | Rivals beaten on tour |
 | `circuit_best` | Best Sunset Circuit |
 
-## Leaderboards (11)
+## Leaderboards (14)
 
 *Stats & Achievements → Leaderboards.* The game makes any that are missing the first time somebody
 finishes that event, so nothing has to be typed. To make them by hand, use exactly these. Writes:
@@ -73,8 +78,11 @@ client. Reads: everybody. Only marks set without an assist are sent.
 | `best_highJump` | High Jump | Descending | Numeric (thousandths) |
 | `best_swim` | 50m Freestyle | Ascending | Milliseconds |
 | `best_hammer` | Hammer Throw | Descending | Numeric (thousandths) |
+| `best_trampoline` | Trampoline | Descending | Numeric (thousandths) |
+| `best_clays` | Clay shooting | Descending | Numeric (thousandths) |
 | `best_poleVault` | Pole Vault | Descending | Numeric (thousandths) |
 | `best_dive` | 10m Platform | Descending | Numeric (thousandths) |
+| `best_weightlifting` | Weightlifting | Descending | Numeric (thousandths) |
 | `best_archery` | Archery | Descending | Numeric (thousandths) |
 | `best_relay` | 4×100m Relay | Ascending | Milliseconds |
 

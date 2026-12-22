@@ -12,7 +12,7 @@ const all = ACHIEVEMENTS as readonly Achievement[];
 
 test("the board has the size Steam was told, and every name and id is its own", () => {
     // (docs/steam/achievements.md is made from this list: npm run steam:files)
-    assert.equal(all.length, 33);
+    assert.equal(all.length, 38);
     assert.equal(new Set(all.map((a) => a.id)).size, all.length);
     assert.equal(new Set(all.map((a) => a.name)).size, all.length);
     for (const a of all) {
