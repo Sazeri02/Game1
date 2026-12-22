@@ -50,6 +50,7 @@ const EVENTS = {
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
     poleVault: [{ phase: "name", off: 1, name: "height" }, { phase: "ride", off: 1, name: "bend" }, { phase: "fly", off: 0.75, name: "bar" }, marshal("poleVault", "land", 1.6)],
     highJump: [{ phase: "wait", off: 0.6, name: "claps" }, { phase: "run", off: 2.6, name: "bend" }, { phase: "fly", off: 0.7, name: "arch" }, { phase: "land", off: 1, name: "land" }],
+    trampoline: [{ phase: "go", off: 6, name: "air" }, { phase: "go", off: 12.3, name: "bounce" }, { phase: "post", off: 1.2, name: "scores" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
     archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
@@ -118,7 +119,7 @@ const probe = () =>
         if (!e) return { phase: "none" };
         if (e.offering) return { phase: "retake" };
         if (e.naming) return { phase: "name" };
-        if (e._runners) return { phase: e._phase };
+        if (e._runners || e._riders) return { phase: e._phase };
         if (e._state && e.constructor.name === "Swimming") return { phase: e._state };
         const cands = [e._jump, e._throw, e._spin, e._dive, e._shot, e._vault].filter((x) => x && typeof x === "object");
         const j = cands[0];

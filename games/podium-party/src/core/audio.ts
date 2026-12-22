@@ -534,8 +534,11 @@ export class AudioSystem {
             // a foam bed: more cloth than thump
             this._foley.play("turf", vol * 0.5, at, 0.74);
             this._foley.play("cloth", vol * 0.4, at + 0.02, 0.6);
-        }
-        else {
+        } else if (this._bandWant === "trampoline") {
+            // tight canvas, with a floor a good way under it
+            this._foley.play("cloth", vol * 0.62, at, 0.7);
+            this._foley.play("impact", vol * 0.22, at + 0.01, 0.6);
+        } else {
             this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
             if (this._bandWant === "hammer") {
                 this._foley.play("chain", vol * 0.19, at + 0.057, 0.96, 0.19);
