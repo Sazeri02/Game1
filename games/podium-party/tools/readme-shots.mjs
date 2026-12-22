@@ -3,7 +3,8 @@
 //
 //   node tools/readme-shots.mjs [--only menus,sprint] [--out <dir>] [--dpr 2] [--url http://127.0.0.1:5173]
 //
-// Scenes: menus, sprint, javelin, longJump, hammer, hurdles, archery, swim, dive, pages. Start the
+// Scenes: menus, sprint, javelin, longJump, hammer, hurdles, archery, swim, dive, vault,
+// rain, pages. Start the
 // dev server first (npm run dev). Set CHROME to override the auto-detected Chrome/Chromium path.
 //
 // Scenes run in one browser context, so the save (records, medals) fills up as events are played
@@ -72,23 +73,24 @@ async function until(page, fn, { max = 60, tap = null, arg = null } = {}) {
     }
     throw new Error(`Timed out after ${max}s waiting for ${fn}`);
 }
-async function startEvent(page, id) {
-    await page.evaluate((id) => {
+async function startEvent(page, id, { time = null, rain = false } = {}) {
+    await page.evaluate(([id, time, rain]) => {
         const g = window.__game;
         g.__outcome = null;
         const lighting = {
             sprint: "night", hurdles: "dusk", javelin: "dusk", longJump: "day",
-            hammer: "night", archery: "day", swim: "night", dive: "day",
+            hammer: "night", archery: "day", swim: "night", dive: "day", poleVault: "dusk",
         };
-        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)], undefined, lighting[id]).then((o) => (g.__outcome = o ?? "none"));
-    }, id);
+        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)], undefined, time ?? lighting[id], rain).then((o) => (g.__outcome = o ?? "none"));
+    }, [id, time, rain]);
     await until(page, () => !!window.__game._event, { max: 20 });
 }
 /** The player's current attempt phase in a field / pool event ("none" between attempts). */
 const attemptPhase = () => {
     const e = window.__game._event;
     if (e?.offering) return "retake";
-    const j = [e?._jump, e?._throw, e?._shot, e?._dive, e?._spin].find((x) => x && typeof x === "object");
+    if (e?.naming) return "name";
+    const j = [e?._jump, e?._throw, e?._shot, e?._dive, e?._spin, e?._vault].find((x) => x && typeof x === "object");
     return j && (j.c?.isPlayer ?? j.p1) ? j.phase : "none";
 };
 const betweenAttempts = `(${attemptPhase})() === "none" || (${attemptPhase})() === "wait" || (${attemptPhase})() === "retake"`;
@@ -289,6 +291,42 @@ const scenes = {
         await until(page, () => !!document.querySelector(".judges .jd-card"), { max: 40 });
         await step(page, 1.3);
         await shot(page, "diving-judges");
+        await page.close();
+    },
+
+    async vault() {
+        const page = await boot();
+        await startEvent(page, "poleVault");
+        await atPhase(page, "name", 1.4);
+        await shot(page, "vault-height");
+        await atPhase(page, "run", 2.4);
+        await shot(page, "vault-run-up");
+        await atPhase(page, "ride", 0.62);
+        await shot(page, "vault-bend");
+        // the top of the flight, with the bar underneath
+        await atPhase(page, "fly", 0);
+        await until(page, () => window.__game._event?._vault?.t > 0.42, { max: 6 });
+        await shot(page, "pole-vault");
+        await until(page, () => window.__game.replay.playing, { max: 12 });
+        await step(page, 5.2);
+        await shot(page, "vault-replay");
+        await page.close();
+    },
+
+    async rain() {
+        // the 100 m on a wet track under the lights: off the line, then in full stride
+        let page = await boot();
+        await startEvent(page, "sprint", { time: "night", rain: true });
+        await until(page, () => window.__game._event?._phase === "race", { max: 90, tap: () => true });
+        await step(page, 0.16);
+        await shot(page, "cover");
+        await step(page, 3.4);
+        await shot(page, "rain-sprint");
+        await page.close();
+        page = await boot();
+        await startEvent(page, "javelin", { time: "day", rain: true });
+        await atPhase(page, "run", 1.6);
+        await shot(page, "rain-javelin");
         await page.close();
     },
 

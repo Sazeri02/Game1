@@ -46,8 +46,7 @@ export class Renderer {
 
     constructor(canvas: HTMLCanvasElement, quality: QualitySettings) {
         this.engine = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" }, false);
-        const dpr = Math.min(window.devicePixelRatio || 1, 2) * quality.resolution;
-        this.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
+        this.setResolution(quality.resolution);
         const scene = new Scene(this.engine);
         scene.useRightHandedSystem = true;
         scene.clearColor = Color4.FromHexString(PALETTE.paper + "ff");
@@ -88,6 +87,12 @@ export class Renderer {
 
         this.setPostProcessing(quality.post);
         window.addEventListener("resize", () => this.engine.resize());
+    }
+
+    /** Share of the screen's own pixels to draw (never less than half a pixel a side). */
+    public setResolution(share: number): void {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2) * share;
+        this.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
     }
 
     /** Moves the sun (lighting, dynamic shadows and the baked shade). The caller re-bakes. */

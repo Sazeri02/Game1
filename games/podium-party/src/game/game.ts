@@ -6,6 +6,7 @@ import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
 import { Controls, Input } from "../core/input";
 import { Renderer, SUN } from "../core/renderer";
+import { Pace } from "../core/pace";
 import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import type { SportEvent } from "../events/base";
@@ -130,6 +131,8 @@ export class Game {
     /** Callbacks run every frame inside the loop (before input flags are cleared). */
     public readonly frameHooks = new Set<(dt: number) => void>();
 
+    public readonly pace = new Pace();
+
     /** Debug/testing overrides from the URL (?quality=low&maxdt=0.25&crowd=0). */
     public readonly debug = new URLSearchParams(location.search);
     private readonly _maxDt = parseFloat(this.debug.get("maxdt") ?? "0.1");
@@ -200,9 +203,11 @@ export class Game {
     // ------------------------------------------------------------------ main loop
     private _frame(): void {
         const now = performance.now();
-        const realDt = Math.min(this._maxDt, (now - this._last) / 1000);
+        const took = now - this._last;
+        const realDt = Math.min(this._maxDt, took / 1000);
         this._last = now;
         if (this.manualTime) return;
+        if (this.pace.frame(took)) this._applyPace();
         this._simulate(realDt);
         this.scene.render();
         this.input.endFrame();
@@ -670,9 +675,15 @@ export class Game {
         this.renderer.setPostProcessing(s.post);
         if (this.renderer.print) this.mood.dress(this.renderer.print);
         this.renderer.shadows.getShadowMap()!.refreshRate = s.shadows ? 1 : 0;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolution;
-        this.renderer.engine.setHardwareScalingLevel(1 / Math.max(0.5, dpr));
+        this.pace.reset();
+        this._applyPace();
         this.save.write();
+    }
+
+    /** Draws at the player's resolution, or as much of it as the machine turned out to manage. */
+    private _applyPace(): void {
+        this.renderer.setResolution(this.save.data.settings.resolution * this.pace.scale);
+        this.stadium.turf.thin(this.pace.level);
     }
 
     /** Small helper for screen-space popups at a world position. */

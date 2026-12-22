@@ -78,7 +78,7 @@ export class LongJump extends FieldEvent {
     private _slowmoDone = false;
     private _runup: FieldRunup | null = null;
     protected override liveDrill = { title: "THE LAST THREE STRIDES", coach: "Run it in and steer the last three steps onto the board. We stop on the board and measure the toe." };
-    protected override ghostSize = 0.75;
+    protected override ghostSize = 0.5;
     protected override ghostOffset = new Vector3(0, 0.45, 0);
     protected override pipLabel = "Take-off";
     protected override replayLines = {
@@ -384,17 +384,17 @@ export class LongJump extends FieldEvent {
         g.replay.mark(u < GOOD ? "SAT DOWN EARLY" : u < PERFECT ? "LEGS OUT" : u <= 0.97 ? "LEGS OUT!" : "", { cam: "lead", slow: 0.3 });
         if (u < GOOD) {
             j.reachBonus = -0.28;
-            g.hud.popup("Sat down early!", 50, 30, TONE.bad);
+            g.hud.popup("Sat down early!", 50, 17, TONE.bad);
             g.audio.aww();
             j.a.setExpression("wince", 1.2);
             g.commentary.say(g.commentary.pick(["Sat down in mid-air! The sand is not impressed.", "Legs out far too soon.", "That was a very early landing."]), 3);
         } else if (u < PERFECT) {
             j.reachBonus = 0.1 * (0.55 + 0.45 * j.hitch);
-            g.hud.popup("Legs out", 50, 30, TONE.good);
+            g.hud.popup("Legs out", 50, 17, TONE.good);
         } else if (u <= 0.97) {
             // without the hitch-kick the body rotates forward and the legs cannot come up far
             j.reachBonus = 0.3 * (0.55 + 0.45 * j.hitch) + (j.hitch >= 1 ? 0.06 : 0);
-            g.hud.popup(j.hitch >= 1 ? "HITCH-KICK, LEGS OUT!" : "LEGS OUT!", 50, 30, TONE.great);
+            g.hud.popup(j.hitch >= 1 ? "HITCH-KICK, LEGS OUT!" : "LEGS OUT!", 50, 17, TONE.great);
             g.audio.perfect();
             g.impact("light");
             j.a.squash(0.18);

@@ -196,7 +196,9 @@
     gap: 3.4vw;
     height: var(--foot);
     padding-bottom: env(safe-area-inset-bottom);
-    background: #13142c var(--grain);
+    /* A hair short of opaque. Behind a fully opaque bar some browsers skip that part of the canvas,
+       and take it off the top of the picture instead. */
+    background: rgb(19 20 44 / 99%) var(--grain);
     color: var(--paper);
     font: italic 800 clamp(14px, min(1.55vw, 3.8vh), 34px)/1 var(--font-display);
     letter-spacing: 0.06em;

@@ -2373,6 +2373,9 @@ input[type="range"]::-moz-range-thumb {
     line-height: 1.15;
 }
 
+/* nobody talks over the gun */
+.hud:has(.callout.cue.go) .caption { opacity: 0; animation: none; }
+
 .caption.out {
     animation: caption-out 0.2s ease-in both;
 }

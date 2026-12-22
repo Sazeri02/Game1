@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="docs/screenshots/title.jpg" alt="Three runners race down the home straight under the stadium lights" width="100%">
+<img src="docs/screenshots/cover.jpg" alt="Sprinters burst from the blocks at night, their reflections stretched across the wet track" width="100%">
 
 # Podium Party: Summer Games
 
 **A multi-event summer sports game that looks like a 1970s games broadcast printed on paper.**
 
-Sprint, hurdle, jump, throw, swim, dive and shoot against a cast of twelve named rivals,<br>
+Sprint, hurdle, jump, vault, throw, swim, dive and shoot against a cast of twelve named rivals,<br>
 in front of a crowd you have to win over.
 
-![Status: beta](https://img.shields.io/badge/status-beta%200.4-e4472f?style=flat-square)
+![Status: beta](https://img.shields.io/badge/status-beta%200.5-e4472f?style=flat-square)
 ![Platform: web](https://img.shields.io/badge/platform-web%20browser-2f58b8?style=flat-square)
 ![Players: 1-2](https://img.shields.io/badge/players-1%E2%80%932%20local-2a9d8f?style=flat-square)
 ![Engine: Babylon.js](https://img.shields.io/badge/engine-Babylon.js%20(from%20source)-f2913a?style=flat-square)
@@ -51,6 +51,7 @@ field in daylight, moves to the pool at sunset and finishes on the track under t
 | **The Field** | Twelve named rivals (The Comet, The Diesel, The Showboat, The Prodigy…) with event aptitudes and traits that drive the AI. Fast starters lead early and fade, closers surge late, steady throwers rarely foul. You keep a head-to-head record against each one. |
 | **Crowd hype** | Perfect moments light the five-band stripe under the scorebug. Light all five for **SHOWTIME**: the crowd roars and timing windows get more forgiving for a few seconds. In a Summer Games, half your hype carries into the next event. |
 | **Showboating** | Clear of the field late in the 100 m, hold action to play to the crowd. Big hype, but you slow down, and the rivals can catch you. |
+| **Weather** | It can rain on the stadium. The track turns into a mirror, timing windows tighten and the crowd gets louder to make up for it. Some rivals love the wet, others hate it. |
 | **Something to beat** | Field attempts are measured against lines painted on the ground for the game record, the leader and your best. Races carry record-pace bands and a running-order chip with your place and the gap that matters. Rivals passing you get called. |
 | **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
 
@@ -66,12 +67,36 @@ come up, the house band changes its arrangement and the harbour sounds carry int
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/screenshots/pole-vault.jpg" alt="A pole vaulter folding over the bar at sunset with the crowd far below"></td>
+    <td width="50%"><img src="docs/screenshots/vault-height.jpg" alt="Choosing the height of the bar before a pole vault attempt"></td>
+  </tr>
+  <tr>
+    <td><b>Pole vault.</b> Plant, swing up as the pole bends, let go as it snaps straight.</td>
+    <td><b>Name your height.</b> Every round is a bet on how high you can go.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/rain-sprint.jpg" alt="The 100 m leader in full stride through night rain, reflected in the track"></td>
+    <td><img src="docs/screenshots/rain-javelin.jpg" alt="A javelin run-up past the puddles on a wet afternoon"></td>
+  </tr>
+  <tr>
+    <td><b>Night rain.</b> Tighter timing, louder crowd, and a track like glass.</td>
+    <td><b>Showers.</b> Puddles form, umbrellas go up and the wind picks up.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/title.jpg" alt="Three runners race towards the camera on the title screen, with the Ferris wheel behind the stands"></td>
+    <td><img src="docs/screenshots/vault-replay.jpg" alt="A slow-motion replay circles the vaulter, upside down on the pole"></td>
+  </tr>
+  <tr>
+    <td><b>Title screen.</b> The home straight at night, with the harbour behind it.</td>
+    <td><b>Instant replay.</b> Your best and worst moments come back in slow motion.</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/main-menu.jpg" alt="Three athletes posing beside the event menu and player pass"></td>
-    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play selection with eight illustrated event tickets"></td>
+    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play selection with nine event posters, a lucky dip and a choice of light and weather"></td>
   </tr>
   <tr>
     <td><b>Main menu.</b> Pick a mode, edit your athlete or check your records.</td>
-    <td><b>Quick Play.</b> Pick a poster and race by day, at sunset or under the lights.</td>
+    <td><b>Quick Play.</b> Pick a poster, the light and the weather, or take a lucky dip.</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/sunset-circuit.jpg" alt="Three-event programme and the Bronze, Silver and Gold targets in Sunset Circuit"></td>
@@ -150,7 +175,7 @@ come up, the house band changes its arrangement and the harbour sounds carry int
     <td><img src="docs/screenshots/records.jpg" alt="Game records, personal bests, medals and stars"></td>
   </tr>
   <tr>
-    <td><b>Summer Games.</b> Meet the same field across all eight events.</td>
+    <td><b>Summer Games.</b> Meet the same field across all nine events.</td>
     <td><b>Records.</b> Compare your best marks and check the next unlock.</td>
   </tr>
 </table>
@@ -187,6 +212,7 @@ whole monorepo.
 |---|---|---|---|
 | Run / swim | Alternate `←` `→` (or `A` `D`, `J` `K`) | `A` `B` or triggers | On-screen L / R |
 | Jump, throw, release, dive, breathe | `Space` | `X` / `Y` | On-screen ACTION |
+| Set the bar (pole vault) | `←` `→`, then `Space` | `A` `B`, then `X` | L / R, then SET |
 | Spring, tuck and open (diving) | Hold and release `Space` | Hold and release `X` | Hold and release ACTION |
 | Half twist (diving, when stretched out) | `←` or `→` | `A` or `B` | On-screen L / R |
 | Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
@@ -203,9 +229,11 @@ lanes and take turns in the field, at the range and on the diving tower.
 
 ## Game modes and events
 
-- **Summer Games** keeps the same field for all eight events. Medals count towards the national
-  table. Each event takes you closer to the night finals. Resume a saved Games after closing the tab.
-- **Quick Play** lets you choose an event and a time of day, solo or with a friend.
+- **Summer Games** keeps the same field for all nine events. Medals count towards the national
+  table. The schedule includes a forecast: showers pass over one or two of the stadium events. Each event
+  takes you closer to the night finals. Resume a saved Games after closing the tab.
+- **Quick Play** lets you choose an event, a time of day and dry or rain, solo or with a friend.
+  **Lucky dip** draws all three for you.
 - **Sunset Circuit** gives you three events a day. Bronze targets pay 100 points, Silver 250 and Gold
   500. A miss scores zero. Double one event per run for a possible 2,000 points overall. Each
   result saves automatically, separately from Summer Games. Replay the route to beat your best.
@@ -227,6 +255,7 @@ the browser's local storage.
 | 100 m Dash | Load the start, alternate feet on the beat and dip on the last stride. |
 | 110 m Hurdles | Keep the stride rhythm and release just above each barrier for a faster clearance. |
 | Long Jump | Three rounds against lines for the record, the leader and your best. Take off on the board without overstepping, hold for the angle. |
+| Pole Vault | Name a height, run up on the beat and plant at the tape. Tap as the pole bends, then as it snaps straight. If the bar stays up, that height is your mark. |
 | Javelin | Run up, hold to set the release angle, release before the foul line. |
 | Hammer | Hit four beats, then choose between a release and a faster extra turn. |
 | 50 m Freestyle | Dive on the horn, stroke in rhythm, breathe before your air runs out. |
@@ -242,6 +271,10 @@ the light from a warm afternoon through sunset to a blue night sky above the flo
   `#e4472f`, tangerine `#f2913a`, butter `#f5c54a`, teal `#2a9d8f`, cobalt `#2f58b8`. The stripe is
   the one signature motif: it runs through the logo, the stands, the crowd's shirts, the hype meter
   and the screen transitions.
+- **Lens.** Before the ink goes down, the picture passes through a broadcast lens. Lamps and sunlit
+  water bloom, the low sun throws shafts of light, the stands fall softly out of focus behind the
+  athletes, and fast camera moves streak the background. Wet floors carry traced reflections of
+  whatever stands on them, broken up by puddles and raindrop rings.
 - **Rendering.** A custom print pass draws ink outlines from depth and normals and grades the frame
   onto paper stock with fibre, grain and uneven press inking. On a big moment the colour plate slips
   off the ink plate for a beat, like a misregistered print. A toon material gives a crisp light/shade
@@ -257,8 +290,10 @@ the light from a warm afternoon through sunset to a blue night sky above the flo
   diving tower. The ceiling lights and glass walls reflect in the moving water.
 - **Ground.** The track is rubber crumb worked out per pixel, sun-bleached in patches, worn darker
   on the inside lanes, with a polished footpath down every lane. The infield's mown stripes swap
-  light and dark as the camera moves, over clumps, drier patches and blade speckle; line paint is
-  scuffed thin.
+  light and dark as the camera moves, over clumps and drier patches, and real blades of grass stand up
+  around the camera and bend in the wind; line paint is scuffed thin.
+- **Rain.** Printed as hard pale strokes under open sky. The roof keeps the stands dry, umbrellas go
+  up in the front rows, puddles gather in the low spots of the track and shoes kick up spray.
 - **Crowd.** The nearest fans have animated faces, scarves, hats and team colours. They follow
   the athletes, clap, jump and turn towards the camera. At night, lights ripple through the
   crowd. Whole sections lift cards together for a new record or the winning nation's flag.
@@ -302,13 +337,13 @@ The full art and design notes are in the [game README](games/podium-party/README
 
 ```
 games/podium-party/     The game: source, dev pages, build scripts and its own README
-  src/engine/           Rendering look (print pass, ambient occlusion, toon and kit materials) and the
-                        single entry to the engine
+  src/engine/           Rendering look (lens, print pass, toon, turf and kit materials) and the single
+                        entry to the engine
   src/characters/       Sculpted, skinned athletes (SDF bodies, heads and hands), built with a
                         small geometry kit of their own and bridged into Babylon.js
   src/anim/             Pose blending, procedural and key-framed clips, two-bone IK
-  src/world/            Stadium, crowd, aquatics hall with the diving tower, sky, lighting moods
-  src/events/           The eight events
+  src/world/            Stadium, turf, crowd, aquatics hall with the diving tower, sky, weather, lighting moods
+  src/events/           The nine events
   src/game/             Game flow, rivals, crowd hype, coach's notes, commentary, saves
   src/ui/               Screens, HUD, design system (styles.css), pictograms and icons
 docs/screenshots/       Images used in this README
@@ -345,7 +380,8 @@ Babylon.js meshes and a skeleton at runtime.
 - In field events and diving, rivals' attempts are mostly simulated; one or two rivals per round appear
   live and can be fast-forwarded.
 - Local play only; there is no online multiplayer.
-- On weaker GPUs, lower *Settings → Resolution* or turn off shadows and ink outlines.
+- The game lowers its own resolution when frames run slow. On weaker GPUs you can also lower
+  *Settings → Resolution* or turn off shadows and ink outlines.
 
 ## Credits and license
 

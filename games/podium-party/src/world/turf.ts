@@ -157,7 +157,6 @@ export class Turf {
         const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
         const cell = SIZE / GRID;
         let v = 0;
-        let k = 0;
         for (let i = 0; i < GRID; i++) {
             for (let j = 0; j < GRID; j++) {
                 const cx = (i + rnd()) * cell;
@@ -167,7 +166,9 @@ export class Turf {
                     const z = cz + (rnd() - 0.5) * cell * 1.1;
                     const yaw = rnd() * Math.PI * 2;
                     const r = rnd();
-                    for (const t of tris) idx[k++] = v + t;
+                    // first every tuft's first blade, then every second one: a shorter draw is a thinner lawn
+                    const at = ((b * GRID + i) * GRID + j) * 9;
+                    for (const [t, corner] of tris.entries()) idx[at + t] = v + corner;
                     for (const [sx, sy] of shape) {
                         pos.set([sx, sy, 0], v * 3);
                         nor.set([0, 1, 0], v * 3);
@@ -196,6 +197,14 @@ export class Turf {
         mesh.isPickable = false;
         mesh.metadata = { noInk: true };
         this.mesh = mesh;
+        this.thin(0);
+    }
+
+    /** Sows fewer blades for machines that need the time elsewhere: 0 a full lawn .. 3 one in four. */
+    public thin(level: number): void {
+        // a phone's screen can't tell the full lawn from half of it
+        const full = matchMedia("(pointer: coarse)").matches ? BLADES / 2 : BLADES;
+        this.mesh.subMeshes[0].indexCount = GRID * GRID * 9 * Math.max(1, full - Math.max(0, level - 1));
     }
 
     /** Chalks the sector of the event being contested onto the blades. */

@@ -109,7 +109,8 @@ void main(void) {
     float far = smoothstep(focus * 2.1, focus * 4.5 + 4.0, d) * (1.0 - smoothstep(5.0, 10.0, focus));
     // the stands behind live play sit just outside the depth of field
     float back = smoothstep(26.0, 60.0, d) * (1.0 - known * 0.35);
-    float coc = max(far * lensA.y, back * lensA.z) * (1.0 - hero);
+    // (open sky has nothing in it to soften, so live play spends nothing there)
+    float coc = max(far * lensA.y, back * lensA.z * step(d, 9e3)) * (1.0 - hero);
     vec2 vel = vec2(0.0);
     if (lensA.w > 0.0 && hero < 0.5) {
         vec4 prev = reproject * vec4(P, 1.0);
@@ -125,10 +126,13 @@ void main(void) {
     if (coc > 0.4 || velPx > 1.2) {
         vec3 sum = col;
         float weight = 1.0;
+        // as many samples as the blur is wide: a touch of softness needs few
+        float taps = floor(mix(6.0, 14.99, smoothstep(2.0, 5.0, max(coc, velPx * 0.5) * 720.0 * lensView.w)));
         for (int k = 0; k < 14; k++) {
+            if (float(k) >= taps) break;
             float fk = float(k) + ign;
             float a = fk * 2.39996;
-            vec2 o = vel * (fk / 14.0 - 0.5) + vec2(cos(a), sin(a)) * sqrt(fk / 14.0) * coc * lensView.zw;
+            vec2 o = vel * (fk / taps - 0.5) + vec2(cos(a), sin(a)) * sqrt(fk / taps) * coc * lensView.zw;
             vec2 at = vUV + o;
             // never pull the athlete, or anything nearer than this surface, into the blur
             if (bit(bits(at), 1.0) < 0.5 && rawDepth(at) > d * 0.72) {
@@ -147,7 +151,10 @@ void main(void) {
     if (lensC.y > 0.0 && known > 0.5 && bit(flags, 4.0) < 0.5) {
         float rpx = clamp(lensC.x / d, 2.5, 90.0);
         float occ = 0.0;
-        for (int k = 0; k < 12; k++) {
+        // the reach shrinks with distance, and so does the number of pairs it takes to fill it
+        float pairs = floor(clamp(rpx * 0.2 + 3.0, 4.0, 8.0));
+        for (int k = 0; k < 8; k++) {
+            if (float(k) >= pairs) break;
             float fk = float(k);
             float ang = (fk + ign) * 0.2618 + fk * 1.7;
             float rad = rpx * (0.22 + 0.78 * fract(fk * 0.618 + ign * 0.3));
@@ -157,7 +164,7 @@ void main(void) {
             float dz = d - 2.0 / (w1 + w2);
             occ += smoothstep(0.0, lensC.z * 0.35, dz) * (1.0 - smoothstep(lensC.z * 0.6, lensC.z * 1.7, dz));
         }
-        occ = clamp(occ / 12.0, 0.0, 1.0) * lensC.y;
+        occ = clamp(occ / pairs, 0.0, 1.0) * lensC.y;
         col *= mix(vec3(1.0), aoTint, occ);
     }
 
@@ -177,11 +184,16 @@ void main(void) {
         vec3 R = reflect(V, N);
         float ndv = clamp(-dot(V, upV), 0.0, 1.0);
         float fres = 0.05 + 0.95 * pow(1.0 - ndv, 3.4);
+        float amount = clamp(fres * (wet * mix(0.5, 1.15, pool) + lensB.y) + pool * 0.16, 0.0, 0.92);
+        // standing water darkens the floor before it mirrors
+        col *= 1.0 - 0.16 * wet - 0.2 * pool;
+        // looking down on a dry floor there is no reflection worth tracing
+        if (amount > 0.02) {
         float t = 0.16 * (1.0 + 0.3 * ign);
         vec3 bounce = skyTint;
         vec2 huv = vUV;
         float got = 0.0;
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 22; i++) {
             vec3 q = P + R * t;
             float qz = -q.z;
             if (qz < 0.15) break;
@@ -195,7 +207,7 @@ void main(void) {
                 got = 1.0;
                 break;
             }
-            t *= 1.24;
+            t *= 1.34;
         }
         if (got > 0.0) {
             // a brushed floor smears what it reflects towards the viewer
@@ -209,10 +221,8 @@ void main(void) {
             vec2 e = smoothstep(vec2(0.0), vec2(0.08), huv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - huv);
             bounce = mix(skyTint, min(r0, vec3(2.5)), e.x * e.y);
         }
-        float amount = clamp(fres * (wet * mix(0.5, 1.15, pool) + lensB.y) + pool * 0.16, 0.0, 0.92);
-        // standing water darkens the floor before it mirrors
-        col *= 1.0 - 0.16 * wet - 0.2 * pool;
-        col = mix(col, bounce, amount);
+        col = mix(col, bounce, amount * smoothstep(0.02, 0.05, amount));
+        }
     }
 
     // the air between here and the far stands: contrast falls away, so the figure in front reads
