@@ -35,6 +35,19 @@ export const SCENES = {
     },
     howToPlay: menu("howToPlay"),
     settings: menu("settings"),
+    settingsControls: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Controls$/)),
+    settingsControlsClash: async (g) => {
+        await SCENES.settingsControls(g);
+        await g.page.evaluate(() => document.querySelector('[data-job="action"] .rb-box').click());
+        await g.page.keyboard.press("KeyA");
+        await g.step(0.1);
+    },
+    settingsControlsPad: async (g) => (await SCENES.settingsControls(g), await g.press(/^Player 2’s pad$/)),
+    settingsAccess: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Accessibility$/)),
+    calibrate: async (g) => (await SCENES.settingsAccess(g), await g.press(/^Check the timing$/), await g.step(0.2), await g.press(/^Test the picture$/), await g.step(1.4)),
+    join: async (g) => (await menu("eventSelect")(g), await g.step(0.2), await g.press(/^Two-player party$/), await g.step(0.2), await g.page.keyboard.press("KeyA"), await g.step(0.2)),
+    joinFull: async (g) => (await SCENES.join(g), await g.pad.plug(0, "DualSense Wireless Controller (Vendor: 054c)"), await g.step(0.1), await g.pad.tap("A"), await g.step(0.2)),
+    flashNote: async (g) => { await g.page.evaluate(() => window.__screens.flashNote(window.__game, true)); },
     settingsAudio: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Audio$/)),
     settingsGame: async (g) => (await menu("settings")(g), await g.step(0.3), await g.press(/^Game$/)),
     championshipStart: menu("championshipStart"),

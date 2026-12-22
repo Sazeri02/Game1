@@ -12,6 +12,9 @@ import { buildMaster, type MasterBus } from "./master";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
+/** Sounds that tell a player something. Each has a line on screen for whoever cannot hear it. */
+export type SoundCue = "gun" | "horn" | "whistle" | "marker" | "hush" | "drums" | "cheer" | "applause" | "groan" | "chant" | "rattle";
+
 export class AudioSystem {
     // Voice groups, grain clusters and the room responses can be printed while the game loads.
     private readonly _samples = prepareSamples();
@@ -27,6 +30,8 @@ export class AudioSystem {
     private _inReplay = false;
     private _pickedAt = -1;
     private _ui!: GainNode;
+    /** The commentators' own fader (the mix rides the one after it). */
+    private _booth!: GainNode;
     private _sfx!: GainNode;
     private _music!: GainNode;
     private _crowdBus!: GainNode;
@@ -38,7 +43,11 @@ export class AudioSystem {
     private _band: Band | null = null;
     private _bandTimer: number | null = null;
     private _bandWant: ThemeName | null = null;
-    public volumes = { master: 1, music: 0.55, sfx: 0.9 };
+    public volumes = { master: 1, music: 0.55, sfx: 0.9, crowd: 0.9, booth: 0.9, mono: false };
+    /** Told about every sound that carries meaning, so that it can be written on screen as well. */
+    public onCue: ((cue: SoundCue) => void) | null = null;
+    /** Seconds to play rhythm cues early, on top of what the browser says the output takes. */
+    public lead = 0;
 
     /** Must be called from a user gesture before anything plays. */
     public unlock(): void {
@@ -69,7 +78,8 @@ export class AudioSystem {
         this._mix = new BroadcastMix(ctx, this._bus.input, this._venue);
         this._sfx = this._mix.sport;
         this._foley = new Foley(ctx, this._sfx);
-        this._ui = this._mix.sfx;
+        this._ui = gain(ctx, this._mix.sfx);
+        this._booth = gain(ctx, this._mix.booth);
         this._music = this._mix.band;
         this._crowdBus = this._mix.crowd;
         this.applyVolumes();
@@ -101,9 +111,14 @@ export class AudioSystem {
             }
         };
         set(this._bus.volume, this.volumes.master);
-        set(this._mix.sfx, this.volumes.sfx);
+        set(this._ui, this.volumes.sfx);
+        set(this._mix.sport, this.volumes.sfx);
+        set(this._booth, this.volumes.booth);
         set(this._mix.music, this.volumes.music * 0.8);
-        this._crowdBus.gain.value = 0.8;
+        set(this._crowdBus, this.volumes.crowd * 0.8);
+        // one ear is enough: both channels are folded together before the last fader
+        this._bus.volume.channelCount = this.volumes.mono ? 1 : 2;
+        this._bus.volume.channelCountMode = "explicit";
     }
 
     public setVenue(venue: Venue): void {
@@ -231,7 +246,7 @@ export class AudioSystem {
     public when(ahead: number, timeScale = 1): number {
         if (!this._ctx) return 0;
         const ctx = this._ctx as AudioContext;
-        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0);
+        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0) + this.lead;
         return Math.max(ctx.currentTime, ctx.currentTime + Math.max(0, ahead) / Math.max(0.05, timeScale) - late);
     }
 
@@ -241,6 +256,7 @@ export class AudioSystem {
      * instant (zero latency), once per `key`. Returns true when it was scheduled this call.
      */
     public cue(key: string, ahead: number, timeScale: number, play: (at: number) => void, lookahead = 0.12): boolean {
+        lookahead += Math.max(0, this.lead);
         if (!this.ok || ahead > lookahead * Math.max(0.05, timeScale) || (this._cued.get(key) ?? -Infinity) > this.t - 1) return false;
         const at = this.when(ahead, timeScale);
         this._cued.set(key, at);
@@ -321,19 +337,23 @@ export class AudioSystem {
     }
 
     public cheer(level = 1, dur = 2.5): void {
+        this.onCue?.("cheer");
         if (this.ok) this._audience?.react("cheer", dur, level);
     }
 
     public applause(dur = 3, level = 1): void {
+        this.onCue?.("applause");
         if (this.ok) this._audience?.react("clap", dur, level);
     }
 
     public aww(): void {
+        this.onCue?.("groan");
         if (this.ok) this._audience?.react("aww", 1.48, 0.8);
     }
 
     // ------------------------------------------------------------------ sfx
     public gun(): void {
+        this.onCue?.("gun");
         if (!this.ok) return;
         if (this.volumes.sfx > 0) this._mix.duck(0.55, 0.19);
         this._foley.play("start", 0.61, this.t);
@@ -341,6 +361,7 @@ export class AudioSystem {
     }
 
     public horn(): void {
+        this.onCue?.("horn");
         if (!this.ok) return;
         if (this.volumes.sfx > 0) this._mix.duck(0.5, 0.21);
         for (const f of [432, 440, 659]) this._tone(f, 0.38, "triangle", 0.095, this._sfx, this.t, f * 0.984, 0.009);
@@ -421,6 +442,7 @@ export class AudioSystem {
     }
 
     public clank(): void {
+        this.onCue?.("rattle");
         if (!this.ok) return;
         if (this._bandWant === "sprint") {
             this._foley.play("impact", 0.36, this.t);
@@ -470,6 +492,7 @@ export class AudioSystem {
     }
 
     public beep(high = false): void {
+        this.onCue?.("marker");
         if (!this.ok) return;
         const f = high ? 1320 : 880;
         this._tone(f, high ? 0.32 : 0.17, "sine", 0.115, this._ui, this.t, undefined, 0.002);
@@ -483,6 +506,7 @@ export class AudioSystem {
      * adds weight, pitch and filter, and `rate` (Hz) pulses it in time with the spin.
      */
     public build(level: number, rate = 0): void {
+        if (level > 0) this.onCue?.("drums");
         if (!this.ok) return;
         const ctx = this._ctx!;
         const t = this.t;
@@ -553,7 +577,7 @@ export class AudioSystem {
      * carry the words, the sound stays a muffled, wordless booth conversation.
      */
     public mumble(voice: "ray" | "babs", text: string): void {
-        if (!this.ok || this.volumes.sfx <= 0) return;
+        if (!this.ok || this.volumes.booth <= 0) return;
         const words = text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 14);
         if (!words.length) return;
         const ctx = this._ctx!;
@@ -565,7 +589,7 @@ export class AudioSystem {
             this._phrase.voice.stop(start + 0.025);
             this._phrase.air.stop(start + 0.025);
         }
-        const mic = gain(ctx, pan(ctx, this._mix.booth, ray ? -0.13 : 0.13));
+        const mic = gain(ctx, pan(ctx, this._booth, ray ? -0.13 : 0.13));
         const source = ctx.createOscillator();
         source.type = "sawtooth";
         const syllable = gain(ctx, mic, 0);
@@ -666,6 +690,7 @@ export class AudioSystem {
     }
 
     public whistle(): void {
+        this.onCue?.("whistle");
         if (!this.ok) return;
         const ctx = this._ctx!;
         const o = ctx.createOscillator();
@@ -777,6 +802,7 @@ export class AudioSystem {
 
     /** The crowd bed holds its breath (depth 0..1) without losing the level it returns to. */
     public lull(depth: number, at = this.t): void {
+        if (depth > 0) this.onCue?.("hush");
         this._audience?.lull(depth, at);
     }
 }

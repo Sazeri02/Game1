@@ -1,5 +1,5 @@
 /* Typing a name: a printed keyboard under the field. */
-.dialog.naming { width: min(760px, 94vw); }
+.dialog.naming { width: min(760px, calc(94 * var(--vw))); }
 
 .naming .field {
     display: grid;
@@ -35,12 +35,12 @@
 .typewriter .key.focus { background: #d83a21; color: var(--paper); }
 .typewriter .key:active { transform: translateY(3px); box-shadow: none; }
 
-@media (max-width: 620px) {
+@container ui (max-width: 620px) {
     .typewriter, .typewriter .keys { gap: 4px; }
     .typewriter .key { height: 42px; font-size: var(--t1); }
 }
 
-@media (max-height: 560px) {
+@container ui (max-height: 560px) {
     .typewriter .key { height: 34px; font-size: var(--t1); }
     .typewriter, .typewriter .keys { gap: 5px; }
     .naming .field, .typewriter { margin-bottom: 8px; }

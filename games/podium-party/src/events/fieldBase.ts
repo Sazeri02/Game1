@@ -562,8 +562,7 @@ export abstract class FieldEvent extends SportEvent {
         cm.say(cm.pick(party ? [`The director is offering Player ${party} a second take.`, `Player ${party}, two of your bands buys a retake. Worth it?`] : ["The director is offering a second take.", "That one can be binned. The crowd might pay for another.", "Two bands buys you a retake. Worth it?"]), 3.4);
         let take = false;
         let keep = false;
-        const k = ctl.keys;
-        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), party ? { player: party as 1 | 2, keys: [k.action, k.right] } : {});
+        const card = new RetakeCard(`${party ? `P${party} · ` : ""}${this.info.name} · ${this.round}/${this.rounds}`, 2, hype.valueFor(me), RETAKE_COST, () => (take = true), () => (keep = true), party ? { player: party as 1 | 2 } : {});
         g.hud.custom("retake", card.el);
         g.hud.touch(["a"], "RETAKE");
         const t0 = this.time;
@@ -642,7 +641,7 @@ export abstract class FieldEvent extends SportEvent {
                 g.hud.prompt(["4×"], "Fast forward");
             }
         };
-        g.hud.prompt(["SPACE"], "Fast-forward the rival");
+        g.hud.prompt(["ok"], "Fast-forward the rival");
         g.hud.touch(["a"], "SKIP");
         g.frameHooks.add(hook);
         try {

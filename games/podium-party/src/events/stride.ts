@@ -55,6 +55,8 @@ export class StrideRunner {
     public inGroove = false;
     /** Timing window scale for this seat. The ribbon uses the same multiplier as the judge. */
     public window = 1;
+    /** How late the picture reaches this player (s): their taps are judged against the beat they saw. */
+    public lag = 0;
     public perfects = 0;
     public goods = 0;
     public misses = 0;
@@ -123,7 +125,7 @@ export class StrideRunner {
 
     /** The beat index a tap right now would land on. */
     public nearestBeat(): number {
-        return Math.max(1, Math.round(this.steps));
+        return Math.max(1, Math.round(this.steps - this.lag * this.cadence));
     }
 
     /** Key to suggest for a beat: alternate from the last accepted tap. */
@@ -180,7 +182,7 @@ export class StrideRunner {
         }
         // misses: a foot struck with nobody there
         if (!airborne && this.tumbling <= 0) {
-            while ((this.steps - (this._resolved + 1)) / this.cadence > WINDOW.outer) {
+            while ((this.steps - (this._resolved + 1)) / this.cadence > this._outer + this.lag) {
                 this._resolved++;
                 this._judge("miss", 0, null, out, false, this._resolved);
             }
@@ -234,12 +236,17 @@ export class StrideRunner {
         return out;
     }
 
+    /** Beyond this a tap belongs to no beat at all. It gives way for the widest assisted windows. */
+    private get _outer(): number {
+        return Math.max(WINDOW.outer, WINDOW.good * this.window + 0.02);
+    }
+
     private _tap(side: "left" | "right", out: StrideEvent[]): void {
         const cad = this.cadence;
         const n = this.nearestBeat();
-        const err = (this.steps - n) / cad;
+        const err = (this.steps - n) / cad - this.lag;
         const abs = Math.abs(err);
-        if (abs > WINDOW.outer) {
+        if (abs > this._outer) {
             // nothing near: a stray tap
             this._judge(err < 0 ? "early" : "late", err, null, out, true, 0);
             this._sinceTap = Math.min(this._sinceTap, 0.25);

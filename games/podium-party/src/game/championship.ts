@@ -56,7 +56,7 @@ export class Championship {
             if (Array.isArray(from.events) && from.events.length) this.events.splice(0, this.events.length, ...from.events);
             const byId = new Map(this.field.map((c) => [c.id, c]));
             for (const r of from.results) {
-                const rows = r.rows.filter((x) => byId.has(x.id)).map((x) => ({ competitor: byId.get(x.id)!, value: x.value ?? NaN, display: x.display, note: x.note, rank: x.rank }));
+                const rows = r.rows.filter((x) => byId.has(x.id)).map((x) => ({ competitor: byId.get(x.id)!, value: x.value ?? NaN, display: x.display, note: x.note, rank: x.rank, assist: x.assist }));
                 const playerRow = rows.find((x) => x.competitor.isPlayer && (x.competitor.playerIndex ?? 1) === 1);
                 this.results.set(r.eventId, { eventId: r.eventId, rows, playerRow, newRecord: r.newRecord, personalBest: r.personalBest, stats: {} });
             }
@@ -79,7 +79,7 @@ export class Championship {
                 .filter((id) => this.results.has(id))
                 .map((id) => {
                     const o = this.results.get(id)!;
-                    return { eventId: id, newRecord: o.newRecord, personalBest: o.personalBest, rows: o.rows.map((r) => ({ id: r.competitor.id, value: isFinite(r.value) ? r.value : null, display: r.display, note: r.note, rank: r.rank })) };
+                    return { eventId: id, newRecord: o.newRecord, personalBest: o.personalBest, rows: o.rows.map((r) => ({ id: r.competitor.id, value: isFinite(r.value) ? r.value : null, display: r.display, note: r.note, rank: r.rank, assist: r.assist })) };
                 }),
             showers: this.showers.slice(),
             hype: game.hype.snapshot(),

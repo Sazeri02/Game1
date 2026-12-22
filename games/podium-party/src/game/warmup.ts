@@ -1,6 +1,7 @@
 import type { Game } from "./game";
 import type { EventId } from "./types";
 import { Controls } from "../core/input";
+import { short } from "../ui/glyphs";
 import { TONE } from "../ui/tone";
 
 /**
@@ -43,7 +44,7 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [0.62, 0.36],
         centers: [1],
         half: 0.13,
-        keys: ["←", "→"],
+        keys: ["left", "right"],
         prompt: "Alternate on the beat. It speeds up",
         verdict: {
             tight: ["LOOSE", "Hamstrings: informed. Gun: bring it."],
@@ -60,8 +61,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         centers: [1],
         half: 0.13,
         special: { every: 4, label: "JUMP" },
-        keys: ["←", "→", "SPACE"],
-        prompt: "Alternate, then SPACE on every fourth",
+        keys: ["left", "right", "action"],
+        prompt: "Alternate, then {action} on every fourth",
         verdict: {
             tight: ["CLEARED", "Three, three, three. You could do this asleep."],
             ok: ["CLIPPED A FEW", "The hurdles will forgive you. Once."],
@@ -76,8 +77,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [1.1, 0.9],
         centers: [0.5, 0.5, 0.5],
         half: 0.065,
-        keys: ["HOLD SPACE"],
-        prompt: "Hold SPACE, let go in the gold",
+        keys: ["hold action"],
+        prompt: "Hold {action}, let go in the gold",
         verdict: {
             tight: ["BOARD FOUND", "Toe on the line, not over it."],
             ok: ["NEARLY", "The board is exactly where you left it."],
@@ -92,8 +93,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [1.3, 1.0],
         centers: [0.44, 0.5, 0.4],
         half: 0.06,
-        keys: ["HOLD SPACE"],
-        prompt: "Hold SPACE, let go in the gold",
+        keys: ["hold action"],
+        prompt: "Hold {action}, let go in the gold",
         verdict: {
             tight: ["ARM LOOSE", "Shoulder: warm. Ego: also warm."],
             ok: ["GETTING THERE", "Close enough. The wind will do the rest."],
@@ -108,8 +109,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [1.3, 0.8],
         centers: [0.3, 0.55, 0.8, 0.35, 0.65, 0.25],
         half: 0.085,
-        keys: ["SPACE"],
-        prompt: "Tap SPACE as the marker crosses the gold",
+        keys: ["action"],
+        prompt: "Tap {action} as the marker crosses the gold",
         verdict: {
             tight: ["IN THE GROOVE", "The ball is on a string. You are the string."],
             ok: ["WOBBLY", "A hammer round the ear is a learning moment."],
@@ -124,8 +125,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [1.2, 0.85],
         centers: [0.5, 0.35, 0.7, 0.5, 0.35, 0.7],
         half: 0.08,
-        keys: ["SPACE"],
-        prompt: "Tap SPACE as the marker crosses the gold",
+        keys: ["action"],
+        prompt: "Tap {action} as the marker crosses the gold",
         verdict: {
             tight: ["SPRING LOADED", "The pole and you have an understanding."],
             ok: ["A BIT BENT", "The pole is meant to be. You, less so."],
@@ -141,8 +142,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         centers: [1],
         half: 0.14,
         special: { every: 4, label: "BREATHE" },
-        keys: ["←", "→", "SPACE"],
-        prompt: "Alternate, then SPACE to breathe on every fourth",
+        keys: ["left", "right", "action"],
+        prompt: "Alternate, then {action} to breathe on every fourth",
         verdict: {
             tight: ["STREAMLINED", "Water: displaced efficiently."],
             ok: ["SOME SPLASH", "Splash is a form of expression."],
@@ -157,8 +158,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [1.5, 1.2],
         centers: [0.92, 0.88, 0.95],
         half: 0.05,
-        keys: ["HOLD SPACE"],
-        prompt: "Hold SPACE, let go at the very top",
+        keys: ["hold action"],
+        prompt: "Hold {action}, let go at the very top",
         verdict: {
             tight: ["NERVES OF STEEL", "The judges can feel the confidence from here."],
             ok: ["SPRINGY", "Technically a spring. Technically."],
@@ -173,8 +174,8 @@ export const DRILLS: Record<EventId, DrillSpec> = {
         period: [2.2, 1.9],
         centers: [0.8, 0.72, 0.85],
         half: 0.06,
-        keys: ["HOLD SPACE"],
-        prompt: "Hold SPACE, let go when the breath is out",
+        keys: ["hold action"],
+        prompt: "Hold {action}, let go when the breath is out",
         verdict: {
             tight: ["STEADY", "Pulse: unremarkable. Excellent."],
             ok: ["A LITTLE SHAKY", "Bow arm: caffeinated."],
@@ -316,7 +317,7 @@ export class Drill {
             this.winStart = c - sp.half;
             this.winEnd = c + sp.half;
             const want = sp.mode === "beat" && k < sp.reps ? this._expects(k) : "action";
-            this.label = want === "action" && sp.special ? sp.special.label : sp.mode === "beat" ? (want === "left" ? "←" : "→") : `${this.hits}/${sp.reps}`;
+            this.label = want === "action" && sp.special ? sp.special.label : sp.mode === "beat" ? short(want === "left" ? "left" : "right", this._ctl.channel) : `${this.hits}/${sp.reps}`;
             if (sp.mode === "beat" && want === "action" && !sp.special) this.label = "";
         }
     }
@@ -339,7 +340,7 @@ export class Drill {
         else if (inp.pressed("action")) pressed = "action";
 
         if (pressed && this._t >= T - len * 0.38) {
-            const d = (this._t - T) / len;
+            const d = (this._t - this._game.lag - T) / len;
             const want = sp.mode === "beat" ? this._expects(k) : "action";
             const inWindow = Math.abs(d) <= sp.half;
             if (!inWindow) this._judge(k, false, d < 0 ? "EARLY" : "LATE");
@@ -351,7 +352,7 @@ export class Drill {
             if (pressed === "left" || pressed === "right") this._lastFoot = pressed;
         }
         // let one slip past without a press
-        if (this._res[k] === undefined && this._t > T + len * sp.half) this._judge(k, false, "MISSED");
+        if (this._res[k] === undefined && this._t - this._game.lag > T + len * sp.half) this._judge(k, false, "MISSED");
     }
 
     // -------------------------------------------------------------------- hold
@@ -370,6 +371,7 @@ export class Drill {
         if (!this.holding) {
             const start = inp.bot ? true : inp.pressed("action");
             if (start) {
+                inp.grip();
                 this.holding = true;
                 this._heldT = 0;
                 this._wait = 0;
@@ -384,7 +386,7 @@ export class Drill {
         }
         this._heldT += dt;
         const p = this._heldT / len;
-        const release = inp.bot ? p >= c + (this._botSkill > 0 ? Math.sin(k * 2.1) * this._botSkill * sp.half : 0) : inp.released("action") || !inp.down("action");
+        const release = inp.bot ? p >= c + (this._botSkill > 0 ? Math.sin(k * 2.1) * this._botSkill * sp.half : 0) : inp.letGo || !inp.held;
         if (release) {
             this.holding = false;
             const ok = Math.abs(p - c) <= sp.half;

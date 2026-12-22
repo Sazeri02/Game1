@@ -1,4 +1,6 @@
-import { h, keycaps } from "./ui";
+import type { Seat } from "../core/input";
+import { h } from "./dom";
+import { cap } from "./glyphs";
 
 /**
  * The director's call: a clapperboard slate offering a second take for crowd bands. The bands
@@ -9,8 +11,8 @@ export class RetakeCard {
     public readonly el: HTMLElement;
     private readonly _fill = h("i", { class: "rt-fill" });
 
-    constructor(scene: string, take: number, bands: number, cost: number, onTake: () => void, onKeep: () => void, opts: { player?: 1 | 2; keys?: [string, string] } = {}) {
-        const [takeKey, keepKey] = opts.keys ?? ["SPACE", "→"];
+    constructor(scene: string, take: number, bands: number, cost: number, onTake: () => void, onKeep: () => void, opts: { player?: Seat } = {}) {
+        const ch = opts.player ?? 0;
         const pips: HTMLElement[] = [];
         for (let i = 0; i < 5; i++) {
             const lit = i < Math.floor(bands);
@@ -25,7 +27,7 @@ export class RetakeCard {
                 h("div", { class: "rt-row" }, h("span", {}, "DIRECTOR'S CALL"), h("span", {}, `TAKE ${take}`)),
                 h("b", { class: "rt-big" }, "RETAKE?"),
                 h("div", { class: "rt-row rt-scene" }, h("span", {}, scene), h("span", { class: "rt-pips" }, ...pips)),
-                h("div", { class: "rt-keys" }, h("span", {}, keycaps([takeKey]), bands >= 5 ? `Roll it again: spends your SHOWTIME` : `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, keycaps([keepKey]), "Keep it")),
+                h("div", { class: "rt-keys" }, h("span", {}, cap("action", ch), bands >= 5 ? `Roll it again: spends your SHOWTIME` : `Roll it again, −${cost} bands`), h("span", { class: "rt-keep", onPointerDown: (e: Event) => { e.stopPropagation(); onKeep(); } }, cap("right", ch), "Keep it")),
                 h("div", { class: "rt-time" }, this._fill)
             )
         );

@@ -1,4 +1,6 @@
 import { query } from "../debug";
+import { TIMING } from "./save";
+import { worded } from "../ui/glyphs";
 import { seatAction, type Seat as InputSeat } from "../core/input";
 import type { Game } from "./game";
 import type { Competitor } from "./types";
@@ -130,7 +132,10 @@ export class Hype {
     }
 
     public windowFor(c: Competitor | null): number {
-        return ((this._s(c)?.showtime ?? 0) > 0 ? 1.4 : 1) * (this._game.wet ? Hype.SLICK : 1);
+        const s = this._s(c);
+        if (!s) return this._game.wet ? Hype.SLICK : 1;
+        const own = TIMING[this._game.save.data.settings.timing];
+        return Math.min(2.5, (s.showtime > 0 ? 1.4 : 1) * own) * (this._game.wet ? Hype.SLICK : 1);
     }
 
     /** Running and swimming speed scale for the humans (the SHOWTIME ceiling). */
@@ -174,11 +179,9 @@ export class Hype {
         if (amount > 0 && !save.data.hints.includes("crowd")) {
             save.data.hints.push("crowd");
             save.write();
-            const dev = this._game.input.lastDevice;
-            const call = dev === "gamepad" ? "press SELECT" : dev === "touch" ? "tap the stripe" : "press Shift";
             // after the call that earned it (a stamp in the same lane) has cleared
             const event = this._game.eventId;
-            setTimeout(() => event === this._game.eventId && this._game.ui.toast(`The crowd liked that. Fill all five bands, then ${call} for SHOWTIME`, 5200), 1700);
+            setTimeout(() => event === this._game.eventId && this._game.ui.toast(worded({ keyboard: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", gamepad: "The crowd liked that. Fill all five bands, then press {showtime} for SHOWTIME", touch: "The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME" }), 5200), 1700);
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
         this._render();

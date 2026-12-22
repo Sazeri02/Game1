@@ -1,6 +1,6 @@
 /* Settings: tabs across the top of the sheet, one line to a setting. */
-.programme.settings { --sheet: min(94vw, 860px); }
-.settings .panel { min-height: min(56vh, 470px); display: flex; flex-direction: column; max-height: 80vh; }
+.programme.settings { --sheet: min(calc(94 * var(--vw)), 860px); }
+.settings .panel { min-height: min(calc(56 * var(--vh)), 470px); display: flex; flex-direction: column; max-height: calc(80 * var(--vh)); }
 
 .set-tabs {
     display: flex;
@@ -15,7 +15,17 @@
     text-transform: uppercase;
 }
 
-.set-body { flex: 1; overflow-y: auto; padding: 8px 8px 8px 6px; }
+.set-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 8px 8px 6px;
+    /* an ink shade at an edge with more beyond it, gone once there is nothing left to see */
+    background:
+        linear-gradient(#f9efdb 30%, transparent) top / 100% 34px no-repeat local,
+        linear-gradient(transparent, #f9efdb 70%) bottom / 100% 34px no-repeat local,
+        linear-gradient(rgb(31 26 46 / 34%), transparent) top / 100% 12px no-repeat scroll,
+        linear-gradient(transparent, rgb(31 26 46 / 34%)) bottom / 100% 12px no-repeat scroll;
+}
 .set-body > * { min-height: 58px; padding: 9px 6px; margin: 0; border-top: 1px solid var(--paper-3); }
 .set-body > :first-child { border-top: 0; }
 .settings .set-body .option-row { border-top: 1px solid var(--paper-3); }
@@ -25,18 +35,17 @@
 .settings .slider { grid-template-columns: 34% 1fr 2.2em; outline: none; }
 .settings .slider.focus { box-shadow: inset 7px 0 0 #d83a21; padding-left: 18px; }
 .settings .slider.focus input::-webkit-slider-thumb { background: var(--butter); }
-.set-foot { display: flex; padding: 16px 10px 2px; border-top: var(--rule); }
+.set-foot { display: flex; align-items: center; gap: 24px; padding: 16px 10px 2px; border-top: var(--rule); }
 
 .ctl-row {
     display: grid;
-    grid-template-columns: 8.4em 7.6em 1fr;
+    grid-template-columns: 8.4em 1fr;
     align-items: center;
     gap: 12px;
     padding: 9px 6px;
     border-top: 1px solid var(--paper-3);
     font-size: 18px;
 }
-.ctl-row.head { border-top: 0; padding-block: 10px 4px; font-weight: 700; color: var(--ink-3); font-size: var(--t0); }
 .ctl-event { display: flex; gap: 16px; padding: 0 6px 16px; border-bottom: var(--rule); font-size: 18px; }
 .ctl-event .ico { flex: none; width: 58px; height: 58px; padding: 6px; color: var(--paper); }
 .ctl-event strong { font: italic 800 var(--t2)/1 var(--font-display); }
@@ -48,22 +57,24 @@
 
 /* ---- small boxes */
 .dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px 24px; margin-top: 22px; }
-.veil .panel.dialog { width: min(560px, 92vw); padding: 24px 28px; }
-.veil .panel.dialog.naming { width: min(760px, 94vw); }
+.veil .panel.dialog { width: min(560px, calc(92 * var(--vw))); padding: 24px 28px; }
+.veil .panel.dialog.naming { width: min(760px, calc(94 * var(--vw))); }
 .dialog p { line-height: 1.38; margin-bottom: 10px; }
-.log-text { width: 100%; height: 34vh; resize: none; padding: 10px; border: 2px solid var(--ink); background: var(--paper-2); color: var(--ink); font: 13px/1.4 monospace; user-select: text; -webkit-user-select: text; }
+.log-text { width: 100%; height: calc(34 * var(--vh)); resize: none; padding: 10px; border: 2px solid var(--ink); background: var(--paper-2); color: var(--ink); font: 13px/1.4 monospace; user-select: text; -webkit-user-select: text; }
 
 /* ---- the pause menu */
 .veil.pause { background: rgb(31 26 46 / 84%); }
 .pause .menu { min-width: 340px; }
 .pause .why { max-width: 520px; margin: -10px 0 22px; padding: 10px 18px; background: var(--butter); color: var(--ink); border: var(--rule); font-size: var(--t1); font-weight: 600; line-height: 1.3; }
 
-@media (max-width: 620px) {
+@container ui (max-width: 620px) {
     .settings .set-tabs .chip { padding: 7px 10px; font-size: 16px; }
-    .ctl-row { grid-template-columns: 5.4em 5em 1fr; font-size: 15px; gap: 8px; }
+    .ctl-row { grid-template-columns: 6em 1fr; font-size: 15px; gap: 8px; }
 }
-@media (max-height: 560px) {
-    .settings .panel { min-height: 0; max-height: 74vh; }
+@container ui (max-height: 560px) {
+    .settings .panel { min-height: 0; max-height: calc(74 * var(--vh)); }
     .set-body > * { min-height: 44px; padding-block: 5px; }
     .pause .wordmark { display: none; }
 }
+
+.hud[data-device="touch"] .not-touch { display: none; }

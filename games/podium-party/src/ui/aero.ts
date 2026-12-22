@@ -1,4 +1,5 @@
 import { h } from "./ui";
+import { short } from "./glyphs";
 
 /** Angle-of-attack scale on the gauge (degrees, bottom..top). */
 const A_MIN = -6;
@@ -55,7 +56,7 @@ export class AeroGauge {
         const p = Math.max(0, Math.min(100, ((alpha - A_MIN) / (A_MAX - A_MIN)) * 100));
         this._cur.style.bottom = `${p}%`;
         const lift = alpha >= AERO.liftFrom && alpha <= AERO.liftTo;
-        this._tag.textContent = stalled ? "STALL!" : lift ? "LIFT" : alpha < AERO.liftFrom ? "Nose up →" : "← Nose down";
+        this._tag.textContent = stalled ? "STALL!" : lift ? "LIFT" : alpha < AERO.liftFrom ? `Nose up ${short("right", 0)}` : `${short("left", 0)} Nose down`;
         this._tag.className = `aero-tag${stalled ? " stall" : lift ? " lift" : ""}`;
     }
 }

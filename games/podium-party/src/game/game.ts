@@ -5,13 +5,17 @@ import { randomAppearance, rng } from "../characters/appearance";
 import { AudioSystem } from "../core/audio";
 import { CameraDirector } from "../core/camera";
 import { FX } from "../core/fx";
-import { Controls, Input, type Channel } from "../core/input";
+import { Controls, Input, type Channel, type Seat } from "../core/input";
+import { Rumble, type Pulse } from "../core/rumble";
 import { Renderer, SUN } from "../core/renderer";
 import { Pace } from "../core/pace";
 import { HALL_SUN } from "../world/natatorium";
 import { createEvent } from "../events/registry";
 import { EventAborted, type SportEvent } from "../events/base";
 import { Hud, UI } from "../ui/ui";
+import { setPadFamily, setTapping, useGlyphs } from "../ui/glyphs";
+import { setTextSize } from "../ui/scale";
+import { platform } from "../platform";
 import * as Screens from "../ui/screens";
 import { Sky } from "../world/sky";
 import { Stadium } from "../world/stadium";
@@ -23,9 +27,10 @@ import { Attract, type AttractMode } from "./attract";
 import { Ceremony } from "./ceremony";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
-import { NATIONS, nationByCode, randomName } from "./nations";
+import { NATIONS, nationByCode, randomName, type Nation } from "./nations";
 import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
-import { Save } from "./save";
+import { Save, type Settings } from "./save";
+import { Machine } from "./machine";
 import { ErrorLog } from "./log";
 import { Hype } from "./hype";
 import { Replay } from "./replay";
@@ -57,8 +62,11 @@ export function bibNumber(c: Competitor): string {
 export class Game {
     public readonly renderer: Renderer;
     public readonly input = new Input();
+    public readonly rumble = new Rumble(this.input);
     public readonly audio = new AudioSystem();
-    public readonly save = new Save();
+    public readonly save = new Save(platform.store);
+    /** This computer's own settings: the window, the picture, how late it all arrives. */
+    public readonly machine = new Machine(platform.store, this.save.display);
     /** What has gone wrong on this machine. It stays here until the player copies it out. */
     public readonly log = new ErrorLog();
     public readonly ui: UI;
@@ -153,7 +161,7 @@ export class Game {
     private readonly _maxDt = __PP_DEBUG__ ? parseFloat(query("maxdt") ?? "0.1") : 0.1;
 
     constructor(canvas: HTMLCanvasElement) {
-        const s = this.save.data.settings;
+        const s = this.machine.data;
         if (__PP_DEBUG__ && query("quality") === "low") {
             Crowd.lowDetail = true;
             s.post = false;
@@ -167,7 +175,9 @@ export class Game {
         this.hype = new Hype(this);
         this.commentary = new Commentary(this);
         this.replay = new Replay(this);
-        this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
+        useGlyphs(this.input);
+        this.audio.onCue = (cue) => this.save.data.settings.soundCues && this._event && this.hud.soundCue(cue);
+        this._applyPlayer(this.save.data.settings);
         this.input.onAnyPress = () => this.audio.unlock();
         if (__PP_DEBUG__) {
             const bot = Number(query("bot") ?? 0);
@@ -227,10 +237,13 @@ export class Game {
     private _frame(): void {
         const now = performance.now();
         const took = now - this._last;
+        // a frame cap sits out the refreshes it does not need (with a little slack, or 60 on a 60 Hz screen would miss every other one)
+        const cap = this.machine.data.cap;
+        if (cap > 0 && took < 1000 / cap - 1.5 && !this.manualTime) return;
         const realDt = Math.min(this._maxDt, took / 1000);
         this._last = now;
         if (this.manualTime) return;
-        if (this.pace.frame(took)) this._applyPace();
+        if (this.pace.frame(took, cap)) this._applyPace();
         // an error that got out of here would stop the engine's render loop for good
         try {
             this._simulate(realDt);
@@ -260,7 +273,10 @@ export class Game {
     }
 
     private _simulate(realDt: number): void {
-        this.realDt = realDt;
+        const speed = this.speed;
+        /** what this frame is worth to an event played at a gentler speed */
+        const live = realDt * speed;
+        this.realDt = live;
         this._clock += realDt;
         this.input.poll(this._clock);
 
@@ -276,12 +292,13 @@ export class Game {
             this.timeScale += (this._timeTarget - this.timeScale) * (1 - Math.exp(-realDt * 8));
             if (Math.abs(this.timeScale - this._timeTarget) < 0.002) this.timeScale = this._timeTarget;
         }
-        let dt = this._paused ? 0 : realDt * this.timeScale;
+        let dt = this._paused ? 0 : live * this.timeScale;
         if (held) {
             this._hitStop -= realDt;
             dt = 0;
         }
-        this.fx.setTimeScale(this._paused ? 0 : this.timeScale);
+        this.fx.setTimeScale(this._paused ? 0 : this.timeScale * speed);
+        if (this._event?.canPause && !this._paused) this._noteAssists(this._event);
         this.fx.update(this._hitStop > 0 ? 0 : realDt);
         this.ui.hud.tick(realDt);
 
@@ -298,7 +315,7 @@ export class Game {
         const steps = this._event && !this._paused && !replaying ? Math.max(1, Math.round(this.fastForward)) : 1;
         for (let k = 0; k < steps; k++) {
             if (!this._paused && !replaying) {
-                this._event?.update(dt, realDt);
+                this._event?.update(dt, live);
                 this._ceremony?.update(dt, realDt);
                 this._attract?.update(dt, realDt);
             }
@@ -351,6 +368,11 @@ export class Game {
         const seats = this.venue === "stadium" ? this.stadium.flashSeats : [];
         if (!seats.length) return;
         this.audio.shutters(count, seconds);
+        // turned down, a handful of small lights a long way apart
+        if (!this.save.data.settings.flashes) {
+            count = Math.min(6, Math.ceil(count / 8));
+            seconds *= 2;
+        }
         for (let i = 0; i < count; i++) {
             setTimeout(() => this.fx.burst("flash", seats[(Math.random() * seats.length) | 0], 1, 0.01), Math.random() * seconds * 1000);
         }
@@ -371,15 +393,37 @@ export class Game {
     public impact(strength: "light" | "medium" | "heavy", opts: { flash?: boolean; stop?: boolean } = {}): void {
         const s = strength === "light" ? 0.35 : strength === "medium" ? 0.65 : 1;
         if (opts.stop !== false) this._hitStop = Math.max(this._hitStop, 0.03 + 0.07 * s);
-        this.cam.kickFov(-0.06 * s);
         this.audio.impact(strength);
-        if (!this.save.data.settings.cameraShake) return;
-        this.cam.shake(0.025 + 0.04 * s, 0.12 + 0.12 * s);
+        const { motion, cameraShake, flashes } = this.save.data.settings;
+        if (motion) this.cam.kickFov(-0.06 * s);
         const print = this.renderer.print;
-        if (print) {
-            print.slip = Math.max(print.slip, 1 + 3.5 * s);
-            if (opts.flash) print.flash = Math.max(print.flash, 0.35 + 0.3 * s);
+        if (motion && cameraShake) {
+            this.cam.shake(0.025 + 0.04 * s, 0.12 + 0.12 * s);
+            if (print) print.slip = Math.max(print.slip, 1 + 3.5 * s);
         }
+        if (print && opts.flash && flashes) print.flash = Math.max(print.flash, 0.35 + 0.3 * s);
+    }
+
+    // ------------------------------------------------------------------ assists
+    /** How fast time runs: the player's own choice when playing alone, never in a party. */
+    public get speed(): number {
+        return this._event && !this.party ? this.save.data.settings.speed : 1;
+    }
+
+    /** How far behind the game the picture is that a player is reacting to (game seconds). */
+    public get lag(): number {
+        return (this.machine.data.displayLag / 1000) * this.timeScale * this.speed;
+    }
+
+    /** What is helping, for the results. */
+    private _noteAssists(event: SportEvent): void {
+        if (this.save.data.settings.timing > 0) event.assists.add("Kinder timing");
+        if (this.speed < 1) event.assists.add("Slower time");
+    }
+
+    /** A pulse to this competitor's pad, if a person with a pad is behind them. */
+    public buzz(pulse: Pulse, c: Competitor, scale = 1): void {
+        if (c.isPlayer && !this.replay.playing) this.rumble.play(pulse, this.controls(c).channel, scale);
     }
 
     /**
@@ -388,7 +432,7 @@ export class Game {
      */
     public beat(key: string, ahead: number, play: (at: number) => void): void {
         if (this._paused || this._hitStop > 0 || this.replay.playing || ahead < 0) return;
-        this.audio.cue(key, ahead, this.timeScale * Math.max(1, this.fastForward), play);
+        this.audio.cue(key, ahead, this.timeScale * this.speed * Math.max(1, this.fastForward), play);
     }
 
     /** Holds the frame for `seconds` of real time: the game stops, the picture and the HUD stay live. */
@@ -450,6 +494,12 @@ export class Game {
         const p = this.save.data.profile2;
         const nation = nationByCode(p.nation);
         return { id: "player2", name: p.name || "Player Two", nation, appearance: { ...p.appearance, top: nation.kit.top, topAccent: nation.kit.accent, shorts: nation.kit.shorts }, isPlayer: true, skill: 1, playerIndex: 2 };
+    }
+
+    /** Whose name goes on a seat. */
+    public seatProfile(seat: Seat): { name: string; nation: Nation } {
+        const p = seat === 2 ? this.save.data.profile2 : this.save.data.profile;
+        return { name: p.name || `Player ${seat}`, nation: nationByCode(p.nation) };
     }
 
     /** True while a 2-player party game is running. */
@@ -815,21 +865,45 @@ export class Game {
         again!();
     }
 
+    /** Everything the player chose, put into force (and kept). */
     public applySettings(): void {
-        const s = this.save.data.settings;
-        this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx };
+        this._applyPlayer(this.save.data.settings);
         this.audio.applyVolumes();
-        this.renderer.setPostProcessing(s.post);
+        this.save.write();
+    }
+
+    /** The same for what belongs to this machine: the picture. */
+    public applyMachine(): void {
+        const m = this.machine.data;
+        this.renderer.setPostProcessing(m.post);
         if (this.renderer.print) this.mood.dress(this.renderer.print);
-        this.renderer.shadows.getShadowMap()!.refreshRate = s.shadows ? 1 : 0;
+        this.renderer.shadows.getShadowMap()!.refreshRate = m.shadows ? 1 : 0;
         this.pace.reset();
         this._applyPace();
-        this.save.write();
+        this._applyPlayer(this.save.data.settings);
+        this.machine.write();
+    }
+
+    private _applyPlayer(s: Settings): void {
+        const m = this.machine.data;
+        this.audio.volumes = { master: s.master, music: s.music, sfx: s.sfx, crowd: s.crowd, booth: s.booth, mono: s.mono };
+        // sound should land with the picture, however late each of them is
+        this.audio.lead = Math.max(0, m.audioLag - m.displayLag) / 1000;
+        this.input.tapHolds = s.taps;
+        if (this.input.bindings !== s.bindings) this.input.bindings = s.bindings;
+        this.rumble.strength = s.rumble;
+        setTapping(s.taps);
+        setPadFamily(m.pad);
+        setTextSize(s.textSize);
+        const root = document.documentElement.dataset;
+        root.motion = s.motion ? "full" : "less";
+        root.flashes = s.flashes ? "full" : "less";
+        root.contrast = s.contrast ? "high" : "";
     }
 
     /** Draws at the player's resolution, or as much of it as the machine turned out to manage. */
     private _applyPace(): void {
-        this.renderer.setResolution(this.save.data.settings.resolution * this.pace.scale);
+        this.renderer.setResolution(this.machine.data.resolution * this.pace.scale);
         this.stadium.turf.thin(this.pace.level);
     }
 

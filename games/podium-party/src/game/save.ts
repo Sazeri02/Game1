@@ -1,6 +1,8 @@
 import { ACCESSORIES, HAIR_STYLES, randomAppearance, rng, type Appearance } from "../characters/appearance";
 import { KIT_PATTERNS } from "../characters/sculpt/body";
 import { NATIONS, nationByCode } from "./nations";
+import { BUTTONS, defaultBindings, type Bindings, type Keys, type PadButtons } from "../core/input";
+import type { MachineData } from "./machine";
 import { EVENT_INFOS, EVENT_ORDER, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
 import { dailyCard, circuitDay, type CircuitSave } from "./circuitRules";
 import { colour, count, dict, flag, list, number, oneOf, rule, shape, text, whole, type Check } from "./saveRepair";
@@ -13,6 +15,8 @@ export interface RecordEntry {
     name: string;
     nation: string;
     date: number;
+    /** what was helping whoever set it, if anything was */
+    assist?: string;
 }
 
 /** A competitor as stored in a Games checkpoint (nation and rival by id). */
@@ -35,7 +39,7 @@ export interface GamesCheckpoint {
     events: EventId[];
     field: StoredCompetitor[];
     /** finished events in order: each row names its competitor by id */
-    results: { eventId: EventId; newRecord: boolean; personalBest: boolean; rows: { id: string; value: number | null; display: string; note?: string; rank: number }[] }[];
+    results: { eventId: EventId; newRecord: boolean; personalBest: boolean; rows: { id: string; value: number | null; display: string; note?: string; rank: number; assist?: string }[] }[];
     /** the events the forecast has rain for (older checkpoints: none) */
     showers?: EventId[];
     /** bands in each stripe (solo, P1, P2), carried into the next event as momentum */
@@ -45,12 +49,56 @@ export interface GamesCheckpoint {
 
 export type PlayerNo = 1 | 2;
 
+/** The player's own choices. What belongs to the machine instead (resolution, lag) is in machine.ts. */
+export interface Settings {
+    time: MoodName;
+    /** Quick Play in the rain */
+    rain: boolean;
+    difficulty: Difficulty;
+    replays: boolean;
+    /** pause when the window loses focus */
+    pauseOnBlur: boolean;
+    // ---- sound
+    master: number;
+    music: number;
+    /** the sport itself: feet, bars, splashes, and the menus */
+    sfx: number;
+    crowd: number;
+    booth: number;
+    mono: boolean;
+    // ---- controls
+    rumble: number;
+    bindings: Bindings;
+    // ---- accessibility
+    /** 0 as designed .. 3 the widest timing windows */
+    timing: Assist;
+    /** tap to begin and tap to let go, instead of holding */
+    taps: boolean;
+    /** how fast time runs when playing alone */
+    speed: number;
+    /** camera flashes, paper flashes and strobing at full strength */
+    flashes: boolean;
+    /** the picture moves: shake, speed lines, sweeping wipes */
+    motion: boolean;
+    cameraShake: boolean;
+    textSize: number;
+    contrast: boolean;
+    /** a word on screen for every sound that matters */
+    soundCues: boolean;
+}
+
+export type Assist = 0 | 1 | 2 | 3;
+/** How much wider each step makes the timing windows. */
+export const TIMING = [1, 1.3, 1.65, 2.1] as const;
+export const SPEEDS = [1, 0.85, 0.7, 0.55] as const;
+export const TEXT_SIZES = [1, 1.15, 1.3] as const;
+
 export interface SaveData {
     version: number;
     profile: { name: string; nation: string; appearance: Appearance };
     /** Second player for party mode. */
     profile2: { name: string; nation: string; appearance: Appearance };
-    settings: { time: MoodName; /** Quick Play in the rain */ rain: boolean; master: number; music: number; sfx: number; difficulty: Difficulty; shadows: boolean; post: boolean; resolution: number; cameraShake: boolean; replays: boolean; /** pause when the window loses focus */ pauseOnBlur: boolean };
+    settings: Settings;
     records: Partial<Record<EventId, RecordEntry>>;
     personalBests: Partial<Record<EventId, number>>;
     /** Player 2's personal bests (their own profile's). */
@@ -107,7 +155,12 @@ function defaults(): SaveData {
         version: VERSION,
         profile: { name: "Player One", nation: nation.code, appearance: app },
         profile2: { name: "Player Two", nation: nation2.code, appearance: app2 },
-        settings: { time: "day", rain: false, master: 1, music: 0.55, sfx: 0.9, difficulty: "normal", shadows: true, post: true, resolution: 1, cameraShake: true, replays: true, pauseOnBlur: true },
+        settings: {
+            time: "day", rain: false, difficulty: "normal", replays: true, pauseOnBlur: true,
+            master: 1, music: 0.55, sfx: 0.9, crowd: 0.9, booth: 0.9, mono: false,
+            rumble: 0.7, bindings: defaultBindings(),
+            timing: 0, taps: false, speed: 1, flashes: true, motion: !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches), cameraShake: true, textSize: 1, contrast: false, soundCues: false,
+        },
         records: {},
         personalBests: {},
         personalBests2: {},
@@ -162,7 +215,7 @@ const CHECKPOINT = whole<GamesCheckpoint>(
                 events: list(oneOf(...EVENTS) as Check<any>, 40),
                 field: list(shape({ id: text(60), name: text(60), nation: NATION, appearance: LOOK, isPlayer: flag, skill: number(0, 2), playerIndex: number(1, 4), rival: text(40) }, ["playerIndex", "rival"]) as Check<any>, 16),
                 results: list(
-                    shape({ eventId: oneOf(...EVENTS), newRecord: flag, personalBest: flag, rows: list(shape({ id: text(60), value: ((v, _d, bad) => (v === null || (typeof v === "number" && isFinite(v)) ? v : (bad(""), null))) as Check<number | null>, display: text(40), note: text(200), rank: number(1, 32) }, ["note"]) as Check<any>, 16) }) as Check<any>,
+                    shape({ eventId: oneOf(...EVENTS), newRecord: flag, personalBest: flag, rows: list(shape({ id: text(60), value: ((v, _d, bad) => (v === null || (typeof v === "number" && isFinite(v)) ? v : (bad(""), null))) as Check<number | null>, display: text(40), note: text(200), rank: number(1, 32), assist: text(60) }, ["note", "assist"]) as Check<any>, 16) }) as Check<any>,
                     40
                 ),
                 showers: list(oneOf(...EVENTS) as Check<any>, 40),
@@ -175,25 +228,47 @@ const CHECKPOINT = whole<GamesCheckpoint>(
         (g) => !!g.field && g.field.length >= 2 && g.field.every((c) => !!c.id && !!c.nation && !!c.appearance?.skin) && g.field.some((c) => c.isPlayer) && Array.isArray(g.results) && g.results.every((r) => !!r.eventId && Array.isArray(r.rows)) && g.results.length <= Math.max(EVENT_ORDER.length, g.events?.length ?? 0)
     )
 );
+const KEYS = shape<Keys>(Object.fromEntries(BUTTONS.map((b) => [b, list(text(24, /^[A-Za-z0-9]+$/) as Check<any>, 4)])) as any);
+const LAYOUT = shape<PadButtons>(Object.fromEntries(BUTTONS.map((b) => [b, list(number(0, 31) as Check<any>, 8)])) as any);
+const PADS: Check<Bindings["pads"]> = (v, def, bad) => {
+    if (!Array.isArray(v) || v.length !== 4) {
+        bad("");
+        return def;
+    }
+    return v.map((x, i) => LAYOUT(x, def[i], (w) => bad(w ? `${i}.${w}` : String(i)))) as Bindings["pads"];
+};
+/** Nobody can be left without a way to run or to jump. */
+const playable = (b: Bindings) => [b.solo, b.left, b.right, ...b.pads].every((set) => set.left.length && set.right.length && set.action.length);
+
 const SOUND = shape<SaveData>({
     version: number(1, 9999),
     profile: PROFILE,
     profile2: PROFILE,
-    settings: shape<SaveData["settings"]>({
+    settings: shape<Settings>({
         time: oneOf("day", "dusk", "night"),
         rain: flag,
+        difficulty: oneOf(...DIFFICULTIES),
+        replays: flag,
+        pauseOnBlur: flag,
         master: number(0, 1),
         music: number(0, 1),
         sfx: number(0, 1),
-        difficulty: oneOf(...DIFFICULTIES),
-        shadows: flag,
-        post: flag,
-        resolution: number(0.3, 2),
+        crowd: number(0, 1),
+        booth: number(0, 1),
+        mono: flag,
+        rumble: number(0, 1),
+        bindings: rule(shape<Bindings>({ solo: KEYS, left: KEYS, right: KEYS, pads: PADS }), playable),
+        timing: number(0, 3) as Check<any>,
+        taps: flag,
+        speed: number(0.4, 1),
+        flashes: flag,
+        motion: flag,
         cameraShake: flag,
-        replays: flag,
-        pauseOnBlur: flag,
+        textSize: number(1, 1.5),
+        contrast: flag,
+        soundCues: flag,
     }),
-    records: dict<RecordEntry>(EVENTS, shape({ value: present(number(0, 1e6)), name: text(60), nation: text(4), date: number(0) }) as Check<any>) as Check<any>,
+    records: dict<RecordEntry>(EVENTS, shape({ value: present(number(0, 1e6)), name: text(60), nation: text(4), date: number(0), assist: text(60) }) as Check<any>) as Check<any>,
     personalBests: MARKS as Check<any>,
     personalBests2: MARKS as Check<any>,
     medals: shape({ gold: count, silver: count, bronze: count }),
@@ -221,7 +296,7 @@ export type SaveNotice =
     /** writing failed: storage is full or blocked */
     | { kind: "unwritable" };
 
-type Read = { data: SaveData; bad: string[] } | { newer: number } | null;
+type Read = { data: SaveData; bad: string[]; display?: Partial<MachineData> } | { newer: number } | null;
 
 /** Text to a sound save: null if it is not a save at all. */
 export function readSave(raw: string): Read {
@@ -244,7 +319,11 @@ export function readSave(raw: string): Read {
     const data = SOUND(parsed, d, (where) => bad.push(where));
     data.circuit = dailyCard(circuitDay(), typeof known.circuit === "object" && known.circuit ? (known.circuit as CircuitSave) : undefined);
     if (typeof v !== "number") data.version = 1;
-    return { data, bad };
+    // until 0.6 the save also kept what the machine now keeps for itself, and one fader for all but the music
+    const old = known.settings as Record<string, any> | undefined;
+    if (typeof old?.sfx === "number" && old.crowd === undefined) data.settings.crowd = data.settings.booth = data.settings.sfx;
+    const display = typeof old?.resolution === "number" ? { resolution: old.resolution, shadows: old.shadows, post: old.post } : undefined;
+    return { data, bad, display };
 }
 
 /** Friendly names for what was repaired. */
@@ -275,6 +354,8 @@ export class Save {
     public notice: SaveNotice | null = null;
     /** The file belongs to a newer version of the game: never write over it. */
     private _locked = false;
+    /** Display settings found in an older save (this machine takes them over). */
+    public display: Partial<MachineData> | undefined;
     /** The last text that was read or written and known to be sound. */
     private _sound: string | null = null;
 
@@ -289,6 +370,7 @@ export class Save {
         }
         if (got) {
             this.data = got.data;
+            this.display = got.display;
             if (got.bad.length) {
                 this._setAside(raw!);
                 this.notice = { kind: "repaired", what: describe(got.bad) };
@@ -399,10 +481,10 @@ export class Save {
     }
 
     /** Returns true if `value` beat the game record (and stores it). */
-    public submitRecord(id: EventId, value: number, name: string, nation: string): boolean {
+    public submitRecord(id: EventId, value: number, name: string, nation: string, assist?: string): boolean {
         const info = EVENT_INFOS[id];
         if (!isBetter(info, value, this.record(id).value)) return false;
-        this.data.records[id] = { value, name, nation, date: Date.now() };
+        this.data.records[id] = { value, name, nation, date: Date.now(), assist };
         this.write();
         return true;
     }

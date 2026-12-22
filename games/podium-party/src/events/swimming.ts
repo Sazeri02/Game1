@@ -1,3 +1,5 @@
+import { short } from "../ui/glyphs";
+import type { Seat } from "../core/input";
 import { Vector3, type Mesh } from "../engine/babylon";
 import { toonMaterial } from "../engine/toon";
 import { GeoBuilder, hex } from "../world/geo";
@@ -222,7 +224,7 @@ export class Swimming extends SportEvent {
                 a.setGoggles(true);
                 a.teleport(new Vector3(worldX(s.x), -a.dims.legLength - 0.14, poolLaneZ(s.lane)), Math.PI / 2);
                 a.play("swim", { fade: 0 });
-                this.promptFor(c, ["←", "→"], "Stroke with the ring, SPACE to breathe · SPACE flips at the wall");
+                this.promptFor(c, ["left", "right"], "Stroke with the ring, {action} to breathe · {action} flips at the wall");
                 g.hud.touch(["l", "r", "a"], "FLIP");
                 this._drill = s;
                 g.cam.follow(() => this._shot(), true, 3, 5);
@@ -336,8 +338,8 @@ export class Swimming extends SportEvent {
         const z = humans.length ? humans.reduce((a, h) => a + poolLaneZ(h.lane), 0) / humans.length : 0;
         g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
         g.hud.cue("Take your marks", 1, 0);
-        if (g.party) g.hud.prompt([g.controls(humans[0]?.c ?? this.field[0]).keys.action, g.controls(humans[1]?.c ?? this.field[1]).keys.action], "P1 / P2: dive on the horn!");
-        else g.hud.prompt(["SPACE"], "Dive on the horn");
+        if (g.party) for (const h of humans) g.hud.seatPrompt((h.c.playerIndex ?? 1) as Seat, ["action"], "Dive on the horn");
+        else g.hud.prompt(["action"], "Dive on the horn");
         g.hud.touch(["l", "r", "a"], "DIVE");
         this._state = "marks";
         g.audio.setCrowd(0.1);
@@ -380,6 +382,7 @@ export class Swimming extends SportEvent {
         this._state = "race";
         g.replay.begin(this._swimmers.map((s) => s.a));
         g.audio.horn();
+        for (const h of this._humans) g.buzz("gun", h.c);
         g.audio.cheer(0.8, 2.5);
         this.pool.crowd.cheer(0.9, 0.55);
         g.audio.setCrowd(0.65);
@@ -599,10 +602,11 @@ export class Swimming extends SportEvent {
                     g.fx.burst("splash", new Vector3(s.x, 0.05, poolLaneZ(s.lane)), isP ? 70 : 30, 0.4, 1.1);
                     g.fx.rings(new Vector3(s.x, 0, poolLaneZ(s.lane)), isP ? 1.3 : 0.9, 2, 1.1);
                     if (isP) {
+                        g.buzz("splash", s.c);
                         g.audio.splash(0.6);
                         g.audio.submerge(true, s.c.playerIndex);
-                        if (g.party) g.hud.prompt(["A", "D", "←", "→"], "Stroke in rhythm, breathe with W or ↑");
-                        else g.hud.prompt(["←", "→"], "Stroke in time with the ring, SPACE to breathe");
+                        if (g.party) g.hud.seatPrompt((s.c.playerIndex ?? 1) as Seat, ["left", "right"], "Stroke with the ring, {action} to breathe");
+                        else g.hud.prompt(["left", "right"], "Stroke in time with the ring, {action} to breathe");
                         g.hud.touch(["l", "r", "a"], "BREATHE");
                     }
                 }
@@ -721,7 +725,7 @@ export class Swimming extends SportEvent {
                 if (isP) {
                     this._drainAir(s, dt);
                     const ctl = g.controls(s.c);
-                    const holding = ctl.bot ? s.v > s.vCruise + 0.04 : ctl.down("action");
+                    const holding = ctl.bot ? s.v > s.vCruise + 0.04 : ctl.held;
                     const p = (v: number) => clamp((s.vPush - v) / Math.max(0.2, s.vPush - s.vCruise + 0.3), 0, 1);
                     const slot = this._slot(s);
                     g.hud.ring(p(s.v), p(s.vCruise + 0.15), p(s.vCruise - 0.05), `${this._tag(s)}GLIDE`, false, slot.key, slot.x);
@@ -800,7 +804,7 @@ export class Swimming extends SportEvent {
             if (this.isP1(s.c)) this.bump("perfectTurns");
         } else g.audio.blip(open ? 0.7 : 1.1);
         if (this.isP1(s.c)) g.replay.mark(q > 0.85 ? "PERFECT FLIP" : open ? "OPEN TURN" : "THE TURN", { cam: "tele", slow: 0.4, hold: 0.9, core: 0.5 });
-        if (!g.party) g.hud.prompt(["SPACE"], "Hold SPACE to streamline · let go to break out at the line");
+        if (!g.party) g.hud.prompt(["action"], "Hold {action} to streamline · let go to break out at the line");
     }
 
     /** Feet on the wall and away: the push-off speed comes from the turn. */
@@ -821,6 +825,7 @@ export class Swimming extends SportEvent {
         g.fx.rings(new Vector3(TURN_X - 0.3, 0, poolLaneZ(s.lane)), 0.9, 2, 0.8);
         g.fx.burst("splash", new Vector3(TURN_X - 0.3, 0.05, poolLaneZ(s.lane)), s.c.isPlayer ? 26 : 12, 0.25, 0.8);
         if (s.c.isPlayer) {
+            g.buzz("plant", s.c, 0.8);
             g.audio.splash(0.35);
             g.audio.submerge(true, s.c.playerIndex);
         }
@@ -862,7 +867,7 @@ export class Swimming extends SportEvent {
             g.hud.popup(`${tag}${word} · ${when}`, slot.x, 50, good ? TONE.great : TONE.warn);
             this.logDecision(s.c, `${word} · ${when}`, what);
         } else this.decider(s.c, `${word} · ${when}`, what, good ? TONE.great : TONE.warn, 0.35);
-        if (!g.party) g.hud.prompt(["←", "→"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
+        if (!g.party) g.hud.prompt(["left", "right"], "Stroke home · breathe before the 10 m mark, then HOLD IT to the wall");
         g.hud.touch(["l", "r", "a"], "BREATHE");
     }
 
@@ -897,7 +902,7 @@ export class Swimming extends SportEvent {
                 if (this.isP1(s.c)) g.replay.mark("NO BREATH NOW", { cam: "tele", slow: 0.6, hold: 0.8, core: 0.6 });
             }
         }
-        // in the turn zone SPACE is the flip, not a breath
+        // in the turn zone the action button is the flip, not a breath
         const turnZone = !s.turned && dw < FLIP_RING;
         if (turnZone) {
             if (ctl.pressed("action") || (ctl.bot && dw <= FLIP_AT + s.v * dt)) {
@@ -963,6 +968,7 @@ export class Swimming extends SportEvent {
                 s.catchBias = clamp(Math.round(phase - armPhase) + armPhase - phase, -0.09, 0.09);
             }
             g.audio.stroke(q, s.lastSide, s.c.playerIndex);
+            g.buzz(q >= 1 ? "step" : "scuff", s.c);
             // The return length runs toward the start. Both the wake and the hand swap sides.
             const dir = s.turned ? -1 : 1;
             const hand = poolLaneZ(s.lane) + (s.lastSide === "left" ? -0.24 : 0.24) * dir;
@@ -984,14 +990,14 @@ export class Swimming extends SportEvent {
             // the flip ring: fills as the wall comes up, lit where the flip lands feet-first on it
             const p = (d: number) => clamp(1 - (d - 0.2) / (FLIP_RING - 0.2), 0, 1);
             g.hud.ring(p(dw), p(FLIP_AT + 0.4), p(FLIP_AT - 0.4), `${tag}FLIP`, true, slot.key, slot.x);
-            if (!g.party) g.hud.prompt(["SPACE"], "FLIP! Tumble as the ring lights · feet onto the wall");
+            if (!g.party) g.hud.prompt(["action"], "FLIP! Tumble as the ring lights · feet onto the wall");
             g.hud.touch(["l", "r", "a"], "FLIP");
             return;
         }
         const ratio = (this.time - s.lastStroke) / IDEAL;
         const start = 1 - STROKE_EARLY * w;
         const end = 1 + STROKE_LATE * w;
-        const next = s.lastSide === "left" ? "→" : "←";
+        const next = short(s.lastSide === "left" ? "right" : "left", g.controls(s.c).channel);
         const label = `${tag}${next} ${s.surge ? "SURGE" : (s.v * 3.6).toFixed(1)}`;
         g.hud.ring(clamp(ratio, 0, 1.4) / 1.4, start / 1.4, end / 1.4, label, ratio >= start && ratio <= end, slot.key, slot.x);
     }

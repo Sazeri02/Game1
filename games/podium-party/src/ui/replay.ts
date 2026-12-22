@@ -1,4 +1,5 @@
 import { h } from "./ui";
+import { cap } from "./glyphs";
 
 /** One telestrator drawing for the current frame. */
 export interface Chalk {
@@ -71,7 +72,7 @@ export class ReplayOverlay {
             this._tags,
             h("div", { class: "rp-bug" }, h("span", { class: "rp-reel" }, h("i"), h("i")), this._bugText, this._rate),
             h("div", { class: "rp-cap" }, this._title, this._sub),
-            h("div", { class: "rp-skip" }, h("kbd", {}, "SPACE"), this._skipText),
+            h("div", { class: "rp-skip" }, cap("ok"), this._skipText),
             h("div", { class: "rp-scrub" }, this._bar, this._ticks),
             this._wipe
         );
@@ -86,7 +87,7 @@ export class ReplayOverlay {
     public setBug(text: string): void {
         this._bugText.textContent = text;
         // only the highlight reel renames the bug, and it can be skipped whole
-        this._skipText.textContent = "Next clip  ·  ESC skips the reel";
+        this._skipText.replaceChildren("Next clip  ·  ", cap("back"), " skips the reel");
     }
 
     public setMarks(positions: number[]): void {

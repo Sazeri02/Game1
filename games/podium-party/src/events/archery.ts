@@ -379,9 +379,9 @@ export class Archery extends SportEvent {
         this._board();
         g.hud.standingsCompact(true);
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, `Arrow ${(this._end - 1) * ARROWS + n} of ${ENDS * ARROWS}`);
-        // a party archer is shown the draw key that leaves their up key free to aim (Space / Enter)
-        this.promptFor(c, [ctl.keys.left, ctl.keys.right, `HOLD ${this._drawKey(ctl)}`], `Click the sight into the wind, then hold ${this._drawKey(ctl)} to draw`, true);
+        this.promptFor(c, ["left", "right", "hold draw"], "Click the sight into the wind, then hold {draw} to draw");
         g.hud.touch(["l", "r"]);
+        ctl.loosen();
         this._portrait(a, 0);
         await this.until(() => shot.phase === "done");
         this._sight.set(c.id, shot.windage);
@@ -391,11 +391,6 @@ export class Archery extends SportEvent {
         g.hud.custom("shotclock", null);
         this._ctl = null;
         return shot.score;
-    }
-
-    /** The key to draw on: W and ↑ draw too, but Space and Enter leave them free to aim up. */
-    private _drawKey(ctl: Controls): string {
-        return ctl.channel === 2 ? "ENTER" : "SPACE";
     }
 
     /** The last ten seconds of the shot clock, by the scorebug. */
@@ -514,7 +509,7 @@ export class Archery extends SportEvent {
                         this._sightHud(click);
                     }
                 } else s.sightRaw = s.windage;
-                const holding = ctl.down("action") || ctl.bot;
+                const holding = ctl.held || ctl.bot;
                 if (holding) {
                     s.phase = "draw";
                     s.draw = Math.min(1, s.draw + dt / 0.9);
@@ -525,8 +520,7 @@ export class Archery extends SportEvent {
                     s.phase = "aim";
                     s.t = 0;
                     s.hold = 0;
-                    const k = ctl.keys;
-                    this.promptFor(s.c, g.input.lastDevice === "keyboard" ? [k.left, k.right, k.up, k.down] : g.input.lastDevice === "gamepad" ? ["STICK"] : ["DRAG"], "Aim, then let go in the lull between heartbeats", true);
+                    this.promptFor(s.c, ["aim"], "Aim, then let go in the lull between heartbeats");
                     g.hud.touch(null);
                     g.hud.hideLowerThird();
                     g.hud.custom("aim", this._pulse.el);
@@ -545,6 +539,9 @@ export class Archery extends SportEvent {
                 s.beat += dt / iv;
                 const beatN = Math.floor(s.beat);
                 const p = s.beat - beatN;
+                // the pad beats with it, and the lull between is what the hand waits for
+                if (Math.floor(s.beat - dt / iv) !== beatN) g.buzz("lub", s.c);
+                else if (p >= DUB && p - dt / iv < DUB) g.buzz("dub", s.c);
                 g.beat(`lub:${s.n}:${beatN + 1}`, (1 - p) * iv, (at) => g.audio.thud(0.24, at));
                 const dubN = p < DUB ? beatN : beatN + 1;
                 g.beat(`dub:${s.n}:${dubN}`, (dubN + DUB - s.beat) * iv, (at) => g.audio.thud(0.12, at));
@@ -578,7 +575,7 @@ export class Archery extends SportEvent {
                 const beat = Math.exp(-p * 7) + (p > DUB ? Math.exp(-(p - DUB) * 14) * 0.57 : 0);
                 this._pulse.update(p, beat, s.calm, s.lull, iv);
                 a.effort = 0.61 + 0.2 * beat + 0.19 * clamp(s.hold / 7, 0, 1);
-                const release = ctl.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 : !ctl.down("action");
+                const release = ctl.bot ? s.hold > 1.6 && s.lull && Math.hypot(sw.x, sw.y) < 0.03 : !ctl.held;
                 if (release) this._loose(s, a, sw);
                 else if (s.hold > 9 || s.clock >= SHOT_CLOCK) this._loose(s, a, sw);
                 break;

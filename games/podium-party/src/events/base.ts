@@ -1,3 +1,4 @@
+import type { Seat } from "../core/input";
 import { query } from "../debug";
 import { Vector3 } from "../engine/babylon";
 import type { Athlete } from "../characters/athlete";
@@ -34,6 +35,9 @@ export abstract class SportEvent {
     private _finished = false;
 
     /** The event stays on screen behind the results, but input belongs to the menu. */
+    /** Whatever helped at any point in this event: the results say so, once and plainly. */
+    public readonly assists = new Set<string>();
+
     public get canPause(): boolean {
         return !this._aborted && !this._finished;
     }
@@ -100,8 +104,6 @@ export abstract class SportEvent {
     }
 
     /**
-     * A prompt in this competitor's own keys (party players see A / D / W or ← / → / ↑). With `raw`
-     * the keys and text are already in that player's keys and only the P1 / P2 tag is added.
      */
     /**
      * The deciding frame of a human's attempt: the picture holds for a moment and prints what
@@ -121,14 +123,9 @@ export abstract class SportEvent {
         playtest({ kind: "decide", event: this.info.id, player: c.playerIndex ?? 1, device: this.game.input.lastDevice, rep: this.practiceRep, measure, what });
     }
 
-    protected promptFor(c: Competitor, keys: string[], text: string, raw = false): void {
-        const k = this.game.controls(c).keys;
-        const map: Record<string, string> = raw ? {} : { "←": k.left, "→": k.right, SPACE: k.action, "HOLD SPACE": `HOLD ${k.action}`, "↑": k.up, "↓": k.down };
-        const party = this.game.party && c.isPlayer;
-        this.game.hud.prompt(
-            keys.map((key) => map[key] ?? key),
-            party ? `${seatTag(c.playerIndex)}: ${raw ? text : text.replace(/\bSPACE\b/g, k.action)}` : text
-        );
+    /** The prompt strip, in the buttons of whoever is up. `cues` and {cue}s in the text: see ui/glyphs. */
+    protected promptFor(c: Competitor, cues: readonly string[], text: string): void {
+        this.game.hud.prompt(cues, text, this.game.controls(c).channel);
     }
 
     /** Is this competitor player 1 (whose stats and notes count)? */
@@ -264,7 +261,7 @@ export abstract class SportEvent {
         const before = players.map((c) => g.hype.valueFor(c));
         const clean = players.map(() => 0);
         this.practicing = true;
-        g.hud.warmup(title, "");
+        g.hud.warmup(title, false);
         g.commentary.say(coach, 3, 3.2, "babs");
         for (const [i, c] of players.entries()) {
             for (let n = 1; ; n++) {
@@ -292,7 +289,7 @@ export abstract class SportEvent {
     private async _again(c: Competitor, n: number, botSkill: number): Promise<boolean> {
         const g = this.game;
         const ctl = this.take(c);
-        this.promptFor(c, [ctl.keys.action, ctl.keys.right], `Rep ${n}: again, or done`);
+        this.promptFor(c, ["action", "right"], `Rep ${n}: again, or done`);
         g.hud.touch(["a", "r"], "AGAIN", undefined, "DONE");
         const t0 = this.time;
         let again = false;
@@ -352,9 +349,9 @@ export abstract class SportEvent {
             const d = (this.info.venue === "pool" ? 3.8 : 4.6) + spread * 0.9;
             g.cam.shot({ position: new Vector3(pos.x + fx * d + fz * 1.9 * side, pos.y + 1.15 + spread * 0.08, pos.z + fz * d - fx * 1.9 * side), target: new Vector3(pos.x - fz * 0.5 * side, pos.y + 0.85, pos.z + fx * 0.5 * side), fov: 0.7 }, true);
         }
-        g.hud.warmup(spec.title, party ? "" : "ENTER");
+        g.hud.warmup(spec.title, !party);
         g.commentary.say(party ? `${spec.coach} Both of you.` : spec.coach, 3, 3.2, "babs");
-        if (party) for (const c of players) this._playerPrompt(c, spec.keys, spec.prompt);
+        if (party) for (const c of players) g.hud.seatPrompt((c.playerIndex ?? 1) as Seat, spec.keys, spec.prompt);
         else g.hud.prompt(spec.keys, spec.prompt);
         let skipped = false;
         await this.wait(spec.mode === "hold" ? 1.3 : 1.6, true);
@@ -415,37 +412,18 @@ export abstract class SportEvent {
         g.cam.restore(cam);
     }
 
-    /** Party: a prompt in a player's half of the screen, with their own keys. */
-    private _playerPrompt(c: Competitor, keys: string[], text: string): void {
-        const k = this.game.controls(c).keys;
-        const n = c.playerIndex ?? 1;
-        const map: Record<string, string> = { "←": k.left, "→": k.right, SPACE: k.action, "HOLD SPACE": `HOLD ${k.action}` };
-        const el = document.createElement("div");
-        el.className = `prompt p${n}`;
-        el.style.left = n === 1 ? "25%" : "75%";
-        for (const key of keys) {
-            const cap = document.createElement("span");
-            cap.className = "keycap";
-            cap.textContent = map[key] ?? key;
-            el.append(cap);
-        }
-        const t = document.createElement("span");
-        t.textContent = `${seatTag(n)}: ${text.replace(/\bSPACE\b/g, k.action)}`;
-        el.append(t);
-        this.game.hud.custom(`prompt${n}`, el);
-    }
-
     /** Ranks the rows, checks records/PBs and completes the event. */
     protected finish(rows: { competitor: Competitor; value: number; note?: string; /** splits equal values (lower is better) */ tie?: number }[]): void {
         const info = this.info;
         const out = rankRows(info, rows);
         // records/PBs belong to player 1's profile
         const playerRow = out.find((r) => r.competitor.isPlayer && (r.competitor.playerIndex ?? 1) === 1);
+        if (this.assists.size) for (const r of out) if (r.competitor.isPlayer) r.assist = Array.from(this.assists).join(", ");
         let newRecord = false;
         let personalBest = false;
         const best = out[0];
         if (best && isFinite(best.value) && isBetter(info, best.value, this.game.save.record(info.id).value)) {
-            newRecord = this.game.save.submitRecord(info.id, best.value, best.competitor.name, best.competitor.nation.code);
+            newRecord = this.game.save.submitRecord(info.id, best.value, best.competitor.name, best.competitor.nation.code, best.assist);
             if (newRecord) {
                 best.note = best.note ? `${best.note}, WR` : "WR";
                 if (this.game.venue === "stadium") this.game.stadium.crowd.cardStunt({ kind: "record" }, 6);

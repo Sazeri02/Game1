@@ -190,7 +190,7 @@ export class LongJump extends FieldEvent {
                     j.a.squash(-0.1);
                 }
             };
-            this.promptFor(c, ["←", "→"], "Tap on the beat down the runway");
+            this.promptFor(c, ["left", "right"], "Tap on the beat down the runway");
             g.hud.touch(["l", "r", "a"], "JUMP");
             await this.until(() => j.runup!.wantsStart());
             j.runup.begin();
@@ -252,7 +252,7 @@ export class LongJump extends FieldEvent {
                     const toBoard = LJ.boardX - (j.x + j.toe);
                     this._boardFinder(j, toBoard, dt);
                     const ctl = g.controls(j.c);
-                    if (toBoard < 9) this.promptFor(j.c, ["SPACE"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
+                    if (toBoard < 9) this.promptFor(j.c, ["action"], toBoard > 0 ? (j.runup!.micro ? "Steer the last steps: tap early to shorten, late to stretch" : `Plant on the beat at the board, ${toBoard.toFixed(1)} m to go`) : "JUMP!");
                     if (!ctl.bot && ctl.pressed("action")) this._takeoff(j);
                     else if (ctl.bot) this._botBoard(j, dt, toBoard);
                     // the take-off grows from the stride as drawn, the one its toe was judged on
@@ -305,7 +305,7 @@ export class LongJump extends FieldEvent {
             }
             case "angle": {
                 const ctl = isP ? g.controls(j.c) : null;
-                const holding = ctl ? ctl.down("action") || ctl.bot : j.angle < j.targetAngle;
+                const holding = ctl ? ctl.held || ctl.bot : j.angle < j.targetAngle;
                 // real time (slow motion doesn't slow the needle), held on a frozen deciding frame
                 if (holding && dt > 0) j.angle = Math.min(80, j.angle + g.realDt * 100);
                 g.hud.gauge(j.angle, 45, 6 * g.hype.window);
@@ -364,7 +364,7 @@ export class LongJump extends FieldEvent {
     }
 
     /**
-     * Legs out! Late in the flight (in the slow-mo) SPACE throws the feet forward for the sand. Too
+     * Legs out! Late in the flight (in the slow-mo) the action button throws the feet forward for the sand. Too
      * soon and you sit down early; the sand takes the distance back.
      */
     private _reach(j: Jump, u: number): void {
@@ -375,7 +375,7 @@ export class LongJump extends FieldEvent {
         const PERFECT = 0.84 - 0.02 * (w - 1);
         const ctl = g.controls(j.c);
         const bot = ctl.bot;
-        if (u >= GOOD) this.promptFor(j.c, ["SPACE"], "Legs out!");
+        if (u >= GOOD) this.promptFor(j.c, ["action"], "Legs out!");
         const press = bot ? u >= 0.88 : ctl.pressed("action");
         if (!press) return;
         j.reached = true;
@@ -471,7 +471,7 @@ export class LongJump extends FieldEvent {
         if (onBeat || j.x + j.toe + j.speed * dt > LJ.boardX) this._takeoff(j);
     }
 
-    /** Hitch-kick: alternate ← → in the air to keep the body upright (it buys the legs-out reach). */
+    /** Hitch-kick: alternate left and right in the air to keep the body upright (it buys the legs-out reach). */
     private _hitchKick(j: Jump, u: number, dt: number): void {
         const g = this.game;
         const i = g.controls(j.c);
@@ -496,6 +496,10 @@ export class LongJump extends FieldEvent {
     private _takeoff(j: Jump): void {
         const g = this.game;
         j.phase = "angle";
+        if (j.c.isPlayer) {
+            this.game.controls(j.c).grip();
+            this.game.buzz("plant", j.c);
+        }
         j.t = 0;
         j.takeoffX = j.x;
         // the foot that has just come down takes off (the front one on the ground); its toe against
@@ -526,7 +530,7 @@ export class LongJump extends FieldEvent {
         j.a.squash(-0.12);
         g.audio.thud(0.4);
         if (j.c.isPlayer) {
-            this.promptFor(j.c, ["HOLD SPACE"], "Release inside the marked angle");
+            this.promptFor(j.c, ["hold action"], "Release inside the marked angle");
             g.hud.speedlines(0);
             const off = LJ.boardX - j.toeX;
             const perfect = off < 0.08 * g.hype.window;
@@ -579,7 +583,7 @@ export class LongJump extends FieldEvent {
         g.audio.whoosh(0.9, 0.3);
         g.hud.hideGauge();
         g.hud.hidePrompt();
-        if (j.c.isPlayer) this.promptFor(j.c, ["←", "→"], "Hitch-kick in the air. SPACE to reach");
+        if (j.c.isPlayer) this.promptFor(j.c, ["left", "right"], "Hitch-kick in the air. {action} to reach");
         g.hud.hideMeter();
         const inZone = Math.abs(j.angle - 45) <= 6 * g.hype.window;
         g.hud.popup(`${Math.round(j.angle)}°`, 50, 62, inZone ? TONE.good : TONE.warn);
@@ -597,6 +601,7 @@ export class LongJump extends FieldEvent {
         j.landX = heelX;
         if (!j.foul) j.mark = Math.max(0.3, heelX - LJ.boardX);
         j.a.squash(-0.3);
+        g.buzz("land", j.c);
         g.audio.sand();
         g.fx.burst("sand", new Vector3(heelX, 0.1, LJ.z), 90, 0.35, 1);
         g.stadium.marks.crater(heelX, LJ.z, 0.045, 1);

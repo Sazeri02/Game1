@@ -13,6 +13,11 @@
 @import "./posters.css";
 
 :root {
+    --ui: 1;
+    --vw: 1vw;
+    --vh: 1vh;
+    --vmin: 1vmin;
+    --vmax: 1vmax;
     --ink: #19172f;
     --ink-2: #282442;
     --ink-3: #3b375d;
@@ -89,9 +94,25 @@ body {
     outline: none;
 }
 
+/*
+ * The whole interface is one sheet laid out for a screen about 800 px tall and printed at whatever
+ * size the window wants (ui/scale.ts sets --ui: bigger on a television, bigger again if the player
+ * asks for larger text). Lengths against the window go through --vw / --vh, and the breakpoints are
+ * container queries, so they all see the sheet rather than the glass.
+ */
 #ui {
+    --vw: calc(1vw / var(--ui));
+    --vh: calc(1vh / var(--ui));
+    --vmin: calc(1vmin / var(--ui));
+    --vmax: calc(1vmax / var(--ui));
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: calc(100% / var(--ui));
+    height: calc(100% / var(--ui));
+    transform: scale(var(--ui));
+    transform-origin: 0 0;
+    container: ui / size;
     pointer-events: none;
 }
 
@@ -370,7 +391,7 @@ button {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    min-width: min(330px, 91vw);
+    min-width: min(330px, calc(91 * var(--vw)));
     padding-left: 26px;
 }
 
@@ -478,15 +499,15 @@ img.flag {
     padding: .35em 1em;
     color: var(--paper);
     background: linear-gradient(100deg, #9f3150, #542f73);
-    font: 700 clamp(16px, 2.5vh, 26px)/1.2 var(--font-body);
+    font: 700 clamp(16px, calc(2.5 * var(--vh)), 26px)/1.2 var(--font-body);
     text-wrap: balance;
 }
 .circuit-score .ico { flex: none; color: var(--butter); width: 1.5em; height: 1.5em; }
-@media (max-width: 760px) {
-    .circuit-score { font-size: clamp(15px, 4.4vw, 18px); padding-inline: .7em; }
+@container ui (max-width: 760px) {
+    .circuit-score { font-size: clamp(15px, calc(4.4 * var(--vw)), 18px); padding-inline: .7em; }
 }
 .board.results {
-    width: min(880px, 94vw);
+    width: min(880px, calc(94 * var(--vw)));
     padding: 0;
     border-radius: 6px;
     border-top: 8px solid;
@@ -502,7 +523,7 @@ img.flag {
 }
 
 .results .head .badge {
-    width: clamp(75px, 13vh, 144px);
+    width: clamp(75px, calc(13 * var(--vh)), 144px);
     flex: none;
     display: flex;
     align-items: center;
@@ -759,14 +780,9 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     background: var(--paper) var(--grain);
 }
 
-@media (min-width: 1600px) and (min-height: 960px) {
-    .board.results { width: min(1040px, 80vw); }
-    table.standings td { padding: 6px 14px; }
-}
-
-@media (max-width: 700px) {
-    .results .head .badge { width: 17vw; }
-    .results .head .headline { font-size: clamp(23px, 6.4vw, 34px); }
+@container ui (max-width: 700px) {
+    .results .head .badge { width: calc(17 * var(--vw)); }
+    .results .head .headline { font-size: clamp(23px, calc(6.4 * var(--vw)), 34px); }
     .results .head .titles { padding: 10px; }
     .results .head .ev { font-size: 13px; }
     .results .head .flags { padding-right: 6px; max-width: 27%; }
@@ -782,7 +798,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
         align-items: center;
         padding: 5px 3px;
         width: auto;
-        font-size: clamp(16px, 4.6vw, 23px);
+        font-size: clamp(16px, calc(4.6 * var(--vw)), 23px);
     }
     .results table.standings td.rk,
     .results table.standings td.nation { grid-row: 1 / 3; }
@@ -809,7 +825,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     .score-screen .results .foot .bar.focus::before { display: none; }
 }
 
-@media (max-height: 700px) {
+@container ui (max-height: 700px) {
     .results .head .headline { font-size: 33px; }
     .results .head .titles { padding: 6px 10px; }
     table.standings .nm, table.standings .mk { font-size: 20px; }
@@ -820,7 +836,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     .board .note-row { font-size: 14px; line-height: 1.3; }
 }
 
-@media (max-height: 610px) and (max-width: 700px) {
+@container ui (max-height: 610px) and (max-width: 700px) {
     .results .head .badge { width: 56px; }
     .results .head .titles { padding: 4px 8px; }
     .results .head .headline { font-size: 25px; }
@@ -831,7 +847,7 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     .score-screen .results .foot { padding-block: 7px 10px; }
     .screen.score-screen { padding-top: 8px; }
 }
-@media (max-height: 560px), (max-width: 370px) {
+@container ui (max-height: 560px) or (max-width: 370px) {
     .board.results .foot { position: sticky; bottom: 0; }
     .screen.score-screen { padding-bottom: 0; }
 }
@@ -857,6 +873,18 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
 
 .stamp.you {
     color: var(--butter);
+}
+
+/* what was helping: a plain note, not a verdict */
+.stamp.assist {
+    color: inherit;
+    border: 0;
+    border-bottom: 2px dotted currentColor;
+    padding: 0 2px;
+    font-weight: 600;
+    letter-spacing: 0;
+    transform: none;
+    white-space: nowrap;
 }
 
 .board .stamp.pb {
@@ -1198,7 +1226,7 @@ input[type="range"]::-moz-range-thumb {
      * that, and the booth's commentary has its own lane at the top centre, under the toasts.
      * --stack-b is the floor for anything parked above the timing row (lower thirds).
      */
-    --ribbon-width: min(clamp(440px, 31vw, 560px), 90vw);
+    --ribbon-width: min(clamp(440px, calc(31 * var(--vw)), 560px), calc(90 * var(--vw)));
     --prompt-b: 30px;
     --timing-b: 106px;
     --ring-b: 100px;
@@ -1544,7 +1572,7 @@ input[type="range"]::-moz-range-thumb {
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 800;
-    font-size: clamp(28px, 3.8vw, 52px);
+    font-size: clamp(28px, calc(3.8 * var(--vw)), 52px);
     text-transform: uppercase;
     animation: cue-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
@@ -1576,7 +1604,7 @@ input[type="range"]::-moz-range-thumb {
 /* over the runner's head, not across it */
 .callout.cue.go {
     top: 13%;
-    font-size: clamp(48px, 7vw, 100px);
+    font-size: clamp(48px, calc(7 * var(--vw)), 100px);
     box-shadow: 0.1em 0.1em 0 var(--teal);
     animation: go-in 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
@@ -1618,7 +1646,7 @@ input[type="range"]::-moz-range-thumb {
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
-    font-size: clamp(52px, 8vw, 112px);
+    font-size: clamp(52px, calc(8 * var(--vw)), 112px);
     line-height: 0.92;
     text-transform: uppercase;
     color: var(--tone, var(--paper));
@@ -1628,23 +1656,23 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .callout.stamp.sz-md .t {
-    font-size: clamp(34px, 5vw, 70px);
+    font-size: clamp(34px, calc(5 * var(--vw)), 70px);
 }
 
 /* The jumper crosses the upper third just as the take-off verdict appears.
    Keep the measure above the prompt, clear of the flight and the distance pins. */
-@media (min-width: 761px) and (min-height: 540px) {
+@container ui (min-width: 761px) and (min-height: 540px) {
     .hud-badge:has(.longJump) ~ .callout.stamp.sz-md {
         top: 80%;
     }
 
     .hud-badge:has(.longJump) ~ .callout.stamp.sz-md .t {
-        font-size: min(4.4vw, 6vh, 64px);
+        font-size: min(calc(4.4 * var(--vw)), calc(6 * var(--vh)), 64px);
     }
 }
 
 .callout.stamp.sz-xl .t {
-    font-size: clamp(70px, 11vw, 150px);
+    font-size: clamp(70px, calc(11 * var(--vw)), 150px);
 }
 
 .callout.stamp .sub {
@@ -1661,11 +1689,11 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* a phone: a long measure or its advice wraps inside the screen instead of running off it */
-@media (max-width: 760px) {
+@container ui (max-width: 760px) {
     .callout.stamp {
         white-space: normal;
         width: max-content;
-        max-width: calc(100vw - 24px);
+        max-width: calc(calc(100 * var(--vw)) - 24px);
     }
 }
 
@@ -1727,7 +1755,7 @@ input[type="range"]::-moz-range-thumb {
 .callout.mark .mp-val b {
     font-family: var(--font-lamp);
     font-weight: 900;
-    font-size: clamp(54px, 6.8vw, 94px);
+    font-size: clamp(54px, calc(6.8 * var(--vw)), 94px);
     line-height: 1;
     color: var(--lamp);
     font-variant-numeric: tabular-nums;
@@ -1783,7 +1811,7 @@ input[type="range"]::-moz-range-thumb {
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
-    font-size: clamp(68px, 8.6vw, 124px);
+    font-size: clamp(68px, calc(8.6 * var(--vw)), 124px);
     line-height: 0.9;
 }
 
@@ -1840,7 +1868,7 @@ input[type="range"]::-moz-range-thumb {
 .callout.place .pp-time {
     font-family: var(--font-lamp);
     font-weight: 900;
-    font-size: clamp(44px, 5.2vw, 74px);
+    font-size: clamp(44px, calc(5.2 * var(--vw)), 74px);
     line-height: 1;
     color: var(--lamp);
 }
@@ -1900,7 +1928,7 @@ input[type="range"]::-moz-range-thumb {
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
-    font-size: clamp(56px, 9.5vw, 132px);
+    font-size: clamp(56px, calc(9.5 * var(--vw)), 132px);
     line-height: 0.9;
     color: var(--paper);
     -webkit-text-stroke: 0.05em var(--ink);
@@ -2012,7 +2040,7 @@ input[type="range"]::-moz-range-thumb {
     border-left: 6px solid var(--event, var(--butter));
     /* never clipped: a long instruction wraps inside the strip */
     width: max-content;
-    max-width: calc(100vw - 28px);
+    max-width: calc(calc(100 * var(--vw)) - 28px);
     box-sizing: border-box;
 }
 
@@ -2036,8 +2064,8 @@ input[type="range"]::-moz-range-thumb {
 /* bottom-right skip chip (ceremony, lane introductions), twin of the replay's */
 .skip {
     position: absolute;
-    right: clamp(14px, 2.4vw, 40px);
-    bottom: clamp(30px, 4.6vh, 56px);
+    right: clamp(14px, calc(2.4 * var(--vw)), 40px);
+    bottom: clamp(30px, calc(4.6 * var(--vh)), 56px);
     display: flex;
     align-items: center;
     gap: 0.6em;
@@ -2045,12 +2073,16 @@ input[type="range"]::-moz-range-thumb {
     background: var(--ink);
     color: var(--paper);
     border: 3px solid var(--paper);
-    font-size: clamp(16px, 1.6vw, 26px);
+    font-size: clamp(16px, calc(1.6 * var(--vw)), 26px);
     font-weight: 600;
     letter-spacing: 0.06em;
     opacity: 0.92;
     white-space: nowrap;
 }
+
+/* a party player's own prompt keeps to their half */
+.prompt.own { left: 25%; max-width: calc(47 * var(--vw)); }
+.prompt.own.p2 { left: 75%; }
 
 .prompt.p1 {
     box-shadow: 0 -5px 0 var(--vermilion), var(--shadow-sm);
@@ -2064,7 +2096,7 @@ input[type="range"]::-moz-range-thumb {
 .racepos {
     position: absolute;
     bottom: var(--timing-b);
-    left: calc(50% - min(235px, 35vw) - 18px);
+    left: calc(50% - min(235px, calc(35 * var(--vw))) - 18px);
     display: flex;
     align-items: stretch;
     height: 62px;
@@ -2183,7 +2215,7 @@ input[type="range"]::-moz-range-thumb {
     left: 50%;
     bottom: var(--timing-b);
     transform: translateX(-50%);
-    width: min(470px, 70vw);
+    width: min(470px, calc(70 * var(--vw)));
     height: 34px;
     background: var(--ink);
     border: 4px solid var(--ink);
@@ -2202,7 +2234,7 @@ input[type="range"]::-moz-range-thumb {
     height: 100%;
     width: 0%;
     background: linear-gradient(90deg, var(--teal) 0, var(--teal) 55%, var(--butter) 55%, var(--butter) 82%, var(--vermilion) 82%);
-    background-size: min(462px, calc(70vw - 8px)) 100%;
+    background-size: min(462px, calc(calc(70 * var(--vw)) - 8px)) 100%;
     -webkit-mask: repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 14px);
     mask: repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 14px);
 }
@@ -2236,7 +2268,7 @@ input[type="range"]::-moz-range-thumb {
 
 .gauge {
     position: absolute;
-    right: 6vw;
+    right: calc(6 * var(--vw));
     bottom: var(--ring-b);
     width: 230px;
     height: 230px;
@@ -2327,7 +2359,7 @@ input[type="range"]::-moz-range-thumb {
     position: absolute;
     left: 50%;
     top: var(--cap-top); /* the booth's own lane, under the scorebug row and the toasts */
-    max-width: min(600px, 54vw);
+    max-width: min(600px, calc(54 * var(--vw)));
     width: max-content;
     display: flex;
     align-items: center;
@@ -2438,8 +2470,8 @@ input[type="range"]::-moz-range-thumb {
 /* lower third */
 .lower-third {
     position: absolute;
-    left: 5vw;
-    bottom: max(11vh, var(--stack-b));
+    left: calc(5 * var(--vw));
+    bottom: max(calc(11 * var(--vh)), var(--stack-b));
     display: flex;
     align-items: stretch;
     background: linear-gradient(108deg, #17142f 40%, #393361);
@@ -2518,14 +2550,14 @@ input[type="range"]::-moz-range-thumb {
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    width: min(840px, 94vw);
-    max-height: 94vh;
+    width: min(840px, calc(94 * var(--vw)));
+    max-height: calc(94 * var(--vh));
     display: grid;
     grid-template-columns: 27% minmax(0, 1fr);
     padding: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    box-shadow: 0 0 0 100vmax rgb(31 26 46 / 42%), var(--shadow);
+    box-shadow: 0 0 0 calc(100 * var(--vmax)) rgb(31 26 46 / 42%), var(--shadow);
     scrollbar-color: var(--vermilion) var(--paper-2);
     pointer-events: auto;
     animation: card-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
@@ -2677,7 +2709,7 @@ input[type="range"]::-moz-range-thumb {
 /* warm-up chip, top centre: what you're rehearsing and how to bail */
 .warm-chip {
     position: absolute;
-    top: 14vh;
+    top: calc(14 * var(--vh));
     left: 50%;
     transform: translateX(-50%) skewX(var(--slant, -6deg));
     display: flex;
@@ -2771,7 +2803,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .showtime-lines > i.f1 {
-    animation: flick 0.18s steps(1) infinite;
+    /* two and a half swaps a second: under the three that can hurt someone */
+    animation: flick 0.42s steps(1) infinite;
 }
 
 @keyframes flick {
@@ -2934,7 +2967,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .dialog {
-    width: min(480px, 92vw);
+    width: min(480px, calc(92 * var(--vw)));
 }
 
 .dialog h2 {
@@ -2965,11 +2998,11 @@ input[type="range"]::-moz-range-thumb {
     animation: lt-in 0.3s both;
 }
 
-@media (min-width: 761px) {
+@container ui (min-width: 761px) {
     .hud:has(.hud-badge) ~ .toast {
         width: max-content;
-        max-width: min(680px, calc(100vw - 525px));
-        font-size: clamp(15px, 1.72vw, 20px);
+        max-width: min(680px, calc(calc(100 * var(--vw)) - 525px));
+        font-size: clamp(15px, calc(1.72 * var(--vw)), 20px);
         padding: 7px 14px;
     }
 }
@@ -3029,19 +3062,26 @@ input[type="range"]::-moz-range-thumb {
     outline-offset: 3px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-delay: 0s !important;
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-    }
+/* Reduced movement, from Settings (which starts from what the system asks for): things appear, they do not travel. */
+:root[data-motion="less"] *,
+:root[data-motion="less"] *::before,
+:root[data-motion="less"] *::after {
+    animation-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
 }
+:root[data-motion="less"] .speedlines { display: none; }
+
+/* Reduced flashing: nothing on the page blinks, and the paper flash is a dip instead of a burst. */
+:root[data-flashes="less"] .showtime-lines { opacity: 0.28; }
+:root[data-flashes="less"] .showtime-lines > i.f1,
+:root[data-flashes="less"] .hud-hype .seg,
+:root[data-flashes="less"] .hud-hype .fill { animation: none; }
+:root[data-flashes="less"] .flash { display: none; }
 
 /* ---------------------------------------------------------------- narrow screens */
-@media (max-width: 760px) {
+@container ui (max-width: 760px) {
     /* portrait phones: the ribbon takes the width, so the place chip stacks above it */
     .hud {
         --prompt-b: 18px;
@@ -3051,12 +3091,12 @@ input[type="range"]::-moz-range-thumb {
         --cap-top: 92px;
     }
     .caption {
-        max-width: calc(100vw - 24px);
+        max-width: calc(calc(100 * var(--vw)) - 24px);
     }
     .toast {
         top: 160px;
         width: max-content;
-        max-width: calc(100vw - 32px);
+        max-width: calc(calc(100 * var(--vw)) - 32px);
     }
     /* the toast shares the callouts' height on a phone: it steps aside while one is up */
     .hud:has(.callout:not(.out)) ~ .toast {
@@ -3085,14 +3125,14 @@ input[type="range"]::-moz-range-thumb {
     .hud .shot-clock .lbl,
     .hud .wind-chip .v,
     .hud .wind-sight .v {
-        font-size: clamp(14px, 4vw, 16px);
+        font-size: clamp(14px, calc(4 * var(--vw)), 16px);
     }
     .wind-chip .wind-arrow svg {
         width: 22px;
         height: 22px;
     }
     .hud .wind-sight .sight-bar svg {
-        width: min(18vw, 84px);
+        width: min(calc(18 * var(--vw)), 84px);
     }
     .hud .wind-sight .v {
         min-width: 3.6em;
@@ -3100,7 +3140,7 @@ input[type="range"]::-moz-range-thumb {
     .hud:has(.wind-chip) .leaderboard {
         top: 94px;
         right: 6px;
-        width: min(43vw, 216px);
+        width: min(calc(43 * var(--vw)), 216px);
     }
     .hud:has(.wind-chip) .leaderboard .lb-row { padding-inline: 6px; gap: 4px; }
     .hud:has(.wind-chip) .leaderboard .lb-row img { width: 18px; height: 12px; }
@@ -3121,7 +3161,7 @@ input[type="range"]::-moz-range-thumb {
         transform-origin: 100% 100%;
     }
     .racepos {
-        left: 15vw;
+        left: calc(15 * var(--vw));
         bottom: calc(var(--timing-b) + 84px);
         height: 48px;
         transform: skewX(var(--slant));
@@ -3157,7 +3197,7 @@ input[type="range"]::-moz-range-thumb {
         grid-template-columns: minmax(0, 1fr);
     }
     .intro-card .field {
-        height: min(16vh, 108px);
+        height: min(calc(16 * var(--vh)), 108px);
         border-right: 0;
         border-bottom: var(--rule);
     }
@@ -3175,7 +3215,7 @@ input[type="range"]::-moz-range-thumb {
     .intro-card .rec { gap: 16px; padding-inline: 9px; }
     .intro-card .rec b { display: block; margin-left: 0; }
     .intro-card .go { justify-content: space-between; padding-right: 0; gap: 6px; }
-    .intro-card .go .bar { min-height: 44px; font-size: clamp(16px, 4.65vw, 24px); padding-inline: 9px; gap: 3px; }
+    .intro-card .go .bar { min-height: 44px; font-size: clamp(16px, calc(4.65 * var(--vw)), 24px); padding-inline: 9px; gap: 3px; }
     .intro-card .go .bar.warm { gap: 3px; }
     .intro-card .go .bar .ico { width: 20px; height: 20px; }
     .lower-third .nm {
@@ -3184,7 +3224,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ---------------------------------------------------------------- short screens */
-@media (max-height: 560px) {
+@container ui (max-height: 560px) {
     .veil .menu {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -3253,7 +3293,7 @@ input[type="range"]::-moz-range-thumb {
     }
     /* the toast keeps between the scorebug and the standings, and clear of the booth's lane below */
     .toast {
-        max-width: 44vw;
+        max-width: calc(44 * var(--vw));
         font-size: var(--t0);
         padding: 6px 14px;
     }
@@ -3442,8 +3482,8 @@ input[type="range"]::-moz-range-thumb {
 
 .stride.seat1,
 .stride.seat2 {
-    bottom: max(var(--timing-b), 13vh);
-    width: min(46vw, clamp(360px, 27vw, 510px));
+    bottom: max(var(--timing-b), calc(13 * var(--vh)));
+    width: min(calc(46 * var(--vw)), clamp(360px, calc(27 * var(--vw)), 510px));
 }
 
 .stride.seat1 {
@@ -3549,21 +3589,37 @@ input[type="range"]::-moz-range-thumb {
     transform: translateY(-10%) rotate(-45deg);
 }
 
-.hud[data-device="keyboard"] .stride:not(.seat1) .mk[data-side] span,
-.hud[data-device="touch"] .mk[data-side] span,
-.hud[data-device="gamepad"] .mk[data-side] span { display: none; }
-.hud[data-device="keyboard"] .stride:not(.seat1) .mk[data-side]::before {
+/* an arrow is drawn, so that it reads at this size; a letter is printed */
+.mk[data-arrow] span { display: none; }
+.mk[data-arrow]::before {
     content: "";
     width: 72%;
     height: 63%;
     background: currentColor;
     clip-path: polygon(0 50%, 48% 0, 48% 38%, 100% 38%, 100% 62%, 48% 62%, 48% 100%);
 }
-.hud[data-device="keyboard"] .mk[data-side="right"]::before { transform: rotate(180deg); }
-.hud[data-device="touch"] .mk[data-side="left"]::before { content: "L"; }
-.hud[data-device="touch"] .mk[data-side="right"]::before { content: "R"; }
-.hud[data-device="gamepad"] .mk[data-side="left"]::before { content: "A"; }
-.hud[data-device="gamepad"] .mk[data-side="right"]::before { content: "B"; }
+.mk[data-arrow="→"]::before { transform: rotate(180deg); }
+.mk[data-arrow="↑"]::before { transform: rotate(90deg); }
+.mk[data-arrow="↓"]::before { transform: rotate(-90deg); }
+
+/* how it went is a shape first and a colour second: a star, a tick, a wedge for the side it missed on, a cross */
+.stride .mk.perfect::after {
+    width: 74%;
+    height: 78%;
+    border: 0;
+    background: var(--ink);
+    transform: none;
+    clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%);
+}
+.stride .mk.early::after,
+.stride .mk.late::after {
+    content: "";
+    width: 46%;
+    height: 56%;
+    background: var(--ink);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.stride .mk.late::after { transform: scaleX(-1); }
 
 .stride .mk.early,
 .stride .mk.late {
@@ -3845,7 +3901,7 @@ input[type="range"]::-moz-range-thumb {
     color: var(--ink);
     border: 3px solid var(--ink);
     box-shadow: 4px 4px 0 var(--ink);
-    font-size: clamp(22px, 2.5vw, 38px);
+    font-size: clamp(22px, calc(2.5 * var(--vw)), 38px);
     font-weight: 800;
     letter-spacing: 0.04em;
     white-space: nowrap;
@@ -3856,8 +3912,8 @@ input[type="range"]::-moz-range-thumb {
 /* REPLAY bug */
 .rp-bug {
     position: absolute;
-    left: clamp(14px, 2.4vw, 40px);
-    top: clamp(14px, 2.4vw, 40px);
+    left: clamp(14px, calc(2.4 * var(--vw)), 40px);
+    top: clamp(14px, calc(2.4 * var(--vw)), 40px);
     display: flex;
     align-items: center;
     gap: 0.5em;
@@ -3867,7 +3923,7 @@ input[type="range"]::-moz-range-thumb {
     border: 3px solid var(--ink);
     box-shadow: var(--shadow-sm);
     transform: skewX(-8deg);
-    font-size: clamp(24px, 2.8vw, 44px);
+    font-size: clamp(24px, calc(2.8 * var(--vw)), 44px);
     line-height: 1;
 }
 
@@ -3938,11 +3994,11 @@ input[type="range"]::-moz-range-thumb {
 /* caption plate */
 .rp-cap {
     position: absolute;
-    left: clamp(14px, 2.4vw, 40px);
-    bottom: clamp(30px, 4.6vh, 56px);
+    left: clamp(14px, calc(2.4 * var(--vw)), 40px);
+    bottom: clamp(30px, calc(4.6 * var(--vh)), 56px);
     display: grid;
     gap: 0;
-    max-width: min(62vw, 880px);
+    max-width: min(calc(62 * var(--vw)), 880px);
     background: var(--paper) var(--grain);
     border: 3px solid var(--ink);
     box-shadow: var(--shadow);
@@ -3964,7 +4020,7 @@ input[type="range"]::-moz-range-thumb {
 
 .rp-title {
     padding: 0.1em 0.8em 0 1.1em;
-    font-size: clamp(26px, 3vw, 48px);
+    font-size: clamp(26px, calc(3 * var(--vw)), 48px);
     font-weight: 900;
     letter-spacing: 0.03em;
     line-height: 1.05;
@@ -3973,7 +4029,7 @@ input[type="range"]::-moz-range-thumb {
 .rp-sub {
     padding: 0 1em 0.35em 1.6em;
     font-family: var(--font-body);
-    font-size: clamp(15px, 1.5vw, 24px);
+    font-size: clamp(15px, calc(1.5 * var(--vw)), 24px);
     font-weight: 600;
     text-transform: none;
     color: var(--ink-3);
@@ -3981,8 +4037,8 @@ input[type="range"]::-moz-range-thumb {
 
 .rp-skip {
     position: absolute;
-    right: clamp(14px, 2.4vw, 40px);
-    bottom: clamp(30px, 4.6vh, 56px);
+    right: clamp(14px, calc(2.4 * var(--vw)), 40px);
+    bottom: clamp(30px, calc(4.6 * var(--vh)), 56px);
     display: flex;
     align-items: center;
     gap: 0.6em;
@@ -3990,7 +4046,7 @@ input[type="range"]::-moz-range-thumb {
     background: var(--ink);
     color: var(--paper);
     border: 3px solid var(--paper);
-    font-size: clamp(16px, 1.6vw, 26px);
+    font-size: clamp(16px, calc(1.6 * var(--vw)), 26px);
     letter-spacing: 0.08em;
     opacity: 0.9;
 }
@@ -4081,7 +4137,7 @@ input[type="range"]::-moz-range-thumb {
 
 .rt-slate {
     position: relative;
-    min-width: min(560px, 86vw);
+    min-width: min(560px, calc(86 * var(--vw)));
     padding: 0 18px 14px;
     background: var(--ink);
     color: var(--paper);
@@ -4121,7 +4177,7 @@ input[type="range"]::-moz-range-thumb {
     justify-content: space-between;
     align-items: center;
     gap: 16px;
-    font-size: clamp(13px, 1.3vw, 19px);
+    font-size: clamp(13px, calc(1.3 * var(--vw)), 19px);
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -4130,7 +4186,7 @@ input[type="range"]::-moz-range-thumb {
 
 .rt-big {
     display: block;
-    font-size: clamp(44px, 5.4vw, 84px);
+    font-size: clamp(44px, calc(5.4 * var(--vw)), 84px);
     line-height: 1;
     letter-spacing: 0.04em;
     margin: 4px 0 6px;
@@ -4177,7 +4233,7 @@ input[type="range"]::-moz-range-thumb {
     justify-content: space-between;
     gap: 18px;
     margin-top: 10px;
-    font-size: clamp(14px, 1.4vw, 20px);
+    font-size: clamp(14px, calc(1.4 * var(--vw)), 20px);
     font-weight: 600;
     color: var(--paper);
 }
@@ -4204,9 +4260,9 @@ input[type="range"]::-moz-range-thumb {
 /* "Elsewhere" cutaway card (rival attempts the cameras didn't stay on) */
 .cutaway {
     position: absolute;
-    right: 5vw;
-    bottom: 11vh;
-    width: min(380px, 34vw);
+    right: calc(5 * var(--vw));
+    bottom: calc(11 * var(--vh));
+    width: min(380px, calc(34 * var(--vw)));
     background: var(--ink);
     color: var(--paper);
     box-shadow: var(--shadow);
@@ -4277,7 +4333,7 @@ input[type="range"]::-moz-range-thumb {
 .aero {
     position: absolute;
     right: 36px;
-    top: 41vh;
+    top: calc(41 * var(--vh));
     display: flex;
     gap: 10px;
     align-items: stretch;
@@ -4388,9 +4444,9 @@ input[type="range"]::-moz-range-thumb {
 .dive-sheet {
     position: absolute;
     left: 50%;
-    bottom: 7vh;
+    bottom: calc(7 * var(--vh));
     transform: translateX(-50%) rotate(-0.8deg);
-    width: min(860px, 92vw);
+    width: min(860px, calc(92 * var(--vw)));
     padding: 0 18px 12px;
     background: var(--paper);
     color: var(--ink);
@@ -4485,7 +4541,7 @@ input[type="range"]::-moz-range-thumb {
 
 .dive-sheet .ds-name {
     font-weight: 700;
-    font-size: clamp(13px, 1.1vw, 17px);
+    font-size: clamp(13px, calc(1.1 * var(--vw)), 17px);
     line-height: 1.15;
     min-height: 2.3em;
 }
@@ -4535,7 +4591,7 @@ input[type="range"]::-moz-range-thumb {
     gap: 10px;
     margin-top: 12px;
     font-weight: 700;
-    font-size: clamp(13px, 1.1vw, 17px);
+    font-size: clamp(13px, calc(1.1 * var(--vw)), 17px);
 }
 
 .dive-sheet .ds-twist .box {
@@ -4551,7 +4607,7 @@ input[type="range"]::-moz-range-thumb {
 
 .dive-sheet .ds-rule {
     margin-top: 8px;
-    font-size: clamp(12px, 1vw, 15px);
+    font-size: clamp(12px, calc(1 * var(--vw)), 15px);
     font-style: italic;
     color: var(--ink-3, var(--ink));
 }
@@ -4737,8 +4793,8 @@ input[type="range"]::-moz-range-thumb {
 .pip {
     position: absolute;
     right: 18px;
-    bottom: 14vh;
-    width: 24vw;
+    bottom: calc(14 * var(--vh));
+    width: calc(24 * var(--vw));
     padding: 6px;
     background: var(--paper);
     box-shadow: 8px 8px 0 var(--ink);
@@ -4793,100 +4849,70 @@ input[type="range"]::-moz-range-thumb {
 .hud .stride.seat1 .st-track { border-top-color: var(--vermilion); }
 .hud .stride.seat2 .st-track { border-top-color: var(--cobalt); }
 
-@media (min-width: 761px) {
+@container ui (min-width: 761px) {
     .hud:has(.stride) .racepos { left: calc(50% - var(--ribbon-width) / 2 - 26px); }
 }
 
-@media (min-width: 761px) and (max-width: 940px) {
+@container ui (min-width: 761px) and (max-width: 940px) {
     .racepos .rp-ord { font-size: 36px; padding-inline: 6px; }
     .racepos .rp-body { min-width: 76px; padding-inline: 6px; }
     .racepos .rp-gap { font-size: 20px; }
 }
 
-@media (min-width: 1600px) and (min-height: 900px) {
-    .hud {
-        --prompt-b: 36px;
-        --timing-b: 120px;
-        --ring-b: 124px;
-        --stack-b: 235px;
-        --cap-top: 126px;
-    }
-    .hud:not(.touching) .prompt { font-size: 24px; padding-block: 11px; }
-    .hud-badge .ev { font-size: 30px; }
-    .hud-badge .sub, .hud-hype .lbl { font-size: 16px; }
-    .hud-hype { top: 86px; }
-    .hud-hype .seg { width: 36px; height: 14px; }
-    .hud-clock { font-size: 51px; }
-    .hud .wind-chip { top: 118px; }
-    .hud .ghost-chip, .hud .dive-count { top: 122px; }
-    .hud .wind-sight { top: 170px; }
-    .hud .shot-clock { top: 212px; }
-    .leaderboard { top: 112px; width: 320px; font-size: 19px; }
-    .leaderboard h4 { font-size: 20px; }
-    .st-feedback { height: 34px; font-size: 26px; }
-    .st-speed { font-size: 21px; }
-    .stride .mk { width: 40px; height: 40px; margin-top: -20px; }
-    .stride .st-track { height: 60px; }
-    .caption .txt { font-size: 23px; }
-    .hud .intro-card { width: min(990px, 84vw); }
-    .hud .intro-card .body { padding: 30px 36px; }
-    .hud .intro-card .ctrl { margin-block: 12px; }
-}
-
-@media (max-width: 760px) {
+@container ui (max-width: 760px) {
     .hud-badge { top: 12px; left: 16px; }
     .hud-badge .chip-ev { width: 33px; }
     .hud-badge .chip-ev .picto { width: 26px; height: 26px; }
     .hud-badge .txt { padding: 5px 10px 5px 7px; }
-    .hud-badge .ev { font-size: clamp(15px, 4.25vw, 18px); }
+    .hud-badge .ev { font-size: clamp(15px, calc(4.25 * var(--vw)), 18px); }
     .hud-badge .sub { font-size: 12px; letter-spacing: 0; }
     .hud-hype { top: 58px; left: 11px; }
     .hud-hype .lbl, .hud-hype .who { font-size: 12px; }
     .hud-hype .seg { width: 24px; }
     .hud-hype.p1, .hud-hype.p2 { top: 66px; gap: 1px; }
     .hud-hype.p2 { left: auto; right: 9px; }
-    .hud-hype.p1 .seg, .hud-hype.p2 .seg { width: 3.6vw; }
+    .hud-hype.p1 .seg, .hud-hype.p2 .seg { width: calc(3.6 * var(--vw)); }
     .hud-hype.ready.p1 .seg, .hud-hype.ready.p2 .seg { display: none; }
     .hud-hype.p1 .lbl, .hud-hype.p2 .lbl { padding: 0 4px; }
     .hud-clock { top: 12px; right: 10px; min-width: 84px; padding: 3px 7px; border-right-width: 5px; }
     .hud-clock .label { font-size: 11px; }
     .pause-button { width: 36px; height: 36px; }
-    .hud:has(.stride) .racepos { bottom: calc(var(--timing-b) + 115px); left: 7vw; }
+    .hud:has(.stride) .racepos { bottom: calc(var(--timing-b) + 115px); left: calc(7 * var(--vw)); }
     .hud.touching { --prompt-b: 124px; --timing-b: 207px; --ring-b: 207px; --stack-b: 342px; }
-    .tbtn { bottom: 18px; width: min(22vw, 98px); height: min(22vw, 98px); }
-    .tbtn.l { left: 3vw; }
-    .tbtn.r { left: 28vw; }
-    .tbtn.a { right: 4vw; width: min(29vw, 104px); height: min(29vw, 104px); font-size: clamp(21px, 5vw, 28px); }
-    .touch-controls.four .tbtn.a { width: min(22vw, 100px); height: min(22vw, 100px); right: 2vw; font-size: min(4.6vw, 24px); }
-    .tbtn.u { width: min(19vw, 80px); height: min(19vw, 80px); right: 26vw; bottom: 18px; }
+    .tbtn { bottom: 18px; width: min(calc(22 * var(--vw)), 98px); height: min(calc(22 * var(--vw)), 98px); }
+    .tbtn.l { left: calc(3 * var(--vw)); }
+    .tbtn.r { left: calc(28 * var(--vw)); }
+    .tbtn.a { right: calc(4 * var(--vw)); width: min(calc(29 * var(--vw)), 104px); height: min(calc(29 * var(--vw)), 104px); font-size: clamp(21px, calc(5 * var(--vw)), 28px); }
+    .touch-controls.four .tbtn.a { width: min(calc(22 * var(--vw)), 100px); height: min(calc(22 * var(--vw)), 100px); right: calc(2 * var(--vw)); font-size: min(calc(4.6 * var(--vw)), 24px); }
+    .tbtn.u { width: min(calc(19 * var(--vw)), 80px); height: min(calc(19 * var(--vw)), 80px); right: calc(26 * var(--vw)); bottom: 18px; }
     .prompt { gap: 8px; padding-inline: 6px; }
     .prompt .keycap { min-width: 23px; padding-inline: 4px; margin-inline: 1px; }
 }
 
-@media (max-width: 370px) {
+@container ui (max-width: 370px) {
     .hud-badge .chip-ev { display: none; }
     .hud-badge .ev { font-size: 16px; }
     .hud .prompt { font-size: 14px; }
-    .intro-card .field { height: 11vh; }
+    .intro-card .field { height: calc(11 * var(--vh)); }
     .intro-card .field .picto { height: 85%; }
     .intro-card .body { padding: 10px; }
     .intro-card .notes, .intro-card .rec, .intro-card .go { margin-top: 8px; }
 }
 
-@media (max-height: 560px) {
+@container ui (max-height: 560px) {
     .hud.touching { --prompt-b: 82px; --timing-b: 140px; --ring-b: 128px; --stack-b: 205px; }
     .hud .hud-hype { top: 56px; left: 12px; padding: 1px 4px; }
-    .hud .hud-hype.p2 { left: min(47vw, 315px); right: auto; }
+    .hud .hud-hype.p2 { left: min(calc(47 * var(--vw)), 315px); right: auto; }
     .hud-hype .seg { height: 8px; }
     .hud-badge { top: 8px; left: 20px; }
     .hud-badge .chip-ev { width: 42px; }
     .hud-badge .chip-ev .picto { width: 28px; height: 28px; }
     .hud-clock { top: 8px; }
     .hud .tbtn { bottom: 10px; width: 65px; height: 65px; }
-    .hud .tbtn.l { left: 3vw; }
-    .hud .tbtn.r { left: calc(3vw + 80px); }
-    .hud .tbtn.u { right: calc(3vw + 85px); }
-    .hud .touch-controls .tbtn.a { right: 3vw; width: 72px; height: 72px; font-size: 18px; }
+    .hud .tbtn.l { left: calc(3 * var(--vw)); }
+    .hud .tbtn.r { left: calc(calc(3 * var(--vw)) + 80px); }
+    .hud .tbtn.u { right: calc(calc(3 * var(--vw)) + 85px); }
+    .hud .touch-controls .tbtn.a { right: calc(3 * var(--vw)); width: 72px; height: 72px; font-size: 18px; }
     .hud .stride { transform: translateX(-50%) scale(.84); transform-origin: bottom center; }
     .hud .st-feedback { height: 24px; }
     .hud .stride .st-lean { margin-left: 56px; }
@@ -4894,9 +4920,9 @@ input[type="range"]::-moz-range-thumb {
     .hud .popup span { font-size: 21px; }
 }
 
-@media (max-height: 560px) and (min-width: 550px) {
+@container ui (max-height: 560px) and (min-width: 550px) {
     .hud.touching { --prompt-b: 12px; --timing-b: 80px; --ring-b: 84px; }
-    .hud.touching .prompt { max-width: calc(100vw - 345px); font-size: 14px; }
+    .hud.touching .prompt { max-width: calc(calc(100 * var(--vw)) - 345px); font-size: 14px; }
     .hud.touching .prompt .keycap { display: none; }
     .hud:has(.stride) .racepos { left: calc(50% - var(--ribbon-width) * .42 - 10px); bottom: calc(var(--timing-b) + 2px); transform: translateX(-100%) scale(.76); transform-origin: right; }
     .hud:has(.stride) .racepos .rp-ord { padding-inline: 5px; font-size: 32px; }
@@ -4904,7 +4930,7 @@ input[type="range"]::-moz-range-thumb {
     .hud:has(.stride) .racepos .rp-gap { font-size: 17px; }
 }
 
-@media (max-height: 380px) {
+@container ui (max-height: 380px) {
     .intro-card .go { position: sticky; bottom: 0; background: var(--paper); padding-block: 6px; }
     .intro-card .ctrl .keycap { height: 22px; }
     .intro-card .body { padding-block: 6px; }

@@ -31,6 +31,8 @@ export interface ResultRow {
     display: string;
     note?: string;
     rank: number;
+    /** what was helping, if anything was ("wider timing") */
+    assist?: string;
 }
 
 export interface EventOutcome {
@@ -98,8 +100,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Eight lanes, one gun, about ten seconds.",
         controls: [
-            { keys: ["←", "→"], text: "Tap on the beat: your feet are the metronome" },
-            { keys: ["SPACE"], text: "Hold to lean out of the blocks, let go in the gold. Dip at the line" },
+            { keys: ["left", "right"], text: "Tap on the beat: your feet are the metronome" },
+            { keys: ["action"], text: "Hold to lean out of the blocks, let go in the gold. Dip at the line" },
         ],
         better: "low",
         unit: "time",
@@ -114,8 +116,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Ten barriers. Find the rhythm between them.",
         controls: [
-            { keys: ["←", "→"], text: "Tap on the beat to run" },
-            { keys: ["SPACE"], text: "Jump just before each hurdle" },
+            { keys: ["left", "right"], text: "Tap on the beat to run" },
+            { keys: ["action"], text: "Jump just before each hurdle" },
         ],
         better: "low",
         unit: "time",
@@ -130,9 +132,9 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Hit the board, hold the angle, land deep.",
         controls: [
-            { keys: ["←", "→"], text: "Tap on the beat down the runway; plant the take-off on a beat" },
-            { keys: ["HOLD SPACE"], text: "Take off at the board, release at ~45°" },
-            { keys: ["SPACE"], text: "In the air, late: legs out for the sand" },
+            { keys: ["left", "right"], text: "Tap on the beat down the runway; plant the take-off on a beat" },
+            { keys: ["hold action"], text: "Take off at the board, release at ~45°" },
+            { keys: ["action"], text: "In the air, late: legs out for the sand" },
         ],
         better: "high",
         unit: "distance",
@@ -147,8 +149,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Carry it in fast and let it go high.",
         controls: [
-            { keys: ["←", "→"], text: "Tap on the beat to run up; plant the block step on a beat" },
-            { keys: ["HOLD SPACE"], text: "Before the line: hold, release at ~40°" },
+            { keys: ["left", "right"], text: "Tap on the beat to run up; plant the block step on a beat" },
+            { keys: ["hold action"], text: "Before the line: hold, release at ~40°" },
         ],
         better: "high",
         unit: "distance",
@@ -163,8 +165,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Four turns, then send it down the sector.",
         controls: [
-            { keys: ["SPACE"], text: "Tap at the bottom on each of the first four turns" },
-            { keys: ["SPACE"], text: "Then tap at the top to release or at the bottom for an extra turn" },
+            { keys: ["action"], text: "Tap at the bottom on each of the first four turns" },
+            { keys: ["action"], text: "Then tap at the top to release or at the bottom for an extra turn" },
         ],
         better: "high",
         unit: "distance",
@@ -179,9 +181,9 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Name your height. Then go and get it.",
         controls: [
-            { keys: ["←", "→"], text: "Set the bar, then tap on the beat down the runway" },
-            { keys: ["SPACE"], text: "Plant at the mark, tap again when the pole is bent double" },
-            { keys: ["SPACE"], text: "Once more as it snaps straight, and fly" },
+            { keys: ["left", "right"], text: "Set the bar, then tap on the beat down the runway" },
+            { keys: ["action"], text: "Plant at the mark, tap again when the pole is bent double" },
+            { keys: ["action"], text: "Once more as it snaps straight, and fly" },
         ],
         better: "high",
         unit: "distance",
@@ -196,8 +198,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "pool",
         tagline: "Two lengths flat out. Stroke in time, flip at the wall, hold it home.",
         controls: [
-            { keys: ["SPACE"], text: "Dive on the horn, then breathe when the bubble flashes" },
-            { keys: ["←", "→"], text: "Alternate in time with the stroke ring" },
+            { keys: ["action"], text: "Dive on the horn, then breathe when the bubble flashes" },
+            { keys: ["left", "right"], text: "Alternate in time with the stroke ring" },
         ],
         better: "low",
         unit: "time",
@@ -212,9 +214,9 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "pool",
         tagline: "Ten metres up. Spin hard, open late, slip in clean.",
         controls: [
-            { keys: ["HOLD SPACE"], text: "After declaring, hold again. Let go at the top of the spring ring" },
-            { keys: ["HOLD SPACE"], text: "Hold to tuck in the air. Let go on OPEN" },
-            { keys: ["←", "→"], text: "Stretched out: tap for a half twist" },
+            { keys: ["hold action"], text: "After declaring, hold again. Let go at the top of the spring ring" },
+            { keys: ["hold action"], text: "Hold to tuck in the air. Let go on OPEN" },
+            { keys: ["left", "right"], text: "Stretched out: tap for a half twist" },
         ],
         better: "high",
         unit: "points",
@@ -230,8 +232,8 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
         venue: "stadium",
         tagline: "Seventy metres, six arrows, mind the wind.",
         controls: [
-            { keys: ["HOLD SPACE"], text: "Draw the bow, release to shoot" },
-            { keys: ["←", "→", "↑", "↓"], text: "Aim (or use the mouse / touch drag)" },
+            { keys: ["hold action"], text: "Draw the bow, release to shoot" },
+            { keys: ["left", "right", "up", "down"], text: "Aim (or use the mouse / touch drag)" },
         ],
         better: "high",
         unit: "points",

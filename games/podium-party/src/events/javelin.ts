@@ -212,7 +212,7 @@ export class Javelin extends FieldEvent {
                     else if (t.crossSteps >= 3 || nextBeat - step < BOT_BLOCK_ROOM) st.focus = true;
                 }
             };
-            this.promptFor(c, ["←", "→"], "Tap on the beat to run up");
+            this.promptFor(c, ["left", "right"], "Tap on the beat to run up");
             g.hud.touch(["l", "r", "a"], "THROW");
             await this.until(() => runup.wantsStart());
             t.runup = runup;
@@ -281,8 +281,8 @@ export class Javelin extends FieldEvent {
                     g.hud.speedlines((t.speed - 8) / 2.5);
                     const toLine = JV.lineX - t.x;
                     const ctl = g.controls(t.c);
-                    if (!t.cross && toLine < CROSS.from + 3) this.promptFor(t.c, ["SPACE"], toLine > CROSS.from ? `Withdraw for the crossover in ${(toLine - CROSS.from).toFixed(1)} m` : toLine > CROSS.to ? "WITHDRAW! Crossover steps" : "Too late to cross: block now!");
-                    else if (t.cross) this.promptFor(t.c, ["←", "→", "SPACE"], `Crossover on the beat, block before the line: ${toLine.toFixed(1)} m`);
+                    if (!t.cross && toLine < CROSS.from + 3) this.promptFor(t.c, ["action"], toLine > CROSS.from ? `Withdraw for the crossover in ${(toLine - CROSS.from).toFixed(1)} m` : toLine > CROSS.to ? "WITHDRAW! Crossover steps" : "Too late to cross: block now!");
+                    else if (t.cross) this.promptFor(t.c, ["left", "right", "action"], `Crossover on the beat, block before the line: ${toLine.toFixed(1)} m`);
                     const press = ctl.pressed("action");
                     // the bot withdraws as soon as it may (more crossover steps), and blocks on a beat
                     // (see onPlant), or at the last moment that still leaves room to throw
@@ -322,7 +322,7 @@ export class Javelin extends FieldEvent {
             case "windup": {
                 // crossover steps decelerating; hold to raise the angle
                 const ctl = isP ? g.controls(t.c) : null;
-                const holding = ctl ? ctl.down("action") || (ctl.bot && t.angle < 39) : t.angle < t.targetAngle;
+                const holding = ctl ? ctl.held || (ctl.bot && t.angle < 39) : t.angle < t.targetAngle;
                 // the needle runs in real time (slow motion doesn't slow it) but holds while the
                 // world is frozen on the deciding frame, so the run-up can't keep its speed through it
                 if (holding && dt > 0) t.angle = Math.min(75, t.angle + g.realDt * 80);
@@ -443,7 +443,7 @@ export class Javelin extends FieldEvent {
         t.runup?.dispose();
         g.setTimeScale(0.35);
         g.hud.speedlines(0);
-        if (t.c.isPlayer) this.promptFor(t.c, ["HOLD SPACE"], "Release inside the marked angle");
+        if (t.c.isPlayer) this.promptFor(t.c, ["hold action"], "Release inside the marked angle");
     }
 
     /** Gusting wind along the throw (m/s, + tail) at the current flight time. */
@@ -533,7 +533,7 @@ export class Javelin extends FieldEvent {
         t.vel.set(Math.cos(th) * v, Math.sin(th) * v, 0);
         t.alpha = 0;
         t.stalled = false;
-        if (t.c.isPlayer) this.promptFor(t.c, ["←", "→"], "Fly it: keep the nose in the lift band, don't stall");
+        if (t.c.isPlayer) this.promptFor(t.c, ["left", "right"], "Fly it: keep the nose in the lift band, don't stall");
         g.hud.hideGauge();
         g.hud.hidePrompt();
         g.hud.hideMeter();
@@ -542,6 +542,7 @@ export class Javelin extends FieldEvent {
         if (t.foul) this.credit(t.c, -0.6, "fouls");
         else if (Math.abs(t.angle - 40) <= 1.5 * g.hype.window) this.credit(t.c, 1, "perfectReleases");
         else if (inZone) this.credit(t.c, 0.3);
+        g.buzz("good", t.c);
         g.audio.whoosh(1.6, 0.5);
         const clean = Math.abs(t.angle - 40) <= 1.5 * g.hype.window;
         g.replay.mark(t.foul ? "OVER THE LINE" : clean ? "PERFECT RELEASE" : inZone ? "RELEASE" : "RELEASE?", { cam: "close", slow: 0.25 });

@@ -1,5 +1,7 @@
 import { StrideRunner, STAND, WINDOW, type PlantGrade } from "../events/stride";
-import { h } from "./ui";
+import type { Channel } from "../core/input";
+import { h } from "./dom";
+import { short } from "./glyphs";
 
 /**
  * The stride ribbon: the athlete's footfalls as a broadcast-graphics ticker. Foot strikes slide in
@@ -19,7 +21,7 @@ export class StrideRibbon {
     private readonly _streak = h("b", { class: "st-streak" });
     private _window = 1;
     private readonly _speed: HTMLElement;
-    private readonly _keys: Record<"left" | "right", string>;
+    private readonly _ch: Channel;
     private readonly _leanRow: HTMLElement;
     private readonly _leanCur: HTMLElement;
     private readonly _markers = new Map<number, HTMLElement>();
@@ -30,7 +32,7 @@ export class StrideRibbon {
     private _pips: HTMLElement | null = null;
 
     constructor(opts: { leanGauge: boolean; seat?: 1 | 2 | null }) {
-        this._keys = opts.seat === 1 ? { left: "A", right: "D" } : { left: "←", right: "→" };
+        this._ch = opts.seat ?? 0;
         const sweet = h("i", { class: "band sweet" });
         const danger = h("i", { class: "band danger" });
         const span = STAND.max + 0.6;
@@ -166,15 +168,19 @@ export class StrideRibbon {
             }
             const res = this._results.get(b);
             if (!res) {
-                const key = r.suggested(b);
-                if (m.dataset.side !== key) {
-                    m.dataset.side = key;
-                    m.firstChild!.textContent = this._keys[key];
+                const side = r.suggested(b);
+                const key = short(side, this._ch);
+                if (m.dataset.side !== side) m.dataset.side = side;
+                if (m.firstChild!.textContent !== key) {
+                    m.firstChild!.textContent = key;
+                    if (/[←→↑↓]/.test(key)) m.dataset.arrow = key;
+                    else delete m.dataset.arrow;
                 }
                 m.classList.toggle("next", b === nextBeat);
             } else if (m.className !== `mk ${res}`) {
                 m.className = `mk ${res}`;
                 delete m.dataset.side;
+                delete m.dataset.arrow;
                 m.firstChild!.textContent = res === "miss" || res === "double" ? "×" : "";
             }
             m.style.transform = `translateX(calc(-50% + ${(100 * t * PX_PER_SEC) / WIDTH}cqw))`;

@@ -62,20 +62,21 @@ export class FieldRunup {
         this._phase0 = this._ctl.pressed("right") && !this._ctl.pressed("left") ? 0.5 : 0;
     }
 
-    /** Advance the stride. SPACE is the take-off / throw here, so there is no lean on a runway. */
+    /** Advance the stride. The action button is the take-off / throw here, so there is no lean on a runway. */
     public update(dt: number): number {
         const g = this._game;
         const i = this._ctl;
         const st = this.stride;
         st.window = g.hype.window;
+        st.lag = g.lag;
         const a = this._a;
         const tapL = !i.bot && i.pressed("left");
         const tapR = !i.bot && i.pressed("right");
         const evs = st.update(dt, { left: tapL, right: tapR, lean: false }, { leanAllowed: false });
         for (const e of evs) this._on(e);
         this._ribbon.update(dt, st, `${(st.speed * 3.6).toFixed(0)} km/h`);
-        g.hud.litKey(i.keys.left, i.down("left"));
-        g.hud.litKey(i.keys.right, i.down("right"));
+        g.hud.litKey("left", i.down("left"), i.channel);
+        g.hud.litKey("right", i.down("right"), i.channel);
         // the feet land on the beat, so the animation is driven by the stride itself
         if (st.tumbling <= 0) {
             a.anim.params.phase = this._phase0 + (st.steps - 1) / 2;
@@ -106,7 +107,9 @@ export class FieldRunup {
     /** How well was a press right now timed against the foot strike? */
     public judge(): { quality: PlantQuality; err: number } {
         const st = this.stride;
-        const err = (st.steps - Math.round(st.steps)) / st.cadence;
+        // the beat they were looking at, on a screen that shows it late
+        const seen = st.steps - st.lag * st.cadence;
+        const err = (seen - Math.round(seen)) / st.cadence;
         const w = Math.abs(err);
         const hype = this._game.hype.window;
         const quality: PlantQuality = w <= WINDOW.perfect * hype ? "perfect" : w <= WINDOW.good * hype ? "good" : "off";
@@ -118,6 +121,7 @@ export class FieldRunup {
         switch (e.kind) {
             case "plant":
                 this._ribbon.result(e.beat, e.grade as PlantGrade, e.err);
+                g.rumble.play(e.grade === "perfect" || e.grade === "good" ? "step" : "scuff", this._ctl.channel);
                 if (e.foot) this.onPlant?.(e.grade);
                 if (this.micro && e.foot && (e.grade === "perfect" || e.grade === "good" || e.grade === "early" || e.grade === "late")) {
                     // the foot comes down when you tap: re-phase the metronome to it

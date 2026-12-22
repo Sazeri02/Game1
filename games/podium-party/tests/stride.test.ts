@@ -115,3 +115,45 @@ test("a wider window turns the same taps into better grades", () => {
     const perfects = (window: number) => seeded(9, () => sprint(onBeat(0.08), window)).r.perfects;
     assert.ok(perfects(1.5) > perfects(1), `${perfects(1.5)} against ${perfects(1)}`);
 });
+
+test("kinder windows help an unsteady hand, and still give a masher nothing", () => {
+    const loose = (w: number) => {
+        let sum = 0;
+        for (let i = 0; i < 12; i++) sum += seeded(200 + i, () => sprint(onBeat(0.09), w)).t;
+        return sum / 12;
+    };
+    const times = [1, 1.3, 1.65, 2.1].map(loose);
+    for (let i = 1; i < times.length; i++) assert.ok(times[i] < times[i - 1], times.map((t) => t.toFixed(2)).join(" > "));
+    const beat = seeded(1, () => sprint(onBeat(0.02), 2.1)).t;
+    for (const hz of [8, 10, 12, 15]) {
+        const t = sprint(mash(hz), 2.1).t;
+        assert.ok(t - beat > 1.5, `${hz} taps a second ran ${t.toFixed(2)} against ${beat.toFixed(2)} on the beat, at the kindest setting`);
+    }
+});
+
+test("a late picture costs nothing once the game knows about it", () => {
+    // taps on the beat they can see, on a screen 90 ms behind
+    const late = (lag: number, known: boolean) => {
+        const r = new StrideRunner(11.9);
+        r.lag = known ? lag : 0;
+        let dist = 0;
+        let t = 0;
+        let done = 0;
+        let side = false;
+        while (dist < 100 && t < 40) {
+            const seen = r.steps - lag * r.cadence;
+            const tap = seen >= done + 1;
+            if (tap) {
+                done = Math.floor(seen);
+                side = !side;
+            }
+            r.update(1 / 60, { left: tap && side, right: tap && !side, lean: r.speed < 7.3 && t < 4 });
+            dist += r.speed / 60;
+            t += 1 / 60;
+        }
+        return t;
+    };
+    const onTime = late(0, true);
+    assert.ok(late(0.09, true) - onTime < 0.35, `${late(0.09, true).toFixed(2)} allowing for it, ${onTime.toFixed(2)} on time`);
+    assert.ok(late(0.09, false) - onTime > 0.6, `${late(0.09, false).toFixed(2)} without allowing for it`);
+});

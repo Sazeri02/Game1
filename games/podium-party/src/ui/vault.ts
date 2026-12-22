@@ -1,5 +1,7 @@
 import { TONE } from "./tone";
-import { h, keycaps, lampDigits } from "./ui";
+import type { Seat } from "../core/input";
+import { cap } from "./glyphs";
+import { h, lampDigits } from "./ui";
 import "./vault.css";
 
 export interface HeightFlag {
@@ -31,12 +33,12 @@ export class BarCard {
         private readonly _to: number,
         flags: HeightFlag[],
         on: { less: () => void; more: () => void; set: () => void },
-        opts: { player?: 1 | 2; keys?: [string, string, string] } = {}
+        opts: { player?: Seat } = {}
     ) {
-        const [less, more, set] = opts.keys ?? ["←", "→", "SPACE"];
+        const ch = opts.player ?? 0;
         this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, "m"));
-        this._less = h("button", { type: "button", onPointerDown: on.less }, keycaps([less]), "Lower") as HTMLButtonElement;
-        this._more = h("button", { type: "button", onPointerDown: on.more }, "Raise", keycaps([more])) as HTMLButtonElement;
+        this._less = h("button", { type: "button", onPointerDown: on.less }, cap("left", ch), "Lower") as HTMLButtonElement;
+        this._more = h("button", { type: "button", onPointerDown: on.more }, "Raise", cap("right", ch)) as HTMLButtonElement;
         const rule = h("div", { class: "bar-rule" });
         rule.style.setProperty("--tick", `${(0.1 / (_to - _from)) * 100}%`);
         let last = -Infinity;
@@ -55,7 +57,7 @@ export class BarCard {
                 h("div", { class: "bar-head" }, h("span", {}, title), h("span", {}, round)),
                 h("div", { class: "bar-pick" }, this._less, this._big, this._more),
                 rule,
-                h("div", { class: "bar-foot" }, h("button", { type: "button", onPointerDown: on.set }, keycaps([set]), "Set the bar"), this._tag),
+                h("div", { class: "bar-foot" }, h("button", { type: "button", onPointerDown: on.set }, cap("action", ch), "Set the bar"), this._tag),
                 h("div", { class: "bar-time" }, this._fill)));
     }
 

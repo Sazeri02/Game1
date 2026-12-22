@@ -17,10 +17,14 @@ import { nameEntry } from "./naming";
 import { backBar, bar, chip, ordinal, pageTitle, slider } from "./parts";
 import { controlsCard, settings as settingsPage } from "./settings";
 import { saveNotice } from "./trouble";
-import { h, keycaps, lampDigits, live } from "./ui";
+import { h, lampDigits } from "./ui";
+import { caps, phrase, worded } from "./glyphs";
+import { joinScreen } from "./join";
+import { flashNote } from "./firstRun";
 import mark from "./wordmark.svg";
 
 export { bar, pageTitle } from "./parts";
+export { flashNote } from "./firstRun";
 export { brokeDown, cannotCarryOn, saveNotice } from "./trouble";
 export { confirmImport } from "./settings";
 
@@ -108,7 +112,7 @@ export function title(game: Game): void {
     const start = h(
         "button",
         { class: "press-start", "data-nav": true },
-        live(game.input, () => ({ touch: "Tap to start", gamepad: "Press A to start", keyboard: "Press space to start" })[game.input.lastDevice]),
+        worded({ touch: "Tap to start", gamepad: "Press {ok} to start", keyboard: "Press {ok} to start" }),
         icon(ICONS.fast)
     );
     const el = h(
@@ -128,6 +132,7 @@ export function title(game: Game): void {
     );
     game.ui.show(el, { focus: start });
     saveNotice(game);
+    flashNote(game);
 }
 
 export function mainMenu(game: Game): void {
@@ -386,9 +391,14 @@ function playersGroup(game: Game, onChange: () => void): HTMLElement {
         for (const n of [1, 2]) {
             row.append(
                 chip(n === 1 ? "Solo" : "Two-player party", (game.party ? 2 : 1) === n, () => {
-                    game.party = n === 2;
-                    render();
-                    onChange();
+                    const set = (party: boolean) => {
+                        game.party = party;
+                        render();
+                        onChange();
+                        game.ui.setFocus(row.querySelector(".selected"), false);
+                    };
+                    if (n === 1) return set(false);
+                    joinScreen(game, { done: () => set(true), cancel: () => set(game.party) });
                 })
             );
         }
@@ -420,7 +430,7 @@ export function difficultyGroup(game: Game): HTMLElement {
 export function eventSelect(game: Game): void {
     game.championship = null;
     game.setAttractMode("events");
-    const hint = h("div", { class: "note" }, "P1 ", keycaps(["A", "D", "W"]), "  P2 ", keycaps(["←", "→", "↑"]), "  or two gamepads. Race together or take turns in field events.");
+    const hint = h("div", { class: "note" }, "P1 ", caps(["left", "right", "action"], 1), "  P2 ", caps(["left", "right", "action"], 2), "  Race together, or take turns in the field events.");
     const syncHint = () => (hint.style.display = game.party ? "block" : "none");
     const tickets = h("div", { class: "tickets" });
     const time = h("div", { class: "group sky-group session-time", role: "group", "aria-label": "Time of day" }, h("span", { class: "label" }, "Time"));
@@ -524,7 +534,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
             h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? h("span", { class: "stamp you" }, game.party ? `P${r.competitor.playerIndex}` : "You") : null),
-            h("td", { class: "nt" }, plain, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
+            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: "This was on when the mark was set" }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? "Record" : "PB"))),
             h("td", { class: "mk" }, lampDigits(r.display))
         );
     });
@@ -695,6 +705,8 @@ export function championshipStart(game: Game): void {
 function resumeChampionship(game: Game): void {
     const cp = game.save.data.games;
     if (!cp) return championshipStart(game);
+    // two people were playing this one: find out what each of them is holding today
+    if (cp.party && !game.input.joined) return joinScreen(game, { done: () => resumeChampionship(game), cancel: () => mainMenu(game) });
     game.party = cp.party;
     game.save.data.settings.difficulty = cp.difficulty;
     const ch = new Championship(game, cp);
@@ -903,7 +915,7 @@ export function records(game: Game): void {
             {},
             h("td", { style: { width: "46px" } }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto"))),
             h("td", {}, info.name),
-            h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, holder)),
+            h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${holder} · ${rec.assist.toLowerCase()}` : holder)),
             h("td", {}, pb !== undefined ? h("span", { class: "num" }, formatValue(info, pb)) : h("span", { class: "hint" }, "Not yet")),
             showP2 ? h("td", {}, pb2 !== undefined ? h("span", { class: "num" }, formatValue(info, pb2)) : h("span", { class: "hint" }, "Not yet")) : null
         );
@@ -941,18 +953,22 @@ export function howToPlay(game: Game): void {
         h(
             "div",
             { class: "panel scroll", tabindex: 0 },
-            h("p", { style: { marginTop: 0, fontSize: "var(--t1)", lineHeight: "1.5" } }, "Keyboard: ", keycaps(["←", "→"]), " or ", keycaps(["A", "D"]), " are the two run buttons, ", keycaps(["SPACE"]), " is the action button and ", keycaps(["ESC"]), " pauses. Gamepad: ", keycaps(["A", "B"]), " or the triggers run, ", keycaps(["X"]), " is action. On touch screens the buttons appear when you need them."),
+            h("p", { class: "how-lead" }, worded({
+                keyboard: "{left} and {right} are your feet, {action} is the action button and {pause} pauses.",
+                gamepad: "{left} and {right} are your feet, and so are the triggers and the D-pad. {action} is the action button and {pause} pauses.",
+                touch: "The buttons appear on the screen when you need them.",
+            }), " Every one of them can be changed in Settings."),
             h(
                 "div",
                 { class: "how-systems" },
-                h("div", {}, h("strong", {}, "The crowd"), h("p", {}, "The stripe under the event name is the crowd. Perfect starts, take-offs, boards, releases and strokes light it up; fouls cool it down. Light all five bands and SHOWTIME is yours to call: ", keycaps(["SHIFT"]), ", ", keycaps(["SELECT"]), " on a pad, or tap the stripe. For eight seconds every timing window is kinder. Save it for when it matters.")),
-                h("div", {}, h("strong", {}, "Showboating"), h("p", {}, "Clear of the field late in the 100m? Hold ", keycaps(["SPACE"]), " to play to the crowd. They love it, but you slow down, and the rivals know it.")),
+                h("div", {}, h("strong", {}, "The crowd"), h("p", {}, phrase("The stripe under the event name is the crowd. Perfect starts, take-offs, boards, releases and strokes light it up; fouls cool it down. Light all five bands and SHOWTIME is yours to call with {showtime}, or a tap on the stripe. For eight seconds every timing window is kinder. Save it for when it matters."))),
+                h("div", {}, h("strong", {}, "Showboating"), h("p", {}, phrase("Clear of the field late in the 100m? Hold {action} to play to the crowd. They love it, but you slow down, and the rivals know it."))),
                 h("div", {}, h("strong", {}, "Your rivals"), h("p", {}, "The same faces turn up everywhere, and they compete the way they talk. The Comet starts fast and fades; The Diesel finishes like a train. Records keeps the score between you.")),
                 h("div", {}, h("strong", {}, "Coach's notes"), h("p", {}, "Every event has three goals. Each one earns a star, and stars unlock kit and, eventually, the Legend rivals."))
             ),
             ...EVENT_ORDER.map((id) => {
                 const info = EVENT_INFOS[id];
-                return h("div", { class: "how-row" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto")), h("strong", {}, info.name), h("span", { class: "hint", style: { fontSize: "var(--t0)" } }, info.tagline), h("div", {}, ...info.controls.map((c) => h("div", { class: "row", style: { marginTop: "6px" } }, keycaps(c.keys), h("span", {}, c.text)))));
+                return h("div", { class: "how-row" }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto")), h("strong", {}, info.name), h("span", { class: "hint", style: { fontSize: "var(--t0)" } }, info.tagline), h("div", {}, ...info.controls.map((c) => h("div", { class: "row", style: { marginTop: "6px" } }, caps(c.keys), phrase(c.text)))));
             })
         ),
         h("div", { class: "row actions" }, backBar(() => mainMenu(game)))

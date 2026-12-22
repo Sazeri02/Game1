@@ -1,30 +1,14 @@
-import { seatAction, type Action, type Channel, type Input, type MenuAction } from "../core/input";
-import type { AudioSystem } from "../core/audio";
+import { seatAction, type Action, type Button, type Channel, type Input, type MenuAction, type Seat } from "../core/input";
+import type { AudioSystem, SoundCue } from "../core/audio";
 import type { EventInfo } from "../game/types";
 import { ICONS, icon, pictogram } from "./icons";
 import { poster } from "./posters";
 import { TONE, seatTag } from "./tone";
+import { h } from "./dom";
+import { cap, caps, phrase } from "./glyphs";
+import "./access.css";
 
-type Child = Node | string | null | undefined | false;
-
-/** Tiny hyperscript helper. */
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, any> = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) {
-        if (v === undefined || v === null || v === false) continue;
-        if (k === "class") el.className = v;
-        else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
-        else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
-        else if (k === "html") el.innerHTML = v;
-        else el.setAttribute(k, v === true ? "" : String(v));
-    }
-    const add = (c: Child | Child[]) => {
-        if (Array.isArray(c)) c.forEach(add);
-        else if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-    };
-    children.forEach(add);
-    return el;
-}
+export { h };
 
 /**
  * Lamp-board digits. The dot-matrix face draws its full stop as a cross of lamps, which reads as
@@ -37,21 +21,6 @@ export function lampDigits(text: string): HTMLElement {
         else if (part) span.append(part);
     }
     return span;
-}
-
-export function keycaps(keys: string[]): HTMLElement {
-    return h("span", {}, ...keys.map((k) => h("span", { class: "keycap" }, k)));
-}
-
-/** A line of text that is written again whenever the player picks up a different device. */
-export function live(input: Input, write: () => string): HTMLElement {
-    const el = h("span", {}, write());
-    const redo = () => {
-        if (el.isConnected) el.textContent = write();
-        else input.onDevice.delete(redo);
-    };
-    input.onDevice.add(redo);
-    return el;
 }
 
 const NAV: readonly [MenuAction, number, number][] = [
@@ -274,13 +243,13 @@ export class UI {
     private _nudge(el: HTMLElement, dx: number): boolean {
         const range = el instanceof HTMLInputElement && el.type === "range" ? el : el.querySelector<HTMLInputElement>("input[type=range]");
         if (!range) return false;
-        const by = Number(range.dataset.by ?? 5) * dx;
+        const by = Number(range.dataset.by ?? range.step) * dx;
         const before = range.value;
         range.value = String(Number(range.value) + by);
         if (range.value !== before) {
             range.dispatchEvent(new Event("input", { bubbles: true }));
             range.dispatchEvent(new Event("change", { bubbles: true }));
-            this._audio.blip(1 + Number(range.value) / Number(range.max || 100) / 2);
+            this._audio.blip(1 + (Number(range.value) - Number(range.min)) / (Number(range.max) - Number(range.min)) / 2);
         }
         return true;
     }
@@ -307,12 +276,27 @@ export class UI {
         w.classList.add("off");
     }
 
-    public toast(text: string, ms = 2200): void {
+    public toast(text: string | HTMLElement, ms = 2200): void {
         const t = h("div", { class: "toast", role: "status" }, text);
         this.root.append(t);
         setTimeout(() => t.remove(), ms);
     }
 }
+
+/** The mark says what sort of sound it is: a signal, the crowd, or music. */
+const SOUND_WORDS: Record<SoundCue, [string, string]> = {
+    gun: ["!", "The gun"],
+    horn: ["!", "Starting horn"],
+    whistle: ["!", "Whistle"],
+    marker: ["!", "Beep"],
+    hush: ["…", "The crowd goes quiet"],
+    drums: ["♪", "Drum roll"],
+    cheer: ["»", "The crowd roars"],
+    applause: ["»", "Applause"],
+    groan: ["»", "The crowd groans"],
+    chant: ["»", "The crowd chants"],
+    rattle: ["»", "Rattles and whistles"],
+};
 
 type CalloutKind = "cue" | "stamp" | "mark" | "place" | "slate" | "hero";
 const CALLOUT_PRIORITY: Record<CalloutKind, number> = { slate: 1, mark: 2, place: 2, stamp: 4, cue: 4, hero: 5 };
@@ -531,10 +515,13 @@ export class Hud {
         el.classList.toggle("flash", flash);
         // party, turn-based: the stripe of the player who is not up sits back
         el.classList.toggle("off", off);
-        const call = this._input.lastDevice === "gamepad" ? "SELECT" : this._input.lastDevice === "touch" ? "TAP" : seat === 1 ? "L-SHIFT" : seat === 2 ? "R-SHIFT" : "SHIFT";
-        const lbl = el.querySelector(".lbl")!;
-        const text = showtime ? "Showtime" : ready ? `${call}: Showtime!` : "Crowd";
-        if (lbl.textContent !== text) lbl.textContent = text;
+        const lbl = el.querySelector<HTMLElement>(".lbl")!;
+        const state = showtime ? "Showtime" : ready ? "ready" : "Crowd";
+        if (lbl.dataset.state !== state) {
+            lbl.dataset.state = state;
+            if (ready && !showtime) lbl.replaceChildren(cap("showtime", seat as Channel), " Showtime!");
+            else lbl.textContent = state;
+        }
     }
 
     private readonly _onHypeCall: ((() => void) | null)[] = [null, null, null];
@@ -577,6 +564,22 @@ export class Hud {
             this._after(() => this._parts.get("cutaway") === el && this._remove("cutaway"), 220);
         }, ms);
     }
+
+    /** A sound, in words, for whoever cannot hear it. */
+    public soundCue(cue: SoundCue): void {
+        // a crowd that is still cheering has nothing new to say
+        const said = this._cueSaid.get(cue) ?? -Infinity;
+        this._cueSaid.set(cue, this._now);
+        if (this._now - said < 1600) return;
+        const list = this._part("sounds", () => h("div", { class: "sounds", role: "log", "aria-label": "Sounds" }));
+        const [mark, text] = SOUND_WORDS[cue];
+        const line = h("div", { class: "sound" }, h("i", {}, mark), text);
+        list.append(line);
+        while (list.children.length > 3) list.firstChild!.remove();
+        this._after(() => line.remove(), 2400);
+    }
+
+    private readonly _cueSaid = new Map<SoundCue, number>();
 
     public hideClock(): void {
         this._remove("clock");
@@ -732,40 +735,40 @@ export class Hud {
         this._after(() => p.remove(), 1000);
     }
 
-    public prompt(keys: string[], text: string): void {
-        const p = this._part("prompt", () => h("div", { class: "prompt" }));
-        p.innerHTML = "";
-        p.append(keycaps(this.deviceKeys(keys)), h("span", {}, this._deviceText(text)));
+    /** What to press and why. `cues` and any {cue} in the text are printed as the player's own buttons. */
+    public prompt(cues: readonly string[], text: string, ch: Channel = 0): void {
+        this._prompt("prompt", cues, text, ch);
     }
 
-    /** Translate keyboard labels for the device the player is using. */
-    public deviceKeys(keys: string[]): string[] {
-        const dev = this._input.lastDevice;
-        if (dev === "keyboard") return keys;
-        const pad: Record<string, string> = { "←": "A", "→": "B", SPACE: "X", "HOLD SPACE": "HOLD X", "↑": "↑", "↓": "↓" };
-        const touch: Record<string, string> = { "←": "L", "→": "R", SPACE: "ACTION", "HOLD SPACE": "HOLD ACTION" };
-        const map = dev === "gamepad" ? pad : touch;
-        return keys.map((k) => map[k] ?? k);
+    /** Party: a prompt in a player's own half of the screen. */
+    public seatPrompt(seat: Seat, cues: readonly string[], text: string): void {
+        this._prompt(`prompt${seat}`, cues, text, seat);
     }
 
-    private _deviceText(text: string): string {
-        const dev = this._input.lastDevice;
-        if (dev === "gamepad") return text.replace(/\bSPACE\b/g, "X");
-        if (dev === "touch") return text.replace(/\bSPACE\b/g, "ACTION");
-        return text;
+    private _prompt(key: string, cues: readonly string[], text: string, ch: Channel): void {
+        const p = this._part(key, () => h("div", { class: `prompt${key === "prompt" ? "" : ` own p${ch}`}` }, h("span", {}), h("span", {})));
+        // asked every frame in places: only what changed is printed again, and a lit cap stays lit
+        const want = `${ch}:${cues.join()}`;
+        if (p.dataset.want !== want) {
+            p.dataset.want = want;
+            p.firstElementChild!.replaceWith(caps(cues, ch));
+        }
+        if (p.dataset.text !== text) {
+            p.dataset.text = text;
+            p.lastElementChild!.replaceWith(phrase(ch ? `${seatTag(ch)}: ${text}` : text, ch));
+        }
     }
 
-    /** Highlights keycaps in the prompt whose label matches. */
-    public litKey(label: string, on: boolean): void {
-        const p = this._parts.get("prompt");
-        if (!p) return;
-        p.querySelectorAll(".keycap").forEach((k) => {
-            if (k.textContent === label) k.classList.toggle("lit", on);
-        });
+    /** Lights the cap of a button that is down. */
+    public litKey(cue: Button, on: boolean, ch: Channel = 0): void {
+        for (const [key, p] of this._parts) {
+            if (!key.startsWith("prompt")) continue;
+            p.querySelectorAll<HTMLElement>(`[data-ch="${ch}"]`).forEach((k) => k.dataset.cue!.endsWith(cue) && k.classList.toggle("lit", on));
+        }
     }
 
     public hidePrompt(): void {
-        this._remove("prompt");
+        for (const key of Array.from(this._parts.keys())) if (key.startsWith("prompt")) this._remove(key);
     }
 
     /**
@@ -775,7 +778,7 @@ export class Hud {
     public skip(text = "Skip"): void {
         const p = this._part("skip", () => h("div", { class: "skip" }));
         p.innerHTML = "";
-        p.append(keycaps(this.deviceKeys(["SPACE"])), h("span", {}, text));
+        p.append(caps(["ok"]), h("span", {}, text));
     }
 
     public hideSkip(): void {
@@ -901,7 +904,7 @@ export class Hud {
         let show = rows.map((r, i) => ({ r, rank: i + 1 }));
         const focus = rows.findIndex((r) => r.active) >= 0 ? rows.findIndex((r) => r.active) : rows.findIndex((r) => r.me);
         // a portrait phone has no room for the full board over the play: it stays collapsed there
-        const compact = (this._lbCompact || matchMedia("(max-width: 760px)").matches) && focus >= 0 && rows.length > 2;
+        const compact = (this._lbCompact || this.el.clientWidth <= 760) && focus >= 0 && rows.length > 2;
         lb.classList.toggle("compact", compact);
         // off the podium, the mark that matters is the medal line; on it, the rival just ahead
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
@@ -939,13 +942,13 @@ export class Hud {
                 { class: "body" },
                 h("h2", {}, info.name),
                 h("div", { class: "tag" }, info.tagline),
-                ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this.deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
+                ...info.controls.map((c) => h("div", { class: "ctrl" }, caps(c.keys), phrase(c.text))),
                 notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
                 h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
                 h(
                     "div",
                     { class: "go" },
-                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, this._input.lastDevice === "touch" ? null : keycaps(this.deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
+                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, h("span", { class: "not-touch" }, caps(["up"])), h("span", {}, "Warm up first")) : null,
                     h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next))
                 )
             )
@@ -958,13 +961,13 @@ export class Hud {
     }
 
     /** The warm-up chip: what you're rehearsing, and how to bail out of it. */
-    public warmup(title: string | null, skipKeys = "ENTER"): void {
+    public warmup(title: string | null, skippable = true): void {
         this._remove("warm");
         // party: the two rings sit low on both sides, so the booth's caption rides above them
-        this.el.classList.toggle("warm-pair", title !== null && !skipKeys);
+        this.el.classList.toggle("warm-pair", title !== null && !skippable);
         if (title === null) return;
         // party: no skip key (Enter is player 2's action); the drills run their course
-        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skipKeys ? h("span", { class: "skip" }, keycaps(this.deviceKeys([skipKeys])), h("i", {}, "skip")) : null));
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skippable ? h("span", { class: "skip" }, caps(["ok"]), h("i", {}, "skip")) : null));
     }
 
     public speedlines(v: number): void {

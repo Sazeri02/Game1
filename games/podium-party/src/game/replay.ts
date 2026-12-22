@@ -501,7 +501,8 @@ export class Replay {
             const eng = g.renderer.engine;
             const w = eng.getRenderWidth();
             const hgt = eng.getRenderHeight();
-            const hud = g.hud.el.getBoundingClientRect();
+            // the overlay's own pixels, whatever size the interface is printed at
+            const hud = { width: g.hud.el.clientWidth, height: g.hud.el.clientHeight };
             const sx = hud.width / w;
             const sy = hud.height / hgt;
             const scene = g.scene;

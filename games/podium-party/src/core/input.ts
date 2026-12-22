@@ -83,9 +83,11 @@ const MENU_KEYS: Record<string, MenuAction[]> = {
     KeyP: ["pause"],
 };
 const MENU_PAD: Record<number, MenuAction[]> = { 0: ["ok", "confirm"], 1: ["back"], 9: ["pause"], 12: ["navUp"], 13: ["navDown"], 14: ["navLeft"], 15: ["navRight"] };
-/** Keys that belong to the menus alone: they cannot be bound to a game button. */
-export const RESERVED_KEYS = ["Escape", "KeyP", "Backspace", "Tab", "F11"];
-export const RESERVED_PAD = [9, 16];
+/** Keys that belong to the menus, the window or the overlay: they cannot be bound to a game button. */
+export const reservedKey = (code: string) => /^(Escape|KeyP|Backspace|Tab|Meta\w+|ContextMenu|PrintScreen|F\d+)$/.test(code);
+export const reservedButton = (i: number) => i === 9 || i > 15;
+/** How many can play at once. */
+export const PLAYERS: readonly Seat[] = [1, 2];
 
 export type DeviceKind = "keyboard" | "gamepad" | "touch";
 /** Half a keyboard, or a pad by its number. */
@@ -147,11 +149,17 @@ export class Input {
         this._rebuild();
         window.addEventListener("keydown", (e) => {
             if (typing(e.target)) return;
+            if (this.capture) {
+                e.preventDefault();
+                if (!e.repeat) this.capture({ key: e.code });
+                return;
+            }
             const actions = this._keys.get(e.code);
             if (!actions) return;
             e.preventDefault();
             if (e.repeat) return;
             this._use("keyboard", null);
+            if (this._joins(this._halfOf(e.code), actions.includes("back"))) return;
             for (const a of actions) this._press(a, "kb:" + e.code);
         });
         window.addEventListener("keyup", (e) => {
@@ -186,7 +194,11 @@ export class Input {
         const changed = kind !== this._lastDevice || (pad !== null && pad !== this._lastPad);
         this._lastDevice = kind;
         if (pad !== null) this._lastPad = pad;
-        if (changed) for (const fn of Array.from(this.onDevice)) fn();
+        if (changed) this._announce();
+    }
+
+    private _announce(): void {
+        for (const fn of Array.from(this.onDevice)) fn();
     }
 
     /** What the browser calls a pad ("Xbox Wireless Controller ..."): decides whose glyphs to print. */
@@ -197,19 +209,25 @@ export class Input {
     // ------------------------------------------------------------------ seats
     private readonly _seats = new Map<Device, Seat>();
 
+    /** Everyone has been asked what they are playing on, this session. */
+    public joined = false;
+
     /** Who is sitting where. The keyboard's halves start as players 1 and 2; pads sit down as they press. */
     public resetSeats(): void {
         this._seats.clear();
         this._seats.set("keysLeft", 1);
         this._seats.set("keysRight", 2);
         this._rebuild();
+        this._announce();
     }
 
-    /** Seats exactly these devices (the join screen), in order: the first is player 1. */
+    /** Seats exactly these devices, in order: the first is player 1. */
     public seat(devices: readonly Device[]): void {
+        this.joined = true;
         this._seats.clear();
         devices.forEach((d, i) => this._seats.set(d, (i + 1) as Seat));
         this._rebuild();
+        this._announce();
     }
 
     public seatOf(d: Device): Seat | null {
@@ -235,13 +253,39 @@ export class Input {
         if (this.joining) return null;
         const taken = new Set(Array.from(this._seats).filter(([k]) => k.startsWith("pad")).map(([, s]) => s));
         const free = SEATS.find((s) => !taken.has(s));
-        if (free) this._seats.set(d, free);
-        return free ?? null;
+        if (!free) return null;
+        this._seats.set(d, free);
+        this._announce();
+        return free;
     }
 
-    /** The join screen is up: it hands out the seats itself, from `onJoinPress`. */
-    public joining = false;
-    public onJoinPress: ((d: Device, back: boolean) => void) | null = null;
+    /**
+     * The join screen is up: it hands out the seats itself. It hears of every press by a device
+     * first, and answers whether that press was somebody sitting down (or getting up) and is spent.
+     */
+    public set onJoinPress(fn: ((d: Device, back: boolean) => boolean) | null) {
+        this._onJoin = fn;
+        this._rebuild();
+    }
+
+    private _onJoin: ((d: Device, back: boolean) => boolean) | null = null;
+
+    public get joining(): boolean {
+        return !!this._onJoin;
+    }
+
+    private _joins(d: Device | null, back: boolean): boolean {
+        return !!d && !!this._onJoin?.(d, back);
+    }
+
+    /** Which half of the keyboard a key is on, for two people sharing it. */
+    private _halfOf(code: string): Device | null {
+        const has = (set: Keys) => BUTTONS.some((b) => set[b].includes(code));
+        return has(this._bindings.left) ? "keysLeft" : has(this._bindings.right) ? "keysRight" : null;
+    }
+
+    /** The settings page is waiting for a key or a pad button: it gets the next one, and nothing else does. */
+    public capture: ((got: { key: string } | { pad: number; button: number }) => void) | null = null;
 
     // ------------------------------------------------------------------ bindings
     private _bindings: Bindings = defaultBindings();
@@ -255,6 +299,7 @@ export class Input {
         this._bindings = b;
         this.releaseAll();
         this._rebuild();
+        this._announce();
     }
 
     /** What each key does, from the bindings and the seats. */
@@ -277,6 +322,8 @@ export class Input {
             }
         }
         for (const [code, actions] of Object.entries(MENU_KEYS)) for (const a of actions) add(code, a);
+        // whoever is not sitting down yet still has to be heard doing it
+        if (this.joining) for (const set of [this._bindings.left, this._bindings.right]) for (const b of BUTTONS) for (const code of set[b]) if (!this._keys.has(code)) this._keys.set(code, []);
     }
 
     // ------------------------------------------------------------------ presses
@@ -396,6 +443,34 @@ export class Input {
             st.pressedNext = false;
             st.releasedNext = false;
         }
+        for (const ch of [0, ...SEATS] as const) {
+            const l = this._latch[ch];
+            l.off = false;
+            if (!this.pressed(ch ? seatAction(ch, "action") : "action")) continue;
+            l.on = !l.on;
+            l.off = !l.on;
+        }
+    }
+
+    // ------------------------------------------------------------------ holding, or tapping instead
+    /** Every "hold … let go" is played as two taps: one to begin, one to let go. */
+    public tapHolds = false;
+    private readonly _latch = [0, 1, 2, 3, 4].map(() => ({ on: false, off: false }));
+
+    /** Is this channel's action button being held (or, with taps, has it been struck and not struck again)? */
+    public held(ch: Channel): boolean {
+        return this.tapHolds ? this._latch[ch].on : this.down(ch ? seatAction(ch, "action") : "action");
+    }
+
+    /** Was it let go this frame? */
+    public letGo(ch: Channel): boolean {
+        return this.tapHolds ? this._latch[ch].off : this.released(ch ? seatAction(ch, "action") : "action");
+    }
+
+    /** Sets where a hold stands: true when the press that has just landed began one. */
+    public latch(ch: Channel, on: boolean): void {
+        this._latch[ch].on = on;
+        this._latch[ch].off = false;
     }
 
     /** Kept for symmetry; flags are rotated in poll(). */
@@ -441,9 +516,11 @@ export class Input {
             for (const a of ALL) if (this._sources.get(a)!.has(source)) this._release(a, source);
             return;
         }
-        this._use("gamepad", index);
-        if (this.joining) this.onJoinPress?.(`pad${index}`, i === 1);
+        if (this.capture) return this.capture({ pad: index, button: i });
+        // sit down first: the prompts are printed for whoever is in the seat
         const seat = this._sit(index);
+        this._use("gamepad", index);
+        if (this._joins(`pad${index}`, i === 1)) return;
         const layout = this._bindings.pads[(seat ?? 1) - 1];
         for (const b of BUTTONS) {
             if (!layout[b].includes(i)) continue;
@@ -465,7 +542,7 @@ export class Input {
         this._padStick.set(gp.index, now);
         const source = `gp${gp.index}:stick`;
         for (const a of ALL) if (this._sources.get(a)!.has(source)) this._release(a, source);
-        if (!now) return;
+        if (!now || this.capture) return;
         this._use("gamepad", gp.index);
         this._press(`nav${now}` as MenuAction, source);
         if (now === "Up" || now === "Down") {
@@ -526,6 +603,26 @@ export class Controls {
         return this._input.released(this.action(a));
     }
 
+    /** The action button as a hold. With taps instead of holds, one press begins it and the next lets go. */
+    public get held(): boolean {
+        return this._input.held(this.channel);
+    }
+
+    /** The hold ended this frame. */
+    public get letGo(): boolean {
+        return this._input.letGo(this.channel);
+    }
+
+    /** A fresh start: whatever was tapped before, nothing is being held. */
+    public loosen(): void {
+        this._input.latch(this.channel, false);
+    }
+
+    /** The press that has just landed is also the start of a hold. */
+    public grip(): void {
+        this._input.latch(this.channel, true);
+    }
+
     /**
      * Aim up / down, kept apart from the action key: a party player's W / ↑ is both, so while
      * that same key is what holds the action down it does not also aim.
@@ -554,10 +651,4 @@ export class Controls {
         return this._input.mashRate(window, this.channel);
     }
 
-    /** Key labels for prompts. */
-    public get keys(): { left: string; right: string; action: string; up: string; down: string } {
-        if (this.channel === 1) return { left: "A", right: "D", action: "W", up: "W", down: "S" };
-        if (this.channel === 2) return { left: "←", right: "→", action: "↑", up: "↑", down: "↓" };
-        return { left: "←", right: "→", action: "SPACE", up: "↑", down: "↓" };
-    }
 }

@@ -247,10 +247,10 @@ export class Hammer extends FieldEvent {
         g.cam.follow(() => this._shot(s), true, 3, 5);
         if (c.isPlayer) {
             const ctl = this.take(c);
-            this.promptFor(c, ["SPACE"], "Press to start the swings");
+            this.promptFor(c, ["action"], "Press to start the swings");
             g.hud.touch(["a"], "SPIN");
             await this.until(() => ctl.pressed("action") || ctl.bot);
-            this.promptFor(c, ["SPACE"], "Tap at the bottom four times · Follow the beat");
+            this.promptFor(c, ["action"], "Tap at the bottom four times · Follow the beat");
         } else {
             await this.wait(1.0);
         }
@@ -414,11 +414,14 @@ export class Hammer extends FieldEvent {
         if (ctl) {
             g.beat(`turn:${s.c.id}:${this.round}:${s.turns}`, (goal - s.angle) / speed, (at) => g.audio.turn(Math.min(1, speed / 16), at));
             if (!s.pressedThisTurn && !ctl.bot && ctl.pressed("action")) {
-                const hit = turnGrade(prev, s.angle, goal, speed, scale);
+                // judged where the hammer was in the picture they pressed on
+                const late = g.lag * speed;
+                const hit = turnGrade(prev - late, s.angle - late, goal, speed, scale);
                 if (hit) {
                     s.pressedThisTurn = true;
                     const sign = hit.ms > 0 ? "+" : "";
                     const delta = `${sign}${hit.ms} ms`;
+                    if (hit.grade !== "miss") g.buzz("turn", s.c, hit.grade === "perfect" ? 1.6 : 1);
                     if (hit.grade === "perfect") {
                         s.streak++;
                         s.omega += 3.2;
@@ -462,7 +465,7 @@ export class Hammer extends FieldEvent {
         s.a.setExpression("grit");
         if (ctl) {
             if (!ctl.bot) g.slowMo(0.39, 1.3);
-            this.promptFor(s.c, ["SPACE"], "Tap at the top to release · Bottom for an extra turn");
+            this.promptFor(s.c, ["action"], "Tap at the top to release · Bottom for an extra turn");
             g.hud.touch(["a"], "RELEASE");
         }
     }
@@ -497,7 +500,7 @@ export class Hammer extends FieldEvent {
         const low = LOW_ANGLE + lap * TAU;
         const top = low - Math.PI;
         const greedWindow = this._extraWindow(s);
-        const sample = (prev + s.angle) * 0.5;
+        const sample = (prev + s.angle) * 0.5 - (ctl && !ctl.bot ? g.lag * s.omega : 0);
         if (ctl && s.extra > 0) {
             const level = s.extra;
             g.beat(`boom:${s.c.id}:${this.round}:${lap}`, (low - s.angle) / s.omega, (at) => g.audio.boom(level, at));
@@ -507,7 +510,7 @@ export class Hammer extends FieldEvent {
             if (s.extra < GREED_MAX && s.greedLoop !== s.releaseLoops && Math.abs(sample - low) < greedWindow) {
                 this._greed(s, sample - low);
                 g.slowMo(0.39, 0.88);
-                if (s.extra === GREED_MAX) this.promptFor(s.c, ["SPACE"], "All turns banked · Tap at the top to release");
+                if (s.extra === GREED_MAX) this.promptFor(s.c, ["action"], "All turns banked · Tap at the top to release");
             } else release = wrap(sample - top);
         } else if (!ctl || ctl.bot) {
             const aim = ctl ? 0 : s.releaseErr;
@@ -602,6 +605,7 @@ export class Hammer extends FieldEvent {
         }
         if (s.foul) {
             // into the cage netting
+            g.buzz("crash", s.c);
             s.vel.scaleInPlace(0.35);
             g.audio.clank();
             g.hud.stamp("Foul", { tone: TONE.bad, sub: s.c.isPlayer && this.verdict ? this.verdict : "Out of the sector", ms: 1800 });

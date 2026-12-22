@@ -1,0 +1,58 @@
+/* Pad buttons, printed like everything else in the programme: flat ink, one colour, a hard edge. */
+.caps { display: inline-flex; align-items: center; }
+
+.keycap { white-space: nowrap; }
+.keycap svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+
+.keycap.pad {
+    min-width: 30px;
+    height: 30px;
+    padding: 0;
+    background: var(--ink-2);
+    color: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--paper), 0 3px 0 2px var(--ink);
+    margin: 0 6px;
+}
+.keycap.pad.lit { box-shadow: 0 0 0 2px var(--butter); transform: translateY(3px); }
+
+/* the letter's colour is ours; its place on the pad is what the player goes by, so it is always the letter too */
+.keycap.pad.south { background: #1d7d71; }
+.keycap.pad.east { background: #c8351f; }
+.keycap.pad.west { background: var(--cobalt); }
+.keycap.pad.north { background: var(--butter); color: var(--ink); }
+.keycap.pad.playstation { background: var(--ink-2); color: var(--paper); }
+.keycap.pad.playstation.south svg { stroke: #9cc3ff; }
+.keycap.pad.playstation.east svg { stroke: #ff9a86; }
+.keycap.pad.playstation.west svg { stroke: #f6a9d6; }
+.keycap.pad.playstation.north svg { stroke: #7fe0cf; }
+.keycap.pad.switch { background: var(--ink-2); color: var(--paper); }
+
+.keycap.pad.bumper, .keycap.pad.trigger { min-width: 40px; padding: 0 7px; font-size: 15px; }
+.keycap.pad.bumper { height: 24px; border-radius: 5px; }
+.keycap.pad.bumper.l { border-top-left-radius: 14px; }
+.keycap.pad.bumper.r { border-top-right-radius: 14px; }
+.keycap.pad.trigger { border-radius: 12px 12px 5px 5px; }
+.keycap.pad.mid { min-width: 36px; height: 24px; border-radius: 12px; font-size: 13px; }
+.keycap.pad.stick { font-size: 13px; box-shadow: 0 0 0 2px var(--paper), 0 0 0 5px var(--ink-3); margin: 0 9px; }
+.keycap.pad.dpad { background: transparent; border: 0; box-shadow: none; border-radius: 0; margin: 0 3px; }
+.keycap.pad.dpad svg { width: 30px; height: 30px; stroke: var(--paper); stroke-width: 1.6; fill: var(--ink-2); }
+.keycap.pad.dpad .arm { fill: var(--butter); stroke: var(--ink); stroke-width: 1.2; }
+.panel .keycap.pad.dpad svg, .programme .keycap.pad.dpad svg { stroke: var(--ink); fill: #8a83a8; }
+.panel .keycap.pad.dpad .arm, .programme .keycap.pad.dpad .arm { fill: var(--vermilion); }
+
+/* "hold" rides on the same cap */
+.keycap.holds { background: none; border: 0; padding: 0; min-width: 0; height: auto; gap: 2px; color: inherit; margin: 0 3px; }
+.keycap.holds i { font-style: italic; font-size: 0.82em; letter-spacing: 0.04em; }
+.keycap.holds.lit { transform: none; background: none; }
+.keycap.holds.lit .keycap { background: var(--butter); color: var(--ink); border-bottom-width: 2px; transform: translateY(3px); }
+
+/* inside running text the caps sit on the line */
+.prompt span > .keycap, .ctrl span > .keycap, .note .keycap, .hint .keycap, p .keycap { vertical-align: middle; }
+
+.prompt .keycap.pad { height: 28px; min-width: 28px; border: 2px solid var(--ink); font-size: 16px; }
+.prompt .keycap.pad.bumper, .prompt .keycap.pad.mid { height: 24px; }
+.prompt .keycap.pad.bumper, .prompt .keycap.pad.trigger { min-width: 38px; border-radius: 5px; }
+.prompt .keycap.pad.dpad { border: 0; }
+.prompt .keycap.holds { border: 0; height: auto; }

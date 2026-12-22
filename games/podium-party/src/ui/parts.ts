@@ -26,16 +26,17 @@ export function chip(label: string, selected: boolean, onclick: () => void): HTM
 
 /**
  * A slider the pad can work: the whole row takes the focus, and left and right move it.
- * `set` gets 0..1; `done` runs once the player lets go.
+ * `set` gets 0..1, or a value in `range` ([lowest, highest, step]); `done` runs once the player lets go.
  */
-export function slider(label: string, get: () => number, set: (v: number) => void, opts: { show?: (v: number) => string; done?: () => void; by?: number } = {}): HTMLElement {
+export function slider(label: string, get: () => number, set: (v: number) => void, opts: { show?: (v: number) => string; done?: () => void; range?: readonly [number, number, number] } = {}): HTMLElement {
     const show = opts.show ?? ((v: number) => String(Math.round(v * 100)));
+    const [min, max, step] = opts.range ?? [0, 1, 0.01];
     const out = h("b", {}, show(get()));
     const input = h("input", {
-        type: "range", min: 0, max: 100, tabindex: -1, value: Math.round(get() * 100), "aria-label": label, "data-by": opts.by ?? 5,
+        type: "range", min, max, step, tabindex: -1, value: get(), "aria-label": label, "data-by": opts.range ? step : 0.05,
         oninput: () => {
-            set(Number(input.value) / 100);
-            out.textContent = show(Number(input.value) / 100);
+            set(Number(input.value));
+            out.textContent = show(Number(input.value));
         },
         onchange: () => opts.done?.(),
     });
@@ -43,14 +44,14 @@ export function slider(label: string, get: () => number, set: (v: number) => voi
 }
 
 /** On / Off, or any short list: the chosen one is filled in. */
-export function choice<T>(label: string, options: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void): HTMLElement {
+export function choice<T>(label: string, options: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void, hint = ""): HTMLElement {
     const row = h("div", { class: "option-row", role: "group", "aria-label": label });
-    const render = () => row.replaceChildren(h("span", { class: "label" }, label), ...options.map(([v, text]) => chip(text, get() === v, () => (set(v), render()))));
+    const render = () => row.replaceChildren(h("span", { class: "label" }, label), ...options.map(([v, text]) => chip(text, get() === v, () => (set(v), render()))), hint ? h("span", { class: "hint" }, hint) : "");
     render();
     return row;
 }
 
-export const toggle = (label: string, get: () => boolean, set: (v: boolean) => void) => choice(label, [[true, "On"], [false, "Off"]] as const, get, set);
+export const toggle = (label: string, get: () => boolean, set: (v: boolean) => void, hint = "") => choice(label, [[true, "On"], [false, "Off"]] as const, get, set, hint);
 
 /** A box over whatever is on screen. The first button is where the focus starts; `onBack` is Esc and B. */
 export function dialog(game: Game, title: string, body: (string | HTMLElement)[], buttons: HTMLButtonElement[], onBack?: () => void): void {

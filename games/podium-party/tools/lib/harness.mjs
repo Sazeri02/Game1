@@ -137,11 +137,18 @@ const route = (page, re) => page.evaluate(([src, flags]) => {
     return found;
 }, [re.source, re.flags]);
 
+/** Screens slide in on the wall clock, not the game's: waits until everything is where it will stay. */
+export const settled = (page) => page.evaluate(async () => {
+    const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.race([Promise.allSettled(moving.map((a) => a.finished)), new Promise((r) => setTimeout(r, 1500))]);
+});
+
 /** Pad presses through the fake pads, stepping the game around each one. */
 export function padDriver({ page, step }) {
     return {
         /** Walks the focus onto a control with the D-pad alone, and says whether it got there. */
         async walk(re) {
+            await settled(page);
             for (const name of (await route(page, re)) ?? []) await this.tap(name);
             return page.evaluate(([src, flags]) => { const f = window.__game.ui.focused; return !!f && new RegExp(src, flags).test((f.getAttribute("aria-label") ?? f.textContent).trim()); }, [re.source, re.flags]);
         },

@@ -1,0 +1,38 @@
+/* Changing the buttons: a row to a job, a box to a button. */
+.set-body > .rebind { padding: 6px 0 12px; }
+.settings .rebind .rb-sets { border: 0; padding: 4px 6px 12px; gap: 8px; }
+.settings .rebind .rb-sets .label { display: none; }
+.settings .rebind .rb-sets .chip { padding: 6px 10px; font-size: 17px; }
+.rb-row { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 4px 6px; border-top: 1px solid var(--paper-3); }
+.rb-row .label { width: 34%; font-weight: 700; font-size: var(--t1); line-height: 1.15; }
+.rb-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 74px;
+    height: 42px;
+    padding: 0 8px;
+    border: 2px solid var(--paper-3);
+    background: transparent;
+    color: var(--ink);
+    font: 700 var(--t1)/1 var(--font-display);
+    cursor: pointer;
+}
+.rb-box.add { min-width: 42px; border-style: dashed; border-color: var(--ink-3); }
+.rb-box.focus { border-color: var(--ink); border-style: solid; background: var(--butter); box-shadow: var(--shadow-sm); }
+.rb-box.on { background: var(--ink); color: var(--butter); border-color: var(--ink); }
+.rb-note {
+    position: sticky;
+    bottom: -8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    min-height: 50px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 18px;
+    font-weight: 600;
+}
