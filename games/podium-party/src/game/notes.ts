@@ -62,9 +62,9 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
         { id: "clean", text: "Go round on all ten bounces without falling over", check: (o) => stat(o, "cleanRoutine") >= 1 },
     ],
     clays: [
-        { id: "score", text: "Score 50", check: (o) => mark(o) >= 50 },
+        { id: "score", text: "Score 55", check: (o) => mark(o) >= 55 },
         { id: "two", text: "Break both of a pair with one shot", check: (o) => stat(o, "twos") >= 1 },
-        { id: "ten", text: "Break ten running", check: (o) => stat(o, "streak") >= 10 },
+        { id: "running", text: "Break fifteen running", check: (o) => stat(o, "streak") >= 15 },
     ],
     weightlifting: [
         { id: "weight", text: "Lift 170 kg", check: (o) => mark(o) >= 170 },
@@ -150,8 +150,8 @@ export const LIST: Record<EventId, [Note, Note, Note]> = {
     ],
     clays: [
         { id: "score", text: "Score 78", check: (o) => mark(o) >= 78 },
-        { id: "two", text: "Break four pairs with one shot each", check: (o) => stat(o, "twos") >= 4 },
-        { id: "all", text: "Break all twenty-five, and a gold one as well", check: (o) => stat(o, "broken") >= 25 && stat(o, "golds") >= 1 },
+        { id: "two", text: "Break all five pairs with one shot each", check: (o) => stat(o, "twos") >= 5 },
+        { id: "all", text: "Break all twenty-five, and two gold ones as well", check: (o) => stat(o, "broken") >= 25 && stat(o, "golds") >= 2 },
     ],
     weightlifting: [
         { id: "weight", text: "Lift 220 kg", check: (o) => mark(o) >= 220 },

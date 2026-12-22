@@ -1,0 +1,89 @@
+// Finds words a player might read that do not go through t(), tr() or tn() (src/text/t.ts).
+//   node tools/textscan.mjs [path fragment] [--files] [--all]
+// It reads the source, so it finds a sentence nobody has seen on a screen yet. What it cannot know is
+// whether a word on its own is a name in the code: those it leaves to the pseudo-language, which finds
+// them on the screen (tools/langcheck.mjs).
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const walk = (d) => readdirSync(d).flatMap((f) => { const p = resolve(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") ? [p] : []; });
+
+/** Not for the player: the harness, the words themselves, and what is only ever drawn as a picture of a brand. */
+const APART = [/src\/harness\.ts$/, /src\/text\//, /src\/debug\//];
+/** Calls whose words are for the machine. */
+const MACHINE = /^(querySelector|querySelectorAll|closest|matches|getElementById|addEventListener|removeEventListener|createElement|createElementNS|setAttribute|getAttribute|removeAttribute|hasAttribute|toggleAttribute|setProperty|removeProperty|getPropertyValue|add|remove|toggle|contains|report|warn|error|log|info|debug|Error|TypeError|RangeError|matchMedia|getContext|toonMaterial|build|DynamicTexture|Mesh|TransformNode|StandardMaterial|Texture|CreateGround|CreatePlane|CreateBox|CreateCylinder|CreateDisc|CreateSphere|CreateTorus|CreateTube|getTransformNodeByName|getMeshByName|play|playBand|playMusic|setExpression|comic|burst|hex|FromHexString|sample|split|join|includes|startsWith|endsWith|indexOf|replace|replaceAll|match|test|exec|getItem|setItem|removeItem|fetch|supports|toBlob|toDataURL|DateTimeFormat|NumberFormat|PluralRules|localeCompare|addUniform|fillStyle|load|register|RegisterMaterialPlugin|MaterialPluginBase|ShaderMaterial|PostProcess|Worker|URL|Function|keyframes|animate|dispatchEvent|KeyboardEvent|CustomEvent|Event|canPlayType|isTypeSupported|clip|pose|overlay|glyph|kitText|raw)$/;
+/** Properties whose words are for the machine. */
+const FIELD = /^(id|class|className|icon|mark|kind|type|style|key|code|src|href|d|viewBox|html|font|color|colour|fill|stroke|event|theme|venue|unit|role|for|autocomplete|inputmode|rel|target|mode|state|phase|anchor|align|cssText|textAlign|textBaseline|fillStyle|strokeStyle|filter|transform|transition|animation|gridTemplateColumns|background|name_|tag|noise|expression|clip|scope|lineJoin|lineCap|format|codec|mime|shape|hair|top|bottom|face|skin)$/;
+
+function machine(node) {
+    for (let at = node, up = node.parent; up; at = up, up = up.parent) {
+        if (ts.isImportDeclaration(up) || ts.isExportDeclaration(up) || ts.isLiteralTypeNode(up) || ts.isTypeNode(up) || ts.isExternalModuleReference(up)) return true;
+        if (ts.isCaseClause(up) && up.expression === at) return true;
+        if (ts.isElementAccessExpression(up) && up.argumentExpression === at) return true;
+        if (ts.isPropertyAssignment(up)) {
+            if (up.name === at) return true;
+            const key = ts.isIdentifier(up.name) || ts.isStringLiteral(up.name) ? up.name.text : "";
+            if (FIELD.test(key) || /^(data-|aria-(?!label|description)|--)/.test(key)) return true;
+        }
+        if (ts.isBinaryExpression(up)) {
+            const op = up.operatorToken.kind;
+            if ([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.InKeyword].includes(op)) return true;
+            if (op === ts.SyntaxKind.EqualsToken && up.right === at && ts.isPropertyAccessExpression(up.left) && FIELD.test(up.left.name.text)) return true;
+        }
+        if (ts.isCallExpression(up) || ts.isNewExpression(up)) {
+            if (up.expression === at) return false;
+            const f = ts.isPropertyAccessExpression(up.expression) ? up.expression.name.text : ts.isIdentifier(up.expression) ? up.expression.text : ts.isImportTypeNode(up.expression) ? "import" : up.expression.kind === ts.SyntaxKind.ImportKeyword ? "import" : "";
+            if (/^(t|tr|tn|import)$/.test(f)) return true;
+            if (MACHINE.test(f) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
+            // the tag of h("div", …)
+            if (f === "h" && up.arguments[0] === at) return true;
+        }
+        if (ts.isTemplateSpan(up) || ts.isTemplateExpression(up)) continue;
+        if (ts.isBlock(up) || ts.isSourceFile(up)) return false;
+    }
+    return false;
+}
+
+const said = (node) => (ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((s) => `{${s.expression.getText().slice(0, 40)}}${s.literal.text}`).join("") : node.text);
+/** Would somebody read this? Two words, or one with a capital; not a colour, a path, a selector, or a list of class names. */
+function readable(node) {
+    const text = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("\u0001") : node.text;
+    const plain = text.replace(/\u0001/g, " ").trim();
+    if (!/\p{L}{2}/u.test(plain) && !/\u0001\s?[a-z]{1,2}\b|\bof\b/.test(text)) return false;
+    if (/^[#./<@]|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;
+    if (/^[a-z][\w-]*$|^[a-z]+([A-Z]\w*)+$|^[A-Z0-9_]+$/.test(plain) && !/\u0001/.test(text)) return false;
+    if (/^[\w-]+(\.[\w-]+)+$|^\w+:\w+$|https?:|=>|\{\}|;\s*$/.test(plain)) return false;
+    if (/^[a-z][\w-]*( [a-z][\w-]*)*$/.test(plain) && /-/.test(plain)) return false;
+    return /\p{Lu}\p{L}/u.test(plain) || /\p{L}+[,’']?\s+\p{L}+/u.test(plain) || /\u0001/.test(text);
+}
+
+const only = process.argv.slice(2).find((a) => !a.startsWith("--"));
+let total = 0;
+const perFile = [];
+for (const file of walk(resolve(root, "src"))) {
+    const name = relative(root, file);
+    if (APART.some((r) => r.test(file)) || (only && !name.includes(only))) continue;
+    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+    const found = [];
+    const visit = (node) => {
+        if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) && readable(node) && !machine(node)) {
+            const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+            const marked = /\/\/ \(not (for|to be) (translating|translated)/.test(source.text.split("\n")[line]) || /not to be translated/.test(source.text.split("\n")[line - 1] ?? "");
+            if (!marked) found.push([line + 1, said(node)]);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+    if (found.length) perFile.push([name, found]);
+    total += found.length;
+}
+perFile.sort((a, b) => b[1].length - a[1].length);
+for (const [name, found] of perFile) {
+    console.log(`${String(found.length).padStart(4)}  ${name}`);
+    if (!process.argv.includes("--files")) for (const [line, text] of found) console.log(`        ${line}: ${text.replace(/\n/g, "⏎").slice(0, 160)}`);
+}
+console.log(total ? `${total} that no other language would see` : "every word goes through the translator");
+process.exit(total ? 1 : 0);
