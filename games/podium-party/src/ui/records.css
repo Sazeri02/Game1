@@ -36,6 +36,9 @@
 .world-sheet .quiet { padding: 60px 20px; text-align: center; font-size: var(--t1); font-weight: 600; }
 .world-sheet .rk { width: 5.2em; }
 .world-sheet .who { max-width: 0; width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.world-sheet td:last-child { text-align: right; }
+.world-sheet td:last-child, .world-sheet .num { text-align: right; }
+.world-sheet .rk { text-align: left; }
+.world-sheet .go { width: 6.5em; }
+.world-sheet .race { min-height: 0; padding: 1px 12px; }
 .records .set-body p.hint { font-size: var(--t0); }
 .world-pick .bar span:not(.ico):empty { display: none; }

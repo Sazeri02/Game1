@@ -7,8 +7,8 @@ import type { Accessory } from "./appearance";
 export type Footwear = "slippers" | "wellies" | "sunsets" | "quicks";
 export const FOOTWEAR: readonly Footwear[] = ["slippers", "sunsets", "wellies", "quicks"];
 
-export type Vest = "broadcast" | "dots" | "tux" | "testCard" | "deckchair" | "knit" | "clubVest";
-export const VESTS: readonly Vest[] = ["broadcast", "dots", "testCard", "deckchair", "tux", "knit", "clubVest"];
+export type Vest = "broadcast" | "dots" | "tux" | "testCard" | "deckchair" | "knit" | "clubVest" | "blazer";
+export const VESTS: readonly Vest[] = ["broadcast", "dots", "testCard", "deckchair", "tux", "knit", "clubVest", "blazer"];
 
 /** The colours of a vest, for its trim, the shorts and the portrait. */
 export const VEST_COLORS: Record<Vest, { top: string; accent: string; shorts: string }> = {
@@ -19,6 +19,7 @@ export const VEST_COLORS: Record<Vest, { top: string; accent: string; shorts: st
     deckchair: { top: "#2a9d8f", accent: "#fff1d6", shorts: "#22305c" },
     knit: { top: "#a8372c", accent: "#fff1d6", shorts: "#5a3a2a" },
     clubVest: { top: "#7f9fc4", accent: "#fff1d6", shorts: "#33415f" },
+    blazer: { top: "#1f6f68", accent: "#ffc83d", shorts: "#fff1d6" },
 };
 
 type Paint = CanvasRenderingContext2D;
@@ -77,6 +78,21 @@ export function paintVest(c: Paint, vest: Vest, rear: boolean): void {
             disk(0, -64, 10, "#a91f22");
             for (let i = 0; i < 4; i++) disk(0, -26 + i * 36, 6, ink);
             shape("#d8332b", 98, 20, 122, 8, 128, 26, 106, 36);
+            break;
+        case "blazer":
+            // striped, with the station's badge on the pocket and a pencil in it
+            for (let i = -4; i <= 4; i++) rect(i * 44 - 5, -140, 10, 384, "#2f8c80");
+            if (rear) break;
+            shape(paper, -40, -140, 40, -140, 0, 10);
+            shape("#d8332b", -13, -122, 13, -122, 0, 6);
+            shape("#174f4c", -44, -140, -92, -52, -62, -30, -76, -12, 0, 92, 0, 14);
+            shape("#174f4c", 44, -140, 92, -52, 62, -30, 76, -12, 0, 92, 0, 14);
+            for (const y of [120, 176]) disk(0, y, 8, accent);
+            rect(70, 10, 62, 56, "#174f4c");
+            disk(101, 40, 17, accent);
+            rect(80, 40, 42, 20, "#174f4c");
+            rect(76, -22, 7, 34, "#e8432f");
+            shape(paper, 76, -22, 83, -22, 79.5, -34);
             break;
         case "testCard": {
             for (let i = -4; i <= 4; i++) {
@@ -149,10 +165,10 @@ export function paintVest(c: Paint, vest: Vest, rear: boolean): void {
 }
 
 export const FOOTWEAR_NAMES: Record<Footwear, string> = { slippers: tr("Slippers"), sunsets: tr("Sunset fades"), wellies: tr("Wellies"), quicks: tr("Vance’s quicks") };
-export const VEST_NAMES: Record<Vest, string> = { broadcast: tr("The broadcast vest"), dots: tr("Polka dots"), testCard: tr("Test card"), deckchair: tr("Deckchair"), tux: tr("Dinner jacket"), knit: tr("Mrs Wrona’s jumper"), clubVest: tr("Duval’s first vest") };
+export const VEST_NAMES: Record<Vest, string> = { broadcast: tr("The broadcast vest"), dots: tr("Polka dots"), testCard: tr("Test card"), deckchair: tr("Deckchair"), tux: tr("Dinner jacket"), knit: tr("Mrs Wrona’s jumper"), clubVest: tr("Duval’s first vest"), blazer: tr("Babs’s second-best blazer") };
 export const ACCESSORY_NAMES: Record<Accessory, string> = {
     none: tr("None"), headband: tr("Headband"), glasses: tr("Glasses"), wristbands: tr("Wristbands"), shades: tr("Shades"), sweatbands: tr("Sweatbands"), laurel: tr("Laurel"),
-    plaster: tr("Plaster"), sleepMask: tr("Sleep mask"), pencil: tr("Pencil"), filmShades: tr("Film-star shades"), paperCrown: tr("Paper crown"), shells: tr("Shells"), watch: tr("Watch"), helmet: tr("Old helmet"), bobble: tr("Bobble hat"),
+    plaster: tr("Plaster"), sleepMask: tr("Sleep mask"), pencil: tr("Pencil"), filmShades: tr("Film-star shades"), paperCrown: tr("Paper crown"), shells: tr("Shells"), watch: tr("Watch"), helmet: tr("Old helmet"), bobble: tr("Bobble hat"), headset: tr("Headset"),
 };
 /** Hats go over a haircut, and some haircuts have to give way. */
 export const HATS: readonly Accessory[] = ["helmet", "bobble"];

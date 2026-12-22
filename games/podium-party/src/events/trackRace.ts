@@ -13,6 +13,8 @@ import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
 import { buildHurdle, buildStartingBlock } from "../world/props";
 import { LESSON, companySpeed } from "./debut";
+import { GHOST_LANE, GhostFigure, introduce, type Course } from "./ghost";
+import { markOf, Tracer } from "../game/ghosts";
 import { SportEvent, clamp, difficultyFactor, noise, pureRacing, runStrideLength, type Tagged } from "./base";
 import { StrideRunner, type StrideEvent } from "./stride";
 import { crossing, DIP_LEN, DIP_PEAK } from "./timing";
@@ -150,12 +152,16 @@ export class TrackRace extends SportEvent {
     /** running-order chip refresh timer and the last place shown */
     private _posT = 0;
     private _lastPlace = 0;
+    private readonly _tracer: Tracer;
+    private _ghost: GhostFigure | null = null;
+    private _ghostAt = 0;
 
     constructor(game: Game, info: EventInfo, field: Competitor[], hurdles: boolean) {
         super(game, info, field);
         this._hurdles = hurdles;
         this._length = hurdles ? 110 : 100;
         this._startX = hurdles ? EVENTS_LAYOUT.hurdles.startX : EVENTS_LAYOUT.sprint.startX;
+        this._tracer = new Tracer(this._length);
     }
 
     /** The camera's human (player 1). */
@@ -179,7 +185,8 @@ export class TrackRace extends SportEvent {
         const game = this.game;
         // side by side in seat order in the middle of the track, the rest of the field around them
         const seats = [[4], [4, 5], [3, 4, 5], [3, 4, 5, 6]][game.players - 1];
-        const lanes = [...seats, ...[4, 5, 3, 6, 2, 7, 1, 8].filter((l) => !seats.includes(l))];
+        const racing = !game.party && game.ghost?.event === this.info.id ? game.ghost : null;
+        const lanes = [...seats, ...[4, 5, 3, 6, 2, 7, 1, 8].filter((l) => !seats.includes(l) && !(racing && l === GHOST_LANE))];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(game);
         order.forEach((c, i) => {
@@ -283,11 +290,12 @@ export class TrackRace extends SportEvent {
             game.scene,
             [
                 { spec: { id: "record", label: "Record pace", value: rec.toFixed(2), at: 0, color: PALETTE.butter }, total: rec },
-                ...(pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
+                ...(!racing && pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
             ],
             { z0: TRACK.radius - 0.05, z1: TRACK.radius + TRACK_WIDTH + 0.05, y: 0.035, tagScale: 0.62 },
             { startX: this._startX, length: this._length, tau: this._hurdles ? 1.35 : 1.15, react: 0.15 }
         );
+        if (racing) this._ghost = new GhostFigure(game, racing, this._length, this._ghostRun(), "track");
         game.stadium.drawClock(game.stadium.finishClock, "0.00");
         for (const s of game.stadium.screens) game.stadium.drawScreen(s, this.info.name.toUpperCase(), "FINAL", this.info.color);
         game.stadium.crowd.excitement = 0.35;
@@ -295,6 +303,44 @@ export class TrackRace extends SportEvent {
 
     private _newStride(c: Competitor): StrideRunner {
         return new StrideRunner(this._hurdles ? 10 : 11.9, this.game.controls(c).bot, this._hurdles ? 0.7 : 1);
+    }
+
+    /** Down the next lane from memory, over whatever is in the way. */
+    private _ghostRun(): Course {
+        const z = laneZ(GHOST_LANE);
+        const H = EVENTS_LAYOUT.hurdles;
+        return (a, d, _at, dt) => {
+            const p = a.anim.params;
+            a.heading = Math.PI / 2;
+            a.position.set(this._startX + d, 0, z);
+            if (d <= 0) {
+                this._ghostAt = 0;
+                a.play("blocks", { fade: 0 });
+                p.amount = 0;
+                return;
+            }
+            const v = dt > 0 ? (d - this._ghostAt) / dt : 0;
+            this._ghostAt = d;
+            const n = Math.round((d - H.first) / H.spacing);
+            const u = this._hurdles && n >= 0 && n < H.count ? (d - (H.first + n * H.spacing - JUMP_IDEAL)) / 3.5 : -1;
+            if (u > 0 && u < 1) {
+                a.play("hurdle", { fade: 0.08 });
+                p.amount = u;
+                a.position.y = Math.sin(u * Math.PI) * CLEAR_LIFT;
+                return;
+            }
+            a.play("run", { fade: 0.12 });
+            p.drive = 0.7 * clamp(1 - d / 18, 0, 1);
+            p.speed = clamp(v / 10.5, 0, 1);
+            p.strideDistance = runStrideLength(v);
+            p.phase += (v * dt) / p.strideDistance;
+        };
+    }
+
+    protected override traced(): ReturnType<SportEvent["traced"]> {
+        const one = this._runners.find((r) => this.isP1(r.c));
+        const trace = one && !one.dq ? this._tracer.finish(one.time) : null;
+        return { ...(trace && { trace }), ...(this._ghost && { ghost: { name: this._ghost.ghost.name, mark: markOf(this._ghost.ghost) } }) };
     }
 
     /** A recall: everyone back to the blocks as if the gun had never fired. */
@@ -326,6 +372,7 @@ export class TrackRace extends SportEvent {
             if (r.c.isPlayer) r.stride = this._newStride(r.c);
         }
         this._finishOrder = [];
+        this._tracer.reset();
         this._gun = -1;
         this._phase = "pre";
         this.game.hud.speedlines(0);
@@ -339,6 +386,7 @@ export class TrackRace extends SportEvent {
         }
         this.game.hud.speedlines(0);
         this._pace?.dispose();
+        this._ghost?.dispose();
     }
 
     /** The beat, found on the spot before anybody says "marks": five clean strides, or eleven seconds of trying. */
@@ -600,6 +648,8 @@ export class TrackRace extends SportEvent {
         const live = this._humans.filter((h) => !h.dq);
         const focusZ = live.length ? live.reduce((a, h) => a + laneZ(h.lane), 0) / live.length : laneZ(4.5);
         g.cam.shot({ position: new Vector3(sx + 5.5, 0.9, focusZ + 4.2), target: new Vector3(sx - 0.6, 0.5, focusZ - 0.6), fov: 0.72 });
+        this._ghost?.wait();
+        if (this._ghost) introduce(g, this._ghost);
         hud.cue("On your marks", 1, 0);
         g.audio.beep(false);
         g.audio.setCrowd(0.2);
@@ -965,7 +1015,8 @@ export class TrackRace extends SportEvent {
         const place = order.indexOf(me) + 1;
         const v = Math.max(5, me.speed);
         const last = (r: Runner) => r.c.name.split(" ").slice(-1)[0];
-        if (place === 1) {
+        if (this._ghost) g.hud.racePos(place, ...this._ghost.chip(me.dist, this._raceTime));
+        else if (place === 1) {
             const second = order[1];
             g.hud.racePos(1, "Leads by", second ? ((me.dist - second.dist) / v).toFixed(2) : "0.00");
         } else {
@@ -1078,6 +1129,8 @@ export class TrackRace extends SportEvent {
             // mid-race is no place for a lecture, but it is the place for a SHOWTIME
             for (const h of this._humans) if (this._phase === "race" && !h.finished && !h.jumping && h.dist < this._length - 20 && !g.controls(h.c).held) void g.introduceShowtime(h.c);
             this._pace?.update(this._raceTime);
+            if (this._phase === "race") this._ghost?.update(this._raceTime);
+            else this._ghost?.hide();
             for (const r of this._runners) this._updateRunner(r, dt);
             // Announce a photo finish in the order chests crossed, independent of lane order.
             if (this._crossings.length) {
@@ -1098,6 +1151,7 @@ export class TrackRace extends SportEvent {
                     const d = Math.hypot(p.x - cam.x, p.z - cam.z);
                     r.a.setVisible(d > 2.1 || Math.abs(cam.y - 1.0) > 3);
                 }
+                this._ghost?.near(cam.x, cam.z, cam.y);
             } else {
                 for (const r of this._runners) r.a.setVisible(true);
             }
@@ -1392,6 +1446,7 @@ export class TrackRace extends SportEvent {
         // SHOWTIME carries the humans: +3 % over the ground
         const v = r.speed * this.game.hype.speedFor(r.c);
         r.dist += v * dt;
+        if (!r.finished && this._phase === "race" && this.isP1(r.c)) this._tracer.pass(Math.min(r.dist, this._length), raceT);
         const hit = !r.finished && this._phase === "race" && crossing(this._length - prev, v, dt, r.dip);
         if (hit) {
             r.time = this.time - this._gun - dt + hit.offset;

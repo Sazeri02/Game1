@@ -8,7 +8,6 @@ import type { Game } from "../game/game";
 import type { ReplayCam } from "../game/replay";
 import { shortName } from "../game/nations";
 import { callName } from "../game/team";
-import { NOTES } from "../game/notes";
 import { freshHands } from "../game/hands";
 import { Sofa } from "../game/sofa";
 import { Drill, DRILLS } from "../game/warmup";
@@ -157,11 +156,11 @@ export abstract class SportEvent extends Stage<EventOutcome> {
         const warmable = true;
         const queryWarm = __PP_DEBUG__ ? query("warmup") : null;
         const holder = rec.name && rec.name !== "World Record" ? ` (${shortName(rec.name)})` : "";
-        const notes = NOTES[this.info.id].map((n) => ({ text: n.text, done: this.game.save.hasNote(this.info.id, n.id) }));
+        const goals = this.game.save.goals(this.info.id);
         const target = this.field.find((c) => c.tourOpponent);
         const goal = this.field.find((c) => c.circuitGoal)?.circuitGoal;
         const intro = goal ? { ...this.info, tagline: `Sunset Circuit · ${goal}` } : target ? { ...this.info, tagline: `Rival Tour · Finish ahead of ${target.name}` } : this.info;
-        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), notes, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best", fresh);
+        this.game.ui.hud.intro(intro, `${formatValue(this.info, rec.value)}${holder}`, pbs, () => (go = true), goals, warmable ? () => (warm = true) : undefined, this.game.party ? "Bests" : "Your best", fresh);
         await this.wait(0.3, true);
         if (warmable && queryWarm) warm = true;
         await this.until(() => go || warm || this.game.input.pressed("action") || this.game.input.pressed("confirm") || (warmable && this.game.input.pressed("up")));
@@ -335,6 +334,11 @@ export abstract class SportEvent extends Stage<EventOutcome> {
     }
 
     /** Ranks the rows, checks records/PBs and completes the event. */
+    /** A race's extra page of results: how it was run, and what it was run against. */
+    protected traced(): Pick<EventOutcome, "trace" | "ghost"> {
+        return {};
+    }
+
     protected finish(rows: Parameters<typeof rankRows>[1]): void {
         const info = this.info;
         const out = rankRows(info, rows);
@@ -360,13 +364,15 @@ export abstract class SportEvent extends Stage<EventOutcome> {
             if (r === playerRow) personalBest = true;
             if (!r.note?.includes("WR")) r.note = r.note ? `${r.note}, PB` : "PB";
         }
+        const extra = this.traced();
+        if (extra.trace && playerRow && !playerRow.assist) this.game.save.keepGhost(info.id, extra.trace);
         const hype = this.game.hype;
         // a win warms the winner's crowd (in a party, whichever player won it)
         for (const r of out) if (r.competitor.isPlayer && r.rank === 1 && isFinite(r.value)) hype.add(1, r.competitor);
         const p1 = playerRow?.competitor ?? this.field.find((c) => this.isP1(c)) ?? null;
         const stats = { ...this.stats, peakHype: hype.peakFor(p1), showtimes: hype.showtimesFor(p1), better: personalBest && before !== undefined ? 1 : 0 };
         for (const r of out) if (r.competitor.isPlayer) playtest({ kind: "result", event: info.id, player: r.competitor.playerIndex ?? 1, device: this.game.input.lastDevice, mark: r.display, rank: r.rank, stats: this.isP1(r.competitor) ? stats : undefined });
-        this.complete({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right ?? this.calls?.right, callsFor: this.calls?.why, bloopers: this._newBloopers });
+        this.complete({ eventId: info.id, rows: out, playerRow, newRecord: newRecord && !!best?.competitor.isPlayer, personalBest, stats, calls: this.sofa?.right ?? this.calls?.right, callsFor: this.calls?.why, bloopers: this._newBloopers, ...extra });
     }
 }
 

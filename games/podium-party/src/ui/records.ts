@@ -4,16 +4,18 @@ import { possible } from "../game/circuitRules";
 import type { Game } from "../game/game";
 import { honourMark } from "../game/honours";
 import { flagDataUrl, nationByCode, shortName } from "../game/nations";
-import { TOTAL_STARS } from "../game/notes";
+import { LIST, TOTAL_STARS, TOTAL_TICKS } from "../game/notes";
 import { UNLOCKS } from "../game/unlocks";
 import { RIVALS } from "../game/rivals";
 import { SEATS, type Seat } from "../core/input";
 import { EVENT_INFOS, EVENT_ORDER, formatValue, type EventId, type EventInfo } from "../game/types";
 import { platform } from "../platform";
 import { eventBoard, toMark, type Placing } from "../platform/services";
+import { t } from "../text/t";
 import { ICONS, icon, pictogram } from "./icons";
 import { backBar, bar, choice, pageTitle, tabbed } from "./parts";
-import { medalDots } from "./screens";
+import { ghostOf, raceable } from "./ghosts";
+import { medalDots, playQuick } from "./screens";
 import { seatMark } from "./seat";
 import { h } from "./ui";
 import "./settings.css";
@@ -95,6 +97,11 @@ function career(game: Game): (HTMLElement | null)[] {
             h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, "Coach’s notes"), icon(ICONS.star, "ico star got"), h("span", { class: "num" }, `${save.stars} of ${TOTAL_STARS}`)),
             h("div", { class: "track" }, ...UNLOCKS.filter((u) => u.track === "stars").map((u) => h("div", { class: `step${save.stars >= u.need ? " got" : ""}` }, h("div", { class: "n" }, String(u.need)), h("div", { class: "t" }, u.name))))
         ),
+        EVENT_ORDER.some((id) => save.listed(id))
+            ? h("div", { class: "star-track" },
+                  h("div", { class: "row", style: { gap: "10px" } }, h("strong", {}, t("Babs’s list")), icon(ICONS.check, "ico star got"), h("span", { class: "num" }, t("{n} of {total}", { n: save.ticks, total: TOTAL_TICKS }))),
+                  h("p", { class: "hint" }, t("For when the coach has nothing left to say. Next: {what}", { what: nextTick(game) })))
+            : null,
         met.length
             ? h(
                   "div",
@@ -104,6 +111,15 @@ function career(game: Game): (HTMLElement | null)[] {
               )
             : null,
     ];
+}
+
+/** The first thing on Babs's list that has not been done, in the first event it is open for. */
+function nextTick(game: Game): string {
+    for (const id of EVENT_ORDER) {
+        const n = game.save.listed(id) && LIST[id].find((n) => !game.save.data.ticks[id]?.includes(n.id));
+        if (n) return `${t(EVENT_INFOS[id].name)}: ${t(n.text)}.`;
+    }
+    return t("nothing. She has put the pencil down.");
 }
 
 function honours(game: Game): HTMLElement {
@@ -165,7 +181,7 @@ function world(game: Game, still: () => boolean): (HTMLElement | null)[] {
         if (!got) sheet.replaceChildren(h("p", { class: "quiet" }, "No answer from Steam. Your own marks are safe on the first page."));
         // (nobody runs the hundred in four seconds: what cannot be done is not printed)
         else if (!sound.length) sheet.replaceChildren(h("p", { class: "quiet" }, which === "around" ? "Set a mark here and we will tell you where it stands." : "Nobody has set a mark here yet. It could be you."));
-        else sheet.replaceChildren(h("table", { class: "ledger compact" }, ...sound.map((r) => place(r, info))));
+        else sheet.replaceChildren(h("table", { class: "ledger compact" }, ...sound.map((r) => place(game, r, info))));
     };
     const turn = (by: number) => {
         event = EVENT_ORDER[(EVENT_ORDER.indexOf(event) + by + EVENT_ORDER.length) % EVENT_ORDER.length];
@@ -186,6 +202,11 @@ function world(game: Game, still: () => boolean): (HTMLElement | null)[] {
     ];
 }
 
-function place(r: Placing, info: EventInfo): HTMLElement {
-    return h("tr", { class: r.me ? "player" : "" }, h("td", { class: "rk num" }, String(r.rank)), h("td", { class: "who" }, r.name), h("td", { class: "num" }, formatValue(info, toMark(r.score))));
+function place(game: Game, r: Placing, info: EventInfo): HTMLElement {
+    const g = ghostOf(info.id, r);
+    const race = g && h("button", { class: "chip race", "data-nav": true, "aria-label": raceable(g), onclick: () => {
+        game.players = 1;
+        void playQuick(game, info.id, undefined, undefined, g);
+    } }, h("span", {}, t("Race")));
+    return h("tr", { class: r.me ? "player" : "" }, h("td", { class: "rk num" }, String(r.rank)), h("td", { class: "who" }, r.name), h("td", { class: "num" }, formatValue(info, toMark(r.score))), g ? h("td", { class: "go" }, race) : null);
 }

@@ -12,7 +12,8 @@ import { colour, count, dict, flag, list, number, oneOf, rule, shape, text, whol
 import { BrowserStore, type Store } from "./store";
 import type { MoodName } from "../world/mood";
 import { isBlooper, type BlooperId } from "./bloopers";
-import { NOTES, type Note } from "./notes";
+import { GHOSTLY, packGhost, unpackGhost, type Ghost } from "./ghosts";
+import { LIST, NOTES, type Note } from "./notes";
 import { readSeason, type SeasonSave } from "./season/season";
 import { UNLOCKS, got, unlockById, type Unlock } from "./unlocks";
 
@@ -118,6 +119,10 @@ export interface SaveData {
     championships: { played: number; won: number };
     /** Coach's notes earned, by event (note ids). */
     notes: Partial<Record<EventId, string[]>>;
+    /** What has been ticked off on Babs’s list, which opens once the notes are done. */
+    ticks: Partial<Record<EventId, string[]>>;
+    /** Player 1's best race in each event that is one, as game/ghosts.ts packs it. */
+    ghosts: Partial<Record<EventId, { mark: number; run: number[] }>>;
     /** Head-to-head against each rival: player 1 finished ahead (w) or behind (l). */
     rivalry: Tally;
     /** The other players' head-to-heads against each rival. */
@@ -213,6 +218,8 @@ function defaults(): SaveData {
         medals: { gold: 0, silver: 0, bronze: 0 },
         championships: { played: 0, won: 0 },
         notes: {},
+        ticks: {},
+        ghosts: {},
         rivalry: {},
         rivalry2: {},
         rivalry3: {},
@@ -345,6 +352,8 @@ const SOUND = shape<SaveData>({
     medals: shape({ gold: count, silver: count, bronze: count }),
     championships: shape({ played: count, won: count }),
     notes: dict<string[]>(EVENTS, list(text(24) as Check<any>, 12) as Check<any>) as Check<any>,
+    ticks: dict<string[]>(EVENTS, list(text(24) as Check<any>, 12) as Check<any>) as Check<any>,
+    ghosts: dict(EVENTS, shape({ mark: present(number(0, 1e6)), run: list(number(0, 0x7fffffff) as Check<any>, 40) as Check<any> }) as Check<any>) as Check<any>,
     rivalry: TALLY as Check<any>,
     rivalry2: TALLY as Check<any>,
     rivalry3: TALLY as Check<any>,
@@ -422,6 +431,8 @@ function describe(bad: string[]): string[] {
         medals: "the medal count",
         championships: "the Games count",
         notes: "the coach's notes",
+        ticks: "Babs’s list",
+        ghosts: "a ghost",
         rivalry: "a head to head",
         rivalry2: "a head to head",
         rivalry3: "a head to head",
@@ -636,6 +647,36 @@ export class Save {
         return !!this.data.notes[id]?.includes(note);
     }
 
+    /** Player 1's best race, to run against. */
+    public ghost(id: EventId): Ghost | null {
+        const g = this.data.ghosts[id];
+        return g ? unpackGhost(id, g.run, g.mark, null) : null;
+    }
+
+    /** Keeps a race if it is the best one yet, which the personal best may not be: that can have had help. */
+    public keepGhost(id: EventId, at: readonly number[]): void {
+        const mark = at[at.length - 1];
+        if (!GHOSTLY.includes(id) || (this.ghost(id) && this.data.ghosts[id]!.mark <= mark)) return;
+        this.data.ghosts[id] = { mark, run: packGhost(at, this.profile(1).appearance) };
+        this.write();
+    }
+
+    /** Whether the coach has nothing left to say about an event: then Babs has a list. */
+    public listed(id: EventId): boolean {
+        return NOTES[id].every((n) => this.hasNote(id, n.id));
+    }
+
+    /** What there is still to do in an event, and what has been done: the coach's three, or Babs's. */
+    public goals(id: EventId): { babs: boolean; notes: (Note & { done: boolean })[] } {
+        const babs = this.listed(id);
+        const done = (babs ? this.data.ticks : this.data.notes)[id] ?? [];
+        return { babs, notes: (babs ? LIST : NOTES)[id].map((n) => ({ ...n, done: done.includes(n.id) })) };
+    }
+
+    public get ticks(): number {
+        return Object.values(this.data.ticks).reduce((n, l) => n + (l?.length ?? 0), 0);
+    }
+
     public get stars(): number {
         return Object.values(this.data.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
     }
@@ -656,23 +697,20 @@ export class Save {
         return fresh;
     }
 
-    /** Checks an outcome against the event's notes; returns the notes earned for the first time. */
+    /** Checks an outcome against what was asked for as it began; returns what was done for the first time. */
     public earnNotes(o: EventOutcome): Note[] {
-        const earned: Note[] = [];
-        for (const n of NOTES[o.eventId]) {
-            if (this.hasNote(o.eventId, n.id)) continue;
-            let ok = false;
+        const { babs, notes } = this.goals(o.eventId);
+        const earned = notes.filter((n) => {
             try {
-                ok = n.check(o);
+                return !n.done && n.check(o);
             } catch {
-                ok = false;
+                return false;
             }
-            if (ok) {
-                (this.data.notes[o.eventId] ??= []).push(n.id);
-                earned.push(n);
-            }
+        });
+        if (earned.length) {
+            (this.data[babs ? "ticks" : "notes"][o.eventId] ??= []).push(...earned.map((n) => n.id));
+            this.write();
         }
-        if (earned.length) this.write();
         return earned;
     }
 

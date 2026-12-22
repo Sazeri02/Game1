@@ -243,6 +243,7 @@
     color: var(--paper);
     filter: drop-shadow(1px 1px 0 var(--ink));
 }
+.ticket .stars.babs .star.got { color: var(--teal, #2a9d8f); }
 
 .ticket .no {
     position: absolute;

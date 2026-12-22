@@ -1,3 +1,4 @@
+import { packGhost } from "./ghosts";
 import { platform } from "../platform";
 import { eventBoard, toScore } from "../platform/services";
 import { ICONS, icon, pictogram } from "../ui/icons";
@@ -80,7 +81,7 @@ export class Honours {
     public async post(o: EventOutcome): Promise<{ rank: number; before: number; improved: boolean } | null> {
         const me = o.playerRow;
         if (!platform.services || !me || !isFinite(me.value) || me.assist || !possible(o.eventId, me.value)) return null;
-        return platform.services.submit(eventBoard(o.eventId, EVENT_INFOS[o.eventId].better === "low"), toScore(me.value), [["easy", "normal", "hard", "legend"].indexOf(this._game.difficulty), this._game.wet ? 1 : 0]);
+        return platform.services.submit(eventBoard(o.eventId, EVENT_INFOS[o.eventId].better === "low"), toScore(me.value), [["easy", "normal", "hard", "legend"].indexOf(this._game.difficulty), this._game.wet ? 1 : 0, ...(o.trace ? packGhost(o.trace, this._game.save.profile(1).appearance) : [])]);
     }
 
     /** What an older save, or one from the browser, had already earned before there was a board. */

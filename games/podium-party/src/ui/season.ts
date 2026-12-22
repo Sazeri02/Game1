@@ -423,7 +423,7 @@ export function seasonPaper(game: Game): void {
 
 /** Something the coach would like to see done: a note not earned yet, in an event that has been about. */
 function lesson(game: Game, s: S.SeasonSave): { event: EventId; text: string } {
-    const wanting = EVENT_ORDER.flatMap((event) => NOTES[event].filter((n) => !game.save.hasNote(event, n.id)).map((n) => ({ event, text: n.text })));
+    const wanting = EVENT_ORDER.flatMap((event) => game.save.goals(event).notes.filter((n) => !n.done).map((n) => ({ event, text: n.text })));
     const list = wanting.length ? wanting : EVENT_ORDER.map((event) => ({ event, text: NOTES[event][2].text }));
     return list[(s.seed + s.week * 5) % list.length];
 }

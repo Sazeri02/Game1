@@ -50,6 +50,7 @@ import { Replay } from "./replay";
 import { Evening } from "./evening";
 import { Commentary, STORIES, type Story } from "./commentary";
 import type { House } from "./season/house";
+import type { Ghost } from "./ghosts";
 import { EVENT_INFOS, HALF_TIME, stageInfo, type Competitor, type Difficulty, type EventId, type EventOutcome, type ShowOutcome, type StageId } from "./types";
 
 export type Venue = "stadium" | "pool";
@@ -73,6 +74,8 @@ export interface EventOptions {
     house?: House;
     /** one of a string of events: the crowd stays warm, and the reel is being cut */
     running?: boolean;
+    /** another day's race in the next lane (events/ghost.ts); the field has to leave it room */
+    ghost?: Ghost | null;
 }
 
 const SEAT_NAMES = ["", "Player", "Player Two", "Player Three", "Player Four"];
@@ -737,6 +740,11 @@ export class Game {
     }
 
     /** What is different about the rules of the event that is on. */
+    /** Whoever is in the next lane without being there. */
+    public get ghost(): Ghost | null {
+        return this._options.ghost ?? null;
+    }
+
     public get house(): House {
         return this._options.house ?? {};
     }

@@ -1,4 +1,7 @@
 import { TIERS, circuitTotal, packCard, ruleOf, targetMark, weekScore } from "../game/circuitRules";
+import { HAIR_STYLES } from "../characters/appearance";
+import { packGhost, unpackGhost } from "../game/ghosts";
+import type { EventId } from "../game/types";
 import type { Board, Placing, Services } from "./services";
 
 const NAMES = ["Marmalade", "Tin Whistle", "Aunt Doreen", "Left Sock", "The Vicar", "Pip"];
@@ -40,6 +43,10 @@ export class MockServices implements Services {
         if (!mine) return [];
         const step = Math.max(1, Math.abs(mine.score) * 0.013);
         const all = NAMES.map((name, i) => ({ rank: 0, name, score: Math.round(mine.score + (i - 2.5) * step), me: false, details: [] as number[] }));
+        // ...each of them having run the player's race, a little faster or slower
+        const id = b.name.replace(/^(?:best|demo)_/, "") as EventId;
+        const run = unpackGhost(id, mine.details.slice(2), mine.score / 1000, null);
+        if (run) all.forEach((e, i) => (e.details = [1, 0, ...packGhost(run.at.map((x) => (x * e.score) / mine.score), { hairStyle: HAIR_STYLES[(i * 3) % HAIR_STYLES.length], height: 0.95 + i * 0.02, build: i / 5 })]));
         all.push({ rank: 0, name: this.player, score: mine.score, me: true, details: mine.details });
         all.sort((x, y) => (b.lowest ? x.score - y.score : y.score - x.score));
         return all.map((e, i) => ({ ...e, rank: i + 1 }));

@@ -1,5 +1,5 @@
 import { hands } from "./game/hands";
-import { NOTES } from "./game/notes";
+import { LIST, NOTES } from "./game/notes";
 import * as Circuit from "./game/circuitRules";
 import * as Season from "./game/season/season";
 import { seasonGo } from "./ui/season";
@@ -34,6 +34,7 @@ export function installHarness(game: Game): void {
     w.__layout = EVENTS_LAYOUT;
     w.__hands = hands;
     w.__notes = NOTES;
+    w.__list = LIST;
     const capture = new Capture(game);
     w.__capture = capture;
     if (query("capture")) capture.byHand();

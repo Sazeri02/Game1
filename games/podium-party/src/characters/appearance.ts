@@ -1,5 +1,5 @@
 export type HairStyle = "crop" | "spiky" | "ponytail" | "bob" | "afro" | "buns" | "mohawk" | "long" | "curly" | "bald";
-export type Accessory = "none" | "headband" | "glasses" | "wristbands" | "shades" | "sweatbands" | "laurel" | "plaster" | "sleepMask" | "pencil" | "filmShades" | "paperCrown" | "shells" | "watch" | "helmet" | "bobble";
+export type Accessory = "none" | "headband" | "glasses" | "wristbands" | "shades" | "sweatbands" | "laurel" | "plaster" | "sleepMask" | "pencil" | "filmShades" | "paperCrown" | "shells" | "watch" | "helmet" | "bobble" | "headset";
 
 export interface Appearance {
     /** A named rival's portrait. Ordinary profiles use their editable proportions. */
@@ -35,7 +35,7 @@ export const SKIN_TONES = ["#ffe0c8", "#f7cfae", "#eab38f", "#d69a72", "#b97a55"
 export const HAIR_COLORS = ["#2b1d16", "#4a2c1c", "#7a4a26", "#b5703a", "#e0b25c", "#f3dc8d", "#c43a2a", "#1d1d2a", "#8a8a96", "#ef7fb6", "#4bb0e6", "#6bd18b"];
 export const EYE_COLORS = ["#1b1410", "#2a1c12", "#1b2a3a", "#1d3324", "#3a2a1a"];
 export const HAIR_STYLES: HairStyle[] = ["crop", "spiky", "ponytail", "bob", "afro", "buns", "mohawk", "long", "curly", "bald"];
-export const ACCESSORIES: Accessory[] = ["none", "headband", "glasses", "wristbands", "shades", "sweatbands", "laurel", "plaster", "sleepMask", "pencil", "filmShades", "paperCrown", "shells", "watch", "helmet", "bobble"];
+export const ACCESSORIES: Accessory[] = ["none", "headband", "glasses", "wristbands", "shades", "sweatbands", "laurel", "plaster", "sleepMask", "pencil", "filmShades", "paperCrown", "shells", "watch", "helmet", "bobble", "headset"];
 /** The ones anybody may wear from the start. The rest are earned, under the same names (game/unlocks.ts). */
 export const FREE_ACCESSORIES: readonly Accessory[] = ["none", "headband", "glasses", "wristbands"];
 export const GOLD_SPIKES = "#e8b23a";

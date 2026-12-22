@@ -12,7 +12,7 @@ import { RIVALS } from "../src/game/rivals";
 import { UNLOCKS, WAYS, got, progress, type Kind, type Track } from "../src/game/unlocks";
 import { HANDOUTS } from "../src/world/crowd";
 
-const nobody = { notes: {}, career: { events: 0, parties: 0 }, bloopers: [], seasons: { weeks: 0, finished: [0, 0, 0, 0], won: [0, 0, 0, 0], best: 0, parcels: [] }, circuit: { completed: 0 } } as unknown as Parameters<typeof progress>[0];
+const nobody = { notes: {}, ticks: {}, career: { events: 0, parties: 0 }, bloopers: [], seasons: { weeks: 0, finished: [0, 0, 0, 0], won: [0, 0, 0, 0], best: 0, parcels: [] }, circuit: { completed: 0 } } as unknown as Parameters<typeof progress>[0];
 
 test("there are about forty, each once, and each climbs its own track", () => {
     assert.ok(UNLOCKS.length >= 40, String(UNLOCKS.length));

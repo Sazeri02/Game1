@@ -69,3 +69,69 @@ export const NOTES: Record<EventId, [Note, Note, Note]> = {
 };
 
 export const TOTAL_STARS = 3 * Object.keys(NOTES).length;
+
+/** How far ahead of the next person the winner was; nothing, if it was not the player. */
+const lead = (o: EventOutcome) => {
+    const me = o.playerRow;
+    // (nobody beats their own team, and a rival with no mark was not beaten by anything)
+    const next = o.rows.find((r) => !r.competitor.isPlayer && (r.team === undefined || r.team !== me?.team));
+    return rank(o) === 1 && next && isFinite(next.value) ? Math.abs(mark(o) - next.value) + 1e-9 : 0;
+};
+
+/**
+ * Babs's list, for when the coach has nothing left to say about an event: three more each, and none of
+ * them an accident. They are ticked, not starred, and count on their own.
+ */
+export const LIST: Record<EventId, [Note, Note, Note]> = {
+    sprint: [
+        { id: "fast", text: "Run under 9.50", check: (o) => mark(o) < 9.5 },
+        { id: "whole", text: "Clean drive, the groove and a perfect dip, all in one race", check: (o) => stat(o, "cleanDrives") >= 1 && stat(o, "grooves") >= 1 && stat(o, "perfectDips") >= 1 },
+        { id: "wave", text: "Play to the crowd for a second and a half, and win", check: (o) => rank(o) === 1 && stat(o, "showboat") >= 1.5 },
+    ],
+    hurdles: [
+        { id: "fast", text: "Run under 11.70", check: (o) => mark(o) < 11.7 },
+        { id: "skims", text: "Skim six barriers in one race", check: (o) => stat(o, "skims") >= 6 },
+        { id: "three", text: "Three strides between every pair of hurdles", check: (o) => stat(o, "threeStrides") >= 9 },
+    ],
+    longJump: [
+        { id: "far", text: "Jump 9.30 m", check: (o) => mark(o) >= 9.3 },
+        { id: "boards", text: "Two perfect boards in one final", check: (o) => stat(o, "perfectBoards") >= 2 },
+        { id: "lead", text: "Win by half a metre", check: (o) => lead(o) >= 0.5 },
+    ],
+    javelin: [
+        { id: "far", text: "Throw past 99 m", check: (o) => mark(o) >= 99 },
+        { id: "three", text: "Three perfect releases in one final", check: (o) => stat(o, "perfectReleases") >= 3 },
+        { id: "lead", text: "Win by ten metres", check: (o) => lead(o) >= 10 },
+    ],
+    swim: [
+        { id: "fast", text: "Swim under 19.80", check: (o) => mark(o) < 19.8 },
+        { id: "streak", text: "Twenty-four great strokes in a row", check: (o) => stat(o, "bestStreak") >= 24 },
+        { id: "whole", text: "Perfect breakout, perfect turn, and no breath to the wall", check: (o) => stat(o, "perfectBreakouts") >= 1 && stat(o, "perfectTurns") >= 1 && stat(o, "heldToWall") >= 1 },
+    ],
+    hammer: [
+        { id: "far", text: "Throw past 90 m", check: (o) => mark(o) >= 90 },
+        { id: "greed", text: "Bank all three extra turns and still land one", check: (o) => stat(o, "greedTurns") >= 3 && isFinite(mark(o)) },
+        { id: "two", text: "Two perfect releases in one final", check: (o) => stat(o, "perfectReleases") >= 2 },
+    ],
+    poleVault: [
+        { id: "high", text: "Clear 6.20 m", check: (o) => mark(o) >= 6.199 },
+        { id: "sky", text: "30 cm to spare, twice in one final", check: (o) => stat(o, "skyClears") >= 2 },
+        { id: "lead", text: "Win by thirty centimetres", check: (o) => lead(o) >= 0.299 },
+    ],
+    dive: [
+        { id: "score", text: "Score 280 over three dives", check: (o) => mark(o) >= 280 },
+        { id: "rips", text: "Rip all three entries", check: (o) => stat(o, "rips") >= 3 },
+        { id: "risky", text: "Three risky dives, all of them good", check: (o) => stat(o, "riskyHit") >= 3 },
+    ],
+    archery: [
+        { id: "score", text: "A perfect 60", check: (o) => mark(o) >= 60 },
+        { id: "inner", text: "Four inner tens in one final", check: (o) => stat(o, "innerTens") >= 4 },
+        { id: "lead", text: "Win by five points", check: (o) => lead(o) >= 5 },
+    ],
+    relay: [
+        { id: "fast", text: "Run under 36.80", check: (o) => mark(o) < 36.8 },
+        { id: "three", text: "Three perfect swaps", check: (o) => stat(o, "perfectSwaps") >= 3 },
+        { id: "lead", text: "Win by half a second", check: (o) => lead(o) >= 0.5 },
+    ],
+};
+export const TOTAL_TICKS = 3 * Object.keys(LIST).length;

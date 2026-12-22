@@ -10,6 +10,8 @@ import type { Game } from "../game/game";
 import { flagDataUrl } from "../game/nations";
 import type { Competitor, EventInfo } from "../game/types";
 import { POOL, poolLaneZ, type Pool } from "../world/pool";
+import { GHOST_LANE, GhostFigure, introduce, type Course } from "./ghost";
+import { markOf, Tracer } from "../game/ghosts";
 import { SportEvent, clamp, difficultyFactor, noise, pureRacing, type Tagged } from "./base";
 import { RacePace } from "../world/broadcast";
 import { PALETTE } from "../engine/look";
@@ -91,6 +93,66 @@ interface Swimmer {
     surgeCalled: boolean;
 }
 
+/** A length and back from memory: in, along, over the wall, away from it and home. */
+function ghostSwim(): Course {
+    let turnedAt = 0;
+    const z = poolLaneZ(GHOST_LANE);
+    return (a, d, at, dt) => {
+        const x = POOL.startX + d;
+        const deep = -a.dims.legLength - 0.14;
+        const p = a.anim.params;
+        a.groundY = null;
+        const flight = clamp((x - POOL.startX + 0.45) / 4.6, 0, 1);
+        if (d <= 0.02 || flight < 1) {
+            turnedAt = 0;
+            a.pivot = null;
+            a.tumble = a.bank = 0;
+            a.heading = Math.PI / 2;
+            const u = d <= 0.02 ? 0 : flight;
+            a.setGoggles(true);
+            a.play("dive", { fade: 0 });
+            p.amount = u;
+            a.position.set(d <= 0.02 ? POOL.startX - 0.45 : x, 0.78 + (deep - 0.25 - 0.78) * u + Math.sin(u * Math.PI) * 0.7, z);
+            return;
+        }
+        if (x < TURN_X - FLIP_AT) {
+            a.position.set(x, deep - 0.25 * clamp((7.5 - d) / 3, 0, 1), z);
+            if (d < 7) p.amount = 1;
+            else {
+                a.play("swim", { fade: 0.35 });
+                p.phase += dt / IDEAL / 2;
+                p.speed = 0.8;
+            }
+            return;
+        }
+        turnedAt ||= at;
+        const u = (at - turnedAt) / FLIP_T;
+        a.pivotHeight = a.dims.legLength;
+        a.pivot ??= new Vector3();
+        if (u < 1) {
+            a.play(u < ROLL ? "flipTurn" : "wallPush", { fade: 0.09 });
+            p.amount = u < ROLL ? smooth01(u / ROLL / 0.48) : smooth01((u - ROLL) / (1 - ROLL));
+            a.tumble = smooth01(u / ROLL) * Math.PI;
+            a.pivot.set(Math.min(worldX(x), TURN_X - 0.5), deep + a.dims.legLength - STREAM_DEPTH * smooth01(u), z);
+            return;
+        }
+        a.tumble = 0;
+        a.heading = -Math.PI / 2;
+        if (x < TURN_X + 5) {
+            a.bank = Math.PI * Math.exp(-(at - turnedAt - FLIP_T) * 6);
+            p.amount = 1;
+            a.pivot.set(worldX(x), deep + a.dims.legLength - STREAM_DEPTH * clamp((TURN_X + 5 - x) / 4, 0, 1), z);
+            return;
+        }
+        a.bank = 0;
+        a.pivot = null;
+        a.play("swim", { fade: 0.25 });
+        p.phase += dt / IDEAL / 2;
+        p.speed = 0.8;
+        a.position.set(worldX(x), deep, z);
+    };
+}
+
 /** Each seat's stroke metronome has a note of its own. */
 const TOCK = [1, 1, 0.84, 1.19, 0.7];
 
@@ -99,6 +161,8 @@ export class Swimming extends SportEvent {
     private readonly _swimmers: Swimmer[] = [];
     private _horn = -1;
     private _pace: RacePace | null = null;
+    private readonly _tracer = new Tracer(TOUCH_X - POOL.startX);
+    private _ghost: GhostFigure | null = null;
     private _state: "pre" | "marks" | "race" | "post" = "pre";
     private _finishOrder: Swimmer[] = [];
     private readonly _touches: Swimmer[] = [];
@@ -147,18 +211,19 @@ export class Swimming extends SportEvent {
         for (const c of this.field) this.ath(c).setBib(null);
         const rec = this.game.save.record(this.info.id).value;
         const pb = this.game.party ? undefined : this.game.save.data.personalBests[this.info.id];
+        const racing = !this.game.party && this.game.ghost?.event === this.info.id ? this.game.ghost : null;
         this._pace = new RacePace(
             this.game.scene,
             [
                 { spec: { id: "record", label: "Record pace", value: rec.toFixed(2), at: 0, color: PALETTE.butter }, total: rec },
-                ...(pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
+                ...(!racing && pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: "Your best", value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
             ],
             { z0: poolLaneZ(1) - POOL.laneWidth / 2, z1: poolLaneZ(POOL.lanes) + POOL.laneWidth / 2, y: POOL.waterY + 0.06, tagScale: 0.9 },
             { startX: POOL.startX, length: POOL.length, tau: 0.9, react: 0.2, fold: POOL.length / 2 }
         );
         // side by side in seat order in the middle of the pool, the rest of the field around them
         const seats = [[4], [4, 5], [3, 4, 5], [3, 4, 5, 6]][this.game.players - 1];
-        const lanes = [...seats, ...[4, 5, 3, 6, 2, 7, 1, 8].filter((l) => !seats.includes(l))];
+        const lanes = [...seats, ...[4, 5, 3, 6, 2, 7, 1, 8].filter((l) => !seats.includes(l) && !(racing && l === GHOST_LANE))];
         const order = this.field.slice().sort((a, b) => (a.isPlayer !== b.isPlayer ? (a.isPlayer ? -1 : 1) : a.isPlayer ? (a.playerIndex ?? 1) - (b.playerIndex ?? 1) : b.skill - a.skill));
         const diff = difficultyFactor(this.game);
         order.forEach((c, i) => {
@@ -204,6 +269,7 @@ export class Swimming extends SportEvent {
                 surgeCalled: false,
             });
         });
+        if (racing) this._ghost = new GhostFigure(this.game, racing, TOUCH_X - POOL.startX, ghostSwim(), "aquatic");
         this._bulkhead = this._buildBulkhead();
         this.pool.drawBoard("50m FREESTYLE", "FINAL", this._swimmers.slice().sort((a, b) => a.lane - b.lane).map((s) => ({ name: `L${s.lane} ${this.short(s.c)}`, value: s.c.nation.code })));
         this.game.audio.setCrowd(0.4);
@@ -291,6 +357,7 @@ export class Swimming extends SportEvent {
     public dispose(): void {
         this._bulkhead?.dispose();
         this._pace?.dispose();
+        this._ghost?.dispose();
         for (const sw of this._swimmers) {
             sw.a.groundY = 0;
             if (sw.c.isPlayer) this.game.audio.submerge(false, sw.c.playerIndex);
@@ -350,6 +417,9 @@ export class Swimming extends SportEvent {
         const humans = this._humans.filter((h) => h.phase === "block");
         const z = humans.length ? humans.reduce((a, h) => a + poolLaneZ(h.lane), 0) / humans.length : 0;
         g.cam.shot({ position: new Vector3(POOL.startX + 3.5, 1.6, z + 4.2), target: new Vector3(POOL.startX - 0.6, 0.9, z - 0.4), fov: 0.7 });
+        this._tracer.reset();
+        this._ghost?.wait();
+        if (this._ghost) introduce(g, this._ghost);
         g.hud.cue("Take your marks", 1, 0);
         if (g.party) for (const h of humans) g.hud.seatPrompt(h.c.playerIndex ?? 1, ["action"], "Dive on the horn");
         else g.hud.prompt(["action"], "Dive on the horn");
@@ -584,8 +654,11 @@ export class Swimming extends SportEvent {
         if (this._state !== "race" && this._state !== "post") return;
         const raceT = this.time - this._horn;
         this._pace?.update(raceT);
+        this._ghost?.update(raceT);
         for (const s of this._swimmers) if (s.c.isPlayer && s.phase === "swim" && s.x < TOUCH_X - 12) void g.introduceShowtime(s.c);
         for (const s of this._swimmers) this._update(s, dt, raceT);
+        const one = this._swimmers.find((s) => this.isP1(s.c));
+        if (one && one.phase !== "block" && one.phase !== "done") this._tracer.pass(one.x - POOL.startX, raceT);
         if (this._touches.length) {
             this._touches.sort((a, b) => a.time - b.time);
             for (const s of this._touches) this._touch(s);
@@ -604,6 +677,12 @@ export class Swimming extends SportEvent {
         if (me && this._state === "race") {
             g.hud.clock((!g.party && me.phase === "done" && isFinite(me.time) ? me.time : raceT).toFixed(2), "TIME");
         }
+    }
+
+    protected override traced(): ReturnType<SportEvent["traced"]> {
+        const one = this._swimmers.find((s) => this.isP1(s.c));
+        const trace = one ? this._tracer.finish(one.time) : null;
+        return { ...(trace && { trace }), ...(this._ghost && { ghost: { name: this._ghost.ghost.name, mark: markOf(this._ghost.ghost) } }) };
     }
 
     /** Solo on Easy and Normal: the field is drawn gently towards the player mid-length; the last 8 m are pure. Hard and Legend swim pure. */
@@ -631,7 +710,8 @@ export class Swimming extends SportEvent {
         if (place <= 0) return;
         const v = Math.max(1.4, me.v);
         const last = (s: Swimmer) => s.c.name.split(" ").slice(-1)[0];
-        if (place === 1) {
+        if (this._ghost) g.hud.racePos(place, ...this._ghost.chip(me.x - POOL.startX, this.time - this._horn));
+        else if (place === 1) {
             const second = order[1];
             g.hud.racePos(1, "Leads by", second ? ((me.x - second.x) / v).toFixed(2) : "0.00");
         } else {

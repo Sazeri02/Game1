@@ -5,7 +5,7 @@
 //   node tools/reach.mjs [ids,comma,separated] [--runs 5] [--only wet,fast] [--slop 45,90]
 // --slop gives the bot a person's hands: the spread of its timing errors in milliseconds. 20 is
 // somebody practised, 45 an ordinary good evening, 90 a first one. With it, the coach's notes and the
-// bloopers it came away with are counted too (tools/unlocks.mjs is fed by that).
+// bloopers it came away with are counted too (* is the coach's, + is Babs's) (tools/unlocks.mjs is fed by that).
 // --query "greed=3&skim=3&sheet=risky&twist=1" has it take every gamble there is: the ceiling.
 import { launch, open } from "./lib/harness.mjs";
 
@@ -44,7 +44,7 @@ for (const id of ids) {
                 const v = out?.playerRow?.value;
                 w.endEvent();
                 w.enterMenus();
-                const notes = out ? window.__notes[id].filter((n) => n.check(out)).map((n) => n.id) : [];
+                const notes = out ? [...window.__notes[id].map((n) => ["*", n]), ...window.__list[id].map((n) => ["+", n])].filter(([, n]) => n.check(out)).map(([k, n]) => k + n.id) : [];
                 return [Number.isFinite(v) ? v : null, notes, out?.bloopers?.length ?? 0];
             }, [id, WAYS[way], k, slop]);
             marks.push(mark);

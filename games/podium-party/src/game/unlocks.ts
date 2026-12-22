@@ -6,7 +6,7 @@ import type { SaveData } from "./save";
 // something as well: turning up, playing well, going wrong, the Season, the circuit and a party.
 
 /** What is counted towards it. */
-export type Track = "stars" | "events" | "bloopers" | "weeks" | "seasons" | "crowns" | "circuits" | "parties" | "parcel";
+export type Track = "stars" | "ticks" | "events" | "bloopers" | "weeks" | "seasons" | "crowns" | "circuits" | "parties" | "parcel";
 export type Kind = "kit" | "shoes" | "accessory" | "celebration" | "look" | "song" | "crowd" | "booth" | "difficulty";
 
 export interface Unlock {
@@ -29,6 +29,9 @@ const T: [id: string, name: string, kind: Kind, track: Track, need: number, from
     ["robot", tr("The robot"), "celebration", "stars", 22],
     ["twoInks", tr("Two inks"), "look", "stars", 26],
     ["broadcast", tr("The broadcast vest"), "kit", "stars", 30],
+    // Babs's list: for doing it again, on purpose
+    ["headset", tr("Commentator’s headset"), "accessory", "ticks", 5],
+    ["blazer", tr("Babs’s second-best blazer"), "kit", "ticks", 15],
     // turning up
     ["strut", tr("Promenade Strut"), "song", "events", 3],
     ["bow", tr("Take a bow"), "celebration", "events", 7],
@@ -83,6 +86,7 @@ export const KINDS: Record<Kind, string> = { kit: tr("kit"), shoes: tr("shoes"),
 /** How to come by it, for one and for more than one. {n} is how many. */
 export const WAYS: Record<Track, readonly [one: string, other: string]> = {
     stars: [tr("One of the coach’s stars"), tr("{n} of the coach’s stars")],
+    ticks: [tr("One thing off Babs’s list"), tr("{n} things off Babs’s list")],
     events: [tr("Finish an event"), tr("Finish {n} events")],
     bloopers: [tr("Go wrong once"), tr("Go wrong in {n} different ways")],
     weeks: [tr("A week of the Season"), tr("{n} weeks of the Season")],
@@ -94,9 +98,10 @@ export const WAYS: Record<Track, readonly [one: string, other: string]> = {
 };
 
 /** How far along each track somebody is. */
-export function progress(d: Pick<SaveData, "notes" | "career" | "bloopers" | "seasons" | "circuit">, u: Unlock): number {
+export function progress(d: Pick<SaveData, "notes" | "ticks" | "career" | "bloopers" | "seasons" | "circuit">, u: Unlock): number {
     switch (u.track) {
         case "stars": return Object.values(d.notes).reduce((n, l) => n + (l?.length ?? 0), 0);
+        case "ticks": return Object.values(d.ticks).reduce((n, l) => n + (l?.length ?? 0), 0);
         case "events": return d.career.events;
         case "bloopers": return d.bloopers.length;
         case "weeks": return d.seasons.weeks;

@@ -93,8 +93,8 @@ export function headKeepsake(f: Fitting): Geo[] {
                     }
                     out.push(f.finish(Geo.from(p, idx).computeVertexNormals(), colour));
                 };
-                strip(0.24, 0.062, lift, "#f3c9a0");
-                strip(0.075, 0.05, lift + 0.004, "#fff6e4");
+                strip(0.25, 0.07, lift, "#fff3de");
+                strip(0.075, 0.055, lift + 0.004, "#f0a878");
             }
             break;
         }
@@ -204,6 +204,27 @@ export function headKeepsake(f: Fitting): Geo[] {
             }
             out.push(tube(f, ring, 0.026, "#8c3f22", 10));
             for (const s of [-1, 1]) out.push(tube(f, [[0.1, s * 1.62, r], [-0.45, s * 1.42, R * 1.05], [-1.05, s * 0.9, R * 1.02], [-1.35, 0, R * 1.0]], 0.009, "#3a2018", 7));
+            break;
+        }
+        case "headset": {
+            // the booth's own: two big cans, a sprung band, and a microphone that catches everything
+            const r = R * Math.max(1.05, hair) + 0.018;
+            const band: [number, number, number][] = [];
+            for (let k = 0; k <= 10; k++) {
+                const a = -1.45 + (k / 10) * 2.9;
+                band.push([Math.asin(Math.cos(a) * 0.998), a < 0 ? -Math.PI / 2 : Math.PI / 2, r]);
+            }
+            out.push(tube(f, band, 0.02, "#22203a", 10));
+            for (const s of [-1, 1]) {
+                const at = f.centre.add(new Vector3(s * R * 1.05, -R * 0.02, -R * 0.02));
+                const q = fromTo(new Vector3(0, 0, 1), new Vector3(s, 0, 0));
+                out.push(f.finish(sphere(1, 22, 14).scale(0.098, 0.115, 0.05).place(at, q), "#22203a"));
+                out.push(f.finish(sphere(1, 20, 12).scale(0.066, 0.08, 0.03).place(at.add(new Vector3(s * 0.034, 0, 0)), q), "#e8432f"));
+                out.push(f.finish(sphere(1, 14, 8).scale(0.022, 0.026, 0.02).place(at.add(new Vector3(s * 0.056, 0, 0)), q), "#ffc83d"));
+            }
+            const lip = R * 1.13;
+            out.push(tube(f, [[-0.1, 1.5, R * 1.12], [-0.42, 1.12, R * 1.14], [-0.6, 0.66, lip], [-0.62, 0.36, lip]], 0.0095, "#22203a", 8));
+            out.push(f.finish(sphere(1, 16, 12).scale(0.034, 0.028, 0.028).place(dir(-0.62, 0.3).scaleInPlace(lip).addInPlace(f.centre)), "#ffc83d"));
             break;
         }
         case "bobble": {

@@ -58,6 +58,8 @@
 
 /* ---- menus */
 .who-plays { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+.ghost-row .label { font: italic 800 var(--t1)/1 var(--font-display); text-transform: uppercase; }
+.ghost-row { gap: 6px 10px; }
 .who-plays > span { display: inline-flex; align-items: center; gap: 8px; }
 .party-line { display: inline-flex; flex-wrap: wrap; gap: 2px 9px; }
 .board .nm .seat-mark { margin-left: 8px; }

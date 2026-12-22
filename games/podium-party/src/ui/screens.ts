@@ -4,11 +4,14 @@ import { ACCESSORY_NAMES, FOOTWEAR, FOOTWEAR_NAMES, VESTS, VEST_NAMES, type Foot
 import { CELEBRATIONS, type Celebration } from "../anim/clips";
 import { PARTY_PIECE_IDS } from "../anim/partyPieces";
 import { platform } from "../platform";
-import { NOTES, TOTAL_STARS } from "../game/notes";
+import { TOTAL_STARS } from "../game/notes";
+import { noteRow } from "./noteRow";
 import { WEEKS } from "../game/season/season";
 import { SLOTS } from "../game/season/story";
 import { UNLOCKS } from "../game/unlocks";
 import { seasonFinale, seasonGamesSoFar, seasonGo, seasonLeave, seasonStart } from "./season";
+import type { Ghost } from "../game/ghosts";
+import { findGhost, ghostLine, ghostRow } from "./ghosts";
 import { t } from "../text/t";
 import { choiceRow, unlockRow } from "./unlocks";
 import { studio } from "./studio";
@@ -396,8 +399,9 @@ export function ticket(game: Game, stage: StageId, onPick: () => void, opts: { b
     // a party sees whose mark is the one to beat
     const bests = game.party ? SEATS.slice(0, game.players).map((s) => ({ s, v: game.save.pbs(s)[id] })).filter((b): b is { s: Seat; v: number } => b.v !== undefined).sort((a, b) => (isBetter(info, a.v, b.v) ? -1 : 1)) : [];
     const meta = opts.meta ?? (bests.length ? h("span", {}, "Best here ", seatMark(bests[0].s), " ", h("b", {}, formatValue(info, bests[0].v))) : pb !== undefined && !game.party ? h("span", {}, "Your best ", h("b", {}, formatValue(info, pb))) : info.tagline);
-    const got = NOTES[id].filter((n) => game.save.hasNote(id, n.id)).length;
-    const stars = h("div", { class: "stars", "aria-label": `${got} of 3 coach's notes` }, ...[0, 1, 2].map((i) => icon(ICONS.star, `ico star${i < got ? " got" : ""}`)));
+    const { babs, notes } = game.save.goals(id);
+    const got = notes.filter((n) => n.done).length;
+    const stars = h("div", { class: `stars${babs ? " babs" : ""}`, "aria-label": babs ? t("{n} of 3 on Babs’s list", { n: got }) : t("{n} of 3 coach’s notes", { n: got }) }, ...[0, 1, 2].map((i) => icon(babs ? ICONS.check : ICONS.star, `ico star${i < got ? " got" : ""}`)));
     return h(
         "div",
         { class: `ticket${opts.done ? " done" : ""}`, "data-nav": true, role: "button", tabindex: 0, "aria-label": info.name, onclick: onPick },
@@ -472,8 +476,10 @@ export function eventSelect(game: Game): void {
     game.championship = null;
     game.setAttractMode("events");
     const hint = h("div", { class: "note who-plays" });
+    const ghosts = ghostRow(game);
     const syncHint = () => {
         hint.style.display = game.party ? "" : "none";
+        ghosts.style.display = game.party ? "none" : "";
         hint.replaceChildren(...SEATS.slice(0, game.players).map((s) => h("span", {}, seatMark(s), caps(["left", "right", "action"], s))), h("span", {}, "Race side by side, or take turns in the field."));
     };
     const tickets = h("div", { class: `tickets ${EVENT_ORDER.length > 5 ? "many" : "few"}` });
@@ -516,18 +522,23 @@ export function eventSelect(game: Game): void {
         heading,
         tickets,
         h("div", { class: "options-bar" }, backBar(() => mainMenu(game)), playersGroup(game, refresh), difficultyGroup(game)),
-        hint
+        hint,
+        ghosts
     );
     game.ui.show(el, { onBack: () => mainMenu(game), focus: tickets.firstElementChild as HTMLElement });
 }
 
-async function playQuick(game: Game, id: EventId, field?: Competitor[], sky?: { time: MoodName; rain: boolean }): Promise<void> {
-    const f = field ?? game.makeField();
+/** An event on its own. `chase` is a particular race to run it against; otherwise it is whoever was picked in quick play. */
+export async function playQuick(game: Game, id: EventId, field?: Competitor[], sky?: { time: MoodName; rain: boolean }, chase?: Ghost): Promise<void> {
+    const ghost = chase ?? (await findGhost(game, id));
+    // (the ghost has a lane, and somebody has to do without one)
+    const f = field && field.length === (ghost ? 7 : 8) ? field : game.makeField(ghost ? 7 : 8);
     game.pruneAthletes(new Set([...f.map((c) => c.id), ...game.humans().map((c) => c.id), "demo-1", "demo-2"]));
-    const outcome = await game.runEvent(id, f, { time: sky?.time, rain: sky?.rain, again: () => void playQuick(game, id, f, sky) });
+    const outcome = await game.runEvent(id, f, { time: sky?.time, rain: sky?.rain, ghost, again: () => void playQuick(game, id, f, sky, chase) });
     if (!outcome) return;
     tallyMedals(game, outcome);
     results(game, outcome, {
+        strip: ghostLine(outcome) ?? undefined,
         onContinue: async () => {
             game.endEvent();
             await game.runCeremony(outcome);
@@ -538,7 +549,7 @@ async function playQuick(game: Game, id: EventId, field?: Competitor[], sky?: { 
         },
         onRetry: async () => {
             game.endEvent();
-            void playQuick(game, id, f, sky);
+            void playQuick(game, id, f, sky, chase);
         },
     });
 }
@@ -593,18 +604,16 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
     }
     const medalColor = me && isFinite(me.value) && me.rank <= 3 && !game.party ? ["var(--gold)", "var(--silver)", "var(--bronze)"][me.rank - 1] : "var(--paper)";
     // coach's notes: what was earned today, what is still to do
+    const was = game.save.goals(o.eventId);
     const earned = game.save.earnNotes(o);
     game.honours.event(o);
     const fresh = game.save.claim(o.bloopers?.length ? 1 : 2);
     const notesEl = h(
         "div",
         { class: "res-notes" },
-        h("div", { class: "nh" }, "Coach's notes"),
-        ...NOTES[o.eventId].map((n) => {
-            const isNew = earned.includes(n);
-            const done = game.save.hasNote(o.eventId, n.id);
-            return h("div", { class: `note-row${done ? " done" : ""}${isNew ? " fresh" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text), isNew ? h("span", { class: "stamp pb" }, "New") : null);
-        }),
+        h("div", { class: "nh" }, was.babs ? t("Babs’s list") : t("Coach’s notes")),
+        ...was.notes.map((n) => noteRow({ ...n, done: n.done || earned.includes(n) }, was.babs, earned.includes(n))),
+        !was.babs && game.save.listed(o.eventId) ? h("div", { class: "note-row fresh" }, icon(ICONS.check, "ico star"), h("span", {}, t("The coach is happy. Babs has a list of her own."))) : null,
         ...(o.bloopers ?? []).map((id) => h("div", { class: "unlock blooper" }, icon(ICONS.blooper, "ico star"), h("span", {}, `New blooper: ${BLOOPERS[id].name}`), h("small", {}, `${game.save.data.bloopers.indexOf(id) + 1} of ${BLOOPER_IDS.length}`))),
         ...fresh.map(unlockRow)
     );

@@ -59,6 +59,10 @@ export interface EventOutcome {
     callsFor?: string;
     /** The ways it went wrong that nobody here had seen before. */
     bloopers?: readonly BlooperId[];
+    /** Player 1's race, stretch by stretch, for the next lane another day (game/ghosts.ts) */
+    trace?: readonly number[];
+    /** The ghost that ran in this one: whose it was, and its time. */
+    ghost?: { name: string | null; mark: number };
 }
 
 /** How one round of the Half-time Show went for somebody on the sofa. */

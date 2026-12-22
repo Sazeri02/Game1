@@ -13,6 +13,7 @@ import { backBar, bar, capital, dialog, number, pageTitle } from "./parts";
 import { poster } from "./posters";
 import { curtain, eventSelect, difficultyGroup, mainMenu, results, tallyMedals, ticket, wildTicket } from "./screens";
 import { seatMark } from "./seat";
+import { unlockRow } from "./unlocks";
 import { h, lampDigits } from "./ui";
 import "./partyNight.css";
 
@@ -278,6 +279,10 @@ async function ceremony(game: Game): Promise<void> {
 }
 
 function partyFinal(game: Game): void {
+    // (a night that was cut short is still a night, if it had got going)
+    if (game.tonight.events.length >= 3) game.save.data.career.parties++;
+    const fresh = game.save.claim(2);
+    game.save.write();
     const table = game.tonight.table();
     const winners = table.filter((r) => r.place === 1).map((r) => called(game, r.seat));
     game.audio.playMusic("finale");
@@ -298,7 +303,7 @@ function partyFinal(game: Game): void {
         "div",
         { class: "programme final party-night" },
         pageTitle(winners.length === table.length ? "Everybody wins the night" : `${together(winners)} ${winners.length > 1 ? "share" : "wins"} the night`, `After ${number(game.tonight.events.length)} rounds`),
-        h("div", { class: "panel" }, nightTable(game, game.tonight.honours()), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), bar("Another night", () => (over(), propose(game)), { icon: ICONS.retry, slim: true }), finish))
+        h("div", { class: "panel" }, nightTable(game, game.tonight.honours()), ...fresh.map(unlockRow), h("div", { class: "row", style: { marginTop: "18px", justifyContent: "flex-end" } }, filmReel(game, () => game.ui.show(el, { focus: finish })), bar("Another night", () => (over(), propose(game)), { icon: ICONS.retry, slim: true }), finish))
     );
     game.ui.show(el, { focus: finish });
 }
