@@ -16,7 +16,7 @@ const thanks = (what: string, who: string, line: string) => h("div", { class: "t
 
 /** Who and what the game is made of. The list at the foot is written by the build, from what is in it. */
 export function credits(game: Game, back: () => void): void {
-    const list = h("ul", { class: "parts" });
+    const list = h("ul", { class: "parts", translate: "no" });
     void fetch("./notices.json")
         .then((r) => r.json() as Promise<Part[]>)
         .then((parts) => list.replaceChildren(...parts.map((p) => h("li", {}, p.name, h("small", {}, p.licence)))))

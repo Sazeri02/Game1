@@ -9,7 +9,7 @@ import { EVENT_ORDER } from "./game/types";
 import type { Game } from "./game/game";
 import { rivalById, rivalCompetitor } from "./game/rivals";
 import { platform } from "./platform";
-import { inUse } from "./text/t";
+import { inUse, t } from "./text/t";
 import { EVENTS_LAYOUT } from "./world/layout";
 import * as Screens from "./ui/screens";
 import { feedback } from "./ui/feedback";
@@ -50,6 +50,7 @@ export function installHarness(game: Game): void {
     w.__daily = Circuit;
     // what a button says, in English: the harnesses press "Start event" whatever is printed on it
     const patterns: [RegExp, string][] = [];
+    w.__say = t;
     w.__english = (said: string): string => {
         const words = inUse();
         if (!patterns.length)

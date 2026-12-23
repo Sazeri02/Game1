@@ -152,7 +152,9 @@ export const SCENES = {
             const o = { eventId: "javelin", rows, playerRow: rows[0], newRecord: true, personalBest: true, stats: { angleError: 0.4, showtimes: 1, best: 100, perfects: 9 }, bloopers: [] };
             const el = document.createElement("div");
             el.className = "circuit-score watched";
-            el.innerHTML = "<b>5.9 million watching</b><span>SHOWTIME +1.8</span><span>A win +1.4</span><span>A crowd in voice +0.6</span><span class='minus'>That again? −0.8</span>";
+            // (the season's own strip, with reasons that do not often come together)
+            const say = window.__say;
+            el.innerHTML = `<b>${say("{n} watching", { n: say("{n} million", { n: "5.9" }) })}</b><span>${say("SHOWTIME")} +1.8</span><span>${say("A win")} +1.4</span><span>${say("A crowd in voice")} +0.6</span><span class='minus'>${say("That again?")} −0.8</span>`;
             window.__screens.results(w, o, { strip: el, onContinue() {} });
         });
         await g.step(1);

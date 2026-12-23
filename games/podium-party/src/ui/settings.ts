@@ -140,7 +140,7 @@ export function settings(game: Game, back: () => void, over = false): void {
 
 /** Every language under its own name, with a globe for whoever cannot read the one it is in. */
 function languages(game: Game): HTMLElement {
-    const row = choice(t("Language"), LANGUAGES.map((l) => [l.code, l.name] as const), () => locale, (code) => {
+    const row = choice(t("Language"), LANGUAGES.map((l) => [l.code, l.name, l.code] as const), () => locale, (code) => {
         if (code === locale) return;
         game.save.data.settings.language = code;
         game.save.write();

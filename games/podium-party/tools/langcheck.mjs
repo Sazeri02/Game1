@@ -75,7 +75,7 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
         }
         if (!scroller && !t.el.closest(FOLLOWS) && t.boxes.some((b) => b.right > innerWidth + 1 || b.left < -1 || b.bottom > innerHeight + size(t) * 0.25 || b.top < -size(t) * 0.25)) out.push(["off the screen", t.kind, t.said]);
         if (scroller === false && t.el.scrollWidth > t.el.clientWidth + 2 && getComputedStyle(t.el).textOverflow === "ellipsis") out.push(["cut short", t.kind, t.said]);
-        if (marks && /\p{L}{2}/u.test(named(t.said)) && !t.el.closest(".keycap, .ico, [lang]:not(html), .seat-mark")) {
+        if (marks && /\p{L}{2}/u.test(named(t.said)) && !t.el.closest(".keycap, .ico, [lang]:not(html), [translate=no], .seat-mark")) {
             // (a sentence with a button in it is in pieces, and only its ends are marked)
             const round = /^(B|STRONG|EM|I|Q)$/.test(t.el.tagName) ? t.el.parentElement : t.el;
             if (!/⟦/.test(t.said) && !/⟦/.test(round.textContent)) out.push(["not translated", t.kind, t.said]);

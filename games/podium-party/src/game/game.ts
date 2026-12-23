@@ -620,9 +620,9 @@ export class Game {
 
     /** What is helping, for the results. */
     private _noteAssists(event: Stage<unknown>): void {
-        if (this.save.data.settings.timing > 0) event.assists.add("Kinder timing");
-        if (this.save.data.settings.speed < 1 && !this.party) event.assists.add("Slower time");
-        if ((this.house.window ?? 1) > 1 || (this.house.gain ?? 1) > 1 || (this.house.pace ?? 1) < 1) event.assists.add("House rules");
+        if (this.save.data.settings.timing > 0) event.assists.add(tr("Kinder timing"));
+        if (this.save.data.settings.speed < 1 && !this.party) event.assists.add(tr("Slower time"));
+        if ((this.house.window ?? 1) > 1 || (this.house.gain ?? 1) > 1 || (this.house.pace ?? 1) < 1) event.assists.add(tr("House rules"));
     }
 
     /** A pulse to this competitor's pad, if a person with a pad is behind them. */

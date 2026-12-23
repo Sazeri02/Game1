@@ -13,7 +13,7 @@ import { platform } from "../platform";
 import { eventBoard, toMark, type Placing } from "../platform/services";
 import { quiet, region, shown, t, tr } from "../text/t";
 import { ICONS, icon, pictogram } from "./icons";
-import { backBar, bar, choice, pageTitle, tabbed } from "./parts";
+import { backBar, bar, choice, helped, pageTitle, tabbed } from "./parts";
 import { ghostOf, raceable } from "./ghosts";
 import { medalDots, playQuick } from "./screens";
 import { seatMark } from "./seat";
@@ -69,7 +69,7 @@ function marks(game: Game): HTMLElement {
                 {},
                 h("td", { style: { width: "46px" } }, h("span", { class: "ico", style: { background: info.color } }, pictogram(id, "picto"))),
                 h("td", {}, info.name),
-                h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${shown(holder)} · ${quiet(rec.assist)}` : holder)),
+                h("td", {}, h("span", { class: "num" }, formatValue(info, rec.value)), h("div", { class: "hint" }, rec.assist ? `${shown(holder)} · ${helped(rec.assist, quiet)}` : holder)),
                 ...who.map((s) => best(id, s))
             );
         })
@@ -209,5 +209,5 @@ function place(game: Game, r: Placing, info: EventInfo): HTMLElement {
         game.players = 1;
         void playQuick(game, info.id, undefined, undefined, g);
     } }, h("span", {}, t("Race")));
-    return h("tr", { class: r.me ? "player" : "" }, h("td", { class: "rk num" }, String(r.rank)), h("td", { class: "who" }, asIs(r.name)), h("td", { class: "num" }, formatValue(info, toMark(r.score))), g ? h("td", { class: "go" }, race) : null);
+    return h("tr", { class: r.me ? "player" : "" }, h("td", { class: "rk num" }, String(r.rank)), h("td", { class: "who", translate: "no" }, asIs(r.name)), h("td", { class: "num" }, formatValue(info, toMark(r.score))), g ? h("td", { class: "go" }, race) : null);
 }

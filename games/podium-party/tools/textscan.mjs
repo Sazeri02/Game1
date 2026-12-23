@@ -49,7 +49,8 @@ function machine(node) {
             if (ts.isIdentifier(up.expression) && SAID.test(f) && (f === "tr" || up.arguments[f === "tn" ? 1 : 0] === at || (f === "tn" && up.arguments[2] === at))) return true;
             if (f === "import") return true;
             // (classList.toggle is the browser's; toggle("Shadows") is ours)
-            if (MACHINE.test(f) && !(f === "toggle" && ts.isIdentifier(up.expression)) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
+            // (a class name put in a list is the machine's; "Kinder timing" put in a set is somebody's to read)
+            if (MACHINE.test(f) && !(f === "add" && ts.isStringLiteralLike(node) && /^\p{Lu}.*\s/u.test(node.text)) && !(f === "toggle" && ts.isIdentifier(up.expression)) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
             // the tag of h("div", …)
             if (f === "h" && up.arguments[0] === at) return true;
         }

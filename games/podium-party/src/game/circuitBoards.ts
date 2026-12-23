@@ -75,7 +75,7 @@ function row(day: number, r: Placing, today: boolean): HTMLElement {
     const legs = today ? unpackCard(r.details) : null;
     return h("tr", { class: r.me ? "player" : "" },
         h("td", { class: "rk num" }, String(r.rank)),
-        h("td", { class: "who" }, asIs(r.name)),
+        h("td", { class: "who", translate: "no" }, asIs(r.name)),
         h("td", { class: "sc-legs" }, legs
             ? legs.map((l, i) => {
                 const met = circuitPoints(day, i, l) > 0;

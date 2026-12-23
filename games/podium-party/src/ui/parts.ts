@@ -25,13 +25,16 @@ const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "e
 /** A small number in words, in English. Other languages would want to know what of, so they get the figure. */
 export const number = (n: number): string => (locale === "en" ? (NUMBERS[n] ?? String(n)) : String(n));
 export const capital = (s: string): string => s[0].toLocaleUpperCase(locale) + s.slice(1);
+/** What was on when a mark was set. It is kept in the save in English, so that a save may change its language. */
+export const helped = (assist: string, as: (one: string) => string = shown): string => assist.split(", ").map(as).join(t(", "));
 /** "a, b and c". */
 export function list(words: readonly string[]): string {
     return words.length < 2 ? shown(words[0] ?? "") : t("{list} and {name}", { list: words.slice(0, -1).map(shown).join(t(", ")), name: words[words.length - 1] });
 }
 
-export function chip(label: string, selected: boolean, onclick: () => void): HTMLButtonElement {
-    return h("button", { class: `chip${selected ? " selected" : ""}`, "aria-pressed": String(selected), "data-nav": true, onclick }, h("span", {}, label));
+/** `lang`: the language its own word is in, where that is not the page's. */
+export function chip(label: string, selected: boolean, onclick: () => void, lang?: string): HTMLButtonElement {
+    return h("button", { class: `chip${selected ? " selected" : ""}`, "aria-pressed": String(selected), "data-nav": true, onclick }, h("span", lang ? { lang } : {}, label));
 }
 
 /**
@@ -54,9 +57,9 @@ export function slider(label: string, get: () => number, set: (v: number) => voi
 }
 
 /** On / Off, or any short list: the chosen one is filled in. */
-export function choice<T>(label: string, options: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void, hint = "", icon = ""): HTMLElement {
+export function choice<T>(label: string, options: readonly (readonly [T, string, string?])[], get: () => T, set: (v: T) => void, hint = "", icon = ""): HTMLElement {
     const row = h("div", { class: "option-row", role: "group", "aria-label": label });
-    const render = () => row.replaceChildren(h("span", { class: "label" }, icon ? h("i", { class: "ico", html: icon }) : null, label), ...options.map(([v, text]) => chip(text, get() === v, () => (set(v), render()))), hint ? h("span", { class: "hint" }, hint) : "");
+    const render = () => row.replaceChildren(h("span", { class: "label" }, icon ? h("i", { class: "ico", html: icon }) : null, label), ...options.map(([v, text, lang]) => chip(text, get() === v, () => (set(v), render()), lang)), hint ? h("span", { class: "hint" }, hint) : "");
     render();
     return row;
 }

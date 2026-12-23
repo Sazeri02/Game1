@@ -353,7 +353,7 @@
     align-items: center;
     gap: .4em;
     margin-top: auto;
-    padding: .28em .7em .34em;
+    padding: .28em .55em .34em;
     border-top: 2px solid var(--paper-3);
     font-size: clamp(14px, calc(1.7 * var(--vh)), 19px);
     font-weight: 700;

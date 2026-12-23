@@ -29,7 +29,7 @@ import { ICONS, icon, pictogram } from "./icons";
 import { coast, poster } from "./posters";
 import { portrait } from "./portrait";
 import { nameEntry } from "./naming";
-import { backBar, bar, capital, chip, list, number, ordinal, pageTitle, slider } from "./parts";
+import { backBar, bar, capital, chip, helped, list, number, ordinal, pageTitle, slider } from "./parts";
 import { controlsCard, settings as settingsPage } from "./settings";
 import { saveNotice } from "./trouble";
 import { rich } from "./dom";
@@ -596,7 +596,7 @@ export function results(game: Game, o: EventOutcome, actions: { onContinue: () =
             h("td", { class: "rk" }, h("span", { class: `rank${placed && r.rank <= 3 ? ` r${r.rank}` : ""}` }, placed ? String(r.rank) : "–")),
             h("td", { class: "nation" }, h("img", { class: "flag", src: flagDataUrl(r.competitor.nation), alt: r.competitor.nation.name })),
             h("td", { class: "nm" }, r.competitor.name, r.competitor.isPlayer ? (game.party ? seatMark(r.competitor.playerIndex!) : h("span", { class: "stamp you" }, t("You"))) : null),
-            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: t("This was on when the mark was set") }, r.assist) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? t("Record") : t("PB")))),
+            h("td", { class: "nt" }, plain, r.assist ? h("span", { class: "stamp assist", title: t("This was on when the mark was set") }, helped(r.assist)) : null, ...stamps.map((s) => h("span", { class: `stamp${s === "PB" ? " pb" : ""}` }, s === "WR" ? t("Record") : t("PB")))),
             h("td", { class: "mk" }, lampDigits(r.display))
         );
     });

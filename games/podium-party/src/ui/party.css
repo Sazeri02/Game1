@@ -127,7 +127,7 @@
 
 /* ---- tonight's score on the results board */
 .evening { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.evening .ev-row { display: grid; grid-template-columns: 30px 5.6em minmax(0, 1fr) 2.4em 2.6em; align-items: center; gap: 8px; }
+.evening .ev-row { display: grid; grid-template-columns: 30px minmax(5.6em, 7em) minmax(0, 1fr) 2.4em 2.6em; align-items: center; gap: 8px; }
 .evening .ev-row .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .evening .ev-row .why { font-size: var(--t-1); opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .evening .ev-row em { font: italic 800 var(--t1) var(--font-display); color: var(--butter); }

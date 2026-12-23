@@ -32,7 +32,7 @@ function lines(root: ParentNode): void {
             const to = Math.max(12, size * Math.max(least, by * 0.985));
             el.style.fontSize = `${Math.min(size, to).toFixed(2)}px`;
             // still too long: two lines are better than half of one
-            if (over(el) < 1) el.style.whiteSpace = "";
+            if (over(el) < 1) el.style.whiteSpace = /sky|sl-row/.test(what) ? "normal" : "";
         });
     }
 }
