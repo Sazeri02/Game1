@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { Save } from "../src/game/save";
 import { MemoryStorage, seeded } from "./helpers";
+import { Championship } from "../src/game/championship";
+import type { EventId } from "../src/game/types";
 
 const KEY = "podium-party-save-v1";
 let store: MemoryStorage;
@@ -200,6 +202,20 @@ test("a broken Summer Games checkpoint goes as a whole; a sound one stays", () =
         assert.equal(s.data.games, null, JSON.stringify(wrong).slice(0, 60));
         assert.equal(s.data.medals.gold, 42);
     }
+});
+
+test("a Summer Games left half-way in beta 0.5 goes on with the nine events it began with", () => {
+    const c = career();
+    const old: EventId[] = ["sprint", "longJump", "hurdles", "javelin", "swim", "hammer", "poleVault", "dive", "archery"];
+    const who = (id: string, isPlayer: boolean) => ({ id, name: id, nation: "GBR", appearance: c.profile.appearance, isPlayer, skill: 0.5 });
+    const result = (eventId: EventId) => ({ eventId, newRecord: false, personalBest: false, rows: [{ id: "player", value: 9.9, display: "9.90", rank: 1 }, { id: "a", value: 10, display: "10.00", rank: 2 }] });
+    store.setItem(KEY, JSON.stringify({ ...c, games: { party: false, difficulty: "normal", events: old, field: [who("player", true), who("a", false)], results: old.slice(0, 4).map(result), showers: ["javelin", "poleVault"], hype: [0, 1, 2], savedAt: 5 } }));
+    const s = new Save();
+    assert.equal(s.notice, null);
+    const games = new Championship({} as never, s.data.games);
+    assert.deepEqual(games.events, old);
+    assert.equal(games.next, "swim");
+    assert.equal(games.medalTable().find((r) => r.isPlayer)?.gold, 4);
 });
 
 test("a full disk is noticed and never damages what is there", () => {

@@ -20,7 +20,7 @@ keep it on your phone.
 | First race | Watch | Did they find the beat, and by which stride? Did they mash? What place? Did they say anything? |
 | After it | Say nothing | Do they press *Rematch* by themselves? |
 | To 15:00 | Let them play whatever they like | Which event, in what order. Every "what?" and every laugh, with the event and the clock |
-| 15:00 | "Would you try the pole vault?" (or whichever they skipped) | How many goes before they knew why it failed |
+| 15:00 | "Would you try…" one of the pole vault, high jump, trampoline, weightlifting and clay shooting: a different one for each person | How many goes before they knew why it failed. Did they ask for another? |
 | 20:00 | "Stop when you like" | **When they stop.** This is the number that matters most |
 
 Then ask, in this order, and write the answer word for word:

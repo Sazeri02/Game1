@@ -5,6 +5,7 @@
 //   node tools/langcheck.mjs --lang de,ja [--menus | --events all | --events sprint,archery]
 //   node tools/langcheck.mjs --lang all --shots tools/out/lang     a picture of every screen as well
 //   ... [--size 1280x800] [--players 1,4] [--scenes settings,records] [--resume]
+//   ... [--flat]                                    menus without the stadium behind them: twice as fast
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { SCENES } from "./uishots.mjs";
@@ -142,7 +143,7 @@ for (const lang of langs) {
             try {
                 await run(g);
                 await g.page.waitForFunction(() => !document.querySelector(".wipe.on"), null, { timeout: 20000 }).catch(() => {});
-                await g.step(0.5, !!dir);
+                await g.step(0.5, !!dir && !args.includes("--flat"));
                 await settle(g.page);
                 await look(g.page, name);
                 // and what is further down the page

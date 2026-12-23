@@ -179,6 +179,64 @@ Next Fest, June 2027, from Steam's own page: registration closes 25 April; page 
 10 May to be ready for the press preview on 3 June (24 May at the very latest); the festival is 14 to 21
 June, and the game must not come out before it ends.
 
+## M8: how each "done when" is known
+
+| Done when | How it is known |
+|---|---|
+| The bot completes a whole Season, with its length by week | **ran it:** `seasoncheck`, 58 checks, from the slot to the ending with a reload in the middle and another during the Games. The table below |
+| When each unlock is likely to arrive, for three kinds of player | **ran it:** `node tools/unlocks.mjs`, 300 careers of each. Something new in 11.6, 11.3 and 10.8 of the first thirteen sittings of 45 minutes (weak, average, strong), and never more than 1.2 sittings to wait. 35, 36 and 37 of the 48 things inside ten hours |
+| 365 daily routes, no repeats within a month, no impossible targets | **ran it:** `tests/circuit.test.ts`, on every push |
+| Old saves load | **ran it:** `tests/save.test.ts`, with a version 1 save and with a Summer Games left half-way in beta 0.5, which goes on with its own nine events; `damagecheck` with broken ones |
+
+How long a Season is. *Playing* is the game's own clock with an automated player who never misses and never
+repeats anything; *reading* is an estimate at 200 words a minute, with three seconds for each choice:
+
+| Week | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10, the Games | In all |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Playing, minutes | 3.5 | 9.6 | 10.1 | 6.4 | 6.7 | 7.3 | 8.2 | 7.5 | 10.8 | 27.0 | 97.0 |
+| Reading, minutes | 3.3 | 4.5 | 5.1 | 3.7 | 4.5 | 4.8 | 4.0 | 4.2 | 4.8 | 8.9 | 47.8 |
+| Both | 6.8 | 14.1 | 15.2 | 10.1 | 11.1 | 12.1 | 12.2 | 11.7 | 15.6 | 35.9 | **144.8 (2.4 hours)** |
+
+The aim was three to four hours the first time. Somebody who fails, warms up, retries and laughs at replays will
+take longer than this; how much longer **needs a person**. Meetings have three to five events, not two or three:
+with fourteen events, shorter meetings left some of them unmet in a whole Season.
+
+| What was added | How it is known |
+|---|---|
+| The Season: ten weeks, a choice of three meetings each week, 12 twists, sponsors with strings attached, audience figures, 12 rivals who write, four hours of the day to be shown at (which is how hard it is), and four ways for it to end | **ran it**, and looked at every screen |
+| 48 things to earn, all to wear, see or hear | **ran it:** `tests/unlocks.test.ts` proves each can be had and none is there from the start |
+| Coach's notes for all fourteen events, and Babs's list for people who have run out of notes | **ran it** |
+| Sunset Circuit: three events, conditions and one rule a day; today's, the week's and your own boards; friends, around you, everybody; a result to paste; one missed day forgiven | **ran it:** `circuitcheck`, against the stand-in for Steam |
+| Scores that cannot be are not shown | **ran it.** They are thrown out by the game that reads them. There is no server of ours, so somebody determined can still put a false mark on Steam's board; it will not be shown in the game unless it is also possible |
+| Ghosts in the sprint, the hurdles and the pool: your best, or the friend just ahead | **ran it:** `ghostcheck`. Between two real accounts: **needs a person** |
+
+## M9: how each "done when" is known
+
+Fourteen events. The four new ones against the checklist in the brief; `partycheck`, `handscheck`, `timingcheck`,
+`bloopercheck` and `textcheck` were run on each.
+
+| | High jump | Trampoline | Weightlifting | Clay shooting |
+|---|---|---|---|---|
+| In one sentence | Run on the claps, leap at the mark, hold the arch over the bar | Press as you land to go higher, turn, and come down on your feet | Rock the bar to your grip, pull, then push when the crowd shouts | Swing the ring in front of the clay, and one press |
+| The number at the deciding moment | centimetres over or under, milliseconds early or late | milliseconds off the bed, degrees off upright | milliseconds, and how far off balance | how far behind or in front |
+| The safe way and the gamble | clear a height, or pass and wait for the next | tuck and bank it, or one more turn | the weight you know, or ten more kilos | one shot, or both with one |
+| Ways to go wrong | 4 | 4 | 4 | 4, and one of them is a duck |
+| Replay, warm-up, three notes, poster, pictogram | all | all | all | all |
+| 1 to 4 players, keys and pad, four difficulties, rain | all | all | all | all |
+| Length, one player and four | 86 s, 178 s | under 2 and 5 minutes | 93 to 137 s, 216 s | 72 s, 77 s: everybody shoots at once |
+| Pictures | [sheet](events/highJump.jpg) | [sheet](events/trampoline.jpg) | [sheet](events/weightlifting.jpg) | [sheet](events/clays.jpg) |
+
+What automated players score when every press is off by up to so much, and what the best rivals do:
+
+| | Perfect | 20 ms | 45 ms | 90 ms | Rivals: Easy | Normal | Hard | Legend |
+|---|---|---|---|---|---|---|---|---|
+| High jump, m | 2.42 | 2.40 | 2.32 | 2.24 | 2.26 | 2.34 | 2.40–2.44 | 2.44–2.46 |
+| Trampoline | 80.8 | 72–73 | 60–64 | 24–28 | 42–58 | 60–68 | 68–71 | 71–78 |
+| Weightlifting, kg | 225 | 200 | 185 | 150 | 145–155 | 175–180 | 200–205 | 215–220 |
+| Clay shooting | 79 | 72–73 | 62–65 | 47–50 | 44–52 | 58–69 | 67–70 | 70–77 |
+
+With 90 ms of error, six lifters in sixteen went home without a lift: it is the hardest of the four to be bad at. Whether any of the four is *fun* is not something I can tell: all four are in the [playtest](playtest.md).
+
 ## Decisions
 | When | Decision | Why |
 |---|---|---|
