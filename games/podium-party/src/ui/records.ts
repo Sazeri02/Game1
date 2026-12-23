@@ -118,7 +118,7 @@ function career(game: Game): (HTMLElement | null)[] {
 function nextTick(game: Game): string {
     for (const id of EVENT_ORDER) {
         const n = game.save.listed(id) && LIST[id].find((n) => !game.save.data.ticks[id]?.includes(n.id));
-        if (n) return `${t(EVENT_INFOS[id].name)}: ${t(n.text)}.`;
+        if (n) return `${t("{name}: {what}", { name: EVENT_INFOS[id].name, what: n.text })}.`;
     }
     return t("nothing. She has put the pencil down.");
 }

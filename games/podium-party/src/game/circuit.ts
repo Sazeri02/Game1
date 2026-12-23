@@ -126,7 +126,7 @@ export function shareText(card: Pick<CircuitSave, "day" | "legs" | "streak">): s
     return [
         `Podium Party: Summer Games`, // not to be translated
         t("Sunset Circuit, {date}", { date }),
-        `“${t(ruleOf(day).name)}”`,
+        t("“{name}”", { name: ruleOf(day).name }),
         ...lines,
         t("{n} points", { n: points(circuitTotal({ day, legs })) }) + (n > 1 ? " · " + tn(n, "{n} day running", "{n} days running") : ""),
     ].join("\n");

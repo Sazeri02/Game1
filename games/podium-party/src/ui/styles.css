@@ -771,6 +771,8 @@ table.standings tr.player .rank.r3 { border-color: var(--ink); }
     line-height: 1.05;
     quotes: auto; /* “ ”, „ “, « », 「 」: whatever the language uses */
 }
+/* (and French leaves a space inside them) */
+:root:lang(fr) q { quotes: "«\a0" "\a0»" "“" "”"; }
 
 .res-quote .who {
     margin-top: 6px;

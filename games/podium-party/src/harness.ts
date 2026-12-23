@@ -54,7 +54,8 @@ export function installHarness(game: Game): void {
     w.__english = (said: string): string => {
         const words = inUse();
         if (!patterns.length)
-            for (const [key, all] of Object.entries(words))
+            // (not "{name}: {what}", which is anything at all)
+            for (const [key, all] of Object.entries(words).filter(([key]) => /\p{L}/u.test(key.replace(/\{\w+\}/g, ""))))
                 for (const text of all.split("¦")) patterns.push([new RegExp(`^${text.split(/\{\w+\}/).map((s) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("(.*)")}$`, "i"), key]);
         // (what is printed in bits, "Player 2’s pad" beside "Ready", is looked up whole first and in bits after)
         const one = (s: string): string => {

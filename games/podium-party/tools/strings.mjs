@@ -32,7 +32,8 @@ export function strings() {
         if (name === "src/text/t.ts" || name === "src/harness.ts") continue;
         const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
         const add = (key, at, one, told) => {
-            if (!key.trim() || !/\p{L}/u.test(key.replace(/\{\w+\}/g, ""))) return;
+            // (no words in it, but languages differ about colons, quotes and dashes too)
+            if (!key.trim() || !/[\p{L}:“]/u.test(key.replace(/\{\w+\}/g, ""))) return;
             const was = found.get(key);
             if (!was) found.set(key, { key, file: name, one });
             else if (one && !was.one) was.one = one;

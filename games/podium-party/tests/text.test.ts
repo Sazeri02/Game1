@@ -33,7 +33,7 @@ test("every language counts in its own way", () => {
 
 test("numbers take the decimal point of the language, and nothing else does", () => {
     speak({ a: "a" }, "fr");
-    assert.deepEqual(["9.58", "8.95 m", "-0.12", "12.30 s", "v1.2.3", "one. two"].map(shown), ["9,58", "8,95 m", "-0,12", "12,30 s", "v1.2.3", "one. two"]);
+    assert.deepEqual(["9.58", "8.95 m", "-0.12", "12.30 s", "0.158 s", "1.234", "v1.2.3", "one. two"].map(shown), ["9,58", "8,95 m", "-0,12", "12,30 s", "0,158 s", "1.234", "v1.2.3", "one. two"]);
 });
 
 test("a player called Gold is called Gold everywhere", () => {

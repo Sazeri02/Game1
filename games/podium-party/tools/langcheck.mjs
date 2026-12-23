@@ -29,6 +29,7 @@ const NAMES = [...new Set([...readFileSync(new URL("../src/game/rivals.ts", impo
 /** Looks at every word on the screen as it is now. Returns what is wrong with any of them. */
 export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
     const out = [];
+    const comma = new Intl.NumberFormat(document.documentElement.lang || "en").format(1.5).includes(",");
     const ui = document.getElementById("ui");
     // (the pictures on top let the mouse through: to know what covers what, they must not for a moment)
     const solid = document.head.appendChild(Object.assign(document.createElement("style"), { textContent: "#ui *{pointer-events:auto!important}" }));
@@ -62,6 +63,8 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
     const quote = (s) => `"${s.length > 46 ? `${s.slice(0, 44)}…` : s}"`;
     const scrolls = (e) => /auto|scroll/.test(getComputedStyle(e).overflowY + getComputedStyle(e).overflowX);
     for (const t of texts) {
+        // a number with an English point in a language that writes a comma (0.6.1 is a version)
+        if (comma && /(?<![\d.])(0|\d+(?=\.\d{1,2}(?!\d)))\.\d{1,3}(?![\d.]*\d)/.test(t.said) && !t.el.closest("[translate=no]")) out.push(["an English point", t.kind, t.said]);
         // cut off by a box it is in, or gone over the edge of the screen
         let scroller = false;
         for (let e = t.el.closest(FOLLOWS) ? null : t.el; e && e !== document.body; e = e.parentElement) {

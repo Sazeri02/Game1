@@ -7,7 +7,7 @@ here is what the game says.
 
 1. Read this page, then the store page in [`../store/languages/german.md`](../store/languages/german.md): it is what people judge the game by.
 2. Look down the two lists below. If a word there is wrong it is wrong everywhere, so tell me before you go on.
-3. Open `german.csv` in any spreadsheet. It has 3510 lines, in the order worth reading them: Menus and settings (834), During an event (1304), Ray and Babs (179), Achievements (83), The daily circuit (101), Rivals and countries (144), The Season (510), Bloopers (267), The small print (88).
+3. Open `german.csv` in any spreadsheet. It has 3512 lines, in the order worth reading them: Menus and settings (835), During an event (1304), Ray and Babs (179), Achievements (83), The daily circuit (102), Rivals and countries (144), The Season (510), Bloopers (267), The small print (88).
    Write only where you would change something, in the column called *Better*.
 4. Play for ten minutes in the language (*Settings → Game → Language*). What looks fine in a table can be wrong on a sign.
 

@@ -38,8 +38,8 @@ export function keepNames(list: () => readonly string[]): void {
     names = list;
 }
 
-/** A decimal, wherever it stands ("Player 2 · 2.30 m"), but not a version ("0.6.1") or a long number in groups. */
-const NUMBER = /(?<![\d.])(\d+)\.(\d{1,2})(?![\d.]*\d)/g;
+/** A decimal, wherever it stands ("Player 2 · 2.30 m", "0.158 s"), but not a version ("0.6.1") or a long number in groups ("1.234"). */
+const NUMBER = /(?<![\d.])(0|\d+(?=\.\d{1,2}(?!\d)))\.(\d{1,3})(?![\d.]*\d)/g;
 const fill = (text: string, vars: Vars) => text.replace(/\{(\w+)\}/g, (blank, name: string) => (name in vars ? shown(vars[name] ?? "") : blank));
 
 export function t(source: string, vars?: Vars): string {

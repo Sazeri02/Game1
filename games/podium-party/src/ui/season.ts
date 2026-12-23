@@ -14,7 +14,7 @@ import { ELSEWHERE, ENDINGS, FOOTERS, HEADLINES, INVITED, MEETINGS, OPENINGS, PO
 import { twist } from "../game/season/twists";
 import { EVENT_INFOS, EVENT_ORDER, isBetter, type Competitor, type EventId, type EventOutcome } from "../game/types";
 import { keepsake } from "../game/unlocks";
-import { t, tn, tr } from "../text/t";
+import { t, tn, tr, shown } from "../text/t";
 import { filmReel } from "./film";
 import { ICONS, icon } from "./icons";
 import { number, backBar, bar, dialog, ordinal, pageTitle } from "./parts";
@@ -224,7 +224,7 @@ const REASONS = 4;
 /** "6.2 million: a win, SHOWTIME, weather" */
 function watchedEl(s: S.SeasonSave, leg: S.Leg): HTMLElement {
     const top = [...leg.reasons].sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, REASONS);
-    return h("div", { class: "circuit-score watched" }, icon(ICONS.players), h("b", {}, t("{n} watching", { n: crowd(s, leg.interest) })), ...top.map((r) => h("span", { class: r.n < 0 ? "minus" : "" }, `${t(r.why)} ${r.n < 0 ? "−" : "+"}${million(Math.abs(r.n), slotOf(s).reach)}`)));
+    return h("div", { class: "circuit-score watched" }, icon(ICONS.players), h("b", {}, t("{n} watching", { n: crowd(s, leg.interest) })), ...top.map((r) => h("span", { class: r.n < 0 ? "minus" : "" }, `${t(r.why)} ${r.n < 0 ? "−" : "+"}${shown(million(Math.abs(r.n), slotOf(s).reach))}`)));
 }
 
 function standingEl(game: Game): HTMLElement {
@@ -387,7 +387,7 @@ export function seasonPaper(game: Game): void {
             h("div", { class: "asks" }, portrait(rivalCompetitor(rivalById(rival)!, "normal").appearance), h("p", {}, t(q.asks, { rival: surname(rival) }))),
             ...answers,
             s.said
-                ? h("p", { class: "after" }, h("b", {}, t("Babs")), " ", t(REPLIES[s.said][(s.seed + s.week) % 2]), h("small", {}, `${surname(rival)}: ${t(regardName(s.regard[rival]))}`))
+                ? h("p", { class: "after" }, h("b", {}, t("Babs")), " ", t(REPLIES[s.said][(s.seed + s.week) % 2]), h("small", {}, t("{name}: {what}", { name: surname(rival), what: regardName(s.regard[rival]) })))
                 : h("p", { class: "hint" }, t("Kindness makes friends. Cheek makes viewers. Say what you like."))
         );
         onward.classList.toggle("off", !s.said);
@@ -684,7 +684,7 @@ function seasonEnd(game: Game): void {
                     h("div", {}, h("b", {}, lampDigits(million(S.averageOf(s), slotOf(s).reach))), h("span", {}, t("million watching"))),
                     h("div", {}, h("b", {}, lampDigits(String(s.parcels.length))), h("span", {}, tn(s.parcels.length, "parcel", "parcels")))),
                 viewersEl(s),
-                h("div", { class: "friends" }, ...Object.entries(s.regard).sort((a, b) => b[1] - a[1]).filter(([, n], i, l) => Math.abs(n) >= 1 && (i < 3 || i >= l.length - 2)).map(([id, n]) => h("span", {}, flagOf(game, id), `${surname(id)}: ${t(regardName(n))}`))),
+                h("div", { class: "friends" }, ...Object.entries(s.regard).sort((a, b) => b[1] - a[1]).filter(([, n], i, l) => Math.abs(n) >= 1 && (i < 3 || i >= l.length - 2)).map(([id, n]) => h("span", {}, flagOf(game, id), t("{name}: {what}", { name: surname(id), what: regardName(n) })))),
                 ...fresh.map(unlockRow),
                 better ? h("p", { class: "line" }, t("There is an offer on the desk: {slot}.", { slot: t(better.name) })) : null
             ),
