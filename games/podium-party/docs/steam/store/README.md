@@ -4,6 +4,7 @@
 |---|---|
 | `checklist.md` | Putting the page up, step by step. Start here |
 | `words.md` | Short and long descriptions, features, tags, the AI answer, and which claims are true today |
+| `languages/` | The short and long descriptions and the features in ten languages. Drafts: see `../languages/` for what to give a native speaker |
 | `screenshots/` | Ten, 2560 × 1440, all the game being played. The first four are the ones that matter |
 | `capsules/a`, `b`, `c` | Three directions, each at Steam's seven sizes, and one `library_logo.png` |
 | `trailer.md` | 52 seconds, shot by shot |

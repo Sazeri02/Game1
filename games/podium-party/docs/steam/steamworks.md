@@ -7,7 +7,9 @@ run `npm run steam:files`.
 
 *Steamworks Settings → Stats & Achievements → Achievements.* Set by: client. None is hidden. The two
 pictures for each are in `docs/steam/achievements/`: `ID.png` and `ID-locked.png`. The names and
-descriptions can also be uploaded in one go from `achievements.vdf` once the ids exist.
+descriptions can also be uploaded in one go, in all eleven languages, once the ids exist: Valve's guide
+asks for a table like `achievements.csv`, and older pages for `achievements.vdf`. Download what
+Steamworks has first, and if its top row is not the one in `achievements.csv`, tell me what it says.
 
 | API name | Name | Description | First hour |
 |---|---|---|---|
@@ -88,7 +90,8 @@ client. Reads: everybody. Only marks set without an assist are sent.
 
 ## Rich presence
 
-*Community → Rich Presence Localization.* Upload `rich-presence.vdf`.
+*Community → Rich Presence Localization.* Upload `rich-presence.vdf`. All eleven languages are in the one
+file; where Steam has a language the game has not, it shows the English.
 
 ## Steam Cloud
 

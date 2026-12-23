@@ -1,8 +1,8 @@
 // Everything about the game that has to be told to Steam's own website, written from the game's data
 // so the two cannot disagree:
 //   docs/steam/steamworks.md             what to type in, page by page
-//   docs/steam/achievements.vdf          names and descriptions, for "upload localization"
-//   docs/steam/rich-presence.vdf         what friends read under your name
+//   docs/steam/achievements.vdf, .csv    names and descriptions in every language, for "upload localization"
+//   docs/steam/rich-presence.vdf         what friends read under your name, in every language
 //   docs/steam/achievements/*.png        256 x 256, one lit and one unlit for each
 //   node tools/steamfiles.mjs [--check]
 // --check writes nothing, and fails if the files are out of date.
@@ -11,6 +11,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch } from "./browser.mjs";
 import { gamedata } from "./lib/gamedata.mjs";
+import { PRESENCE, STEAM } from "./lib/presence.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(root, "docs/steam");
@@ -20,20 +21,29 @@ const checking = process.argv.includes("--check");
 mkdirSync(resolve(out, "achievements"), { recursive: true });
 
 const q = (s) => `"${s.replace(/"/g, '\\"')}"`;
-const vdf = (tokens) => `"lang"\n{\n\t"english"\n\t{\n\t\t"tokens"\n\t\t{\n${tokens.map(([k, v]) => `\t\t\t${q(k)}\t${q(v)}`).join("\n")}\n\t\t}\n\t}\n}\n`;
+/** Everything in every language, under each of the names Steam has for it. `tokens(say, code)` is one language's lines. */
+const vdf = (tokens) => `"lang"\n{\n${Object.entries(STEAM).flatMap(([code, names]) => names.map((name) => `\t${q(name)}\n\t{\n\t\t"tokens"\n\t\t{\n${tokens(say(code), code).map(([k, v]) => `\t\t\t${q(k)}\t${q(v)}`).join("\n")}\n\t\t}\n\t}`)).join("\n")}\n}\n`;
+const words = Object.fromEntries(Object.keys(STEAM).map((c) => [c, c === "en" ? {} : JSON.parse(readFileSync(resolve(root, `src/text/lang/${c}.json`), "utf8"))]));
+const say = (code) => (english) => {
+    if (code !== "en" && !words[code][english]) throw new Error(`${code} has no word for "${english}": npm run strings`);
+    return words[code][english] ?? english;
+};
+const csv = (rows) => `${rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(",")).join("\n")}\n`;
+const columns = Object.entries(STEAM).flatMap(([code, names]) => names.map((name) => [name, say(code)]));
 
 const files = {
-    "rich-presence.vdf": vdf([
-        ["#Menus", "Choosing an event"],
+    "rich-presence.vdf": vdf((t, code) => [
+        ["#Menus", PRESENCE[code][0]],
         ["#Quick", "{#Event_%event%}"],
-        ["#Party", "{#Event_%event%}, %players% on the sofa"],
-        ["#Games", "Summer Games, event %n% of %of%: {#Event_%event%}"],
-        ["#Tour", "Rival Tour, against %rival%: {#Event_%event%}"],
-        ["#Circuit", "Sunset Circuit: {#Event_%event%}"],
-        ...EVENT_ORDER.map((id) => [`#Event_${id}`, EVENT_INFOS[id].name]),
-        ["#Event_halfTime", HALF_TIME.name],
+        ["#Party", PRESENCE[code][1]],
+        ["#Games", PRESENCE[code][2]],
+        ["#Tour", PRESENCE[code][3]],
+        ["#Circuit", PRESENCE[code][4]],
+        ...EVENT_ORDER.map((id) => [`#Event_${id}`, t(EVENT_INFOS[id].name)]),
+        ["#Event_halfTime", t(HALF_TIME.name)],
     ]),
-    "achievements.vdf": vdf(ACHIEVEMENTS.flatMap((a) => [[`${a.id}_NAME`, a.name], [`${a.id}_DESC`, a.what]])),
+    "achievements.vdf": vdf((t) => ACHIEVEMENTS.flatMap((a) => [[`${a.id}_NAME`, t(a.name)], [`${a.id}_DESC`, t(a.what)]])),
+    "achievements.csv": csv([["api_name", "field", ...columns.map(([name]) => name)], ...ACHIEVEMENTS.flatMap((a) => [["name", a.name], ["description", a.what]].map(([field, text]) => [a.id, field, ...columns.map(([, t]) => t(text))]))]),
 };
 /** The row of a leaderboard. */
 const row = (id, name) => { const b = eventBoard(id, EVENT_INFOS[id].unit === "time"); return `| \`${name(b.name)}\` | ${EVENT_INFOS[id].name} | ${b.lowest ? "Ascending" : "Descending"} | ${b.time ? "Milliseconds" : "Numeric (thousandths)"} |`; };
@@ -46,7 +56,9 @@ run \`npm run steam:files\`.
 
 *Steamworks Settings → Stats & Achievements → Achievements.* Set by: client. None is hidden. The two
 pictures for each are in \`docs/steam/achievements/\`: \`ID.png\` and \`ID-locked.png\`. The names and
-descriptions can also be uploaded in one go from \`achievements.vdf\` once the ids exist.
+descriptions can also be uploaded in one go, in all eleven languages, once the ids exist: Valve's guide
+asks for a table like \`achievements.csv\`, and older pages for \`achievements.vdf\`. Download what
+Steamworks has first, and if its top row is not the one in \`achievements.csv\`, tell me what it says.
 
 | API name | Name | Description | First hour |
 |---|---|---|---|
@@ -72,7 +84,8 @@ ${EVENT_ORDER.map((id) => row(id, (n) => n)).join("\n")}
 
 ## Rich presence
 
-*Community → Rich Presence Localization.* Upload \`rich-presence.vdf\`.
+*Community → Rich Presence Localization.* Upload \`rich-presence.vdf\`. All eleven languages are in the one
+file; where Steam has a language the game has not, it shows the English.
 
 ## Steam Cloud
 

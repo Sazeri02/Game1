@@ -154,9 +154,9 @@ Before you send it, three things only you know:
 | Four difficulties, assists, one-button play, remapping, captions, colour and flash settings, calibration | true |
 | No microtransactions, adverts or account | true |
 | Remote Play Together | needs your Steam app: see `../confirm-on-your-pc.md` |
-| Fourteen events | not yet: ten |
+| Fourteen events | true |
 | One to four players | true |
 | Something to do while you wait, tug of war at half-time, an evening mode | true |
 | Clips to save and share | true |
-| A Season | not yet |
-| Languages | not yet: English |
+| A Season | true |
+| Languages: English and ten others, text only | true, and every one but English is a machine draft no native speaker has read: say so, or have them read first |

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { scorer } from "./lib/harness.mjs";
+import { STEAM } from "./lib/presence.mjs";
 import { SHOTS } from "./lib/shots.mjs";
 
 const root = resolve("docs/steam/store");
@@ -50,6 +51,16 @@ const long = words.match(/```\n([\s\S]*?)```/)?.[1] ?? "";
 const open = [...long.matchAll(/\[(h2|b|list)\]/g)].length;
 check(open && open === [...long.matchAll(/\[\/(h2|b|list)\]/g)].length, "every mark in the long description is closed");
 check(!/olympi|\bIOC\b|https?:/i.test(long + short), "no protected words and no links in it");
+// the same page in the other languages: as many marks, clips and points as the English, and short enough
+for (const steam of Object.entries(STEAM).filter(([c]) => c !== "en").map(([, [name]]) => name)) {
+    const file = `${root}/languages/${steam}.md`;
+    if (!existsSync(file)) { check(false, `${steam} has a page`); continue; }
+    const page = readFileSync(file, "utf8");
+    const s = page.match(/## Short description\n\n> (.+)\n/)?.[1] ?? "", l = page.match(/```\n([\s\S]*?)```/)?.[1] ?? "";
+    const marks = (t) => (t.match(/\[[^\]]+\]/g) ?? []).join("");
+    const points = (t) => (t.split("## Feature list")[1]?.split("\n## ")[0].match(/^- /gm) ?? []).length;
+    check(s.length > 60 && s.length <= 300 && marks(l) === marks(long) && points(page) === points(words) && !/olympi|олимпи|オリンピック|올림픽|奥林匹克|奥运|https?:/i.test(l + s), `${steam}: short description ${s.length} of 300 characters, every mark, clip and point of the English`);
+}
 check((words.match(/^\| \d+ \| /gm) ?? []).length === 20, "twenty tags");
 
 const kit = readFileSync(`${root}/presskit/index.html`, "utf8");

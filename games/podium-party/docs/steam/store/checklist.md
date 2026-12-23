@@ -18,9 +18,11 @@ Steps marked **you** need money, a signature, an identity or a decision.
    your studio. Genre: Sports, Casual, Indie. Tags: the table in `words.md`, in that order.
 7. *Basic Info → Supported features.* Single-player, Shared/Split Screen PvP, Remote Play Together, Steam Achievements, Steam
    Leaderboards, Steam Cloud, Full controller support. Tick only what works on the build: `../confirm-on-your-pc.md` shows you.
-8. *Basic Info → Languages.* Interface and subtitles for each language that is finished. Full Audio: none, the booth mumbles.
+8. *Basic Info → Languages.* Interface and subtitles for each language that a native speaker has read. Full Audio: none, the booth mumbles.
 9. *Controller Support Wizard.* Xbox and PlayStation pads, full support, no launcher, no typing needed.
 10. *Description.* Paste the short and long descriptions from `words.md`. Upload the clips as images in the marked places.
+    Then choose each other language in the corner of the editor and paste its page from `languages/`. The clips have no
+    words in them, so they are the same.
 11. *Basic Info → System requirements.* Leave the numbers until your benchmark files are back
     (`../benchmark.md`). Steam wants at least a minimum: Windows 10 64-bit, 4 GB of memory, a graphics card with OpenGL ES 3
     or Direct3D 11, 500 MB of disk. Those four are what the program needs to start, not a promise about speed.
