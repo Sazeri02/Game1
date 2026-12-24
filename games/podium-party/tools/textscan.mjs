@@ -65,7 +65,8 @@ const said = (node) => (ts.isTemplateExpression(node) ? node.head.text + node.te
 /** Would somebody read this? Two words, or one with a capital; not a colour, a path, a selector, or a list of class names. */
 function readable(node) {
     const text = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("\u0001") : node.text;
-    const plain = text.replace(/\u0001/g, " ").trim();
+    // (what follows a blank may start with a full stop: that is a sentence, not a selector)
+    const plain = text.replace(/\u0001/g, " ").trim().replace(/^[.,:;!?·]\s+/, "");
     // a unit on its own, or on a number: they are not the same letters everywhere ("13,20 с")
     if (/^ (s|m|kg|km\/h)$|^\d+(×\d+)? ?(m|kg)$/.test(text)) return true;
     if (/\d \p{L}{2,} \d/u.test(plain)) return true; // "9 or 10"

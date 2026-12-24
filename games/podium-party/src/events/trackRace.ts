@@ -71,6 +71,8 @@ interface Runner {
     /** hurdles risk play: 1 = still holding the jump key, 2 = skimming, 0 = off */
     skim: number;
     skimErr: number;
+    /** How far from the right place they took off, in words. */
+    out: string;
     /** Last take-off band drawn, in metres. SHOWTIME can change it during the approach. */
     jumpWindow?: number;
     stumble: number;
@@ -227,6 +229,7 @@ export class TrackRace extends SportEvent {
                 sit: false,
                 skim: 0,
                 skimErr: 9,
+                out: "",
                 stumble: 0,
                 dip: 0,
                 celebrated: false,
@@ -830,7 +833,7 @@ export class TrackRace extends SportEvent {
             fs.a.setExpression("sad");
             fs.a.teleport(new Vector3(sx - 3, 0, TRACK.radius + 8 * TRACK.laneWidth + 1.5), Math.PI);
         } else {
-            hud.stamp(say("False start"), { tone: TONE.bad, sub: isMe ? `${this._tag(fs)}${sub}. Next one and you're out` : say("{name} jumped the gun", { name: fs.c.name }), ms: 2000 });
+            hud.stamp(say("False start"), { tone: TONE.bad, sub: isMe ? `${this._tag(fs)}${say("{what}. Next one and you're out", { what: sub })}` : say("{name} jumped the gun", { name: fs.c.name }), ms: 2000 });
         }
         await this.wait(2.4);
         hud.hidePrompt();
@@ -1666,6 +1669,8 @@ export class TrackRace extends SportEvent {
         if (r.next >= H.count) return;
         const hd = H.first + r.next * H.spacing;
         const err = r.dist - (hd - JUMP_IDEAL);
+        const cm = { n: Math.round(Math.abs(err) * 100) };
+        r.out = err > 0 ? t("{n} cm too close", cm) : t("{n} cm too far out", cm);
         const g = this.game;
         const px = this.game.shoutX(r.c);
         if (r.c.isPlayer && this._hurdles) {
@@ -1725,12 +1730,12 @@ export class TrackRace extends SportEvent {
                     r.ribbon?.hideGauge("skim");
                 }
             } else if (r.c.isPlayer) {
-                g.hud.popup(`${this._tag(r)}${say("TOO EARLY")}`, px, 55, TONE.warn);
+                g.hud.popup(`${this._tag(r)}${say("TOO EARLY")} · ${r.out}`, px, 55, TONE.warn);
                 r.stride!.speed *= 0.93;
                 r.stride!.boost(-0.1);
             }
         } else if (r.c.isPlayer) {
-            g.hud.popup(`${this._tag(r)}${say("GOOD")}`, px, 55, TONE.good);
+            g.hud.popup(`${this._tag(r)}${say("GOOD")} · ${r.out}`, px, 55, TONE.good);
         }
     }
 
@@ -1763,7 +1768,7 @@ export class TrackRace extends SportEvent {
             r.a.anim.params.aux = 1;
             r.clipAt = Math.max(r.dist, EVENTS_LAYOUT.hurdles.first + r.next * EVENTS_LAYOUT.hurdles.spacing + SHIN_TRAIL);
             r.clipHard = true;
-            g.hud.popup(`${this._tag(r)}${say("TOO GREEDY!")}`, px, 52, TONE.bad);
+            g.hud.popup(`${this._tag(r)}${say("TOO GREEDY!")} ${r.out}`, px, 52, TONE.bad);
             g.commentary.say(g.commentary.pick([say("Too greedy! The hurdle wins."), say("Wanted it flat. The hurdle disagreed.")]), 3);
         }
     }
@@ -1812,7 +1817,7 @@ export class TrackRace extends SportEvent {
             g.buzz("crash", r.c, crash ? 1 : 0.6);
             g.audio.clank();
             if (!wear && !cut) g.commentary.say(g.commentary.pick(crash ? [say("Down goes the hurdle!"), say("Oh, that's clattered the barrier."), say("A heavy contact there.")] : [say("Just clipped that one."), say("A touch on the barrier.")]), 2);
-            if (!wear && !cut) g.hud.popup(`${this._tag(r)}${crash ? say("OUCH!") : say("CLIPPED!")}`, this.game.shoutX(r.c), 55, TONE.bad);
+            if (!wear && !cut) g.hud.popup(`${this._tag(r)}${crash ? say("OUCH!") : say("CLIPPED!")}${r.clipHard ? "" : ` ${r.out}`}`, this.game.shoutX(r.c), 55, TONE.bad);
             r.a.setExpression("wince", 0.8, "effort");
             g.impact(crash ? "medium" : "light");
         }

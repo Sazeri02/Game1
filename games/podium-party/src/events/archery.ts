@@ -795,6 +795,19 @@ export class Archery extends SportEvent {
         }
     }
 
+    /** Where it went, by how much, and what sent it there: "12 cm left · the sight was 3.5 m/s out". */
+    private _why(s: Shot): string {
+        const { x, y } = s.impact;
+        const across = Math.abs(x) >= Math.abs(y);
+        const n = Math.round(Math.max(Math.abs(x), Math.abs(y)) * 100);
+        // (+x is to the left on the screen)
+        const where = across ? (x > 0 ? t("{n} cm left", { n }) : t("{n} cm right", { n })) : y > 0 ? t("{n} cm high", { n }) : t("{n} cm low", { n });
+        if (!s.c.isPlayer) return where;
+        const sight = s.wind.x - s.windage;
+        if (across && Math.abs(sight) >= 0.5 && (sight * DRIFT) / x > 0.5) return `${where} · ${t("the sight was {n} m/s out", { n: Math.abs(sight).toFixed(1) })}`;
+        return s.beat % 1 < DUB ? `${where} · ${t("you let go on the beat")}` : where;
+    }
+
     private _hit(s: Shot): void {
         const g = this.game;
         s.phase = "hit";
@@ -829,12 +842,12 @@ export class Archery extends SportEvent {
         // the archer who is up: their own stripe (hype.use)
         g.hype.add(x ? 1.5 : s.score >= 10 ? 1 : s.score >= 9 ? 0.5 : s.score === 0 ? -0.6 : 0);
         const cm = g.commentary;
-        if (!s.oops) cm.say(x ? cm.pick([t("Dead centre!"), t("Right through the middle. An inner ten!")]) : s.score >= 10 ? cm.pick([t("A ten!"), t("Perfect. Ten.")]) : s.score >= 9 ? t("A nine, nicely done.") : s.score >= 7 ? `${s.score}. The wind had a say in that.` : s.score > 0 ? t("Only {n} for that one.", { n: s.score }) : t("Oh, it's missed the face altogether!"), 2);
+        if (!s.oops) cm.say(x ? cm.pick([t("Dead centre!"), t("Right through the middle. An inner ten!")]) : s.score >= 10 ? cm.pick([t("A ten!"), t("Perfect. Ten.")]) : s.score >= 9 ? t("A nine, nicely done.") : s.score >= 7 ? t("{n}. The wind had a say in that.", { n: s.score }) : s.score > 0 ? t("Only {n} for that one.", { n: s.score }) : t("Oh, it's missed the face altogether!"), 2);
         if (s.score === 0) {
-            g.hud.stamp(t("Miss"), { tone: TONE.bad, ms: 1500 });
+            g.hud.stamp(t("Miss"), { sub: s.oops === "overWall" ? undefined : this._why(s), tone: TONE.bad, ms: 1700 });
             g.audio.aww();
         } else {
-            g.hud.stamp(String(s.score), { sub: x ? t("Inner ten") : undefined, size: "xl", ms: 1700, tone: s.score >= 9 ? TONE.great : s.score >= 7 ? TONE.bad : TONE.info });
+            g.hud.stamp(String(s.score), { sub: x ? t("Inner ten") : this._why(s), size: "xl", ms: 1900, tone: s.score >= 9 ? TONE.great : s.score >= 7 ? TONE.bad : TONE.info });
             if (s.score >= 9) {
                 g.audio.cheer(0.9, 2.2);
                 g.stadium.crowd.cheer(0.8, 0.15);
