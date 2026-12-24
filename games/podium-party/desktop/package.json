@@ -2,7 +2,7 @@
     "name": "podium-party-desktop",
     "productName": "Podium Party",
     "private": true,
-    "version": "0.5.0",
+    "version": "1.0.0",
     "description": "The window Podium Party runs in on a PC: files for saves, Steam where there is Steam.",
     "type": "module",
     "main": "main.mjs",

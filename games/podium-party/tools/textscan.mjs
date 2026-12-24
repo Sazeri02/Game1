@@ -50,7 +50,8 @@ function machine(node) {
             if (f === "import") return true;
             // (classList.toggle is the browser's; toggle("Shadows") is ours)
             // (a class name put in a list is the machine's; "Kinder timing" put in a set is somebody's to read)
-            if (MACHINE.test(f) && !(f === "add" && ts.isStringLiteralLike(node) && /^\p{Lu}.*\s/u.test(node.text)) && !(f === "toggle" && ts.isIdentifier(up.expression)) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
+            // (audio.play("clap") is the machine's; replay.play({ title }) puts a title on the screen)
+            if (MACHINE.test(f) && !(f === "play" && ts.isObjectLiteralExpression(at)) && !(f === "add" && ts.isStringLiteralLike(node) && /^\p{Lu}.*\s/u.test(node.text)) && !(f === "toggle" && ts.isIdentifier(up.expression)) && !(f === "setAttribute" && ["aria-label", "title", "placeholder"].includes(up.arguments?.[0]?.text) && at !== up.arguments[0])) return true;
             // the tag of h("div", …)
             if (f === "h" && up.arguments[0] === at) return true;
         }
@@ -67,6 +68,7 @@ function readable(node) {
     const plain = text.replace(/\u0001/g, " ").trim();
     // a unit on its own, or on a number: they are not the same letters everywhere ("13,20 с")
     if (/^ (s|m|kg|km\/h)$|^\d+(×\d+)? ?(m|kg)$/.test(text)) return true;
+    if (/\d \p{L}{2,} \d/u.test(plain)) return true; // "9 or 10"
     if (!/\p{L}{2}/u.test(plain) && !/\u0001\s?[a-z]{1,2}\b|\bof\b/.test(text)) return false;
     if (/^(ico|pad|keycap|key|stamp|tk|sofa)( |$)/.test(plain) || /\.(json|webm|mp4|png)$|\u0001px$/.test(text) || (/\u0001/.test(text) && /^[a-z:_-]*(\u0001[a-z:_-]*)+$/i.test(text.trim()) && !/\u0001[a-z]{1,2}$/.test(text))) return false;
     if (/^[#./<@]|^data:|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;

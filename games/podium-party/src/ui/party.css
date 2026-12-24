@@ -34,6 +34,10 @@
 .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own:not(.ready, .showtime) .lbl { display: none; }
 .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own.ready .seg { display: none; }
 .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own.showtime .seg { width: 14px; }
+/* (the word is longer in most other languages, and must not reach the next player's stripe) */
+:root:not(:lang(en)) .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own.showtime .seg { width: 7px; }
+:root:not(:lang(en)) .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own:is(.showtime, .ready) .lbl { padding-inline: 4px; font-size: 12px; letter-spacing: -0.01em; white-space: nowrap; }
+:root:not(:lang(en)) .hud:is([data-players="3"], [data-players="4"]) .hud-hype.own.ready .keycap { padding-inline: 4px; min-width: 0; }
 /* taking turns: the stripes of those who are not up sit back */
 .hud-hype.off .seg, .hud-hype.off .lbl { opacity: 0.45; }
 /* the booth drops below them */

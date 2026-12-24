@@ -517,7 +517,7 @@ export class Swimming extends SportEvent {
         a.setExpression("shock", 1.4, "sad");
         g.fx.burst("spray", new Vector3(x0 + 4, 0.05, z), 14, 0.2, 0.8);
         await this.wait(1.7);
-        await g.replay.play({ focus: a, title: "False start", sub: BLOOPERS.earlyBird.what, from: at - 0.8, to: at + 2.6, frame: () => this._oopsShot(a.root.position), only: loud(BLOOPERS.earlyBird.name) });
+        await g.replay.play({ focus: a, title: t("False start"), sub: BLOOPERS.earlyBird.what, from: at - 0.8, to: at + 2.6, frame: () => this._oopsShot(a.root.position), only: loud(BLOOPERS.earlyBird.name) });
     }
 
     /**
@@ -564,7 +564,7 @@ export class Swimming extends SportEvent {
         await g.replay.play({
             focus: mine.a,
             reel: { event: this.info.id, score: 1 + (bad ? 2.6 : place === 0 ? 2.2 : place < 3 ? 1.2 : 0) + (close ? 0.8 : 0) + Math.min(1, g.hype.valueFor(mine.c) * 0.15) },
-            title: `50m freestyle · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
+            title: `${t(this.info.name)} · ${g.party ? `P${w} ` : ""}${mine.time.toFixed(2)}`,
             sub: cm.pick(lines),
             dist: 9,
             air: true,

@@ -856,7 +856,7 @@ export class TrackRace extends SportEvent {
         a.play("wave", { fade: 0.2 });
         a.setExpression("happy");
         await this.wait(0.9);
-        await g.replay.play({ focus: a, title: "False start", sub: BLOOPERS.rolled.what, from: at - 0.7, to: at + 1.6, dist: 6, only: loud(BLOOPERS.rolled.name) });
+        await g.replay.play({ focus: a, title: say("False start"), sub: BLOOPERS.rolled.what, from: at - 0.7, to: at + 1.6, dist: 6, only: loud(BLOOPERS.rolled.name) });
     }
 
     // ------------------------------------------------------------------ falling over

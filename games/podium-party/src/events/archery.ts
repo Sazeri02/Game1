@@ -318,7 +318,7 @@ export class Archery extends SportEvent {
                     }
                     up = me;
                     await g.introduceShowtime(me);
-                    this.sofa?.ask(me, { title: t("Player {n} · arrow {k}", { n: me.playerIndex, k: k + 1 }), low: t("8 or less"), high: "9 or 10" }, (v) => v >= 9);
+                    this.sofa?.ask(me, { title: t("Player {n} · arrow {k}", { n: me.playerIndex, k: k + 1 }), low: t("8 or less"), high: t("9 or 10") }, (v) => v >= 9);
                     const sc = await this._playerArrow(me, k + 1);
                     const list = this._scores.get(me.id) ?? [];
                     list.push(sc);
@@ -508,7 +508,8 @@ export class Archery extends SportEvent {
         const x = 60 + v * 13;
         const bar = h("span", { class: "sight-bar" });
         bar.innerHTML = `<svg viewBox="0 0 120 22" width="120" height="22">${ticks}<path d="M ${x - 6} 22 L ${x} 13 L ${x + 6} 22 Z" fill="${TONE.lamp}"/></svg>`;
-        const label = v === 0 ? "0.0" : `${v > 0 ? "R" : "L"} ${Math.abs(v).toFixed(1)}`;
+        // (which way it is set: "R" is right, "L" is left)
+        const label = v === 0 ? "0.0" : v > 0 ? t("R {n}", { n: v.toFixed(1) }) : t("L {n}", { n: (-v).toFixed(1) });
         this.game.hud.custom("sight", h("div", { class: "wind-sight" }, h("span", { class: "lbl" }, t("Sight")), bar, h("span", { class: "v" }, lampDigits(label))));
     }
 

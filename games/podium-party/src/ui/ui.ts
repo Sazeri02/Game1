@@ -51,11 +51,16 @@ function placing(n: number): HTMLElement {
     return h("span", {}, small(before), number, small(after));
 }
 
+/** About how wide a line is, in small Latin letters: the others are printed on a square. */
+function breadth(text: string): number {
+    let wide = 0;
+    for (const c of text) wide += /[\u1100-\uffdc]/.test(c) ? 2.5 : /[A-ZÀ-ÞА-Я]/.test(c) ? 1.08 : 1;
+    return wide;
+}
+
 /** A stamp keeps clear of the standings: a long word (they come longer in German) is printed smaller. */
 function stampFit(text: string, size: "md" | "lg" | "xl"): string {
-    let wide = 0;
-    for (const c of shown(text)) wide += /[\u1100-\uffdc]/.test(c) ? 2.2 : /[A-ZÀ-ÞА-Я]/.test(c) ? 1.08 : 1;
-    return Math.min(1, { md: 23, lg: 15, xl: 11 }[size] / Math.max(1, wide)).toFixed(3);
+    return Math.min(1, { md: 23, lg: 15, xl: 11 }[size] / Math.max(1, breadth(shown(text)))).toFixed(3);
 }
 
 export class UI {
@@ -795,6 +800,7 @@ export class Hud {
             "hero",
             () => {
                 const b = h("div", {}, h("span", { class: "t" }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
+                if (opts.sub) b.style.setProperty("--sub-fit", Math.min(1, 38 / breadth(shown(opts.sub))).toFixed(3));
                 if (opts.color) b.style.color = opts.color;
                 return b;
             },
@@ -1009,7 +1015,7 @@ export class Hud {
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
         if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
         lb.append(h("h4", {}, compact ? `${shown(focus > 2 ? t("Medal line") : focus > 0 ? t("To beat") : t("Leading"))} · ${shown(title)}` : title));
-        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}${r.name.length > 21 ? " long" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
+        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}${breadth(r.name) > 27 ? " long longer" : breadth(r.name) > 21.5 ? " long" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
     }
 
     public hideLeaderboard(): void {

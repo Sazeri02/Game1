@@ -73,6 +73,8 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
             const css = getComputedStyle(e);
             const r = e.getBoundingClientRect();
             const size = parseFloat(getComputedStyle(t.el).fontSize) || 16;
+            // (a drawer that is shut has nothing to read in it)
+            if (!scrolls(e) && css.overflow !== "visible" && (r.height < 2 || r.width < 2)) break;
             if (scrolls(e)) { scroller = true; if (/auto|scroll/.test(css.overflowX) ? false : t.boxes.some((b) => b.right > r.right + 3 || b.left < r.left - 3)) out.push(["cut off", t.kind, t.said]); break; }
             if (css.overflow === "visible" && (css.clipPath === "none" || /^inset\(-/.test(css.clipPath)) && css.overflowX !== "clip") continue;
             if (t.el.closest(RIDES) && !t.boxes.some((b) => b.bottom - size * 0.3 > r.bottom || b.top + size * 0.35 < r.top)) continue;

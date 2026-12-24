@@ -1,4 +1,4 @@
-# Podium Party — Summer Games (beta 0.6)
+# Podium Party — Summer Games
 
 ![Off the blocks in the rain](../../docs/screenshots/cover.jpg)
 
@@ -666,13 +666,17 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/seasoncheck.mjs` | A whole Season, played by the bot from the first week to the closing ceremony, with a reload in the middle |
 | `node tools/ghostcheck.mjs` | A best is kept, raced against, and sent to the boards with its splits |
 | `node tools/eventsheet.mjs <event>` | A page of pictures of an event, as it is played |
+| `node tools/langcheck.mjs [--lang all] [--shots folder]` | Every menu and event in a language two fifths longer than English, or in any of the ten: nothing cut off, covered, off the edge, too small, broken in the middle of a word or left in English |
+| `node tools/textscan.mjs`, `node tools/strings.mjs --check` | No sentence in the source that skips the translator, and none missing from any language |
+| `node tools/reviewsheets.mjs [--take de file.csv]` | Writes the pages a native speaker is given, and puts back what they corrected |
+| `node tools/sleepcheck.mjs` | The computer goes to sleep in the middle of an event, and wakes |
 | `node tools/tourcheck.mjs` | Rival selection, series, drawn events, stamps, reload and quitting |
 | `npx tsx tools/pacecheck.ts` | What the frame-pace governor settles on for ten kinds of machine |
 | `node tools/audio-check.mjs` | Timing, stereo placement, gain, mute, night ambience, music transitions and pause |
 | `node tools/readme-shots.mjs --dpr 1` | Capture the 1920×1080 gallery in `docs/screenshots` |
 | `node tools/shoot.mjs poleVault --bot --hq --time dusk` | Capture one event at chosen moments; add `--rain` for a wet track |
 
-## Known beta limitations
+## Known limitations
 
 * Up to four people play on one device. There is no online play: a friend elsewhere needs something like
   Steam Remote Play Together, which has not been tried yet.

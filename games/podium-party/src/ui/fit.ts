@@ -11,6 +11,7 @@ const LINES: readonly [string, number][] = [
     [".ticket .sky", 0.75],
     [".main-menu .bar > span:not(.ico)", 0.62],
     [".sl-row b, .ev-row .nm, .nt-row .who b, .rb-row .nm", 0.7],
+    [".evening .ev-row .why", 0.9],
 ];
 /** How many of these there are says nothing about any one of them: they look like a set, so they shrink like one, down to here. */
 const TOGETHER = 0.8;
@@ -32,7 +33,7 @@ function lines(root: ParentNode): void {
             const to = Math.max(12, size * Math.max(least, by * 0.985));
             el.style.fontSize = `${Math.min(size, to).toFixed(2)}px`;
             // still too long: two lines are better than half of one
-            if (over(el) < 1) el.style.whiteSpace = /sky|sl-row/.test(what) ? "normal" : "";
+            if (over(el) < 1) el.style.whiteSpace = /sky|sl-row|why/.test(what) ? "normal" : "";
         });
     }
 }

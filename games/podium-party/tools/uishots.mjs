@@ -154,7 +154,7 @@ export const SCENES = {
             el.className = "circuit-score watched";
             // (the season's own strip, with reasons that do not often come together)
             const say = window.__say;
-            el.innerHTML = `<b>${say("{n} watching", { n: say("{n} million", { n: "5.9" }) })}</b><span>${say("SHOWTIME")} +1.8</span><span>${say("A win")} +1.4</span><span>${say("A crowd in voice")} +0.6</span><span class='minus'>${say("That again?")} −0.8</span>`;
+            el.innerHTML = `<b>${say("{n} watching", { n: say("{n} million", { n: "5.9" }) })}</b><span>${say("SHOWTIME")} +${say("{n}", { n: "1.8" })}</span><span>${say("A win")} +${say("{n}", { n: "1.4" })}</span><span>${say("A crowd in voice")} +${say("{n}", { n: "0.6" })}</span><span class='minus'>${say("That again?")} −${say("{n}", { n: "0.8" })}</span>`;
             window.__screens.results(w, o, { strip: el, onContinue() {} });
         });
         await g.step(1);

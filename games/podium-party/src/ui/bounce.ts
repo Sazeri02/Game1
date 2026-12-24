@@ -108,7 +108,7 @@ export class RoutineCard {
     }
 
     public score(v: number): void {
-        const s = v.toFixed(1);
+        const s = shown(v.toFixed(1));
         if (this._score.textContent !== s) this._score.textContent = s;
     }
 

@@ -1960,7 +1960,7 @@ input[type="range"]::-moz-range-thumb {
 .callout.hero .sub {
     display: block;
     margin-top: 0.14em;
-    font-size: 0.34em;
+    font-size: calc(var(--sub-fit, 1) * 0.34em);
     font-weight: 800;
     -webkit-text-stroke: 0.1em var(--ink);
 }
@@ -2305,6 +2305,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .leaderboard .lb-row.long > span:nth-child(3) { font-size: 0.86em; letter-spacing: -0.02em; }
+.leaderboard .lb-row.longer > span:nth-child(3) { font-size: max(12px, 0.76em); }
 
 .leaderboard .lb-row.me {
     background: rgba(245, 197, 74, 0.22);
@@ -3534,9 +3535,13 @@ input[type="range"]::-moz-range-thumb {
 
 /* the one that matters, at the end of a run that has an end */
 .stride .mk.last {
-    width: clamp(48px, 20cqw, 76px);
+    width: max-content;
+    min-width: clamp(48px, 20cqw, 76px);
+    padding-inline: 6px;
+    white-space: nowrap;
     text-transform: uppercase;
 }
+:root:not(:lang(en)) .stride .mk.last { font-size: 17px; }
 
 /* An incoming step shows its key. A scored step leaves a check or cross. */
 .stride .mk.next {
@@ -4919,3 +4924,6 @@ input[type="range"]::-moz-range-thumb {
 :root:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
 :root:lang(ja) { word-break: auto-phrase; }
 :root:is(:lang(ja), :lang(zh)) :is(h1, h2, h3, button, [data-nav], label, th, dt, .bar, .chip, .label, .who, .name, .nm, b, strong) { word-break: keep-all; overflow-wrap: break-word; }
+/* (a card is a button with sentences in it) */
+:root:lang(ja) button :is(p, small, em, .what, .say, .hint) { word-break: auto-phrase; }
+:root:lang(zh) button :is(p, small, em, .what, .say, .hint) { word-break: normal; }
