@@ -229,6 +229,7 @@
     font-weight: 900;
     letter-spacing: 0.05em;
     text-transform: uppercase;
+    white-space: nowrap;
 }
 
 .vault-strip .win.now span {

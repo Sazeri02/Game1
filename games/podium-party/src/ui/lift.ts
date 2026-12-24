@@ -1,5 +1,5 @@
 import type { Seat } from "../core/input";
-import { GRIP, PULL, SHOUT, TILT, type Grade } from "../events/lift";
+import { TILT, type Grade } from "../events/lift";
 import { shown, t } from "../text/t";
 import { h } from "./dom";
 import { cap } from "./glyphs";
@@ -131,6 +131,3 @@ export class LiftPanel {
         });
     }
 }
-
-/** The windows of each stage, in seconds, for something this heavy. */
-export const HALF = { grip: GRIP, pull: PULL, shout: SHOUT };

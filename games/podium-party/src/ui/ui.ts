@@ -54,7 +54,7 @@ function placing(n: number): HTMLElement {
 /** About how wide a line is, in small Latin letters: the others are printed on a square. */
 function breadth(text: string): number {
     let wide = 0;
-    for (const c of text) wide += /[\u1100-\uffdc]/.test(c) ? 2.5 : /[A-ZÀ-ÞА-Я]/.test(c) ? 1.08 : 1;
+    for (const c of text) wide += /[\u1100-\uffdc]/.test(c) ? 2.5 : /[\u0400-\u04ff]/.test(c) ? 1.2 : /[A-ZÀ-Þ]/.test(c) ? 1.08 : 1;
     return wide;
 }
 
@@ -961,7 +961,7 @@ export class Hud {
                 <circle r="13" fill="${TONE.bad}" stroke="${TONE.ink}" stroke-width="5"/>
                 <rect x="-112" y="10" width="96" height="30" fill="${TONE.ink}"/>
                 <text class="val" x="-22" y="34" text-anchor="end" font-size="26" font-weight="900" fill="${TONE.lamp}" font-family="Doto, monospace">0°</text>
-                <text x="-108" y="-4" font-size="15" font-weight="800" font-style="italic" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="5" paint-order="stroke" font-family="'Barlow Condensed', sans-serif">${label}</text>
+                <text x="-108" y="-4" font-size="15" font-weight="800" font-style="italic" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="5" paint-order="stroke" style="font-family: var(--font-display)">${label}</text>
             </svg>`;
             return el;
         });
@@ -1113,7 +1113,7 @@ export class Hud {
                 <path class="bonus" fill="none" stroke="#ffac3f" stroke-width="22" stroke-dasharray="4 3"/>
                 <path class="win" fill="none" stroke="${TONE.good}" stroke-width="22"/>
                 <circle class="dot" r="11" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="4"/>
-                <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" font-family="'Barlow Condensed', sans-serif"></text>
+                <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" style="font-family: var(--font-display)"></text>
             </svg>`;
             // whose it is, when everybody has one
             if (key) el.append(seatMark(Number(key) as Seat));
@@ -1130,7 +1130,13 @@ export class Hud {
         const dot = r.querySelector(".dot")!;
         dot.setAttribute("cx", String(Math.sin(progress * Math.PI * 2) * 64));
         dot.setAttribute("cy", String(-Math.cos(progress * Math.PI * 2) * 64));
-        r.querySelector(".lbl")!.textContent = shown(label);
+        const lbl = r.querySelector(".lbl")!;
+        const said = shown(label);
+        if (lbl.textContent !== said) {
+            lbl.textContent = said;
+            // it has to stay inside the ring in every language
+            lbl.setAttribute("font-size", Math.min(28, 200 / breadth(said)).toFixed(1));
+        }
     }
 
     public hideRing(key = ""): void {

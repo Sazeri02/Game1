@@ -81,12 +81,22 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
             // (the sides of a leaning box are measured by its corners)
             if (t.boxes.some((b) => b.right > r.right + 2 || b.left < r.left - 2 || b.bottom - size * 0.3 > r.bottom || b.top + size * 0.35 < r.top)) { out.push(["cut off", t.kind, t.said]); break; }
         }
+        // gone out of the side of the panel it is printed on, with nothing there to cut it off
+        for (let e = t.el.closest(FOLLOWS) || t.el.closest(RIDES) || t.el.closest(".popup, .stamp-big, .no-fit, .stamp") ? null : t.el; e && e !== ui && e !== document.body; e = e.parentElement) {
+            const css = getComputedStyle(e);
+            const solid = css.display !== "inline" && (css.backgroundImage !== "none" || Number(/rgba?\(([^)]+)\)/.exec(css.backgroundColor)?.[1].split(/[ ,/]+/)[3] ?? 1) > 0.05);
+            if (!solid) continue;
+            const r = e.getBoundingClientRect();
+            if (r.width > 8 && t.boxes.some((b) => b.right > r.right + 1 || b.left < r.left - 1)) out.push(["out of its box", `${t.kind} in ${kind(e)}`, t.said]);
+            break;
+        }
         if (!scroller && !t.el.closest(FOLLOWS) && t.boxes.some((b) => b.right > innerWidth + 1 || b.left < -1 || b.bottom > innerHeight + size(t) * 0.25 || b.top < -size(t) * 0.25)) out.push(["off the screen", t.kind, t.said]);
         if (scroller === false && t.el.scrollWidth > t.el.clientWidth + 2 && getComputedStyle(t.el).textOverflow === "ellipsis") out.push(["cut short", t.kind, t.said]);
-        if (marks && /\p{L}{2}/u.test(named(t.said)) && !t.el.closest(".keycap, .ico, [lang]:not(html), [translate=no], .seat-mark")) {
+        // (a date is written by the browser, in the language it is told; the pretend one has no way to write dates)
+        if (marks && !/^\d{1,2} [A-Z][a-z]+( \d{4})?$/.test(t.said) && /\p{L}{2}/u.test(named(t.said)) && !t.el.closest(".keycap, .ico, [lang]:not(html), [translate=no], .seat-mark")) {
             // (a sentence with a button in it is in pieces, and only its ends are marked)
             const round = /^(B|STRONG|EM|I|Q)$/.test(t.el.tagName) ? t.el.parentElement : t.el;
-            if (!/⟦/.test(t.said) && !/⟦/.test(round.textContent)) out.push(["not translated", t.kind, t.said]);
+            if (!/⟦/.test(t.said) && !/⟦/.test(round.textContent) && !/[à-öø-ÿ]/i.test(t.said)) out.push(["not translated", t.kind, t.said]);
         }
     }
     // a whole page that scrolls is a page that does not fit

@@ -98,7 +98,7 @@ export class Weightlifting extends BarEvent {
         bot: [195, 210, 225],
         botCare: 520,
         lines: [tr("How much? They have more in the lorry."), tr("Pick a number you could say to your mother."), tr("It all weighs nothing until you pick it up.")],
-        words: { ask: tr("Name your weight"), less: tr("Take off"), more: tr("Put on"), set: tr("Load the bar"), fails: tr("Drops it"), does: tr("Lifts it"), done: tr("Lifted"), miss: tr("No lift"), unit: "kg", digits: 0, tick: 25 },
+        words: { ask: tr("Name your weight"), less: tr("Take off"), more: tr("Put on"), set: tr("Load the bar"), fails: tr("Drops it"), does: tr("Lifts it"), done: tr("Lifted"), miss: tr("No lift"), unit: tr("{n} kg"), digits: 0, tick: 25 },
     };
     protected override unit = tr("{n} kg");
     protected override foulWord = t("No lift");

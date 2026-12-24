@@ -55,7 +55,8 @@
 .sg-row > span em { font: italic 800 var(--t1) var(--font-display); opacity: .55; }
 .sg-row > span.won { background: #ffffff26; }
 .sg-row > span.won em { color: var(--butter); opacity: 1; }
-.sg-row.names > span { justify-content: flex-start; background: none; min-height: 34px; font: italic 800 var(--t1) var(--font-display); }
+.sg-row.names > span { justify-content: flex-start; background: none; min-height: 34px; font: italic 800 var(--t1)/1.05 var(--font-display); white-space: normal; overflow-wrap: anywhere; }
+.sg-row.names .seat-mark { flex: none; }
 .sg-row.names > span[class] { border-top-width: 5px; background: #ffffff0d; }
 .sg-row.total > span { justify-content: flex-end; font-size: var(--t2); }
 .show-results .res-extra { grid-template-columns: 1fr; }

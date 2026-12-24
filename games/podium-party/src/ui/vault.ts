@@ -6,7 +6,7 @@ import { shown, t, tr } from "../text/t";
 import "./vault.css";
 
 /** What the card says, for a bar that goes up. An event that asks for something else brings its own words. */
-export const HEIGHT_WORDS = { ask: tr("Name your height"), less: tr("Lower"), more: tr("Raise"), set: tr("Set the bar"), fails: tr("Knocks it"), does: tr("Clears it"), done: tr("Cleared"), miss: tr("Missed"), unit: "m", digits: 2, tick: 0.1 };
+export const HEIGHT_WORDS = { ask: tr("Name your height"), less: tr("Lower"), more: tr("Raise"), set: tr("Set the bar"), fails: tr("Knocks it"), does: tr("Clears it"), done: tr("Cleared"), miss: tr("Missed"), unit: tr("{n} m"), digits: 2, tick: 0.1 };
 export type BarWords = { [K in keyof typeof HEIGHT_WORDS]: (typeof HEIGHT_WORDS)[K] extends string ? string : number };
 
 export interface HeightFlag {
@@ -42,7 +42,7 @@ export class BarCard {
         private readonly _words: BarWords = HEIGHT_WORDS
     ) {
         const ch = opts.player ?? 0;
-        this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, _words.unit));
+        this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, t(_words.unit, { n: "" }).trim()));
         this._less = h("button", { type: "button", onPointerDown: on.less }, cap("left", ch), t(_words.less)) as HTMLButtonElement;
         this._more = h("button", { type: "button", onPointerDown: on.more }, t(_words.more), cap("right", ch)) as HTMLButtonElement;
         const rule = h("div", { class: "bar-rule" });

@@ -71,7 +71,7 @@ function readable(node) {
     if (/\d \p{L}{2,} \d/u.test(plain)) return true; // "9 or 10"
     if (!/\p{L}{2}/u.test(plain) && !/\u0001\s?[a-z]{1,2}\b|\bof\b/.test(text)) return false;
     if (/^(ico|pad|keycap|key|stamp|tk|sofa)( |$)/.test(plain) || /\.(json|webm|mp4|png)$|\u0001px$/.test(text) || (/\u0001/.test(text) && /^[a-z:_-]*(\u0001[a-z:_-]*)+$/i.test(text.trim()) && !/\u0001[a-z]{1,2}$/.test(text))) return false;
-    if (/^[#./<@]|^data:|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;
+    if (/^[#/<@]|^\.(?!\.\.)|^data:|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;
     if (/\b(vec[234]|float) \w/.test(text) || /^(Arrow(Up|Down|Left|Right)|Key[A-Z]|(Shift|Control)(Left|Right)|Numpad\w+)$/.test(text)) return false;
     if (/^[a-z][\w-]*$|^[a-z]+([A-Z]\w*)+$|^[A-Z0-9_]+$/.test(plain) && !/\u0001/.test(text)) return false;
     if (/^[\w-]+(\.[\w-]+)+$|^\w+:\w+$|https?:|=>|\{\}|;\s*$/.test(plain)) return false;
