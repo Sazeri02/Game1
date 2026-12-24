@@ -1940,7 +1940,7 @@ input[type="range"]::-moz-range-thumb {
     font-family: var(--font-display);
     font-style: italic;
     font-weight: 900;
-    font-size: clamp(56px, calc(9.5 * var(--vw)), 132px);
+    font-size: calc(var(--fit, 1) * clamp(56px, calc(9.5 * var(--vw)), 132px));
     line-height: 0.9;
     color: var(--paper);
     -webkit-text-stroke: 0.05em var(--ink);

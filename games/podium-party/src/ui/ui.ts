@@ -800,6 +800,8 @@ export class Hud {
             "hero",
             () => {
                 const b = h("div", {}, h("span", { class: "t" }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
+                // (a record is announced in a sentence in some languages, and it keeps clear of the standings too)
+                b.style.setProperty("--fit", Math.min(1, 12.5 / breadth(shown(text))).toFixed(3));
                 if (opts.sub) b.style.setProperty("--sub-fit", Math.min(1, 38 / breadth(shown(opts.sub))).toFixed(3));
                 if (opts.color) b.style.color = opts.color;
                 return b;

@@ -42,6 +42,8 @@
 .hud-hype.off .seg, .hud-hype.off .lbl { opacity: 0.45; }
 /* the booth drops below them */
 .hud:has(.hud-hype.own) .caption { top: calc(var(--cap-top) + 22px); }
+/* (and the round's plate under it) */
+.hud:has(.hud-hype.own) .callout.slate { top: max(21%, calc(var(--cap-top) + 102px)); }
 
 /* ---- a player's own prompt, ribbon and lungs keep to their column */
 .prompt.own { left: var(--col); max-width: calc(var(--col-w) * var(--vw)); box-shadow: 0 -5px 0 var(--seat), var(--shadow-sm); }
