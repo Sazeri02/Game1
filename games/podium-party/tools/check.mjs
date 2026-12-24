@@ -58,6 +58,7 @@ const STEPS = [
     { name: "textcheck", what: "nothing under 12 px, nothing printed over anything", needs: "built", run: [node, "tools/textcheck.mjs"], minutes: 60 },
     { name: "flashcheck", what: "under three flashes a second", needs: "built", run: [node, "tools/flashcheck.mjs"], minutes: 45 },
     { name: "controlscheck", what: "each player's own keys", needs: "built", run: [node, "tools/controlscheck.mjs"] },
+    { name: "sleepcheck", what: "the lid shut in the middle of an event", needs: "built", run: [node, "tools/sleepcheck.mjs"] },
     { name: "savecheck", what: "checkpoint and resume", needs: "built", run: [node, "tools/savecheck.mjs"] },
     { name: "tourcheck", what: "Rival Tour", needs: "built", run: [node, "tools/tourcheck.mjs"] },
     { name: "gamescheck", what: "two-player Summer Games", needs: "built", run: [node, "tools/gamescheck.mjs"] },

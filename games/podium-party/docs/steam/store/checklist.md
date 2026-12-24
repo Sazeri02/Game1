@@ -46,7 +46,7 @@ Steps marked **you** need money, a signature, an identity or a decision.
     | Library hero | `library_hero.png` (no words, by rule) | 3840 × 1240 |
     | Library logo | `../library_logo.png` (transparent; place it bottom left) | 1280 × 714 |
 
-15. *Graphical Assets → Screenshots.* All ten from `screenshots/`, in the order of their numbers. Mark them suitable for all ages.
+15. *Graphical Assets → Screenshots.* All twelve from `screenshots/`, in the order of their numbers. Mark them suitable for all ages.
 16. *Trailers.* The finished trailer, category *Gameplay*, first in the list, thumbnail `03-face-first.jpg`.
 17. *Release date.* Type the text you want shown ("2027" is enough). A planned date is asked for separately and stays private.
 18. *Pricing.* **You.** Steam will not review the page without a price proposal, though nobody sees it yet.
@@ -57,8 +57,12 @@ Steps marked **you** need money, a signature, an identity or a decision.
 
 ## The day after
 
-22. Put the store link in the press kit (`presskit/index.html`, the line marked STORE LINK) and wherever you post.
-23. Check that the small capsule reads in the search drop-down at its real size. If it does not, tell me what you see.
+22. Look at *Marketing → Upcoming events* and ask to join the two that suit: **Couch Co-Op Fest** (8 to 15 February 2027) and
+    **Rhythm Fest** (8 to 15 March 2027). They cost nothing, and each has its own closing date for asking. They are worth it only
+    with the page up; read what each wants of a game that is not out yet. The February Next Fest is cancelled; the June one is 14 to 21 June.
+
+23. Put the store link in the press kit (`presskit/index.html`, the line marked STORE LINK) and wherever you post.
+24. Check that the small capsule reads in the search drop-down at its real size. If it does not, tell me what you see.
 
 Read for this list: [graphical assets](https://partner.steamgames.com/doc/store/assets),
 [store assets](https://partner.steamgames.com/doc/store/assets/standard),

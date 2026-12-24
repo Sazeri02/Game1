@@ -26,18 +26,19 @@ sound off: people give a trailer less than ten seconds, and many never unmute it
 | 0:32 | `k-hammer` | Three turns and gone | | |
 | 0:34 | `l-javelin` | The throw | | |
 | 0:35 | `m-archery` | Ten | | FOURTEEN EVENTS |
-| 0:37 | `q-party` | Four players, one straight, shoulder to shoulder | Crowd at its loudest | ONE TO FOUR PLAYERS |
+| 0:37 | `q-party`, `r-halftime` | Four players, one straight, shoulder to shoulder; then the same four in mascot heads, going over | Crowd at its loudest | ONE TO FOUR PLAYERS |
 | 0:41 | `i-flop` | The dive again, by somebody else. 3.0, 3.0, 3.5 | The band stumbles | |
 | 0:44 | `o-replay` | The replay, ringed in chalk by the booth | Ray and Babs | |
 | 0:46 | `p-podium` | Gold, confetti | Last chord | |
 | 0:48 | `z-title` | The title | One rimshot | *Podium Party. Wishlist now* (the button is under the video: say it once) |
 
-`rough-cut.mp4` puts the clips in this order against the theme, to judge the pace. It is a sketch for
+`node tools/roughcut.mjs` makes `clips/rough-cut.mp4`: it puts the clips in this order against the theme, to judge the pace. It is a sketch for
 whoever edits the real one, not the trailer.
 
 ## What has to change before it goes up
 
-- `q-party` must show four players, and the "fourteen events" card needs all fourteen.
+- The quick run from 0:25 to 0:37 has five spare clips to choose from: the high jump, the trampoline, the clays, the
+  weights and the rain (`j-high-jump`, `j-trampoline`, `j-clays`, `j-lift`, `n-rain`).
 - An editor should cut it. The order, the clips and the timing are here; the joins, the cards and the last ten per
   cent of the sound are a day's work for somebody who does this for a living, and it shows.
 

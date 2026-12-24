@@ -30,7 +30,7 @@ const PODIUM = (g) => void g.runCeremony({ eventId: "hurdles", rows: [g.playerCo
 const STILLS = [
     // the first four tell the whole story: what you do, who with, what goes wrong, and what you can do about it
     { name: "01-showtime", event: "hurdles", time: "night", luck: 11, when: page(`g.hype.activeFor(p.c) && p.next >= 7 && ${over} > 0.35 && ${over} < 0.6 && !document.querySelector(".callout, .caption")`) },
-    { name: "02-party", event: "sprint", time: "dusk", players: 2, luck: 5, when: page("p.dist > 55") },
+    { name: "02-party", event: "sprint", time: "dusk", players: 4, luck: 5, when: page("p.dist > 55") },
     { name: "03-face-first", event: "sprint", time: "day", luck: 3, during: FACE_FIRST, when: page("p.stride?.tumbling > 0"), at: 0.42 },
     { name: "04-retake", event: "longJump", time: "dusk", luck: 9, query: "showtime=hold", setup: (g) => (window.__bands = true), during: BANK_AND_OVERRUN, when: (g) => !!document.querySelector(".rt"), at: 0.9 },
     { name: "05-vault", event: "poleVault", time: "dusk", luck: 4, when: page("mine && p.phase === 'fly'"), at: 1.0 },
@@ -39,6 +39,8 @@ const STILLS = [
     { name: "08-replay", event: "javelin", time: "dusk", luck: 6, when: (g) => !!document.querySelector(".rp-tags > :not(:empty)"), at: 0.8 },
     { name: "09-podium", setup: PODIUM, at: 14.5 },
     { name: "10-archery", event: "archery", time: "dusk", luck: 2, when: (g) => g._event._shot?.p1 && g._event._shot.phase === "draw", at: 0.5 },
+    { name: "11-halftime", event: "halfTime", time: "dusk", players: 4, luck: 3, when: (g) => g._event._round?._runners?.some((r) => r.state === "floored" && r.x > g._event._round._runners[0].x - 6) , at: 0.35 },
+    { name: "12-trampoline", event: "trampoline", time: "dusk", luck: 5, when: page("p.b.n >= 6 && p.b.phase === 'air'"), at: 0.7 },
 ];
 
 // The trailer is cut from these (docs/steam/store/trailer.md says where each goes). No music in them: one tune
@@ -66,7 +68,8 @@ const CLIPS = [
     clip("n-rain", 4, { event: "sprint", time: "night", rain: true, luck: 21, when: page("p.dist > 78") }),
     clip("o-replay", 4, { event: "javelin", time: "dusk", luck: 6, when: (g) => g.replay.playing, at: 1.2 }),
     clip("p-podium", 5, { setup: PODIUM, at: 11.5 }),
-    clip("q-party", 5, { event: "sprint", time: "dusk", players: 2, luck: 5, when: page("p.dist > 40") }),
+    clip("q-party", 5, { event: "sprint", time: "dusk", players: 4, luck: 5, when: page("p.dist > 40") }),
+    clip("r-halftime", 5, { event: "halfTime", time: "dusk", players: 4, luck: 3, when: (g) => g._event._round?._runners?.some((r) => r.x > 0 && r.state === "run") }),
     clip("z-title", 5, { clean: false, at: 1 }),
 ];
 

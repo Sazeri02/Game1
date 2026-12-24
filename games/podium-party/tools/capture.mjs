@@ -75,9 +75,13 @@ async function take(s) {
             g.brisk = "all";
             window.__s = s;
             await eval(`(${setup})`)(g, s);
-            if (s.event) {
-                g.party = s.players > 1;
-                const field = window.__field ?? [g.playerCompetitor(), ...(s.players > 1 ? [g.human(2)] : []), ...g.makeOpponents(8 - (s.players ?? 1), luck)];
+            const n = s.players ?? 1;
+            g.players = n;
+            // (nobody's hands are machines, or four friends would run in step)
+            if (n > 1) window.__hands.slop = 0.035;
+            if (s.event === "halfTime") g.runShow({ luck, time: s.time ?? "dusk" }).then((o) => (window.__over = o ?? true));
+            else if (s.event) {
+                const field = window.__field ?? [...g.humans(), ...g.makeOpponents(8 - n, luck)];
                 g.runEvent(s.event, field, { luck, time: s.time ?? "day", rain: !!s.rain }).then((o) => (window.__over = o ?? true));
             }
         },

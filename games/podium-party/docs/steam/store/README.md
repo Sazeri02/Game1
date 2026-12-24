@@ -5,9 +5,9 @@
 | `checklist.md` | Putting the page up, step by step. Start here |
 | `words.md` | Short and long descriptions, features, tags, the AI answer, and which claims are true today |
 | `languages/` | The short and long descriptions and the features in ten languages. Drafts: see `../languages/` for what to give a native speaker |
-| `screenshots/` | Ten, 2560 × 1440, all the game being played. The first four are the ones that matter |
+| `screenshots/` | Twelve, 2560 × 1440, all the game being played. The first four are the ones that matter |
 | `capsules/a`, `b`, `c` | Three directions, each at Steam's seven sizes, and one `library_logo.png` |
-| `trailer.md` | 52 seconds, shot by shot |
+| `trailer.md` | 52 seconds, shot by shot, and how to make the rough cut |
 | `clips/` | The shots, 1080p60 with sound. Not in the repository: they are large, and `tools/capture.mjs` takes them again |
 | `presskit/index.html` | One page for writers. Contacts are placeholders |
 
