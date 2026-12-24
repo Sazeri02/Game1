@@ -61,6 +61,8 @@
     margin: .04em 0;
 }
 .sc-head h1 { text-shadow: .048em .048em #c83729; }
+/* (capitals with something on top of them) */
+:root:is(:lang(tr), :lang(pl), :lang(es), :lang(fr), :lang(pt), :lang(de)) .sc-head h1 { margin-top: .14em; }
 .sc-ticket small {
     font: 700 .91em/1.2 var(--font-body, "Barlow Semi Condensed", sans-serif);
     letter-spacing: .08em;
