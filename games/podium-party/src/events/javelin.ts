@@ -584,7 +584,8 @@ export class Javelin extends FieldEvent {
         // foul if the thrower is over the line
         const over = t.a.position.x + 0.25 - JV.lineX;
         if (over > 0) t.foul = true;
-        if (t.c.isPlayer && !this.verdict) this.verdict = say(over > 0 ? "front foot {n} cm over the line" : "front foot {n} cm behind the line", { n: Math.max(over > 0 ? 1 : 0, Math.round(Math.abs(over) * 100)) });
+        if (t.c.isPlayer && !this.verdict && over < -1) this.verdict = say("front foot {n} m behind the line", { n: (-over).toFixed(1) });
+        else if (t.c.isPlayer && !this.verdict) this.verdict = say(over > 0 ? "front foot {n} cm over the line" : "front foot {n} cm behind the line", { n: Math.max(over > 0 ? 1 : 0, Math.round(Math.abs(over) * 100)) });
         if (over > 0) this.decider(t.c, say("{n} cm over", { n: Math.max(1, Math.round(over * 100)) }), say("Front foot past the line: foul. Block a stride earlier"), TONE.bad);
         // practice stops at the release: the run-up, the crossover and the block were the rep
         if (this.practicing && t.c.isPlayer) {

@@ -66,7 +66,7 @@ export abstract class BarEvent extends FieldEvent {
 
     /** 5.80 m, or 145 kg. */
     protected say(v: number): string {
-        return `${this._n(v)} ${this.words.unit}`;
+        return t(this.words.unit, { n: this._n(v) });
     }
 
     /** To the nearest step. */
