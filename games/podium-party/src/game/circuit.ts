@@ -18,7 +18,7 @@ const TITLES: Record<Tier, string> = { Bronze: tr("Bronze circuit"), Silver: tr(
 
 function label(id: EventId, value: number) {
     const info = EVENT_INFOS[id];
-    return formatValue(info, value) + (info.unit === "time" ? " s" : "");
+    return info.unit === "time" ? t("{n} s", { n: formatValue(info, value) }) : formatValue(info, value);
 }
 
 function target(day: number, leg: number, tier: Tier) {

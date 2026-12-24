@@ -60,7 +60,7 @@ export function settings(game: Game, back: () => void, over = false): void {
                       });
                   })
                 : null,
-            choice<Preset>(t("Quality"), [["low", t("Low")], ["medium", t("Medium")], ...(platform.services?.deck || m.preset === "deck" ? [["deck", "Steam Deck"] as const] : []), ["high", t("High")], ["ultra", t("Ultra")]], () => m.preset, (v) => {
+            choice<Preset>(t("Quality"), [["low", t("Low")], ["medium", t("Medium")], ...(platform.services?.deck || m.preset === "deck" ? [["deck", PADS.deck] as const] : []), ["high", t("High")], ["ultra", t("Ultra")]], () => m.preset, (v) => {
                 game.machine.use(v as Exclude<Preset, "custom">);
                 game.applyMachine();
                 again();
@@ -72,7 +72,7 @@ export function settings(game: Game, back: () => void, over = false): void {
             choice(t("Crowd"), [["simple", t("Simple")], ["full", t("Full")]] as const, () => m.crowd, picture((v) => (m.crowd = v)), t("How many of them get a face when the camera comes close.")),
             choice(t("Smooth edges"), [[1, t("Off")], [2, "2×"], [4, "4×"]] as const, () => m.edges, picture((v) => (m.edges = v))),
             platform.setSync ? toggle(t("VSync"), () => m.vsync, fitted((v) => (platform.setSync!((m.vsync = v)))), t("Takes effect the next time you start the game.")) : null,
-            choice(t("Frame cap"), FRAME_CAPS.map((f) => [f, f ? String(f) : t("None")] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
+            choice(t("Frame cap"), FRAME_CAPS.map((f) => [f, f ? String(f) : t("No limit")] as const), () => m.cap as (typeof FRAME_CAPS)[number], fitted((v) => (m.cap = v))),
             over || __PP_DEMO__ ? null : h("div", { class: "option-row" }, h("span", { class: "label" }, t("How does it run here?")), bar(t("Benchmark"), () => open(import("./benchmark"), (p) => p.askBenchmark(game, () => settings(game, back))), { slim: true }), h("span", { class: "hint" }, t("Two minutes of the heaviest moments, and one file with the numbers."))),
         ],
         audio: () => [

@@ -4910,3 +4910,12 @@ input[type="range"]::-moz-range-thumb {
     .intro-card .tag { margin-block: 2px; }
     .intro-card .ctrl { line-height: 1.12; }
 }
+
+/*
+ * Japanese and Chinese have no spaces to break a line at, so a browser breaks them wherever it runs out
+ * of room, in the middle of a word if need be. A label is one word: it moves to a line of its own, and is
+ * broken only if it fits nowhere. Sentences are broken between phrases, and Korean at its spaces.
+ */
+:root:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+:root:lang(ja) { word-break: auto-phrase; }
+:root:is(:lang(ja), :lang(zh)) :is(h1, h2, h3, button, [data-nav], label, th, dt, .bar, .chip, .label, .who, .name, .nm, b, strong) { word-break: keep-all; overflow-wrap: break-word; }

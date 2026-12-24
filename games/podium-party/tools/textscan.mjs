@@ -65,6 +65,8 @@ const said = (node) => (ts.isTemplateExpression(node) ? node.head.text + node.te
 function readable(node) {
     const text = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("\u0001") : node.text;
     const plain = text.replace(/\u0001/g, " ").trim();
+    // a unit on its own, or on a number: they are not the same letters everywhere ("13,20 с")
+    if (/^ (s|m|kg|km\/h)$|^\d+(×\d+)? ?(m|kg)$/.test(text)) return true;
     if (!/\p{L}{2}/u.test(plain) && !/\u0001\s?[a-z]{1,2}\b|\bof\b/.test(text)) return false;
     if (/^(ico|pad|keycap|key|stamp|tk|sofa)( |$)/.test(plain) || /\.(json|webm|mp4|png)$|\u0001px$/.test(text) || (/\u0001/.test(text) && /^[a-z:_-]*(\u0001[a-z:_-]*)+$/i.test(text.trim()) && !/\u0001[a-z]{1,2}$/.test(text))) return false;
     if (/^[#./<@]|^data:|^(rgba?|hsla?|calc|var|url|linear-gradient|radial-gradient|translate|rotate|scale|M\d|-?\d+(px|vh|vw|%))/.test(plain)) return false;

@@ -32,7 +32,7 @@ const g = await open({ browser, query: "bot=1&quality=low&steam=mock&crowd=0", v
 const { page } = g;
 const state = () => page.evaluate(() => {
     const w = window.__game, e = w._event;
-    return { paused: w._paused, raced: e?._raceTime ?? null, phase: e?._phase ?? e?._state ?? null, says: document.querySelector("#ui > .screen:not(.leaving), #ui .overlay")?.innerText ?? "", at: performance.now() };
+    return { paused: w._paused, raced: e?._raceTime ?? (e?._state === "race" ? e.time - e._horn : 0), says: document.querySelector("#ui > .screen:not(.leaving), #ui .overlay")?.innerText ?? "", at: performance.now() };
 });
 for (const id of ["sprint", "swim"]) {
     await page.evaluate((id) => { const w = window.__game; window.__out = null; void w.runEvent(id, w.makeField()).then((o) => (window.__out = o ?? "none")); }, id);

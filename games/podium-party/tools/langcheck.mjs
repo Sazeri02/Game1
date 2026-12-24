@@ -65,6 +65,8 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
     for (const t of texts) {
         // a number with an English point in a language that writes a comma (0.6.1 is a version)
         if (comma && /(?<![\d.])(0|\d+(?=\.\d{1,2}(?!\d)))\.\d{1,3}(?![\d.]*\d)/.test(t.said) && !t.el.closest("[translate=no]")) out.push(["an English point", t.kind, t.said]);
+        // a short label on two lines, broken where there is nothing to break it at
+        if (/^(ja|zh|ko)/.test(document.documentElement.lang) && /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}ー]{2,9}$/u.test(t.said) && new Set(t.boxes.map((b) => Math.round(b.top / 4))).size > 1) out.push(["broken in two", t.kind, t.said]);
         // cut off by a box it is in, or gone over the edge of the screen
         let scroller = false;
         for (let e = t.el.closest(FOLLOWS) ? null : t.el; e && e !== document.body; e = e.parentElement) {
@@ -130,6 +132,8 @@ for (const lang of langs) {
             const e = wrong.get(key) ?? { where, said: new Set(), n: 0 };
             e.n++;
             if (e.said.size < 6) e.said.add(said);
+            // (said at once as well: a walk of an hour may not get to its last line)
+            if (e.n === 1) console.log(`       ${lang} ${key}  (${where})  ${said}`);
             wrong.set(key, e);
         }
     };
@@ -137,6 +141,36 @@ for (const lang of langs) {
     if (dir) mkdirSync(dir, { recursive: true });
     const snap = async (page, name) => dir && (await page.screenshot({ path: resolve(dir, `${name}.jpg`), type: "jpeg", quality: 82 }));
     let errors = [];
+    /** One event from its introduction to its results, looked at all the way. */
+    const walk = async (g, id, players, where) => {
+        await g.page.evaluate(([id, players]) => {
+            const w = window.__game;
+            w.players = players;
+            w.input.seat(["keysLeft", "keysRight", "pad0", "pad1"].slice(0, players));
+            window.__out = null;
+            void (id === "halfTime" ? w.runShow() : w.runEvent(id, w.makeField())).then((o) => {
+                window.__out = o ?? "none";
+                if (o?.rows) window.__screens.results(w, o, { onContinue: () => {}, onRetry: () => {} });
+            });
+        }, [id, players]);
+        await g.page.waitForFunction(() => !!window.__game._event, null, { timeout: 90000 });
+        let t = 0;
+        for (; t < 900 && !(await g.page.evaluate(() => window.__out)); t++) {
+            await settle(g.page);
+            await look(g.page, `${where}, look ${t}`);
+            if (dir && (t === 2 || t % 25 === 12)) { await g.step(0.034, true); await snap(g.page, `${id}-${players}-${String(t).padStart(3, "0")}`); }
+            if (t % 4 === 3) await g.page.evaluate(() => { document.querySelector(".intro-card .bar.primary")?.click(); });
+            if (t % 5 === 4) await g.page.keyboard.press("Space");
+            await g.step(0.8);
+        }
+        await g.step(0.4, !!dir);
+        await settle(g.page);
+        await look(g.page, `${where}, results`);
+        await snap(g.page, `${id}-${players}-results`);
+        if (t >= 900) check(false, `${lang}: ${where} never ended`);
+        await g.page.evaluate(() => { window.__game.endEvent(); window.__game.enterMenus(); });
+        await g.step(0.5);
+    };
     if (!args.includes("--events") || only.length) {
         for (const [name, run] of Object.entries(SCENES)) {
             if (only.length && !only.includes(name)) continue;
@@ -160,38 +194,21 @@ for (const lang of langs) {
         }
     }
     if (!args.includes("--menus") && !only.length) {
-        const g = await open({ browser, viewport: { width, height }, query: `manual=1&bot=4&quality=low&maxdt=0.25&steam=mock&lang=${lang}` });
+        const begin = () => open({ browser, viewport: { width, height }, query: `manual=1&bot=4&quality=low&maxdt=0.25&steam=mock&lang=${lang}` });
+        let g = await begin();
         const all = [...(await g.page.evaluate(() => window.__game.eventIds())), "halfTime"];
         for (const id of events === "all" ? all : events.split(",")) for (const players of seats) {
             if (id === "halfTime" && players < 2) continue;
-            await g.page.evaluate(([id, players]) => {
-                const w = window.__game;
-                w.players = players;
-                w.input.seat(["keysLeft", "keysRight", "pad0", "pad1"].slice(0, players));
-                window.__out = null;
-                void (id === "halfTime" ? w.runShow() : w.runEvent(id, w.makeField())).then((o) => {
-                    window.__out = o ?? "none";
-                    if (o?.rows) window.__screens.results(w, o, { onContinue: () => {}, onRetry: () => {} });
-                });
-            }, [id, players]);
-            await g.page.waitForFunction(() => !!window.__game._event, null, { timeout: 90000 });
+            if (args.includes("--resume") && dir && existsSync(resolve(dir, `${id}-${players}-results.jpg`))) continue;
             const where = `${id}${players > 1 ? `, ${players} players` : ""}`;
-            let t = 0;
-            for (; t < 900 && !(await g.page.evaluate(() => window.__out)); t++) {
-                await settle(g.page);
-                await look(g.page, `${where}, look ${t}`);
-                if (dir && (t === 2 || t % 25 === 12)) { await g.step(0.034, true); await snap(g.page, `${id}-${players}-${String(t).padStart(3, "0")}`); }
-                if (t % 4 === 3) await g.page.evaluate(() => { document.querySelector(".intro-card .bar.primary")?.click(); });
-                if (t % 5 === 4) await g.page.keyboard.press("Space");
-                await g.step(0.8);
+            try {
+                await walk(g, id, players, where);
+            } catch (e) {
+                check(false, `${lang}: ${where} was not finished: ${e.message.split("\n")[0]}`);
+                errors.push(...g.errors);
+                await g.context.close();
+                g = await begin();
             }
-            await g.step(0.4, !!dir);
-            await settle(g.page);
-            await look(g.page, `${where}, results`);
-            await snap(g.page, `${id}-${players}-results`);
-            if (t >= 900) check(false, `${lang}: ${where} never ended`);
-            await g.page.evaluate(() => { window.__game.endEvent(); window.__game.enterMenus(); });
-            await g.step(0.5);
         }
         errors.push(...g.errors);
         await g.context.close();

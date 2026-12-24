@@ -138,7 +138,7 @@ export const EVENT_INFOS: Record<EventId, EventInfo> = {
     sprint: {
         id: "sprint",
         name: tr("100m Dash"),
-        short: "100m",
+        short: tr("100m"),
         venue: "stadium",
         tagline: tr("Eight lanes, one gun, about ten seconds."),
         idea: tr("Your feet keep the beat. Tap each one as it lands."),
