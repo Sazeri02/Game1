@@ -1014,6 +1014,8 @@ export class TrackRace extends SportEvent {
         if (this._posT > 0) return;
         this._posT = 0.12;
         const order = this._runners.filter((r) => !r.dq).sort((a, b) => (a.finished !== b.finished ? (a.finished ? -1 : 1) : b.dist - a.dist));
+        // (there is no order until somebody is properly under way: first out of the blocks and flat on your face is not first)
+        if (order[0].dist < 4) return;
         const place = order.indexOf(me) + 1;
         const v = Math.max(5, me.speed);
         const last = (r: Runner) => lastName(r.c.name);

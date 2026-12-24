@@ -92,8 +92,16 @@ export function shown(value: string | number): string {
     if (known !== undefined) return known;
     return point !== "." ? text.replace(NUMBER, `$1${point}$2`) : text;
 }
+/** People from elsewhere, as they are written on a board. */
+const visitors = new Set<string>();
+export function visitor(...names: string[]): void {
+    names.forEach((n) => visitors.add(n));
+}
+/** A name that would come out misspelt in capitals here: in Turkish an i is İ, and Ingrid is not İngrid. */
+export const abroad = (text: string): boolean => locale.startsWith("tr") && visitors.has(text);
+
 /** The same in capitals, by the rules of the language (a Turkish i keeps its dot). */
-export const loud = (value: string | number): string => shown(value).toLocaleUpperCase(locale);
+export const loud = (value: string | number): string => (abroad(String(value)) ? String(value).toUpperCase() : shown(value).toLocaleUpperCase(locale));
 export const quiet = (value: string | number): string => shown(value).toLocaleLowerCase(locale);
 
 /** The language's own sort of plural, in the order its forms are written in a table ("one¦few¦many"). */

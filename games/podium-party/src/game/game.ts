@@ -17,7 +17,7 @@ import { EventAborted, type Stage } from "../events/stage";
 import { Hud, UI } from "../ui/ui";
 import { ShowtimePrimer } from "../ui/primer";
 import { learnKeys, setPadFamily, useGlyphs } from "../ui/glyphs";
-import { keepNames, setTapping, shown, t, tr } from "../text/t";
+import { keepNames, setTapping, shown, t, tr, visitor } from "../text/t";
 import { setTextSize } from "../ui/scale";
 import { seatColumn, shoutColumn } from "../ui/tone";
 import { platform } from "../platform";
@@ -39,8 +39,8 @@ import { Film } from "./film";
 import { HighlightReel } from "./reel";
 import { Championship } from "./championship";
 import type { PartyNight } from "./partyNight";
-import { NATIONS, nationByCode, randomName, UNNAMED, type Nation } from "./nations";
-import { pickRivals, prepareFieldFor, rivalCompetitor } from "./rivals";
+import { lastName, NATIONS, nationByCode, randomName, shortName, UNNAMED, type Nation } from "./nations";
+import { pickRivals, prepareFieldFor, rivalCompetitor, RIVALS } from "./rivals";
 import { Save, type Settings } from "./save";
 import { Machine, type MachineData } from "./machine";
 import { ErrorLog } from "./log";
@@ -230,6 +230,7 @@ export class Game {
         this.machine = new Machine(platform.store, save.display);
         const s = this.machine.data;
         // (what people have called themselves stays as they wrote it)
+        for (const { name } of RIVALS) visitor(name, shortName(name), lastName(name));
         keepNames(() => [save.data.profile, save.data.profile2, save.data.profile3, save.data.profile4].map((p) => p.name).filter((n) => !UNNAMED.includes(n)));
         if (__PP_DEBUG__ && query("quality") === "low") {
             Object.assign(s, { preset: "custom", post: false, lens: false, shadows: false, crowd: "simple", edges: 4, resolution: 0.5 } satisfies Partial<MachineData>);

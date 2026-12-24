@@ -1,4 +1,4 @@
-import { shown } from "../text/t";
+import { abroad, shown } from "../text/t";
 
 type Child = Node | string | null | undefined | false;
 
@@ -18,6 +18,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
     }
     const add = (c: Child | Child[]) => {
         if (Array.isArray(c)) c.forEach(add);
+        else if (typeof c === "string" && abroad(c)) el.append(Object.assign(document.createElement("bdi"), { lang: "en", textContent: c }));
         else if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(shown(c)));
     };
     children.forEach(add);

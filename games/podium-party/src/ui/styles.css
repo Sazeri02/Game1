@@ -1668,7 +1668,13 @@ input[type="range"]::-moz-range-thumb {
         top: 80%;
     }
 
-    .hud-badge:has(.longJump) ~ .callout.stamp.sz-md .t {
+    /* (and the runner's head comes up to just under the exchange's) */
+    .hud-badge:has(.relay) ~ .callout.stamp.sz-md .sub {
+        margin-top: 0.3em;
+        font-size: var(--t1);
+    }
+
+    .hud-badge:is(:has(.longJump), :has(.relay)) ~ .callout.stamp.sz-md .t {
         font-size: calc(var(--fit, 1) * min(calc(4.4 * var(--vw)), calc(6 * var(--vh)), 64px));
     }
 }

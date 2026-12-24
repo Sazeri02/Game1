@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 import { spoken } from "../src/core/audio";
 import { LANGUAGES, pickLanguage } from "../src/text/languages";
 import { pretend } from "../src/text/pretend";
-import { inEnglish, keepNames, loud, ordinal, setTapping, shown, speak, t, tn, told } from "../src/text/t";
+import { inEnglish, keepNames, loud, ordinal, setTapping, shown, speak, t, tn, told, visitor } from "../src/text/t";
 
 const DIR = resolve("src/text/lang");
 const read = (code: string): Record<string, string> => JSON.parse(readFileSync(resolve(DIR, `${code}.json`), "utf8"));
@@ -46,6 +46,9 @@ test("a player called Gold is called Gold everywhere", () => {
 test("capitals follow the language", () => {
     speak({ Diving: "Kule atlama", finish: "bitiş" }, "tr");
     assert.equal(loud("finish"), "BİTİŞ");
+    // (but somebody from elsewhere keeps their own spelling)
+    visitor("Ingrid Halvorsen");
+    assert.equal(loud("Ingrid Halvorsen"), "INGRID HALVORSEN");
 });
 
 test("tapping has words of its own, in any language", () => {

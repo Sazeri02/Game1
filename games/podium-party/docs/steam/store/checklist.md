@@ -60,7 +60,6 @@ Steps marked **you** need money, a signature, an identity or a decision.
 22. Look at *Marketing → Upcoming events* and ask to join the two that suit: **Couch Co-Op Fest** (8 to 15 February 2027) and
     **Rhythm Fest** (8 to 15 March 2027). They cost nothing, and each has its own closing date for asking. They are worth it only
     with the page up; read what each wants of a game that is not out yet. The February Next Fest is cancelled; the June one is 14 to 21 June.
-
 23. Put the store link in the press kit (`presskit/index.html`, the line marked STORE LINK) and wherever you post.
 24. Check that the small capsule reads in the search drop-down at its real size. If it does not, tell me what you see.
 
