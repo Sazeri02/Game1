@@ -665,9 +665,10 @@ export class Game {
         this._hitStop = Math.max(this._hitStop, seconds);
     }
 
-    /** Briefly slow time (e.g. photo finishes, big landings). */
-    public slowMo(scale: number, seconds: number): void {
+    /** Slows time for a moment (photo finishes, big landings). It eases in, unless it is there to be played in: then it is slow `now`. */
+    public slowMo(scale: number, seconds: number, now = false): void {
         this._timeTarget = scale;
+        if (now) this.timeScale = Math.min(this.timeScale, scale);
         this._slowTimer = seconds;
     }
 

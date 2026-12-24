@@ -52,7 +52,7 @@ test("strokes are graded by the time since the last one", () => {
 test("hammer turns: perfect inside good, both wider with speed and with a kinder window", () => {
     for (const speed of [4, 8, 12, 16]) {
         const w = turnWindow(speed, 1);
-        assert.ok(w.perfect < w.good);
+        assert.ok(w.perfect < w.good && w.good < w.near);
         assert.ok(turnWindow(speed, 1.4).perfect > w.perfect);
     }
     assert.ok(turnWindow(16, 1).good > turnWindow(4, 1).good);
@@ -65,6 +65,7 @@ test("hammer taps report how early or late they were", () => {
     assert.equal(g(0.1).ms, 10);
     assert.equal(g(-0.1).ms, -10);
     assert.equal(g(0.5).grade, "good");
-    assert.equal(g(0.9).grade, "miss");
+    assert.equal(g(0.9).grade, "near", "a little off the beat still counts for something");
+    assert.equal(g(1.3).grade, "miss");
     assert.equal(turnGrade(0, 0, 10, 10, 1), null, "too early to belong to this turn");
 });

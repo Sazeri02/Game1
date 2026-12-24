@@ -6,7 +6,7 @@ import { FOOTWEAR, VESTS } from "../characters/wardrobe";
 import { NATIONS, nationByCode } from "./nations";
 import { BUTTONS, defaultBindings, type Bindings, type Keys, type PadButtons, type Seat } from "../core/input";
 import type { MachineData } from "./machine";
-import { EVENT_INFOS, EVENT_ORDER, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
+import { DIFFICULTIES, EVENT_INFOS, EVENT_ORDER, isBetter, type Difficulty, type EventId, type EventOutcome } from "./types";
 import { dailyCard, circuitDay, type CircuitSave } from "./circuitRules";
 import { colour, count, dict, flag, list, number, oneOf, rule, shape, text, whole, type Check } from "./saveRepair";
 import { BrowserStore, type Store } from "./store";
@@ -245,7 +245,6 @@ function defaults(): SaveData {
 }
 
 // ---------------------------------------------------------------- what a sound save looks like
-const DIFFICULTIES: Difficulty[] = ["easy", "normal", "hard", "legend"];
 const EVENTS = Object.keys(EVENT_INFOS) as EventId[];
 const NATION = oneOf(...NATIONS.map((n) => n.code));
 const LOOK = shape<Appearance>(
@@ -283,7 +282,7 @@ const CHECKPOINT = whole<GamesCheckpoint>(
                 party: flag,
                 difficulty: oneOf(...DIFFICULTIES),
                 events: list(oneOf(...EVENTS) as Check<any>, 40),
-                field: list(shape({ id: text(60), name: text(60), nation: NATION, appearance: LOOK, isPlayer: flag, skill: number(0, 2), playerIndex: number(1, 4), rival: text(40) }, ["playerIndex", "rival"]) as Check<any>, 16),
+                field: list(shape({ id: text(60), name: text(60), nation: NATION, appearance: LOOK, isPlayer: flag, skill: number(-2, 2), playerIndex: number(1, 4), rival: text(40) }, ["playerIndex", "rival"]) as Check<any>, 16),
                 results: list(
                     shape({ eventId: oneOf(...EVENTS), newRecord: flag, personalBest: flag, rows: list(shape({ id: text(60), value: ((v, _d, bad) => (v === null || (typeof v === "number" && isFinite(v)) ? v : (bad(""), null))) as Check<number | null>, display: text(40), note: text(200), rank: number(1, 32), assist: text(60) }, ["note", "assist"]) as Check<any>, 16) }) as Check<any>,
                     40

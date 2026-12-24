@@ -41,8 +41,9 @@ export function strokeGrade(interval: number, sameArm: boolean, scale: number): 
 
 /** The orbit gets faster with every turn. Keep the tap windows playable at full
  * speed and use the same angular widths on the meter and in the judge. */
-export function turnWindow(speed: number, scale: number): { perfect: number; good: number } {
-    return { perfect: Math.max(0.16, speed * 0.027) * scale, good: Math.max(0.42, speed * 0.055) * scale };
+export function turnWindow(speed: number, scale: number): { perfect: number; good: number; near: number } {
+    const good = Math.max(0.42, speed * 0.055) * scale;
+    return { perfect: Math.max(0.16, speed * 0.027) * scale, good, near: Math.min(good * 2, 2.4) };
 }
 
 /** Controls are polled once per frame. Judge the middle of that sample, using
@@ -53,6 +54,6 @@ export function turnGrade(before: number, after: number, goal: number, speed: nu
     if (delta < -Math.PI) return null;
     return {
         ms: Math.round(1000 * delta / speed),
-        grade: Math.abs(delta) < window.perfect ? "perfect" : Math.abs(delta) < window.good ? "good" : "miss",
+        grade: Math.abs(delta) < window.perfect ? "perfect" : Math.abs(delta) < window.good ? "good" : Math.abs(delta) < window.near ? "near" : "miss",
     } as const;
 }

@@ -1,5 +1,6 @@
 import { chance } from "../core/chance";
 import { randomAppearance, rng, type Appearance } from "../characters/appearance";
+import { MEDAL_LINE } from "./medalLine";
 import { nationByCode } from "./nations";
 import type { Competitor, Difficulty, EventId } from "./types";
 import { tr } from "../text/t";
@@ -162,7 +163,7 @@ export const RIVALS: Rival[] = [
         traits: { start: -0.1, finish: 0.1, nerve: 0.6 },
         wet: 0.1,
         look: { shoes: "#f9efe0", shoeAccent: "#bd244d", hairStyle: "long", hair: "#f3dc8d", skin: "#ffe0c8", accessory: "none", build: 0.72, height: 1.07, lashes: true },
-        lines: { win: [tr("Expected."), tr("Next.")], beaten: [tr("Noted."), "...Fine."] },
+        lines: { win: [tr("Expected."), tr("Next.")], beaten: [tr("Noted."), tr("...Fine.")] },
     },
     {
         id: "clarke",
@@ -190,7 +191,7 @@ const BUST_LINES: Record<string, string> = {
     whitlock: tr("Dry land. Never my friend."),
     desta: tr("Off the beat. Once. It happens."),
     quintero: tr("Too much sky. Not enough landing."),
-    halvorsen: "...Noted.",
+    halvorsen: tr("...Noted."),
     clarke: tr("The crowd distracted me. I forgive them!"),
 };
 
@@ -228,6 +229,31 @@ export function prepareFieldFor(field: Competitor[], event: EventId, difficulty:
         const s = base(difficulty) + (r.aptitude[event] ?? 0) * 0.8 + (r.growth ?? 0) * eventsPlayed + (wet ? (r.wet ?? 0) - 0.03 : 0) + (form["*"] ?? 0) + (form[r.id] ?? 0) + (chance() - 0.5) * 0.06;
         c.skill = Math.max(0, Math.min(difficulty === "legend" ? 1 : 0.97, s));
     }
+    // (a relay is run by teams: src/events/relay.ts settles those, once it is known who runs with whom)
+    if (event !== "relay") settle(field, medalLine(event, difficulty));
+}
+
+/** What is taken off the rivals' strength: [off all of them, and off all but the two who are best at it]. */
+export const medalLine = (event: EventId, difficulty: Difficulty): readonly [number, number] => MEDAL_LINE[event][difficulty];
+
+/** Nobody weaker than this is sent to a Games, and nobody is stronger: past either it stops looking like sport. */
+export const WEAKEST = -1.6;
+export const STRONGEST = 1.4;
+
+/**
+ * Easy and Normal are for people, and people miss by a tenth of a second. The two who are best at an
+ * event keep most of what they have, so there is somebody to beat; behind them the field thins out, so
+ * there is a medal within reach of somebody on their first evening. Hard and Legend move the whole field
+ * together, up or down, until somebody practised beats Legend about every other time. The numbers were
+ * measured, not guessed: tools/medalline.mjs.
+ */
+export function settle(field: Competitor[], [top, tail]: readonly [number, number]): void {
+    const order = field.filter((c) => c.rival && !c.isPlayer).sort((a, b) => b.skill - a.skill);
+    order.forEach((c, i) => {
+        // (whoever you have come to beat on the Rival Tour is neither: hard to pass, and passable)
+        const less = top + (c.tourOpponent ? tail / 2 : i < 2 ? 0 : tail * (1 + 0.12 * (i - 2)));
+        c.skill = Math.max(WEAKEST, Math.min(STRONGEST, c.skill - less));
+    });
 }
 
 /** A rival trait for a competitor (0 for anonymous athletes and players). */

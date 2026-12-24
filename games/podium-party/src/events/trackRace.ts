@@ -900,7 +900,8 @@ export class TrackRace extends SportEvent {
         if (f.t < f.dur) return;
         r.fall = null;
         if (r.finished || !r.stride) return;
-        r.stride.speed = r.speed = Math.max(3, r.speed);
+        // (whoever sat on a hurdle has paid for it already, and gets a running start)
+        r.stride.speed = r.speed = Math.max(this._hurdles ? 5.2 : 3, r.speed);
         r.stride.rattle(true);
         if (this._hurdles) this._backOnBeat(r);
         r.a.play("run", { fade: 0.22 });

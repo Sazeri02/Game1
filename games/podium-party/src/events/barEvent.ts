@@ -164,8 +164,11 @@ export abstract class BarEvent extends FieldEvent {
         const tried = this.asked.get(c.id);
         // a sensible place to start pointing: near your usual, or the height you just missed; and with one go
         // left and nothing to show for the others, somewhere kinder
-        const again = tried === undefined ? undefined : tried - (this.round === this.rounds ? under : 0);
+        const again = tried === undefined ? undefined : tried - (this.round === this.rounds ? under * 1.5 : 0);
         let v = isFinite(mine) ? mine + under * 0.67 : (again ?? (pb !== undefined && isFinite(pb) ? pb - under : start));
+        // in the last round, whatever would be worth a medal, if it is not a leap in the dark
+        const third = this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)).sort((a, b) => b - a)[2];
+        if (this.round === this.rounds && isFinite(mine) && third !== undefined && third >= mine && third + step <= mine + under * 2) v = Math.max(v, third + step);
         if (this.round === this.rounds && isFinite(lead) && lead >= (isFinite(mine) ? mine : 0) && lead + step - v < under * 1.17) v = Math.max(v, lead + step);
         v = clamp(this.snap(v), min, high);
         const ctl = this.take(c);
@@ -193,7 +196,9 @@ export abstract class BarEvent extends FieldEvent {
         g.commentary.say(g.commentary.pick(lines), 2, 2.4, "babs");
         const since = this.time;
         let held = 0;
-        const plan = (bot[this.round - 1] ?? bot[bot.length - 1]) - botCare * hands.slop;
+        // (the test bot knows what it is worth; with a beginner's hands it takes what it is offered)
+        const knows = (bot[this.round - 1] ?? bot[bot.length - 1]) - botCare * hands.slop;
+        const plan = hands.slop > 0.07 ? v : hands.slop > 0.01 ? Math.max(v, knows) : knows;
         await this.until(() => {
             const age = this.time - since;
             card.setTime(1 - age / PICK_TIME);

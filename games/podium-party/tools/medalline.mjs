@@ -1,0 +1,101 @@
+// Where the medals are, and where they ought to be. Reads what tools/reach.mjs --field wrote (everybody's
+// strength and mark, beside a newcomer's and an ordinary player's) and works out how much easier the field
+// must be on Normal and on Easy, event by event, for the targets below to hold.
+//   node tools/reach.mjs --slop 90,45 --runs 14 --only dry --rivals 7 --field --json normal.json
+//   node tools/reach.mjs --slop 20 --runs 12 --only dry --rivals 7 --field --difficulty legend --json legend.json
+//   node tools/medalline.mjs normal.json [later.json...] --legend legend.json [later.json...] [--write]      (measured with no easing in place)
+// --write files the answer in src/game/medalLine.ts, which src/game/rivals.ts reads.
+// "top" is taken off everybody's strength (less than nothing where the field was too easy to beat); "tail" is taken off as well from everyone but the two who are
+// best at it, a little more for each place: so there is still somebody to beat, and a medal behind them.
+// Legend moves the whole field by one number, until a practised player (±20) wins about half the time. The
+// best on Hard are put half-way between the best on Normal and the best on Legend.
+import { readFileSync, writeFileSync } from "node:fs";
+import { BY_ITSELF } from "./lib/settings.mjs";
+
+const argv = process.argv.slice(2);
+const at = argv.includes("--legend") ? argv.indexOf("--legend") : argv.length;
+const load = (list) => Object.assign({}, ...list.filter((a) => a.endsWith(".json")).map((f) => JSON.parse(readFileSync(f, "utf8"))));
+const all = load(argv.slice(0, at));
+const legends = load(argv.slice(at));
+const LOW = new Set(["sprint", "hurdles", "swim", "relay"]);
+/** The chance of a medal in one go for somebody on their first evening (three goes: 1 - (1 - p)³), and of a win for an ordinary player. */
+const WANT = { easy: { medal: 0.55, win: 0.85 }, normal: { medal: 0.31, win: 0.5 } };
+/** Below this nobody sends anybody to a Games, and the races begin to look odd (WEAKEST in src/game/rivals.ts). */
+const FLOOR = -1.6;
+const CEILING = 1.4;
+
+const fit = (points) => {
+    const n = points.length;
+    const [mx, my] = [0, 1].map((k) => points.reduce((a, p) => a + p[k], 0) / n);
+    return points.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0) / points.reduce((a, [x]) => a + (x - mx) ** 2, 0);
+};
+const out = {};
+console.log("event          a point of strength is worth |  now: medal ±90, win ±45 | Normal: top, tail -> medal (in three), win ±45 | Easy");
+for (const [id, by] of Object.entries(all)) {
+    const sign = LOW.has(id) ? -1 : 1;
+    // (in the relay a mark belongs to two people: a team, whose strength is the mean of theirs. The player's own
+    // team has one of the field in it and not two)
+    const relay = id === "relay";
+    const legend = legends[id]?.[20];
+    if (relay)
+        for (const { dry } of [...Object.values(by), ...(legend ? [legend] : [])])
+            dry.fields = dry.fields.map((f) => {
+                const teams = new Map();
+                for (const [s, v] of f) teams.set(v, [...(teams.get(v) ?? []), s]);
+                return [...teams].filter(([, s]) => s.length === 2).map(([v, s]) => [s.reduce((a, b) => a + b, 0) / s.length, v]);
+            });
+    const runs = Object.values(by).flatMap((w) => w.dry.fields);
+    const points = runs.flat().filter(([, v]) => v !== null);
+    const slope = fit(points) * sign;
+    const rate = (slop, top, tail, places) => rateOf(by[slop].dry, top, tail, places);
+    const rateOf = ({ marks, fields }, top, tail, places) => {
+        let won = 0;
+        let of = 0;
+        for (const field of fields) {
+            const order = field.slice().sort((a, b) => b[0] - a[0]);
+            const theirs = order.map(([s, v], i) => {
+                const less = top + (relay ? tail * (i / Math.max(1, order.length - 1)) : i < 2 ? 0 : tail * (1 + 0.12 * (i - 2)));
+                return v === null ? -Infinity : sign * v - slope * Math.max(s - CEILING, Math.min(less, s - FLOOR));
+            }).sort((a, b) => b - a);
+            // everybody's mark against every field: more to go by than one against one
+            for (const m of marks) (of++, (m !== null && !(sign * m < (theirs[places - 1] ?? -Infinity)) && won++));
+        }
+        return won / of;
+    };
+    const search = (want, from) => {
+        let best = null;
+        for (let top = from.top; top <= 1.6; top += 0.04) for (let tail = 0; tail <= 1.2; tail += 0.05) {
+            const [medal, win] = [rate(90, top, tail, 3), rate(45, top, tail, 1)];
+            // short of a target costs more than being past it, and every change costs a little
+            const off = (x, w) => (x < w ? (w - x) * 2 : (x - w) * 0.35);
+            const cost = off(medal, want.medal) + off(win, want.win) + 0.02 * Math.abs(top) + 0.012 * tail;
+            if (!best || cost < best.cost - 1e-9) best = { top: +top.toFixed(2), tail: +tail.toFixed(2), medal, win, cost };
+        }
+        return best;
+    };
+    const normal = search(WANT.normal, { top: -0.2 });
+    const easy = search(WANT.easy, { top: normal.top });
+    let top = 0;
+    if (legend) {
+        // (Legend may be a little too hard, but not a little too easy)
+        const off = (x) => { const p = rateOf(legend.dry, x, 0, 1) - 0.47; return Math.max(p * 1.2, -p) + 0.02 * Math.abs(x); };
+        for (let x = -0.6; x <= 1; x += 0.02) if (off(x) < off(top) - 1e-9) top = +x.toFixed(2);
+    }
+    const half = (0.61 - normal.top + BY_ITSELF[id] * 0.5 + (0.95 - top + BY_ITSELF[id] * 1.25)) / 2;
+    out[id] = { normal: [normal.top, normal.tail], easy: [easy.top, Math.max(easy.tail, normal.tail)], hard: [+(0.81 + BY_ITSELF[id] - half).toFixed(2), 0], legend: [top, 0] };
+    const pc = (x) => `${Math.round(x * 100)}%`.padStart(4);
+    const three = (p) => pc(1 - (1 - p) ** 3);
+    console.log(`${id.padEnd(14)} ${slope.toFixed(2).padStart(7)} | ${pc(rate(90, 0, 0, 3))} ${pc(rate(45, 0, 0, 1))} | ${normal.top.toFixed(2)} ${normal.tail.toFixed(2)} -> ${pc(normal.medal)} (${three(normal.medal)}) ${pc(normal.win)} | ${easy.top.toFixed(2)} ${easy.tail.toFixed(2)} -> ${pc(easy.medal)} (${three(easy.medal)}) ${pc(easy.win)}${legend ? ` | Legend ${pc(rateOf(legend.dry, 0, 0, 1))}, ${top.toFixed(2)} -> ${pc(rateOf(legend.dry, top, 0, 1))}` : ""}`);
+}
+if (process.argv.includes("--write")) {
+    const rows = Object.entries(out).map(([id, r]) => `    ${id}: { easy: [${r.easy.join(", ")}], normal: [${r.normal.join(", ")}], hard: [${r.hard.join(", ")}], legend: [${r.legend.join(", ")}] },`);
+    writeFileSync(new URL("../src/game/medalLine.ts", import.meta.url), `import type { Difficulty, EventId } from "./types";
+
+// Written by tools/medalline.mjs from measured goes at every event. How much is taken off the rivals'
+// strength at each setting: [off everybody, and off everyone but the two who are best at it]. Less than
+// nothing makes them stronger.
+export const MEDAL_LINE: Record<EventId, Record<Difficulty, readonly [number, number]>> = {
+${rows.join("\n")}
+};
+`);
+}

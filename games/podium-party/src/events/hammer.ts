@@ -31,6 +31,8 @@ const RELEASE_ANGLE = -Math.PI / 2;
 const LOW_ANGLE = Math.PI / 2;
 const TAU = Math.PI * 2;
 const TURNS = 4;
+/** What each turn adds to the hammer's speed (rad/s): on the beat, close to it, off it but not by much, and nowhere near. */
+const TURN = { perfect: 3.2, good: 2.6, near: 1.9, miss: 0.6 } as const;
 /** The greed turn: press at the bottom of the swing instead of letting go at the top. */
 const GREED_WINDOW = 0.34;
 const GREED_MAX = 3;
@@ -209,7 +211,7 @@ export class Hammer extends FieldEvent {
     protected simulate(c: Competitor): number {
         const nerve = trait(c, "nerve");
         if (chance() < (0.1 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
-        return Math.max(52, 66 + 17 * c.skill + difficultyFactor(this.game) * 3 + noise() * 3 * (1 - 0.35 * nerve));
+        return Math.max(34, 66 + 17 * c.skill + difficultyFactor(this.game) * 3 + noise() * 3 * (1 - 0.35 * nerve));
     }
 
     protected async script(): Promise<void> {
@@ -471,7 +473,7 @@ export class Hammer extends FieldEvent {
                     if (hit.grade !== "miss") g.buzz("turn", s.c, hit.grade === "perfect" ? 1.6 : 1);
                     if (hit.grade === "perfect") {
                         s.streak++;
-                        s.omega += 3.2;
+                        s.omega += TURN.perfect;
                         s.perfects++;
                         s.a.squash(-0.09);
                         g.hud.popup(`${t("PERFECT")}${s.streak > 1 ? ` ×${s.streak}` : ""} · ${delta}`, 50, 26, TONE.great);
@@ -482,26 +484,32 @@ export class Hammer extends FieldEvent {
                     } else {
                         s.streak = 0;
                         if (hit.grade === "good") {
-                            s.omega += 2.4;
+                            s.omega += TURN.good;
                             g.hud.popup(`${t("GOOD")} · ${delta}`, 50, 26, TONE.good);
                             g.audio.blip(1.4);
+                        } else if (hit.grade === "near") {
+                            // off the beat, but leaning the right way: it still helps
+                            s.omega += TURN.near;
+                            g.hud.popup(`${hit.ms < 0 ? t("EARLY") : t("LATE")} · ${delta}`, 50, 26, TONE.warn);
+                            g.audio.blip(1.1);
                         } else {
                             s.fluffs++;
                             s.omega = Math.max(4, s.omega - 0.6);
                             s.a.setExpression("wince", 0.25, "determined");
-                            g.hud.popup(hit.ms < 0 ? t("EARLY") : t("LATE"), 50, 26, TONE.warn);
+                            g.hud.popup(`${hit.ms < 0 ? t("EARLY") : t("LATE")} · ${delta}`, 50, 26, TONE.warn);
                             g.audio.bad();
                         }
                     }
                 }
             }
         }
-        if (s.angle - goal < turnWindow(speed, scale).good) return;
+        // (whoever has not pressed yet gets the rest of the beat to be late in)
+        const window = turnWindow(speed, scale);
+        if (s.angle - goal < (ctl && !ctl.bot && !s.pressedThisTurn ? window.good * 1.6 : window.good)) return;
         if (!ctl) s.omega += chance() < s.accuracy ? 2.5 + 0.5 * s.accuracy : 1.2;
         else if (ctl.bot) {
             const off = Math.abs(slipAt(`turn:${this.round}:${s.turns}`)) * speed;
-            const { perfect, good } = turnWindow(speed, scale);
-            s.omega += off < perfect ? 3.2 : off < good ? 2.4 : 0.6;
+            s.omega += TURN[off < window.perfect ? "perfect" : off < window.good ? "good" : off < window.near ? "near" : "miss"];
         }
         else if (!s.pressedThisTurn) {
             s.streak = 0;
@@ -517,7 +525,7 @@ export class Hammer extends FieldEvent {
         s.phase = "release";
         s.a.setExpression("grit");
         if (ctl) {
-            if (!ctl.bot || (__PP_DEBUG__ && hands.slop)) g.slowMo(0.39, 1.3);
+            if (!ctl.bot || (__PP_DEBUG__ && hands.slop)) g.slowMo(0.39, 1.6, true);
             this.promptFor(s.c, ["action"], tr("Tap at the top to release · Bottom for an extra turn"));
             g.hud.touch(["a"], t("RELEASE"));
         }

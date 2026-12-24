@@ -10,7 +10,7 @@ import { BLOOPERS, type BlooperId } from "../game/bloopers";
 import type { Game } from "../game/game";
 import { flagDataUrl, shortName } from "../game/nations";
 import { callName, teamName } from "../game/team";
-import { trait } from "../game/rivals";
+import { medalLine, trait } from "../game/rivals";
 import type { Competitor, EventInfo } from "../game/types";
 import { LapMap } from "../ui/lap";
 import { StrideRibbon } from "../ui/stride";
@@ -99,6 +99,8 @@ interface Fault {
 interface Team {
     i: number;
     lane: number;
+    /** what is taken off their strength on the kinder settings */
+    less: number;
     tint: string;
     squad: Body[];
     pilots: Pilot[];
@@ -230,6 +232,10 @@ export class Relay extends SportEvent {
         // the cameras are outside the bend: players run nearest to them, with nobody in between
         const mine = draw.filter((t) => t.some((c) => c.isPlayer)).length;
         const lanes = [[6, 3, 4, 5], [6, 5, 4, 3], [6, 5, 4, 3], [6, 5, 4, 3]][mine - 1] ?? [3, 4, 5, 6];
+        // the best of the other teams keeps most of what it has, the weakest gives the most away (game/rivals.ts)
+        const strength = (list: Competitor[]) => list.reduce((n, c) => n + c.skill, 0) / list.length;
+        const others = draw.filter((t) => !t.some((c) => c.isPlayer)).sort((a, b) => strength(b) - strength(a));
+        const [top, tail] = medalLine("relay", g.difficulty);
         draw.forEach((list, i) => {
             const lane = lanes[i];
             const squad = list.map((c): Body => {
@@ -239,15 +245,17 @@ export class Relay extends SportEvent {
             });
             const pilots = list.filter((c) => c.isPlayer).map((c): Pilot => ({ c, legs: null, ribbon: null, prompt: "", best: Infinity, scuffs: 0, quiet: 0 }));
             this._pilots.push(...pilots);
-            const skill = squad.reduce((n, b) => n + b.c.skill, 0) / squad.length;
+            const place = others.indexOf(list);
+            const less = place < 0 ? 0 : top + tail * (place / Math.max(1, others.length - 1));
+            const skill = strength(list) - less;
             const baton = buildBaton(g.scene, TINTS[i]);
             baton.rotationQuaternion = new Quaternion();
             g.renderer.addShadowCaster(baton);
             this._props.push(baton);
             const lead = squad[0].c;
             const t: Team = {
-                i, lane, tint: TINTS[i], squad, pilots, leg: 0, started: false,
-                reaction: Math.max(0.105, 0.12 + (1 - lead.skill) * 0.09 + chance() * 0.04 - trait(lead, "start") * 0.022),
+                i, lane, less, tint: TINTS[i], squad, pilots, leg: 0, started: false,
+                reaction: Math.max(0.105, 0.12 + (1 - lead.skill + less) * 0.09 + chance() * 0.04 - trait(lead, "start") * 0.022),
                 finished: false, time: 0,
                 vmax: 9.75 + diff * 0.55 + skill * 1.3 + noise() * 0.2,
                 swap: this._swap(1), fault: null, baton, holder: squad[0], loose: null, juggling: 0, legAt: 0, swaps: [], dip: 0, dipUsed: false, dipFrom: 0,
@@ -898,7 +906,7 @@ export class Relay extends SportEvent {
             }
             const c = b.c;
             // the legs differ: a starter gets away, a closer is the one you do not want behind you on the anchor
-            let to = t.vmax + (c.skill - 0.6) * 1.1 + (t.leg === 0 ? trait(c, "start") * 0.12 : t.leg === 3 ? trait(c, "finish") * 0.16 : 0);
+            let to = t.vmax + (c.skill - t.less - 0.6) * 1.1 + (t.leg === 0 ? trait(c, "start") * 0.12 : t.leg === 3 ? trait(c, "finish") * 0.16 : 0);
             if (t.juggling > 0) to *= 0.86;
             to *= this._drama(t);
             b.v += (to - b.v) * (1 - Math.exp(-dt / (t.leg === 0 && b.s < 60 ? 1.2 : 0.85)));

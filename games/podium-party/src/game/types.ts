@@ -12,6 +12,8 @@ export type StageId = EventId | "halfTime";
 /** The three rounds of the Half-time Show, in the order they are run. */
 export type RoundId = "mascotDash" | "tugOfWar" | "sackRace";
 export type Difficulty = "easy" | "normal" | "hard" | "legend";
+/** From the kindest to the hardest. */
+export const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard", "legend"];
 
 export interface Competitor {
     id: string;
