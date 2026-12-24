@@ -294,7 +294,8 @@ export class Archery extends SportEvent {
 
     protected async script(): Promise<void> {
         const g = this.game;
-        g.cam.shot({ position: new Vector3(AR.x - 6, 2.5, AR.z + 6), target: new Vector3(AR.targetX, 1.2, AR.z), fov: 0.6 }, true);
+        // (from the far side: there is a parasol on the near one)
+        g.cam.shot({ position: new Vector3(AR.x - 6, 2.5, AR.z - 5), target: new Vector3(AR.targetX, 1.2, AR.z), fov: 0.6 }, true);
         g.hud.badge(this.info, t("Final · 2 × 3 arrows"));
         await this.showIntro();
         const humans = this.field.filter((c) => c.isPlayer).sort((a, b) => (a.playerIndex ?? 1) - (b.playerIndex ?? 1));
