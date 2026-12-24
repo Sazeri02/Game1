@@ -461,6 +461,8 @@ export class Hud {
 
     /** HUD clock (ms of real game time): stepped test runs age cards exactly as play does. */
     private _now = 0;
+    /** When each small call went up. */
+    private readonly _popped = new WeakMap<HTMLElement, number>();
     private _timers: { at: number; fn: () => void }[] = [];
 
     /** Advances the HUD clock and fires what is due; called once per simulated frame. */
@@ -814,6 +816,8 @@ export class Hud {
         const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `min(${yPct}%, calc(100% - var(--popup-floor)))` } }, h("span", {}, text));
         if (color) p.style.setProperty("--tone", color);
         const others = Array.from(this.el.querySelectorAll<HTMLElement>(":scope > .popup"));
+        const since = this._now;
+        this._popped.set(p, since);
         this.el.append(p);
         this._after(() => p.remove(), 1000);
         const box = (el: HTMLElement) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
@@ -826,7 +830,12 @@ export class Hud {
             if (me.y - me.h < r.bottom - at.top && me.y + me.h > r.top - at.top && me.x + me.w > r.left - at.left && me.x - me.w < r.right - at.left) p.style.top = `${(me.y = floor)}px`;
         }
         // and two things said at once are said one above the other (a low window pushes them to one line)
-        const taken = others.map(box);
+        // (one that has been up for a moment has been read, and is on its way up into the new one: it makes room)
+        for (const o of others) {
+            const b = box(o);
+            if (since - (this._popped.get(o) ?? since) > 150 && Math.abs(b.x - me.x) < b.w + me.w && Math.abs(b.y - me.y) < b.h + me.h + 60) o.remove();
+        }
+        const taken = others.filter((o) => o.isConnected).map(box);
         for (let tries = 0; tries < 4; tries++) {
             const o = taken.find((o) => Math.abs(o.x - me.x) < o.w + me.w && Math.abs(o.y - me.y) < o.h + me.h + 4);
             if (!o) break;

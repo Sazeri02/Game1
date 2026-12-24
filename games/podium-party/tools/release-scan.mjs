@@ -6,7 +6,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const quoted = (name) => new RegExp("[\"'`]" + name + "[\"'`]");
+// (a flag is asked for by name; one of the hammer's goals is called "greed" too, and is no flag)
+const quoted = (name) => new RegExp("(?<!\\bid:\\s*)[\"'`]" + name + "[\"'`]");
 const MARKS = [
     ["window.__game", /__game/],
     ["window.__screens", /__screens/],

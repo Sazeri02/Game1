@@ -296,7 +296,7 @@ export class TrackRace extends SportEvent {
                 { spec: { id: "record", label: say("Record pace"), value: rec.toFixed(2), at: 0, color: PALETTE.butter }, total: rec },
                 ...(!racing && pb !== undefined && isFinite(pb) && pb > rec + 0.05 ? [{ spec: { id: "best", label: say("Your best"), value: pb.toFixed(2), at: 0, color: "#49c2b4" }, total: pb }] : []),
             ],
-            { z0: TRACK.radius - 0.05, z1: TRACK.radius + TRACK_WIDTH + 0.05, y: 0.035, tagScale: 0.62 },
+            { z0: TRACK.radius - 0.05, z1: TRACK.radius + TRACK_WIDTH + 0.05, y: 0.035, tagScale: game.party ? 0.95 : 0.62, tagFar: game.party },
             { startX: this._startX, length: this._length, tau: this._hurdles ? 1.35 : 1.15, react: 0.15 }
         );
         if (racing) this._ghost = new GhostFigure(game, racing, this._length, this._ghostRun(), "track");

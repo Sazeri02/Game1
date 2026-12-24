@@ -288,7 +288,8 @@ export class PaceLine {
         z0: number,
         z1: number,
         y: number,
-        tagScale = 1
+        tagScale = 1,
+        tagFar = false
     ) {
         this.root = new TransformNode(`pace-${spec.id}`, scene);
         this._band = ribbon(scene, `pace-${spec.id}-band`, [new Vector3(0, y, z0), new Vector3(0, y, z1)], 0.32);
@@ -300,7 +301,7 @@ export class PaceLine {
         this._tag.rotation.x = -Math.PI / 2;
         this._tag.scaling.y = -1;
         // At the gun both lines share a coordinate. Stack the personal best above the record.
-        this._tag.position.set(0, y + size * (spec.id === "best" ? 1.78 : 0.75), z1 + 0.6);
+        this._tag.position.set(0, y + size * (spec.id === "best" ? 1.78 : 0.75), tagFar ? z0 - 0.6 : z1 + 0.6);
         this._tag.billboardMode = Mesh.BILLBOARDMODE_Y;
         const tm = flatMaterial(scene, `pace-${spec.id}-tagmat`, "#ffffff", 1);
         const tex = labelTexture(scene, spec);
@@ -338,12 +339,13 @@ export class RacePace {
     constructor(
         scene: Scene,
         targets: { spec: TargetSpec; total: number }[],
-        lanes: { z0: number; z1: number; y: number; tagScale?: number },
+        /** `tagFar`: the plate stands on the infield, where four players' panels do not cover it. */
+        lanes: { z0: number; z1: number; y: number; tagScale?: number; tagFar?: boolean },
         private readonly _course: { startX: number; length: number; tau: number; react: number; fold?: number }
     ) {
         for (const t of targets) {
             if (!isFinite(t.total) || t.total <= 0) continue;
-            const line = new PaceLine(scene, t.spec, lanes.z0, lanes.z1, lanes.y, lanes.tagScale ?? 1);
+            const line = new PaceLine(scene, t.spec, lanes.z0, lanes.z1, lanes.y, lanes.tagScale ?? 1, lanes.tagFar);
             line.setVisible(false);
             this._lines.push({ line, total: t.total });
         }

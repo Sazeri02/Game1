@@ -3,7 +3,7 @@
 //   npm test [-- name...]       e.g. npm test -- stride save
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +14,8 @@ const files = readdirSync(resolve(root, "tests")).filter((f) => f.endsWith(".tes
 const entries = files.map((f) => resolve(root, "tests", f));
 if (!wanted.length || wanted.includes("motion")) entries.push(resolve(root, "tools/motioncheck.ts"));
 
+// (a clean checkout has no shaders yet: they are made from the engine's own files, before the first build or here)
+if (!existsSync(resolve(root, "../../packages/dev/core/src/Shaders/shadowMap.fragment.ts"))) spawnSync(process.execPath, [resolve(root, "scripts/prepare-engine.mjs")], { stdio: "inherit", cwd: root });
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 await build({

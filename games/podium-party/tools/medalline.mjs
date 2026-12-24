@@ -4,8 +4,8 @@
 //   node tools/reach.mjs --slop 90,45 --runs 14 --only dry --rivals 7 --field --json normal.json
 //   node tools/reach.mjs --slop 20 --runs 12 --only dry --rivals 7 --field --difficulty legend --json legend.json
 //   node tools/medalline.mjs normal.json [later.json...] --legend legend.json [later.json...] [--write]      (measured with no easing in place)
-//   node tools/medalline.mjs --again legend.json [--write]
-// a second pass, from Legend as it now is: measured with the easing in place, it moves each event by what is still missing.
+//   node tools/medalline.mjs --again legend.json normal.json [--write]
+// a second pass, from the settings as they now are: measured with the easing in place, it moves each event by what is still missing.
 // --write files the answer in src/game/medalLine.ts, which src/game/rivals.ts reads.
 // "top" is taken off everybody's strength (less than nothing where the field was too easy to beat); "tail" is taken off as well from everyone but the two who are
 // best at it, a little more for each place: so there is still somebody to beat, and a medal behind them.
@@ -40,7 +40,47 @@ const STEP = { highJump: 0.01, poleVault: 0.025, weightlifting: 2.5, clays: 0.5,
 if (argv[0] === "--again") {
     const { MEDAL_LINE } = await gamedata("game/medalLine");
     Object.assign(out, structuredClone(MEDAL_LINE));
-    for (const [id, by] of Object.entries(load(argv))) {
+    const again = argv.filter((a) => a.endsWith(".json")).map((f) => Object.entries(JSON.parse(readFileSync(f, "utf8"))));
+    for (const [id, by] of again.flat().filter(([, by]) => by[90])) {
+        const sign = LOW.has(id) ? -1 : 1;
+        const slope = Math.max(1e-6, fit(Object.values(by).flatMap((w) => w.dry.fields).flat().filter(([, v]) => v !== null)) * sign);
+        const fields = Object.values(by).flatMap((w) => w.dry.fields);
+        const rate = (slop, top, tail, places) => {
+            let won = 0;
+            for (const field of fields) {
+                const theirs = field.slice().sort((a, b) => b[0] - a[0]).map(([s, v], k) => {
+                    const less = top + (k < 2 ? 0 : tail * (1 + 0.12 * (k - 2)));
+                    return v === null ? -Infinity : sign * v - slope * Math.max(s - CEILING, Math.min(less, s - FLOOR));
+                }).sort((a, b) => b - a);
+                for (const m of by[slop].dry.marks) if (m !== null && !(sign * m < (theirs[places - 1] ?? -Infinity))) won++;
+            }
+            return won / fields.length / by[slop].dry.marks.length;
+        };
+        let best = null;
+        if (id === "relay") {
+            // (two people share a mark there: it is set by hand from the places in the file)
+            const places = (slop, to) => Object.entries(by[slop].dry.ranks).reduce((a, [r, n]) => a + (r >= 1 && r <= to ? n : 0), 0) / by[slop].dry.runs;
+            console.log(`${id.padEnd(14)} a newcomer's medal ${Math.round(places(90, 3) * 100)}%, an ordinary win ${Math.round(places(45, 1) * 100)}%: left alone`);
+            continue;
+        }
+        const now = [rate(90, 0, 0, 3), rate(45, 0, 0, 1)];
+        const fine = now[0] >= 0.31 && now[1] >= 0.33 && now[1] <= 0.8;
+        if (fine) best = { top: 0, tail: 0, medal: now[0], win: now[1] };
+        else for (let top = -0.32; top <= 0.6; top += 0.04) for (let tail = -0.3; tail <= 1.6; tail += 0.05) {
+            const [medal, win] = [rate(90, top, tail, 3), rate(45, top, tail, 1)];
+            const cost = Math.max(0, 0.34 - medal) * 3 + Math.max(0, medal - 0.45) * 0.3 + Math.max(0, 0.4 - win) + Math.max(0, win - 0.7) * 0.6 + 0.05 * Math.abs(top) + 0.03 * Math.abs(tail);
+            if (!best || cost < best.cost - 1e-9) best = { top: +top.toFixed(2), tail: +tail.toFixed(2), medal, win, cost };
+        }
+        const row = out[id];
+        const pc = (x) => `${Math.round(x * 100)}%`.padStart(4);
+        console.log(`${id.padEnd(14)} a newcomer's medal ${pc(rate(90, 0, 0, 3))}, an ordinary win ${pc(rate(45, 0, 0, 1))} -> top ${best.top >= 0 ? "+" : ""}${best.top}, tail ${best.tail >= 0 ? "+" : ""}${best.tail} -> ${pc(best.medal)} (three goes ${pc(1 - (1 - best.medal) ** 3)}), ${pc(best.win)}`);
+        const [was, wasTail] = row.normal;
+        row.normal = [+(was + best.top).toFixed(2), +Math.max(0, wasTail + best.tail).toFixed(2)];
+        // (Easy moves with it: nobody is stronger there than on Normal)
+        row.easy = [+Math.max(row.easy[0], row.normal[0]).toFixed(2), +Math.max(row.easy[1] + Math.max(0, best.tail), row.normal[1]).toFixed(2)];
+        row.hard = [between(id, row.normal[0], row.legend[0]), 0];
+    }
+    for (const [id, by] of again.flat().filter(([, by]) => by[20])) {
         const { marks, fields } = by[20].dry;
         const sign = LOW.has(id) ? -1 : 1;
         const field = fields.map((f) => f.filter(([, v]) => v !== null));

@@ -70,6 +70,7 @@ const STEPS = [
     { name: "timingcheck", what: "the same result at 30, 60, 120 and 144 frames a second", needs: "built", run: [node, "tools/timingcheck.mjs"], minutes: 30 },
     { name: "shadercheck", what: "nothing left to compile once an event has begun", needs: "built", run: [node, "tools/shadercheck.mjs"], minutes: 40 },
     { name: "firstlaunch", what: "a first evening: title to running in under 30 seconds", needs: "built", run: [node, "tools/firstlaunch.mjs"], minutes: 10 },
+    { name: "numbercheck", what: "every event says how much you missed by", needs: "built", run: [node, "tools/numbercheck.mjs"], minutes: 10 },
     { name: "partycheck", what: "every event with a party", needs: "built", run: [node, "tools/partycheck.mjs"], minutes: 20 },
     { name: "democheck", what: "the demo, played, and carried into the full game", needs: "built", run: [node, "tools/democheck.mjs"], minutes: 30 },
     { name: "filmcheck", what: "replays and highlights saved as films that open", needs: "built", run: [node, "tools/filmcheck.mjs"], minutes: 20 },

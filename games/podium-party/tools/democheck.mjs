@@ -5,7 +5,7 @@
 //   node tools/democheck.mjs [--scan | --no-party]
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEMO_EVENTS, FULL_ONLY } from "../scripts/demo.mjs";
 import { gamedata } from "./lib/gamedata.mjs";
@@ -19,10 +19,12 @@ const dirs = { full: opt("full", "dist"), demo: opt("demo", "dist-demo"), fullTe
 
 // ---------------------------------------------------------------- what is in the box
 const files = (d, want) => readdirSync(d).flatMap((f) => { const p = resolve(d, f); return statSync(p).isDirectory() ? files(p, want) : want.test(f) ? [p] : []; });
-/** Every script of a build, with its own escapes undone so that a sentence reads the same everywhere. */
+/** A table of words in another language: one for both editions, so it lists the whole game's sentences, and nothing in it can be played. */
+const TABLE = /^(de|fr|es|pt-BR|pl|tr|ru|ja|ko|zh-Hans)-[\w-]+\.js$/;
+/** Every other script of a build, with its own escapes undone so that a sentence reads the same everywhere. */
 const bundle = (d) => {
     if (!existsSync(resolve(root, d))) throw new Error(`${d} has not been built`);
-    return files(resolve(root, d), /\.(js|css|html)$/).map((f) => readFileSync(f, "utf8")).join("\n").replace(/\\u([0-9a-f]{4})|\\x([0-9a-f]{2})/gi, (_, a, b) => String.fromCharCode(parseInt(a ?? b, 16))).replace(/\\(['"`])/g, "$1");
+    return files(resolve(root, d), /\.(js|css|html)$/).filter((f) => !TABLE.test(basename(f))).map((f) => readFileSync(f, "utf8")).join("\n").replace(/\\u([0-9a-f]{4})|\\x([0-9a-f]{2})/gi, (_, a, b) => String.fromCharCode(parseInt(a ?? b, 16))).replace(/\\(['"`])/g, "$1");
 };
 const game = { full: bundle(dirs.full), demo: bundle(dirs.demo) };
 const { EVENT_INFOS, NOTES, BLOOPERS } = await gamedata("game/types", "game/notes", "game/bloopers");
