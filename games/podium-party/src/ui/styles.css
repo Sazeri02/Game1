@@ -1638,6 +1638,10 @@ input[type="range"]::-moz-range-thumb {
 
 /* rubber stamp with a misregistered second plate */
 .callout.stamp {
+    /* (the little rubber stamp on a results row has the same name and a frame: this one has none) */
+    margin: 0;
+    padding: 0;
+    border: 0;
     text-align: center;
     transform: rotate(var(--tilt, -3deg));
     animation: stamp-in 0.34s cubic-bezier(0.2, 1.5, 0.4, 1) both;
