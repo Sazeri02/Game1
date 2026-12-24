@@ -60,7 +60,7 @@ function breadth(text: string): number {
 
 /** A stamp keeps clear of the standings: a long word (they come longer in German) is printed smaller. */
 function stampFit(text: string, size: "md" | "lg" | "xl"): string {
-    return Math.min(1, { md: 23, lg: 15, xl: 11 }[size] / Math.max(1, breadth(shown(text)))).toFixed(3);
+    return Math.min(1, { md: 23, lg: 14, xl: 11 }[size] / Math.max(1, breadth(shown(text)))).toFixed(3);
 }
 
 export class UI {
