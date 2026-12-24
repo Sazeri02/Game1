@@ -11,14 +11,16 @@ or **needs a person**.
 - [x] **M2 Controller, settings and accessibility.** The whole game on a pad or a keyboard alone, buttons shown as they are printed on the pad, and the settings a Steam game is expected to have.
 - [x] **M3 Desktop build and Steam.** A Windows build made by one command, saves as files, thirty honours, leaderboards and rich presence through one small layer, credits and licences. The Steam half waits for a real client.
 - [x] **M4 Performance and load.** A fifth fewer bytes to download, a quarter to three fifths fewer triangles, nothing compiled during play, four picture presets and a benchmark in Settings. Real frame rates wait for real machines.
-- [ ] **M5 Store page kit.**
+- [ ] **M5 Store page kit.** Twelve screenshots, three sets of capsules, the words in eleven languages, a press kit, a trailer shot list and a checklist. **Left:** the clips at full quality, and the rough cut made from them.
 - [x] **M6 First ten minutes, and four players.** Running within half a minute of the first press, thirty-seven ways to fall over, a relay, a Half-time Show, a Party night, films of the best bits, and one to four players everywhere. Whether it is funny waits for people.
 - [x] **M7 The demo.** Three events, a round of the show and a daily route in a build of its own, which ends on the wishlist button and hands its save to the full game. It needs a Steam number, and an address for the form.
-- [ ] **M8 Season, progression and the daily.**
-- [ ] **M9 Four more events.**
-- [ ] **M10 Languages.**
-- [ ] **M11 Release candidate.**
-- [ ] **M12 Launch and the first 90 days.**
+- [x] **M8 Season, progression and the daily.** Ten weeks, 48 things to earn, a daily circuit, ghosts and leaderboards. A Season is about two and a half hours for a player who never misses: the aim was three to four.
+- [x] **M9 Four more events.** High jump, trampoline, weightlifting and clay shooting. Fourteen in all.
+- [x] **M10 Languages.** Ten besides English, every screen and event walked in each. All of them machine drafts, waiting for native speakers.
+- [ ] **M11 Release candidate.** Version 1.0.0, difficulty measured, README, credits and release notes done. **Left:** the long checks below, and everything that needs a person.
+- [ ] **M12 Launch and the first 90 days.** The patch is rehearsed and the drafts are in [launch/](launch). The rest happens after release.
+
+**Picking this up again? Start with [HANDOFF.md](HANDOFF.md).** What is ready and what is not, line by line: [release-check.md](release-check.md).
 
 The store page has a date on it: if it is past 1 March 2027 and the page is not public, M5 comes next.
 
@@ -145,6 +147,16 @@ Found while doing it, and fixed:
 4. **Ink outlines and motion blur in a split picture came from the first camera only.** Each view now has its own.
 5. **The replay of a race you had won was labelled "Second, by this much"**, and a second place "The line". Found on a contact sheet for the store page.
 
+## M5: how each "done when" is known
+
+| Done when | How it is known |
+|---|---|
+| A folder with everything at the right sizes, **checked by script** | **ran it:** `storecheck`, 22 checks. It says itself that the clips are not there |
+| **Checked by eye** | **looked at** every screenshot and every capsule. Taken again on 24 December from the finished build, except the first |
+| The four best screenshots explain the game to somebody who has never heard of it | I think so: SHOWTIME, four players, face first, the Retake. **Needs a person** who has never heard of it |
+| A numbered checklist | [store/checklist.md](store/checklist.md) |
+| Clips at 1080p60, and a shot list | The list is in [store/trailer.md](store/trailer.md). Every shot on it was taken as a quick draft and looked at. **Not done:** the full-quality ones (about two hours on this computer) |
+
 ## M6: how each "done when" is known
 
 | Done when | How it is known |
@@ -228,18 +240,70 @@ Fourteen events. The four new ones against the checklist in the brief; `partyche
 
 What automated players score when every press is off by up to so much, and what the best rivals do:
 
-| | Perfect | 20 ms | 45 ms | 90 ms | Rivals: Easy | Normal | Hard | Legend |
-|---|---|---|---|---|---|---|---|---|
-| High jump, m | 2.42 | 2.40 | 2.32 | 2.24 | 2.26 | 2.34 | 2.40–2.44 | 2.44–2.46 |
-| Trampoline | 80.8 | 72–73 | 60–64 | 24–28 | 42–58 | 60–68 | 68–71 | 71–78 |
-| Weightlifting, kg | 225 | 200 | 185 | 150 | 145–155 | 175–180 | 200–205 | 215–220 |
-| Clay shooting | 79 | 72–73 | 62–65 | 47–50 | 44–52 | 58–69 | 67–70 | 70–77 |
+| | Perfect | 20 ms | 45 ms | 90 ms | Best rival: Normal | Legend |
+|---|---|---|---|---|---|---|
+| High jump, m | 2.42 | 2.40 | 2.36 | 2.24 | 2.34 | 2.42 |
+| Trampoline | 80.8 | 76 | 60 | 28 | 62 | 75 (predicted) |
+| Weightlifting, kg | 225 | 205 | 200 | 135 | 185 | 210 |
+| Clay shooting | 79 | 71 | 63 | 50 | 65 | 72 |
 
-With 90 ms of error, six lifters in sixteen went home without a lift: it is the hardest of the four to be bad at. Whether any of the four is *fun* is not something I can tell: all four are in the [playtest](playtest.md).
+(The middle one of about twenty goes. Easy is below Normal, and Hard half-way to Legend.) Whether any of the four is *fun* is not something I can tell: all four are in the [playtest](playtest.md).
+
+## M10: how each "done when" is known
+
+> **Every translation is a machine draft.** The coding assistant wrote all ten languages, in the game and on the store page. No native
+> speaker has read a line of them. The AI answer for Steam in [words.md](store/words.md) says so.
+
+| Done when | How it is known |
+|---|---|
+| Every screen in every language, with nothing cut off and nothing over anything else, **by script** | **ran it:** `langcheck`, 1280×800. Menus: 66 screens in each of the ten languages, 3,784 to 3,817 pieces of text each. Events: all fourteen and the Half-time Show, with one player and with four, from the card to the results, about 114,000 pieces of text each. What it found is fixed, and the events it was found in were walked again |
+| The same, **by looking** | **ran it, and looked:** every menu in all ten languages, and a sample of about 25 pictures from the events in each. Looking found what the script had not: see below |
+| A review sheet for each language | [languages/](languages): one page to read first, and a table of all 3,531 sentences in the order worth reading them. A corrected table goes straight back into the game (`node tools/reviewsheets.mjs --take`) |
+
+| What was added | How it is known |
+|---|---|
+| Every sentence in the game goes through one door, the booth and the names of things included | **ran it:** `textscan` reads the source and fails on any text that does not; `strings --check` fails on a missing sentence, a lost blank or a missing plural. Both on every push |
+| Names, numbers, plurals and word order | **ran it:** `tests/text.test.ts`: Russian and Polish plurals, decimal commas, a blank anywhere in the sentence, a player called Gold who stays Gold |
+| A pretend language that is two fifths longer | **ran it:** `?lang=qps`, through every screen and event |
+| Letters for Russian, Japanese, Korean and Chinese in the poster's style, fetched only when needed | **ran it:** English downloads none of them. Fira Sans Extra Condensed, Dela Gothic One, Black Han Sans and Noto Sans, all under the SIL Open Font License and in the licence list |
+| The language of the computer, or Steam's | **ran it** against the stand-in, and in Settings without a restart. In real Steam: **needs a person** |
+| The store page in ten languages | [store/languages/](store/languages). Machine drafts too |
+
+What looking found that the script had not, all fixed: the medal *Gold* translated as the colour in eight languages; rivals' names in Turkish
+capitals (İNGRİD); stamps pushed off the edge of the results in Japanese; a Turkish title touching the line above it; *m* and *kg* in Latin
+letters in Russian and Chinese; a tie on points called a tie at the finishing line. The script now looks for the ones a script can see.
+
+Honest notes. English is what is written in the source, and it is the key: `src/text/lang/en.json` is a list made from it, not a file to edit. What stays in
+English everywhere: the logo, the signs round the stadium, the crowd's cards, and the names of the athletes. Steam lists Traditional Chinese and
+Latin American Spanish separately: somebody with either gets Simplified and European Spanish.
+
+## M11: where it stands
+
+| Asked for | How it is known |
+|---|---|
+| A newcomer reaches a podium on Normal within three tries at most events | **ran it**, with automated players whose presses miss by up to 90 ms: 73% or better in eight events as first measured, and the other six were then made kinder. Two of those six were measured again: long jump 78%, javelin 94%. The other four (trampoline, pole vault, weightlifting, archery) are **predicted** at 74% to 87% and not measured again |
+| Legend beats a strong player about half the time | **ran it**, with ±20 ms. After the second round: trampoline 10 of 20, pole vault 10 of 20, dive 14 of 20. The others are near half in the first round, or predicted to be |
+| Those really are what a newcomer's and a strong player's hands do | **needs a person** |
+| Audio: act on the listening notes, run the loudness tools again | There are no notes yet. **Not run again** |
+| A full pass, and a three-hour soak | **Not done.** The soak is ready: `tools/soak.mjs --hours 3` |
+| Steam Deck: pad layout, readable text, 800p preset, suspend in the middle of an event | **ran it:** `glyphshots`, `textcheck`, `sleepcheck` on a pretended Deck. A real one: **needs a person** |
+| README, version, credits, release notes, no *beta*, no claim the build does not keep | done, and **read** against the build. The studio's name is missing from the credits because nobody has given one |
+
+## M12: where it stands
+
+| Asked for | How it is known |
+|---|---|
+| A hotfix branch and a rehearsed patch | **ran it:** from fix to finished build in 65 seconds, a 22 to 23 MB download; `patchcheck` opens an old save in the new version, 8 of 8. The steps: [launch/patching.md](launch/patching.md) |
+| Answers, launch-day posts, a weekly list, one free update | Drafts in [launch/](launch), for you to edit |
+| A monthly page of numbers | Given to you as a file. It is not in the repository, on purpose |
 
 ## Decisions
 | When | Decision | Why |
 |---|---|---|
+| M11 | The rivals are set by automated players whose presses miss the way people's do, not by a perfect one | A perfect player wins everything on Legend, and says nothing about a first evening. The numbers are in one table, `src/game/medalLine.ts`, written by `tools/medalline.mjs` |
+| M11 | On Normal the field thins out behind the two best | There is somebody to beat, and a medal within reach behind them |
+| M11 | After two misses at a bar event, the third bar offered is much lower | The best on a save may have been set by somebody else on the same sofa |
+| M10 | The English in the source is the key | Nobody has to invent and look up names for 3,531 sentences; a changed sentence shows up as missing in ten languages |
 | M7 | What is not in the demo is taken out of the source before it is bundled | A flag that hides events would still ship them |
 | M7 | The full game looks for the demo's save and asks | Nobody should have to know what a save file is. Both answers leave the demo's save alone |
 | M7 | The demo reports no achievements to Steam, and hands them over later | Valve's own advice |
@@ -292,8 +356,8 @@ Frame rates measured by the harnesses use a software renderer and say nothing ab
 - [ ] Upload builds and confirm the Steam features with [the one-page script](confirm-on-your-pc.md). Steps 1 to 8 need no app ID. *Ready now.*
 - [ ] Decide what name the game is published under, for the credits and the program's properties.
 - [ ] Hold real pads (Xbox, PlayStation, Switch, Deck): are the buttons right, and does the rumble feel right? *Ready now.*
-- [ ] Choose the capsule art, or hire an illustrator. *Waits for M5.*
-- [ ] Find a native speaker for each language. *Waits for M10.*
+- [ ] Choose the capsule art (three directions in [store/capsules](store/capsules); my pick is **b**), or hire an illustrator. *Ready now.*
+- [ ] Find a native speaker for each language, and give them [their sheet](languages). *Ready now.*
 - [ ] Post, answer players, and contact streamers. Set the price and the release date.
 
 ## Open questions
