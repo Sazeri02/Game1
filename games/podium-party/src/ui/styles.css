@@ -2717,7 +2717,8 @@ input[type="range"]::-moz-range-thumb {
 /* warm-up chip, top centre: what you're rehearsing and how to bail */
 .warm-chip {
     position: absolute;
-    top: calc(14 * var(--vh));
+    top: calc(2.2 * var(--vh)); /* over the booth, whose caption has the lane below */
+    white-space: nowrap;
     left: 50%;
     transform: translateX(-50%) skewX(var(--slant, -6deg));
     display: flex;
@@ -2763,7 +2764,7 @@ input[type="range"]::-moz-range-thumb {
     letter-spacing: 0.02em;
 }
 
-.warm-chip .skip {
+.warm-chip .bail {
     display: flex;
     align-items: center;
     gap: 6px;

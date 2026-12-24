@@ -46,6 +46,8 @@ In the order I would take them. Each is a command that exists and works; none ha
 | A three-hour soak: no crash, and no more than 10% more memory | `node tools/soak.mjs --hours 3` | those are hours on the game's clock |
 | Four events on Normal after the last change to the rivals: trampoline, pole vault, weightlifting, archery | the two commands at the top of `tools/medalline.mjs` | half an hour |
 | The trailer clips, then the rough cut | `node tools/capture.mjs --clips`, then `node tools/roughcut.mjs` | about two hours without a graphics card |
+| Eleven old pictures in `docs/screenshots`: `highlight-party` (the only one a page shows), four `warmup-`, two `rival-cutaway-`, three `replay-` (hurdles, swim, telestrator) and the band's spectrogram | `tools/gamescheck.mjs`, `warmup.mjs`, `cutaway.mjs`, `shoot.mjs`. `cutaway.mjs` starts before the event has loaded and needs a wait | half an hour |
+| The warm-up's title, moved above the booth's caption on the last day: measured at 1920 × 1080 only | play a warm-up in a small window | minutes |
 | Loudness | `npm run check -- --only audio-check`, and `tools/loudness.mjs`, after somebody has listened | minutes |
 
 The tools that need a page to play in want a test build being served first:

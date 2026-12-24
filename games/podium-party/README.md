@@ -27,6 +27,8 @@ a five-colour stripe, from the lettering on the title screen to the running ligh
 | ![The hammer turn](../../docs/screenshots/hammer.jpg) | ![Front crawl between the lane ropes](../../docs/screenshots/gallery-swim.jpg) |
 | ![Somersault from the ten-metre platform](../../docs/screenshots/diving.jpg) | ![The archery target](../../docs/screenshots/archery.jpg) |
 | ![Over the bar in the pole vault](../../docs/screenshots/pole-vault.jpg) | ![The pole bent double under the vaulter](../../docs/screenshots/vault-bend.jpg) |
+| ![Backwards over the bar in the high jump](../../docs/screenshots/high-jump.jpg) | ![Three trampolines at sunset](docs/steam/store/screenshots/12-trampoline.jpg) |
+| ![Overhead, and held](../../docs/screenshots/weightlifting.jpg) | ![Two clays about to cross](../../docs/screenshots/clay-shooting.jpg) |
 
 The [high jump](docs/steam/events/highJump.jpg), the [trampoline](docs/steam/events/trampoline.jpg), the
 [weightlifting](docs/steam/events/weightlifting.jpg) and the [clay shooting](docs/steam/events/clays.jpg) each have a
@@ -123,7 +125,7 @@ head you cannot see out of), the *Tug of War* over a paddling pool, and the *Sac
 party night, or on its own from Quick Play when there are two or more of you.
 
 **Party night** is a whole evening with nobody having to choose anything: seven events and the show, drawn so
-that races and turns alternate and tonight is not last night again. It takes about twenty to twenty-five minutes, the last event counts
+that races and turns alternate and tonight is not last night again. It takes about three quarters of an hour, the last event counts
 double, and it ends on a rostrum with a wooden spoon, the highlights and a final table. *Draw again* if
 you do not like the look of it. (`src/game/playlist.ts`, `src/game/partyNight.ts`, `src/events/halftime/`.)
 
