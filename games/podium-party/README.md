@@ -657,6 +657,7 @@ server address. Audio checks and the development line-up use source modules and 
 | `node tools/firsthour.mjs` | Which honours turn up in a first hour of play |
 | `node tools/partycheck.mjs` | One, two, three and four players finish every event, and two to four the Half-time Show |
 | `node tools/firstlaunch.mjs` | A newcomer's first evening: title to running in under 30 seconds, and a respectable finish |
+| `node tools/patchcheck.mjs --from old --to new` | One build put in over another, and back again, with a player's save in between ([patching](docs/steam/launch/patching.md)) |
 | `node tools/filmcheck.mjs [--keep folder]` | A replay and a highlight reel are saved, open as videos, say how long they are, carry the title, and leave the game as it was; `Esc` leaves nothing |
 | `node tools/storecheck.mjs` | Every file for the store page is there, at Steam's sizes |
 | `node tools/bloopercheck.mjs [name or event] [--shots folder]` | Every way of going wrong happens, makes its noise, gets its line from the booth, goes in the collection and is replayed |

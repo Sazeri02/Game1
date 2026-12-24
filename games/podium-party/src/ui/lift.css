@@ -80,7 +80,8 @@
 
 .lp-level { display: none; align-items: center; gap: 8px; padding: 6px 8px; border-top: 3px solid var(--paper); }
 .lift-panel:is([data-stage="stand"], [data-stage="hold"]) .lp-level { display: flex; }
-.lift-panel[data-stage="hold"] .lp-lane { height: 0; border-top-width: 0; }
+/* (it shuts once there has been time to read how the last press was) */
+.lift-panel[data-stage="hold"] .lp-lane { height: 0; border-top-width: 0; transition: height 0s 0.6s, border-top-width 0s 0.6s; }
 .lp-level .glass { --ok: 36%; position: relative; flex: 1; height: 26px; border: 3px solid var(--paper); border-radius: 13px; background: #2f8f5f; overflow: hidden; }
 .lp-level .glass::before,
 .lp-level .glass::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--ink); }
