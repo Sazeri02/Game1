@@ -541,6 +541,7 @@ img.flag {
 .results .head .titles {
     padding: 12px 18px;
     flex: 1;
+    min-width: 0;
 }
 
 .results .head .ev {
@@ -557,6 +558,7 @@ img.flag {
     margin: 0;
     font: italic 900 var(--t5)/1 var(--font-display);
     text-transform: uppercase;
+    text-wrap: balance;
 }
 
 .headline .ico {
@@ -573,6 +575,7 @@ img.flag {
 }
 
 .results .head .flags {
+    flex: none;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -4925,5 +4928,5 @@ input[type="range"]::-moz-range-thumb {
 :root:lang(ja) { word-break: auto-phrase; }
 :root:is(:lang(ja), :lang(zh)) :is(h1, h2, h3, button, [data-nav], label, th, dt, .bar, .chip, .label, .who, .name, .nm, b, strong) { word-break: keep-all; overflow-wrap: break-word; }
 /* (a card is a button with sentences in it) */
-:root:lang(ja) button :is(p, small, em, .what, .say, .hint) { word-break: auto-phrase; }
+:root:lang(ja) :is(button :is(p, small, em, .what, .say, .hint), .results .head .headline) { word-break: auto-phrase; }
 :root:lang(zh) button :is(p, small, em, .what, .say, .hint) { word-break: normal; }

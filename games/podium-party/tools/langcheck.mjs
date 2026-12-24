@@ -66,7 +66,7 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
         // a number with an English point in a language that writes a comma (0.6.1 is a version)
         if (comma && /(?<![\d.])(0|\d+(?=\.\d{1,2}(?!\d)))\.\d{1,3}(?![\d.]*\d)/.test(t.said) && !t.el.closest("[translate=no]")) out.push(["an English point", t.kind, t.said]);
         // a short label on two lines, broken where there is nothing to break it at
-        if (/^(ja|zh|ko)/.test(document.documentElement.lang) && /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}ー]{2,9}$/u.test(t.said) && new Set(t.boxes.map((b) => Math.round(b.top / 4))).size > 1) out.push(["broken in two", t.kind, t.said]);
+        if (/^(ja|zh|ko)/.test(document.documentElement.lang) && /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}ー0-9]{2,9}$/u.test(t.said) && new Set(t.boxes.map((b) => Math.round(b.top / 4))).size > 1) out.push(["broken in two", t.kind, t.said]);
         // cut off by a box it is in, or gone over the edge of the screen
         let scroller = false;
         for (let e = t.el.closest(FOLLOWS) ? null : t.el; e && e !== document.body; e = e.parentElement) {
@@ -82,7 +82,7 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
             if (t.boxes.some((b) => b.right > r.right + 2 || b.left < r.left - 2 || b.bottom - size * 0.3 > r.bottom || b.top + size * 0.35 < r.top)) { out.push(["cut off", t.kind, t.said]); break; }
         }
         // gone out of the side of the panel it is printed on, with nothing there to cut it off
-        for (let e = t.el.closest(FOLLOWS) || t.el.closest(RIDES) || t.el.closest(".popup, .stamp-big, .no-fit, .stamp") ? null : t.el; e && e !== ui && e !== document.body; e = e.parentElement) {
+        for (let e = t.el.closest(FOLLOWS) || t.el.closest(RIDES) || t.el.closest(".popup, .stamp-big, .no-fit, .stamp:not(.flags .stamp)") ? null : t.el; e && e !== ui && e !== document.body; e = e.parentElement) {
             const css = getComputedStyle(e);
             const solid = css.display !== "inline" && (css.backgroundImage !== "none" || Number(/rgba?\(([^)]+)\)/.exec(css.backgroundColor)?.[1].split(/[ ,/]+/)[3] ?? 1) > 0.05);
             if (!solid) continue;

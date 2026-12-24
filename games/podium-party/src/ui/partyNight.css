@@ -22,6 +22,8 @@
 .sl-row { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-left: 6px solid var(--seat); background: #0000000f; font-size: var(--t0); }
 .sl-row b { flex: 1; min-width: 0; overflow: hidden; overflow: clip; overflow-clip-margin: .2em; text-overflow: ellipsis; white-space: nowrap; font: italic 800 var(--t1)/1.05 var(--font-display); }
 .sl-row .flag { width: 27px; height: 18px; }
+:root:not(:lang(en)) .sl-row { gap: 6px; padding-inline: 7px; }
+:root:not(:lang(en)) .sl-row .flag { width: 23px; height: 16px; }
 .sl-row .keycap { font-size: 14px; }
 .how-scored { list-style: none; margin: auto 0 0; padding: 10px 0 0; border-top: var(--rule); display: flex; flex-direction: column; gap: 4px; font-size: var(--t0); font-weight: 600; }
 .how-scored li { display: grid; grid-template-columns: 3.4em 1fr; align-items: baseline; gap: 8px; line-height: 1.25; }
