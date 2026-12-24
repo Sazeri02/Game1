@@ -3,7 +3,7 @@ import type { WindowMode } from "../platform";
 import { flag, number, oneOf, shape, type Check } from "./saveRepair";
 import type { Store } from "./store";
 
-export type Preset = "low" | "medium" | "high" | "ultra" | "custom";
+export type Preset = "low" | "medium" | "deck" | "high" | "ultra" | "custom";
 
 /** What the picture is made of: everything a preset decides. */
 export interface Picture {
@@ -38,11 +38,13 @@ export interface MachineData extends Picture {
 
 /**
  * Low is the poster: flat colour, ink lines and shadows, nothing in front of the camera. Medium adds
- * the lens. High is the game as it was drawn. Ultra is High printed on better paper.
+ * the lens. High is the game as it was drawn. Ultra is High printed on better paper. Deck is Medium with
+ * a dot for every dot of a small screen held close: only a Steam Deck is offered it.
  */
 export const PRESETS: Record<Exclude<Preset, "custom">, Picture> = {
     low: { resolution: 0.75, shadows: true, post: true, lens: false, crowd: "simple", edges: 1 },
     medium: { resolution: 0.85, shadows: true, post: true, lens: true, crowd: "simple", edges: 2 },
+    deck: { resolution: 1, shadows: true, post: true, lens: true, crowd: "simple", edges: 2 },
     high: { resolution: 1, shadows: true, post: true, lens: true, crowd: "full", edges: 4 },
     ultra: { resolution: 1.25, shadows: true, post: true, lens: true, crowd: "full", edges: 4 },
 };
@@ -58,8 +60,8 @@ export const defaultMachine = (): MachineData => ({ window: "window", preset: "h
 
 const SOUND: Check<MachineData> = shape<MachineData>({
     window: oneOf("window", "fullscreen"),
-    preset: oneOf("low", "medium", "high", "ultra", "custom"),
-    picked: oneOf("low", "medium", "high", "ultra", "none"),
+    preset: oneOf("low", "medium", "deck", "high", "ultra", "custom"),
+    picked: oneOf("low", "medium", "deck", "high", "ultra", "none"),
     resolution: number(0.3, 2),
     shadows: flag,
     post: flag,

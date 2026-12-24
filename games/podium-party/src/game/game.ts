@@ -91,6 +91,9 @@ export function bibNumber(c: Competitor): string {
 /** A finger is the main way of pointing here. */
 const TOUCH = matchMedia("(pointer: coarse)");
 
+/** This long without a frame, in milliseconds, and the computer must have been asleep. */
+const ASLEEP = 5000;
+
 export class Game {
     public readonly renderer: Renderer;
     public readonly input = new Input();
@@ -210,6 +213,10 @@ export class Game {
     private _primer: { card: ShowtimePrimer; done: (called: boolean) => void } | null = null;
     private _menuActive = true;
     private _last = performance.now();
+    /** The same by the clock on the wall, which goes on while a computer is asleep; the other one may not. */
+    private _seen = Date.now();
+    /** The event that was being run at the last frame. */
+    private _under: Game["_event"] = null;
     private _clock = 0;
     /** Callbacks run every frame inside the loop (before input flags are cleared). */
     public readonly frameHooks = new Set<(dt: number) => void>();
@@ -330,7 +337,7 @@ export class Game {
         try {
             const { pickPreset, tryPreset } = await import("./measure");
             await this.step(1 / 60);
-            const picked = await pickPreset((p) => tryPreset(this, p));
+            const picked = await pickPreset((p) => tryPreset(this, p), platform.services?.deck);
             this.machine.use(picked);
             this.machine.data.picked = picked;
         } catch (e) {
@@ -351,6 +358,13 @@ export class Game {
     /** Every refresh of the screen; `now` is the moment it is drawn for, on the clock presses are stamped with. */
     private readonly _frame = (now: number): void => {
         requestAnimationFrame(this._frame);
+        const wall = Date.now();
+        const away = wall - this._seen;
+        this._seen = wall;
+        // (building an event can take a slow computer as long: only one that was already under way counts)
+        const under = this._event && this._event.age > 1 ? this._event : null;
+        if (away > ASLEEP && under && under === this._under && !this.manualTime) this._wake();
+        this._under = under;
         if (this.manualTime || this._dark) {
             this._last = now;
             return;
@@ -368,6 +382,13 @@ export class Game {
         if (this.pace.frame(took, cap)) this._applyPace();
         void this._draw(Math.min(this._maxDt, took / 1000), now);
     };
+
+    /** The computer has been asleep in the middle of something. Nobody opens a lid with their feet on the beat. */
+    private _wake(): void {
+        this.input.releaseAll();
+        this.audio.unlock();
+        if (!this._paused) this.pause(t("Welcome back. Everybody waited."));
+    }
 
     /** One frame: the ticks it is worth, then the picture. (All of it before the browser gets a turn.) */
     private async _draw(realDt: number, now: number): Promise<void> {

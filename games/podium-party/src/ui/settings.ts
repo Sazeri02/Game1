@@ -60,7 +60,7 @@ export function settings(game: Game, back: () => void, over = false): void {
                       });
                   })
                 : null,
-            choice<Preset>(t("Quality"), [["low", t("Low")], ["medium", t("Medium")], ["high", t("High")], ["ultra", t("Ultra")]], () => m.preset, (v) => {
+            choice<Preset>(t("Quality"), [["low", t("Low")], ["medium", t("Medium")], ...(platform.services?.deck || m.preset === "deck" ? [["deck", "Steam Deck"] as const] : []), ["high", t("High")], ["ultra", t("Ultra")]], () => m.preset, (v) => {
                 game.machine.use(v as Exclude<Preset, "custom">);
                 game.applyMachine();
                 again();

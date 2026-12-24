@@ -55,6 +55,11 @@ export abstract class Stage<Outcome> {
         return undefined;
     }
 
+    /** Seconds it has been going. */
+    public get age(): number {
+        return this.time;
+    }
+
     /** It stays on screen behind its results, but by then the buttons belong to the menu. */
     public get canPause(): boolean {
         return !this._aborted && !this._finished;

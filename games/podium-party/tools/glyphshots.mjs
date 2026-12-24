@@ -46,6 +46,23 @@ for (const [name, id] of Object.entries(DEVICES)) {
 }
 const action = Object.fromEntries(Object.entries(said).map(([k, v]) => [k, v.at(-1)?.says]));
 check(new Set([action.keyboard, action.xbox, action.playstation, action.switch]).size === 4, `the action button is ${JSON.stringify(action)}`);
+// Steam on a Deck: its own controls come in looking like an Xbox pad, until there is a second pad to tell them from
+{
+    const g = await open({ browser, viewport: { width: 1280, height: 800 }, query: "manual=1&steam=deck", init: fakePads });
+    const pad = padDriver(g);
+    const shoulder = () => g.page.evaluate(() => { window.__screens.settings(window.__game); document.querySelector("[role=tab][data-page=controls]").click(); return [...document.querySelectorAll(".set-body .pad")].map((e) => e.getAttribute("aria-label") || e.textContent.trim()); });
+    await pad.plug(0, "Xbox 360 Controller (XInput STANDARD GAMEPAD)");
+    await pad.tap("LEFT");
+    const own = await shoulder();
+    check(own.some((n) => /^[LR][1-3]$/.test(n)) && !own.some((n) => /^([LR][BT]|LS|RS)$/.test(n)), `on a Deck, its own controls: ${[...new Set(own)].join(" ")}`);
+    await g.step(0.2, true);
+    await g.page.screenshot({ path: `${out}/deck-controls.png` });
+    await pad.plug(1, "Xbox 360 Controller (XInput STANDARD GAMEPAD)");
+    await pad.tap("LEFT", 1);
+    const other = await shoulder();
+    check(other.some((n) => /^([LR][BT]|LS|RS)$/.test(n)), `with an Xbox pad plugged in as well: ${[...new Set(other)].join(" ")}`);
+    await g.context.close();
+}
 // a French keyboard has Z where the American one has W: the names printed are the ones on the keys
 {
     const g = await open({

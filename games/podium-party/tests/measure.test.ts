@@ -19,16 +19,21 @@ test("a scene's frames come down to the numbers that matter", () => {
 
 test("the first launch starts at High and goes where the machine says", async () => {
     /** a machine that needs `high` ms for High, and the others in proportion */
-    const on = async (high: number) => {
-        const cost: Record<Fixed, number> = { low: high * 0.35, medium: high * 0.65, high, ultra: high * 1.5 };
+    const on = async (high: number, deck = false) => {
+        const cost: Record<Fixed, number> = { low: high * 0.35, medium: high * 0.65, deck: high * 0.8, high, ultra: high * 1.5 };
         const tried: Fixed[] = [];
-        const got = await pickPreset(async (p) => (tried.push(p), cost[p]));
+        const got = await pickPreset(async (p) => (tried.push(p), cost[p]), deck);
         return `${got} after ${tried.join(", ")}`;
     };
     assert.equal(await on(3), "ultra after high, ultra");
     assert.equal(await on(8), "high after high");
     assert.equal(await on(15), "medium after high, medium");
     assert.equal(await on(40), "low after high, medium");
+    // a Steam Deck has a preset of its own, and is not given more even if it could
+    assert.equal(await on(3, true), "deck after deck");
+    assert.equal(await on(12, true), "deck after deck");
+    assert.equal(await on(15, true), "medium after deck, medium");
+    assert.equal(await on(40, true), "low after deck, medium");
 });
 
 test("a split screen is covered once, whatever the number of players", () => {

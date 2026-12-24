@@ -1,5 +1,6 @@
 import type { Button, Channel, Input, Seat } from "../core/input";
 import { keyName, learnLayout, padFamily, padName, type PadFamily } from "../core/keyNames";
+import { platform } from "../platform";
 import { h } from "./dom";
 import "./glyphs.css";
 import { shown, t, tapping, told, tr } from "../text/t";
@@ -55,7 +56,10 @@ export function holding(ch: Channel): { kind: "keys"; set: "solo" | "left" | "ri
 }
 
 export function familyOf(index: number): PadFamily {
-    return house === "auto" ? padFamily(input.padId(index)) : house;
+    if (house !== "auto") return house;
+    const says = padFamily(input.padId(index));
+    // Steam hands a game the Deck's own controls dressed up as an Xbox pad: with no other pad about, it is them
+    return says === "xbox" && platform.services?.deck && navigator.getGamepads().filter(Boolean).length === 1 ? "deck" : says;
 }
 
 const svg = (inner: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;

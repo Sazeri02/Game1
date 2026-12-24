@@ -36,9 +36,14 @@ export function driver(page) {
         for (let i = 0; i < tries; i++) {
             const hit = await page.evaluate(([src, flags]) => {
                 const re = new RegExp(src, flags);
-                const says = window.__english && document.documentElement.dataset.language !== "en" ? (b) => [...b.childNodes].map((n) => window.__english(n.textContent)).join(" ").replace(/\s+/g, " ").trim() : () => "";
-                const b = [...document.querySelectorAll("#ui > .screen:not(.leaving) button, #ui > .screen:not(.leaving) [data-nav], .intro-card button")]
-                    .filter((b) => re.test((b.getAttribute("aria-label") ?? b.textContent).trim()) || re.test(b.textContent.trim()) || re.test(says(b)) || (window.__english && re.test(window.__english((b.getAttribute("aria-label") ?? b.textContent).trim())))).pop();
+                const english = (said) => (window.__english && document.documentElement.dataset.language !== "en" ? [].concat(window.__english(said)) : [said]);
+                /** Everything it could be saying in English, as one sentence or as the bits it is printed in. */
+                const says = (b) => {
+                    const whole = b.getAttribute("aria-label") ?? b.textContent;
+                    const bits = [...b.childNodes].map((n) => n.textContent.trim()).filter(Boolean).reduce((all, bit) => all.flatMap((a) => english(bit).map((e) => `${a} ${e}`.trim())).slice(0, 64), [""]);
+                    return [whole, b.textContent, ...english(whole), ...bits].map((s) => s.replace(/\s+/g, " ").trim());
+                };
+                const b = [...document.querySelectorAll("#ui > .screen:not(.leaving) button, #ui > .screen:not(.leaving) [data-nav], .intro-card button")].filter((b) => says(b).some((s) => re.test(s))).pop();
                 b?.click();
                 return !!b;
             }, [re.source, re.flags]);

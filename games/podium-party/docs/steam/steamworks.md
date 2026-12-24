@@ -121,6 +121,20 @@ So are the spare copies in `saves`, which are there to rescue that computer's ow
 for Xbox, PlayStation, Switch and Deck. In the store questionnaire: full controller support, no
 launcher, text entry by controller, no text under 12 px at 1280 × 800.
 
+On a Steam Deck that template is the whole layout: sticks, D-pad, A B X Y, L1 R1 L2 R2, Menu and View do what
+they say. The game does not need the gyro, the trackpads or the four grips behind, so leave them unbound; a
+trackpad set to *Mouse* works the menus if somebody wants it. For *Your Game's Compatibility Review*, what
+the reviewer looks for and where it is:
+
+| They look for | In the game |
+|---|---|
+| Every part of it with the default layout | `devicecheck` plays the whole game on a pad alone |
+| The Deck's own buttons in the pictures | L1, not LB, when Steam says this is a Deck and no other pad is plugged in |
+| A keyboard when there is something to type | Steam's own, over the athlete's name; the game's own if Steam's does not come |
+| 1280 × 800 without setting anything | full screen at first launch, and a picture preset of its own |
+| Text that can be read | nothing under 12 px, in any language |
+| Sleep and wake | an event that was under way waits, with a word of welcome |
+
 ## The demo
 
 On Steam a demo is an app of its own, with its own number, depot and builds, made from the full game's

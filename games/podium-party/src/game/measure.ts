@@ -128,10 +128,15 @@ export type Fixed = Exclude<Preset, "custom">;
  * How long a picture may take here (ms) for a preset to be the one we start with. The title is drawn for
  * this, and the heaviest moments of an event cost about half as much again; 60 a second is 16.7.
  */
-export const ROOM: Record<Exclude<Fixed, "low">, number> = { medium: 11, high: 10, ultra: 4.5 };
+export const ROOM: Record<Exclude<Fixed, "low" | "deck">, number> = { medium: 11, high: 10, ultra: 4.5 };
 
-/** Which preset to begin with, given a way to try one out: starts at High and goes where the machine says. */
-export async function pickPreset(time: (preset: Fixed) => Promise<number>): Promise<Fixed> {
+/**
+ * Which preset to begin with, given a way to try one out: starts at High and goes where the machine says.
+ * A Steam Deck starts at its own, and never above it: there is a battery to think of.
+ */
+export async function pickPreset(time: (preset: Fixed) => Promise<number>, onDeck = false): Promise<Fixed> {
+    if (onDeck && (await time("deck")) <= ROOM.medium) return "deck";
+    if (onDeck) return (await time("medium")) <= ROOM.medium ? "medium" : "low";
     const high = await time("high");
     // Ultra asks for about half as many pixels again, and has to leave as much room
     if (high <= ROOM.ultra) return (await time("ultra")) <= ROOM.high * 0.75 ? "ultra" : "high";

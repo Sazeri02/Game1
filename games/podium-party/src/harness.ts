@@ -48,25 +48,27 @@ export function installHarness(game: Game): void {
     // (and its engine, so that a picture of week five does not need four weeks of running)
     w.__seasonal = Season;
     w.__daily = Circuit;
-    // what a button says, in English: the harnesses press "Start event" whatever is printed on it
-    const patterns: [RegExp, string][] = [];
+    // what a button says, in English: the harnesses press "Start event" whatever is printed on it. Two
+    // sentences can have one translation ("Party" and "Company" are both Компания), so it is a list
+    const patterns: { re: RegExp; key: string; words: number; order: string[] }[] = [];
     w.__say = t;
-    w.__english = (said: string): string => {
+    w.__english = (said: string): string[] => {
         const words = inUse();
         if (!patterns.length)
             // (not "{name}: {what}", which is anything at all)
             for (const [key, all] of Object.entries(words).filter(([key]) => /\p{L}/u.test(key.replace(/\{\w+\}/g, ""))))
-                for (const text of all.split("¦")) patterns.push([new RegExp(`^${text.split(/\{\w+\}/).map((s) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("(.*)")}$`, "i"), key]);
-        // (what is printed in bits, "Player 2’s pad" beside "Ready", is looked up whole first and in bits after)
-        const one = (s: string): string => {
-            const plain = patterns.filter(([re]) => re.test(s)).sort((a, b) => b[1].replace(/\{\w+\}/g, "").length - a[1].replace(/\{\w+\}/g, "").length)[0];
-            if (!plain) return s;
-            const got = plain[0].exec(s)!.slice(1);
-            let i = 0;
-            const order = (words[plain[1]].split("¦")[0].match(/\{\w+\}/g) ?? []) as string[];
-            return plain[1].replace(/\{\w+\}/g, (blank) => got[order.indexOf(blank)] ?? got[i++] ?? "");
-        };
-        return one(said.trim());
+                for (const text of all.split("¦")) {
+                    const bits = text.split(/\{\w+\}/);
+                    patterns.push({ key, re: new RegExp(`^${bits.map((s) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("(.*)")}$`, "i"), words: bits.join("").length, order: text.match(/\{\w+\}/g) ?? [] });
+                }
+        // the ones with most of their own words in what is printed
+        const fits = patterns.filter(({ re }) => re.test(said.trim()));
+        const most = Math.max(0, ...fits.map((p) => p.words));
+        if (!most) return [said.trim()];
+        return fits.filter((p) => p.words === most).map(({ key, re, order }) => {
+            const got = re.exec(said.trim())!.slice(1);
+            return key.replace(/\{\w+\}/g, (blank) => got[order.indexOf(blank)] ?? "");
+        });
     };
     game.eventIds = () => EVENT_ORDER.slice();
 
