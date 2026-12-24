@@ -16,6 +16,7 @@
 // --field keeps everybody's strength and mark as well (tools/medalline.mjs works from that).
 // --query "greed=3&skim=3&sheet=risky&twist=1" has it take every gamble there is: the ceiling.
 import { readFileSync, writeFileSync } from "node:fs";
+import { gamedata } from "./lib/gamedata.mjs";
 import { launch, open } from "./lib/harness.mjs";
 
 const args = process.argv.slice(2);
@@ -25,6 +26,7 @@ const rivals = opt("rivals", null);
 const WAYS = { dry: {}, wet: { rain: true }, fast: { house: { pace: 1.1 } }, slow: { house: { pace: 0.92 } }, fine: { house: { window: 0.82 } }, kind: { house: { window: 1.22 } }, oneGo: { house: { attempts: 1 } }, hush: { house: { gain: 0.6 } }, roar: { house: { gain: 1.8, fade: 5 } } };
 const slops = opt("slop", "0").split(",").map(Number);
 const only = opt("only", Object.keys(WAYS).join(",")).split(",");
+const { MEDAL_LINE } = await gamedata("game/medalLine");
 const browser = await launch();
 const g = await open({ browser, query: `manual=1&bot=1&quality=low&crowd=0&${opt("query", "")}`, viewport: { width: 640, height: 360 } });
 const { page } = g;
@@ -49,6 +51,8 @@ for (const id of ids) {
                 const w = window.__game;
                 window.__hands.slop = slop / 1000;
                 w.save.data.bloopers = [];
+                // (the bar events offer something near your best: it is this player's own, and a newcomer's is still to come)
+                if (k === 0 || slop > 70) delete w.save.pbs(1)[id];
                 let out;
                 void w.runEvent(id, [w.playerCompetitor(), ...w.makeOpponents(rivals ?? (id === "relay" ? 7 : 1), 40 + k)], { time: "day", ...how, running: true }).then((o) => (out = o));
                 for (let t = 0; out === undefined && t < 500; t++) {
@@ -70,7 +74,7 @@ for (const id of ids) {
         }
         const sound = marks.filter((m) => m !== null).sort((a, b) => a - b);
         const mid = sound[Math.floor(sound.length / 2)] ?? null;
-        if (slops.length > 1 || slop) (table[id][slop] ??= {})[way] = { mid: mid === null ? null : +mid.toFixed(3), none: marks.length - sound.length, runs, notes: got, falls, fell, ranks, ...(args.includes("--field") ? { marks, fields } : {}) };
+        if (slops.length > 1 || slop) (table[id][slop] ??= {})[way] = { mid: mid === null ? null : +mid.toFixed(3), none: marks.length - sound.length, runs, notes: got, falls, fell, ranks, ...(args.includes("--field") ? { marks, fields, eased: MEDAL_LINE[id][level] } : {}) };
         else table[id][way] = mid === null ? null : +mid.toFixed(3);
         console.log(`${id.padEnd(10)} ${way.padEnd(6)}${slop ? ` ±${String(slop).padEnd(3)}` : ""} ${(mid?.toFixed(2) ?? "none").padStart(8)}   ${marks.map((m) => (m === null ? "none" : m.toFixed(2))).join("  ")}${slop ? `   notes ${JSON.stringify(got)}, went wrong ${JSON.stringify(fell)}, places ${JSON.stringify(ranks)}` : ""}`);
     }

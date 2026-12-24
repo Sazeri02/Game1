@@ -9,7 +9,7 @@
 //   music    false leaves the band out of a clip, for the cut to have one tune all through
 
 /** The one the player is, in whatever is going on. */
-const me = `(g._event?._runners ?? g._event?._swimmers ?? g._event?._riders ?? g._event?._shooters)?.find((r) => r.c.isPlayer) ?? g._event?._dive ?? g._event?._jump ?? g._event?._vault ?? g._event?._throw ?? g._event?._spin`;
+const me = `(g._event?._runners ?? g._event?._swimmers ?? g._event?._riders ?? g._event?._shooters)?.find((r) => r.c.isPlayer) ?? g._event?._dive ?? g._event?._jump ?? g._event?._vault ?? g._event?._throw ?? g._event?._spin ?? g._event?._lifter`;
 /** A function for the page, with \`p\` for the player's own part in it. */
 const page = (body) => new Function("g", `const p = ${me}; const mine = !!p?.c?.isPlayer; return (${body});`);
 const does = (body) => new Function("g", `const p = ${me}; const mine = !!p?.c?.isPlayer; ${body}`);
@@ -47,7 +47,7 @@ const STILLS = [
 // runs all the way through the cut.
 const clip = (name, secs, rest) => ({ name, secs, music: false, ...rest });
 const CLIPS = [
-    clip("a-gun", 5, { event: "sprint", time: "day", luck: 5, when: (g) => /^set/i.test(document.querySelector(".callout.cue")?.textContent ?? ""), at: 0.4 }),
+    clip("a-gun", 5, { event: "sprint", time: "day", luck: 6, when: (g) => /^set/i.test(document.querySelector(".callout.cue")?.textContent ?? ""), at: 0.4 }),
     clip("b-hurdles", 4.5, { event: "hurdles", time: "day", luck: 11, when: page("p.next >= 1 && p.dist > 18") }),
     clip("c-face-first", 4, { event: "sprint", time: "day", luck: 3, during: FACE_FIRST, when: page("p.dist > 24") }),
     clip("c-clatter", 4, { event: "hurdles", time: "day", luck: 12, during: does("if (p?.next >= 4 && p.dist > 40) g.input.bot = false;"), when: page("p.next >= 4 && p.dist > 40") }),

@@ -66,7 +66,8 @@ export const inspect = (page, marks) => page.evaluate(([marks, NAMES]) => {
         // a number with an English point in a language that writes a comma (0.6.1 is a version)
         if (comma && /(?<![\d.])(0|\d+(?=\.\d{1,2}(?!\d)))\.\d{1,3}(?![\d.]*\d)/.test(t.said) && !t.el.closest("[translate=no]")) out.push(["an English point", t.kind, t.said]);
         // a short label on two lines, broken where there is nothing to break it at
-        if (/^(ja|zh|ko)/.test(document.documentElement.lang) && /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}ー0-9]{2,9}$/u.test(t.said) && new Set(t.boxes.map((b) => Math.round(b.top / 4))).size > 1) out.push(["broken in two", t.kind, t.said]);
+        // (the honours are named in phrases, and may turn the line between two of them)
+        if (/^(ja|zh|ko)/.test(document.documentElement.lang) && !t.el.closest(".honour-slip") && /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}ー0-9]{2,9}$/u.test(t.said) && new Set(t.boxes.map((b) => Math.round(b.top / 4))).size > 1) out.push(["broken in two", t.kind, t.said]);
         // cut off by a box it is in, or gone over the edge of the screen
         let scroller = false;
         for (let e = t.el.closest(FOLLOWS) ? null : t.el; e && e !== document.body; e = e.parentElement) {

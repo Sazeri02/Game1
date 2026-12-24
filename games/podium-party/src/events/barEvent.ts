@@ -162,9 +162,10 @@ export abstract class BarEvent extends FieldEvent {
         const pb = g.save.pbs(c.playerIndex ?? 1)[this.info.id];
         const lead = this.lead(c);
         const tried = this.asked.get(c.id);
-        // a sensible place to start pointing: near your usual, or the height you just missed; and with one go
-        // left and nothing to show for the others, somewhere kinder
-        const again = tried === undefined ? undefined : tried - (this.round === this.rounds ? under * 1.5 : 0);
+        // a sensible place to start pointing: near your usual, or a little under the height you just missed; and with
+        // one go left and nothing to show for the others, half-way down to where a beginner starts (the best on this
+        // save may have been set by whoever had the pad before you)
+        const again = tried === undefined ? undefined : this.round === this.rounds ? Math.min(tried - under * 1.5, (tried + start) / 2) : tried - under * 0.5;
         let v = isFinite(mine) ? mine + under * 0.67 : (again ?? (pb !== undefined && isFinite(pb) ? pb - under : start));
         // in the last round, whatever would be worth a medal, if it is not a leap in the dark
         const third = this.field.filter((o) => o !== c).map((o) => this.best(o)).filter((x) => isFinite(x)).sort((a, b) => b - a)[2];
