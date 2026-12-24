@@ -3,8 +3,8 @@
 //
 //   node tools/readme-shots.mjs [--only menus,sprint] [--out <dir>] [--dpr 2] [--url http://127.0.0.1:5173]
 //
-// Scenes: menus, sprint, javelin, longJump, hammer, hurdles, archery, swim, dive, vault,
-// rain, pages. Start the
+// Scenes: menus, sprint, javelin, longJump, hammer, hurdles, archery, swim, dive, vault, highJump,
+// weightlifting, clays, rain, pages. Start the
 // dev server first (npm run dev). Set CHROME to override the auto-detected Chrome/Chromium path.
 //
 // Scenes run in one browser context, so the save (records, medals) fills up as events are played
@@ -219,7 +219,12 @@ const scenes = {
             return j?.phase === "air" && j.t >= j.flightT * 0.86;
         }, { max: 5 });
         await shot(page, "longjump-legs-out");
-        await atPhase(page, "land", 0.3);
+        // the first one that counts: the test hands go over the board now and then, as people do
+        for (let go = 0; go < 3; go++) {
+            await atPhase(page, "land", 0.3);
+            if (!(await page.evaluate(() => window.__game._event._jump.foul))) break;
+            await atPhase(page, "run", 0.3);
+        }
         await shot(page, "long-jump");
         await page.close();
     },
@@ -267,6 +272,11 @@ const scenes = {
         await shot(page, "gallery-swim");
         await until(page, () => window.__game._event._swimmers.find((s) => s.c.isPlayer)?.phase === "done", { max: 40 });
         await step(page, 0.5);
+        // (a perfect finish may call SHOWTIME across the picture, and that has to clear)
+        for (let i = 0; i < 24 && (await page.evaluate(() => /crowd is carrying/i.test(document.body.innerText))); i++) {
+            await page.waitForTimeout(150);
+            await step(page, 0.1);
+        }
         await shot(page, "swimming");
         await page.close();
     },
@@ -310,6 +320,34 @@ const scenes = {
         await until(page, () => window.__game.replay.playing, { max: 12 });
         await step(page, 5.2);
         await shot(page, "vault-replay");
+        await page.close();
+    },
+
+    async highJump() {
+        const page = await boot();
+        await startEvent(page, "highJump");
+        // over the bar, hips first
+        await atPhase(page, "fly", 0.78);
+        await shot(page, "high-jump");
+        await page.close();
+    },
+
+    async weightlifting() {
+        const page = await boot();
+        await startEvent(page, "weightlifting");
+        const lift = (phase) => until(page, (p) => { const j = window.__game._event?._lifter; return !!j?.human && j.l.phase === p; }, { max: 160, tap: () => !window.__game._event?._lifter?.human || window.__game._event.naming, arg: phase });
+        // on the way up, with the crowd shouting (the stamp for a good one would cover the face)
+        await lift("stand");
+        await step(page, 1.5);
+        await shot(page, "weightlifting");
+        await page.close();
+    },
+
+    async clays() {
+        const page = await boot();
+        await startEvent(page, "clays");
+        await until(page, () => { const e = window.__game._event; return e?._part === "pairs" && e._phase === "go" && e._range.phase === "fly" && e._range.clays[0].t > 0.7; }, { max: 160, tap: () => !!document.querySelector(".intro-card") });
+        await shot(page, "clay-shooting");
         await page.close();
     },
 

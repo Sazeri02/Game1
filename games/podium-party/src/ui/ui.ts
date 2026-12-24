@@ -1083,7 +1083,7 @@ export class Hud {
         this.el.classList.toggle("warm-pair", title !== null && !skippable);
         if (title === null) return;
         // party: no skip key (Enter is player 2's action); the drills run their course
-        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, t("WARM-UP")), h("b", {}, title), skippable ? h("span", { class: "skip" }, caps(["ok"]), h("i", {}, "skip")) : null));
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, t("WARM-UP")), h("b", {}, title), skippable ? h("span", { class: "bail" }, caps(["ok"]), h("i", {}, t("Skip"))) : null));
     }
 
     public speedlines(v: number): void {

@@ -6,12 +6,13 @@
 
 **A multi-event summer sports game that looks like a 1970s games broadcast printed on paper.**
 
-Sprint, hurdle, jump, vault, throw, swim, dive and shoot against a cast of twelve named rivals,<br>
+Run, jump, vault, throw, lift, swim, dive, bounce and shoot, with up to four of you on one screen,<br>
 in front of a crowd you have to win over.
 
-![Status: beta](https://img.shields.io/badge/status-beta%200.5-e4472f?style=flat-square)
-![Platform: web](https://img.shields.io/badge/platform-web%20browser-2f58b8?style=flat-square)
-![Players: 1-2](https://img.shields.io/badge/players-1%E2%80%932%20local-2a9d8f?style=flat-square)
+![Version: 1.0.0, release candidate](https://img.shields.io/badge/version-1.0.0%20release%20candidate-e4472f?style=flat-square)
+![Platform: Windows and web](https://img.shields.io/badge/platform-Windows%20%7C%20web%20browser-2f58b8?style=flat-square)
+![Players: 1-4](https://img.shields.io/badge/players-1%E2%80%934%20local-2a9d8f?style=flat-square)
+![Languages: 11](https://img.shields.io/badge/languages-11-f5c54a?style=flat-square)
 ![Engine: Babylon.js](https://img.shields.io/badge/engine-Babylon.js%20(from%20source)-f2913a?style=flat-square)
 ![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-1f1a2e?style=flat-square)
 
@@ -38,13 +39,19 @@ In **Podium Party**, every event has a rhythm. Alternate feet on the beat to acc
 your take-off foot at the board and time the last dip across the line. In the pool, trade a stroke
 for a breath. At the range, wait for the quiet moment between heartbeats.
 
-Take on the full Summer Games, play an event with a friend on one screen, or challenge a favourite
-opponent in **Rival Tour**. You race in a field of eight, but the series comes down to who finishes
-ahead of the other twice. Your rival chooses two specialities. You choose the event in between.
+**The Season** is ten weeks on the air with Ray and Babs, a sponsor with conditions and a rival to fall
+out with, ending at the Summer Games if you are invited. **Party night** is an evening for two to four:
+seven events, a silly Half-time Show in the middle and an award for everybody at the end.
 
-For a shorter solo challenge, try **Sunset Circuit**. Pick your target before each of three events
-and decide when to double the points. The route changes at midnight UTC. A run starts on the
-field in daylight, moves to the pool at sunset and finishes on the track under the lights.
+Or take on the whole **Summer Games**, challenge a favourite opponent in **Rival Tour**, or try the daily
+**Sunset Circuit**: three events and one odd rule, the same for everybody, new at midnight UTC.
+
+Things go wrong in fifty-three different ways, each with its own noise and its own replay. Any replay can
+be saved as a film.
+
+> **Where it stands:** version 1.0.0 is finished enough to put in front of people and has not been released. What is
+> done, what is left and what is known to be wrong is in the
+> [handoff](games/podium-party/docs/steam/HANDOFF.md).
 
 | System | What it does |
 |---|---|
@@ -53,7 +60,7 @@ field in daylight, moves to the pool at sunset and finishes on the track under t
 | **Showboating** | Clear of the field late in the 100 m, hold action to play to the crowd. Big hype, but you slow down, and the rivals can catch you. |
 | **Weather** | It can rain on the stadium. The track turns into a mirror, timing windows tighten and the crowd gets louder to make up for it. Some rivals love the wet, others hate it. |
 | **Something to beat** | Field attempts are measured against lines painted on the ground for the game record, the leader and your best. Races carry record-pace bands and a running-order chip with your place and the gap that matters. Rivals passing you get called. |
-| **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star; stars unlock kit and the Legend difficulty. |
+| **Coach's notes** | Three goals per event (a mark, a technique, a style goal). Each earns a star. There are forty-eight things to earn in all, to wear, to see or to hear, and none of them makes you faster. |
 
 The booth calls the action as it happens. Finish on the podium in a race and you have a few seconds
 to pick your celebration. The stands answer with a card display. Before the medals, the camera
@@ -66,6 +73,46 @@ come up, the house band changes its arrangement and the harbour sounds carry int
 ## Screenshots
 
 <table>
+  <tr>
+    <td width="50%"><img src="games/podium-party/docs/steam/store/screenshots/01-showtime.jpg" alt="Mid-hurdle, with the crowd holding up cards that spell SHOWTIME"></td>
+    <td width="50%"><img src="games/podium-party/docs/steam/store/screenshots/02-party.jpg" alt="Four players side by side in one race, each with a colour, a shape and a number"></td>
+  </tr>
+  <tr>
+    <td><b>SHOWTIME.</b> Fill the crowd's five bands, then call it when you need it most.</td>
+    <td><b>Four on one screen.</b> Any mixture of pads, and one keyboard shared by two.</td>
+  </tr>
+  <tr>
+    <td><img src="games/podium-party/docs/steam/store/screenshots/03-face-first.jpg" alt="A sprinter face down in lane four while the others run past"></td>
+    <td><img src="games/podium-party/docs/steam/store/screenshots/11-halftime.jpg" alt="Three players in enormous foam heads and a fourth face down on the grass"></td>
+  </tr>
+  <tr>
+    <td><b>Face first.</b> One of fifty-three ways to go wrong, all of them kept in a collection.</td>
+    <td><b>The Half-time Show.</b> A dash in a foam head you cannot see out of.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/season-desk.jpg" alt="A week of the Season: three meetings to choose from, the sponsor and the audience figures"></td>
+    <td><img src="docs/screenshots/season-paper.jpg" alt="The newspaper after a meeting in the Season"></td>
+  </tr>
+  <tr>
+    <td><b>The Season.</b> Ten weeks, three meetings to choose from in each, and an audience to keep.</td>
+    <td><b>The morning after.</b> The paper has its own idea of what happened.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/high-jump.jpg" alt="A high jumper arching backwards over the bar"></td>
+    <td><img src="games/podium-party/docs/steam/store/screenshots/12-trampoline.jpg" alt="Three athletes in the air above a row of trampolines at sunset"></td>
+  </tr>
+  <tr>
+    <td><b>High jump.</b> Step on nine quickening claps, then hold the arch until your hips are over.</td>
+    <td><b>Trampoline.</b> Ten bounces, each higher than the last. Come down on your feet.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/weightlifting.jpg" alt="A weightlifter holding the bar overhead"></td>
+    <td><img src="docs/screenshots/clay-shooting.jpg" alt="Two clays crossing above three shooters"></td>
+  </tr>
+  <tr>
+    <td><b>Weightlifting.</b> Name your weight, pull, and push when the crowd shouts.</td>
+    <td><b>Clay shooting.</b> Swing ahead of the clay. Wait for two to cross and take both.</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/pole-vault.jpg" alt="A pole vaulter folding over the bar at sunset with the crowd far below"></td>
     <td width="50%"><img src="docs/screenshots/vault-height.jpg" alt="Choosing the height of the bar before a pole vault attempt"></td>
@@ -92,7 +139,7 @@ come up, the house band changes its arrangement and the harbour sounds carry int
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/main-menu.jpg" alt="Three athletes posing beside the event menu and player pass"></td>
-    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play selection with nine event posters, a lucky dip and a choice of light and weather"></td>
+    <td width="50%"><img src="docs/screenshots/quick-play.jpg" alt="Quick Play selection with fourteen event posters, a lucky dip and a choice of light and weather"></td>
   </tr>
   <tr>
     <td><b>Main menu.</b> Pick a mode, edit your athlete or check your records.</td>
@@ -103,7 +150,7 @@ come up, the house band changes its arrangement and the harbour sounds carry int
     <td><img src="docs/screenshots/archery-aim.jpg" alt="Taking aim at the range with the pulse and wind indicators in view"></td>
   </tr>
   <tr>
-    <td><b>Sunset Circuit.</b> Play it safe or double the points on a tougher target.</td>
+    <td><b>Sunset Circuit.</b> Three events and one odd rule a day. Play it safe or double the points.</td>
     <td><b>At the range.</b> Steady your aim between heartbeats.</td>
   </tr>
   <tr>
@@ -175,7 +222,7 @@ come up, the house band changes its arrangement and the harbour sounds carry int
     <td><img src="docs/screenshots/records.jpg" alt="Game records, personal bests, medals and stars"></td>
   </tr>
   <tr>
-    <td><b>Summer Games.</b> Meet the same field across all nine events.</td>
+    <td><b>Summer Games.</b> Meet the same field across all fourteen events.</td>
     <td><b>Records.</b> Compare your best marks and check the next unlock.</td>
   </tr>
 </table>
@@ -201,6 +248,11 @@ Other scripts, run from `games/podium-party`:
 | `npm run build` | Production bundle in `games/podium-party/dist/` |
 | `npm run preview` | Serves the production bundle locally |
 | `npm run typecheck` | Type-checks the game sources |
+| `npm test` | The unit tests and the motion check |
+| `npm run check -- --quick` | Everything that needs no browser: types, tests, every build and its scans |
+| `npm run check` | Everything, in a browser too. Several hours without a graphics card |
+| `npm run desktop` | The Windows game, in `desktop/out/win32-x64/`. Run `npm ci --prefix desktop` once first |
+| `npm run demo` | The free demo for Windows, in `desktop/out/demo-win32-x64/` |
 
 The first `dev` or `build` generates the engine's shader modules from the engine sources in
 `packages/` (see [Repository layout](#repository-layout)). You do not need to install or build the
@@ -212,10 +264,10 @@ whole monorepo.
 |---|---|---|---|
 | Run / swim | Alternate `←` `→` (or `A` `D`, `J` `K`) | `A` `B` or triggers | On-screen L / R |
 | Jump, throw, release, dive, breathe | `Space` | `X` / `Y` | On-screen ACTION |
-| Set the bar (pole vault) | `←` `→`, then `Space` | `A` `B`, then `X` | L / R, then SET |
+| Set the bar (pole vault, high jump, weightlifting) | `←` `→`, then `Space` | `A` `B`, then `X` | L / R, then SET |
 | Spring, tuck and open (diving) | Hold and release `Space` | Hold and release `X` | Hold and release ACTION |
 | Half twist (diving, when stretched out) | `←` or `→` | `A` or `B` | On-screen L / R |
-| Aim (archery) | Arrow keys, or drag with the mouse | Left stick | Drag |
+| Aim (archery, clay shooting) | Arrow keys, or drag with the mouse | Left stick | Drag |
 | Call SHOWTIME with five bands | `Shift` | Select or stick click | Tap the stripe |
 | Showboat (100 m, when clear late) | Hold `Space` | Hold `X` | Hold ACTION |
 | Celebrate (top three in a race) | `←`, `→` or `Space` | `A`, `B` or `X` | L, R or ACTION |
@@ -223,30 +275,42 @@ whole monorepo.
 | Menus | Arrows and `Enter`, `Esc` to go back | D-pad and `A`, `B` to go back | Tap |
 | Pause | `Esc` or `P` | Start | Pause button |
 
-Choose **Two-player party** in Quick Play or Summer Games. Player 1 uses `A` `D` and `W` (or
-`Space`). Player 2 uses `←` `→` and `↑` (or `Enter`). Two gamepads work too. Race in neighbouring
-lanes and take turns in the field, at the range and on the diving tower.
+Those are the keys as they come: *Settings → Controls* changes any of them.
+
+**Two, three or four of you:** choose a party in *Quick Play* or *Summer Games*, or play a *Party night*. Whoever
+presses first gets the first seat. Two can share a keyboard (`A` `D` and `W`, `←` `→` and `↑`), and any number can
+have pads, so four people need at least two. Race in neighbouring lanes, and take turns in most field events.
 
 ## Game modes and events
 
-- **Summer Games** keeps the same field for all nine events. Medals count towards the national
+- **The Season** is ten weeks on the air, solo. Choose one of three meetings each week, play for the result and for the
+  audience, answer your letters, and please your sponsor or don't. The best eight are invited to the Summer Games.
+- **Party night** is for two to four: seven events and the **Half-time Show**, about three quarters of an hour, with a
+  running score and an award for everybody.
+- **Summer Games** keeps the same field for all fourteen events. Medals count towards the national
   table. The schedule includes a forecast: showers pass over one or two of the stadium events. Each event
   takes you closer to the night finals. Resume a saved Games after closing the tab.
-- **Quick Play** lets you choose an event, a time of day and dry or rain, solo or with a friend.
+- **Quick Play** lets you choose an event, a time of day and dry or rain, for one to four players.
   **Lucky dip** draws all three for you.
-- **Sunset Circuit** gives you three events a day. Bronze targets pay 100 points, Silver 250 and Gold
-  500. A miss scores zero. Double one event per run for a possible 2,000 points overall. Each
-  result saves automatically, separately from Summer Games. Replay the route to beat your best.
+- **Sunset Circuit** gives you three events and one odd rule a day. Bronze targets pay 100 points, Silver 250 and Gold
+  500. A miss scores zero. Double one event per run. There are boards for the day and the week, a result to copy
+  as text, and a run of days that forgives you one.
 - **Rival Tour** pairs you with one of twelve rivals. Pick the middle event before starting.
   A tie is worth zero points. Win twice in up to three events to stamp the rival’s card.
   The highest difficulty you beat is saved. Leaving ends the series and keeps your Games save.
 - **My Athlete:** name, nation (33 nations), skin tone, ten hairstyles, kit, build and accessories.
-  Kit colours follow your nation; some accessories are unlocked with stars.
+  Kit colours follow your nation; some of what you can wear is earned.
 - **Records:** game records (seeded with real-world marks), personal bests, career medals and the
   star track.
 
-Difficulty: Easy, Normal and Hard, plus Legend once you have earned 18 stars. Progress is saved in
-the browser's local storage.
+Difficulty: Easy, Normal and Hard, plus Legend once you have earned 18 stars. Progress is saved on your own
+computer, in the browser or in the Windows game's folder.
+
+The game speaks English, German, French, Spanish, Brazilian Portuguese, Polish, Turkish, Russian, Japanese, Korean and
+Simplified Chinese. The ten translations are a machine's drafts and have not been read by native speakers yet.
+
+There are settings for one-button play, taps instead of holds, kinder timing, a slower clock, larger text, captions,
+sounds in words, colour, flashes and shake.
 
 **Events**
 
@@ -256,11 +320,16 @@ the browser's local storage.
 | 110 m Hurdles | Keep the stride rhythm and release just above each barrier for a faster clearance. |
 | Long Jump | Three rounds against lines for the record, the leader and your best. Take off on the board without overstepping, hold for the angle. |
 | Pole Vault | Name a height, run up on the beat and plant at the tape. Tap as the pole bends, then as it snaps straight. If the bar stays up, that height is your mark. |
+| High Jump | Step on the claps, leap on the last one, and hold the arch until your hips are over the bar. |
 | Javelin | Run up, hold to set the release angle, release before the foul line. |
 | Hammer | Hit four beats, then choose between a release and a faster extra turn. |
 | 50 m Freestyle | Dive on the horn, stroke in rhythm, breathe before your air runs out. |
 | 10 m Platform | Declare a dive, spring at the top of the ring, twist when straight and release the tuck on OPEN. Rip the entry for the judges. |
 | Archery | Two ends of three arrows at 70 m against sway and wind. |
+| Trampoline | Press as you land to go higher, hold to go round, and let go to come down on your feet. |
+| Weightlifting | Name a weight, rock the bar to your grip, pull it, then push when the crowd shouts. |
+| Clay Shooting | Swing the ring ahead of the clay and press once. Wait for two to cross and one shot takes both. |
+| 4×100 m Relay | Go as they reach the bright band, then take the baton with both of you at full speed. |
 
 ## Art direction
 
@@ -343,9 +412,13 @@ games/podium-party/     The game: source, dev pages, build scripts and its own R
                         small geometry kit of their own and bridged into Babylon.js
   src/anim/             Pose blending, procedural and key-framed clips, two-bone IK
   src/world/            Stadium, turf, crowd, aquatics hall with the diving tower, sky, weather, lighting moods
-  src/events/           The nine events
+  src/events/           The fourteen events and the Half-time Show
   src/game/             Game flow, rivals, crowd hype, coach's notes, commentary, saves
   src/ui/               Screens, HUD, design system (styles.css), pictograms and icons
+  src/text/             The translator and the ten languages
+  desktop/              The Windows game and its link to Steam
+  docs/steam/           The handoff, the progress record, the store page and the launch notes
+  tools/, tests/        The checks, and the tools that take these pictures
 docs/screenshots/       Images used in this README
 packages/               Babylon.js engine sources the game is compiled against
 scripts/, specs/, *.json  Engine tooling and tests inherited from Babylon.js
@@ -379,6 +452,7 @@ Babylon.js meshes and a skeleton at runtime.
   playtesting.
 - In field events and diving, rivals' attempts are mostly simulated; one or two rivals per round appear
   live and can be fast-forwarded.
+- No real graphics card, pad or Steam account has met the game yet: see the [handoff](games/podium-party/docs/steam/HANDOFF.md).
 - Local play only; there is no online multiplayer.
 - The game lowers its own resolution when frames run slow. On weaker GPUs you can also lower
   *Settings → Resolution* or turn off shadows and ink outlines.
