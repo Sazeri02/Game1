@@ -16,7 +16,7 @@ const opt = (n, d) => {
     const i = args.indexOf(`--${n}`);
     return i >= 0 && args[i + 1] ? args[i + 1] : d;
 };
-const themes = opt("themes", "sprint,hurdles,longJump,javelin,swim,hammer,dive,archery,highlights").split(",");
+const themes = opt("themes", "sprint,hurdles,longJump,javelin,swim,hammer,dive,archery,relay,highlights").split(",");
 const secs = Number(opt("secs", "24"));
 const hype = Number(opt("hype", "0.4"));
 const night = Number(opt("night", "0"));
@@ -202,7 +202,7 @@ const rows = await page.evaluate(
                     cue("sfx", 4, () => audio.whoosh(1.2, 0.5));
                     cue("sfx", 6, () => audio.thud(0.9));
                 } else {
-                    if (theme === "sprint" || theme === "hurdles") cue("sfx", 0.6, () => audio.gun());
+                    if (["sprint", "hurdles", "relay"].includes(theme)) cue("sfx", 0.6, () => audio.gun());
                     const run = theme === "longJump" || theme === "javelin" ? 3.5 : secs - 1;
                     for (let t = 1; t < run; t += 0.29) cue("sfx", t, () => audio.step(0.9));
                     if (theme === "longJump") {

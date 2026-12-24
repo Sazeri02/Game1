@@ -1,0 +1,23 @@
+{
+    "name": "podium-party-desktop",
+    "productName": "Podium Party",
+    "private": true,
+    "version": "1.0.0",
+    "description": "The window Podium Party runs in on a PC: files for saves, Steam where there is Steam.",
+    "type": "module",
+    "main": "main.mjs",
+    "scripts": {
+        "package": "node package.mjs",
+        "start": "electron ."
+    },
+    "dependencies": {
+        "steamworks-ffi-node": "0.13.0"
+    },
+    "devDependencies": {
+        "@electron/asar": "4.3.4",
+        "@electron/fuses": "2.1.3",
+        "@electron/get": "5.1.1",
+        "electron": "45.8.2",
+        "resedit": "3.1.1"
+    }
+}

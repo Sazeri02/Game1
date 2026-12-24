@@ -1,0 +1,27 @@
+/* The benchmark: a slip across the top while it runs, a table when it has. */
+.bench-tag {
+    position: absolute;
+    z-index: 60;
+    top: 0;
+    left: 50%;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 8px 20px 10px;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--paper);
+    font: 700 var(--t0)/1 var(--font-display);
+    white-space: nowrap;
+}
+.bench-tag b { color: var(--butter); }
+.bench-tag i { display: inline-flex; align-items: center; gap: 6px; font-style: normal; opacity: 0.85; }
+
+.benchmark .panel { min-height: 0; }
+.benchmark table { width: 100%; border-collapse: collapse; font-size: var(--t1); }
+.benchmark th { padding: 4px 8px 10px; font: italic 800 var(--t0)/1.1 var(--font-display); text-align: right; text-transform: uppercase; border-bottom: var(--rule); }
+.benchmark td { padding: 9px 8px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; border-top: 1px solid var(--paper-3); }
+.benchmark :is(th, td):first-child { text-align: left; }
+.benchmark td:first-child { font-weight: 500; }
+.benchmark .all td { border-top: var(--rule); font-weight: 800; }
+.bench-file { margin: 14px 8px; font-size: var(--t0); overflow-wrap: anywhere; }

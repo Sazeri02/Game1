@@ -1,6 +1,7 @@
 import { Color3, DynamicTexture, Mesh, StandardMaterial, TransformNode, Vector3, VertexData, type Scene } from "../engine/babylon";
 import { PALETTE } from "../engine/look";
 import { FONT_DISPLAY } from "./paint";
+import { loud, shown } from "../text/t";
 
 /**
  * Virtual broadcast graphics drawn into the venue: the lines a TV director lays over the field so
@@ -145,10 +146,10 @@ function labelTexture(scene: Scene, spec: TargetSpec): DynamicTexture {
     c.fillStyle = PALETTE.paper;
     c.font = `italic 800 44px ${FONT_DISPLAY}`;
     c.textBaseline = "alphabetic";
-    c.fillText(spec.label.toUpperCase(), 130, 59, 330);
+    c.fillText(loud(spec.label), 130, 59, 330);
     c.fillStyle = spec.color;
     c.font = `italic 900 79px ${FONT_DISPLAY}`;
-    c.fillText(spec.value, 118, 134, 256);
+    c.fillText(shown(spec.value), 118, 134, 256);
     for (let i = 0; i < 3; i++) slab(389 + i * 22, 78, 34, 56, spec.color);
     c.restore();
     tex.update();
@@ -287,7 +288,8 @@ export class PaceLine {
         z0: number,
         z1: number,
         y: number,
-        tagScale = 1
+        tagScale = 1,
+        tagFar = false
     ) {
         this.root = new TransformNode(`pace-${spec.id}`, scene);
         this._band = ribbon(scene, `pace-${spec.id}-band`, [new Vector3(0, y, z0), new Vector3(0, y, z1)], 0.32);
@@ -299,7 +301,7 @@ export class PaceLine {
         this._tag.rotation.x = -Math.PI / 2;
         this._tag.scaling.y = -1;
         // At the gun both lines share a coordinate. Stack the personal best above the record.
-        this._tag.position.set(0, y + size * (spec.id === "best" ? 1.78 : 0.75), z1 + 0.6);
+        this._tag.position.set(0, y + size * (spec.id === "best" ? 1.78 : 0.75), tagFar ? z0 - 0.6 : z1 + 0.6);
         this._tag.billboardMode = Mesh.BILLBOARDMODE_Y;
         const tm = flatMaterial(scene, `pace-${spec.id}-tagmat`, "#ffffff", 1);
         const tex = labelTexture(scene, spec);
@@ -337,12 +339,13 @@ export class RacePace {
     constructor(
         scene: Scene,
         targets: { spec: TargetSpec; total: number }[],
-        lanes: { z0: number; z1: number; y: number; tagScale?: number },
+        /** `tagFar`: the plate stands on the infield, where four players' panels do not cover it. */
+        lanes: { z0: number; z1: number; y: number; tagScale?: number; tagFar?: boolean },
         private readonly _course: { startX: number; length: number; tau: number; react: number; fold?: number }
     ) {
         for (const t of targets) {
             if (!isFinite(t.total) || t.total <= 0) continue;
-            const line = new PaceLine(scene, t.spec, lanes.z0, lanes.z1, lanes.y, lanes.tagScale ?? 1);
+            const line = new PaceLine(scene, t.spec, lanes.z0, lanes.z1, lanes.y, lanes.tagScale ?? 1, lanes.tagFar);
             line.setVisible(false);
             this._lines.push({ line, total: t.total });
         }

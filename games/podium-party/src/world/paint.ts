@@ -5,8 +5,20 @@ import { PALETTE } from "../engine/look";
  * stadium speaks the same visual language as the UI: condensed italic grotesk, the five-band
  * podium stripe, cream paper and ink.
  */
-export const FONT_DISPLAY = `"Barlow Condensed", "Arial Narrow", sans-serif`;
-export const FONT_BODY = `"Barlow Semi Condensed", "Arial Narrow", sans-serif`;
+export let FONT_DISPLAY = `"Barlow Condensed", "Arial Narrow", sans-serif`;
+export let FONT_BODY = `"Barlow Semi Condensed", "Arial Narrow", sans-serif`;
+/** Every letter the language in use needs, where the poster faces have to be asked for some of them. */
+let letters = "";
+
+/** Lettering for a language the poster faces cannot write alone: they keep the numbers and the Latin. */
+export function fontsFor(used: string, faces?: { display: string; body: string }): void {
+    letters = used;
+    if (!faces) return;
+    FONT_DISPLAY = `"Barlow Condensed", "${faces.display}", "Arial Narrow", sans-serif`;
+    FONT_BODY = `"Barlow Semi Condensed", "${faces.body}", "Arial Narrow", sans-serif`;
+    document.documentElement.style.setProperty("--font-display", FONT_DISPLAY);
+    document.documentElement.style.setProperty("--font-body", FONT_BODY);
+}
 
 /** The Summer Games sun from the programme, printed without the square backing. */
 export function gamesSun(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
@@ -30,9 +42,10 @@ export function gamesSun(ctx: CanvasRenderingContext2D, x: number, y: number, si
 /** Makes sure the webfonts are ready before anything is painted into a canvas texture. */
 export async function loadFonts(): Promise<void> {
     if (!document.fonts) return;
-    const faces = [`italic 800 48px "Barlow Condensed"`, `italic 900 48px "Barlow Condensed"`, `700 48px "Barlow Condensed"`, `600 48px "Barlow Semi Condensed"`, `500 48px "Barlow Semi Condensed"`, `700 48px "Doto"`];
+    const faces = [`italic 800 48px ${FONT_DISPLAY}`, `italic 900 48px ${FONT_DISPLAY}`, `700 48px ${FONT_DISPLAY}`, `600 48px ${FONT_BODY}`, `500 48px ${FONT_BODY}`, `700 48px "Doto"`];
+    // (a script with thousands of letters comes in a hundred pieces, and over the web that takes a while the first time)
     try {
-        await Promise.race([Promise.all(faces.map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]);
+        await Promise.race([Promise.all(faces.map((f) => document.fonts.load(f, `BESbswy 0123456789${letters}`))), new Promise((r) => setTimeout(r, letters ? 12_000 : 2500))]);
     } catch {
         /* fall back to system fonts */
     }

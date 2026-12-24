@@ -2,20 +2,29 @@ import type { Game } from "./game";
 import { nationByCode, type Nation } from "./nations";
 import { rivalById } from "./rivals";
 import type { GamesCheckpoint } from "./save";
-import { EVENT_INFOS, EVENT_ORDER, type Competitor, type EventId, type EventOutcome } from "./types";
+import type { MoodName } from "../world/mood";
+import { SEATS, type Seat } from "../core/input";
+import { EVENT_INFOS, EVENT_ORDER, type Competitor, type Difficulty, type EventId, type EventOutcome } from "./types";
+import { t } from "../text/t";
 
 export interface MedalRow {
     nation: Nation;
-    /** Nation name, or "Player 1 · Nation" in a two-player Games. */
+    /** Nation name, or "Player 1 · Nation" in a party's Games. */
     label: string;
     gold: number;
     silver: number;
     bronze: number;
     isPlayer: boolean;
-    /** 1 or 2 for a human's row (0 for a nation of rivals). */
-    player: number;
+    /** The seat of a human's row (0 for a nation of rivals). */
+    player: 0 | Seat;
     /** Placing points (8 for a win down to 1 for eighth): breaks ties on medals. */
     points: number;
+}
+
+/** A programme runs from the afternoon into the night. */
+export function hourOf(index: number, of: number): MoodName {
+    const fraction = index / Math.max(1, of - 1);
+    return fraction < 0.4 ? "day" : fraction < 0.75 ? "dusk" : "night";
 }
 
 /** Two showers, never on the opening event and never back to back: a front, then a second one. */
@@ -28,20 +37,28 @@ function forecast(events: EventId[]): EventId[] {
 
 /**
  * "Summer Games" mode: the same 8 athletes compete across every event for a medal table. In a
- * two-player Games both humans are in the field and each gets their own row on the table.
+ * party's Games every human is in the field and each gets their own row on the table.
  */
 export class Championship {
     public readonly field: Competitor[];
     public readonly party: boolean;
+    /** the seats taking part */
+    public readonly humans: readonly Seat[];
     public readonly events: EventId[] = EVENT_ORDER.slice();
     public readonly results = new Map<EventId, EventOutcome>();
     public index = 0;
     /** The forecast: two of the stadium events are run in the rain. */
     public readonly showers: EventId[] = [];
+    /** The programme: finals run from the afternoon into the night. */
+    public timeOf(index: number): MoodName {
+        return hourOf(index, this.events.length);
+    }
+
     /** The closing highlight reel has run. */
     public reelShown = false;
 
-    constructor(game: Game, from?: GamesCheckpoint) {
+    /** `season`: the Games at the end of one, with the field that earned it and the strength it is run at. */
+    constructor(game: Game, from?: GamesCheckpoint | null, public readonly season?: { field: Competitor[]; level: Difficulty }) {
         this.party = from ? from.party : game.party;
         if (from) {
             // a Games resumed from its checkpoint: the same field, the results so far
@@ -49,7 +66,7 @@ export class Championship {
             if (Array.isArray(from.events) && from.events.length) this.events.splice(0, this.events.length, ...from.events);
             const byId = new Map(this.field.map((c) => [c.id, c]));
             for (const r of from.results) {
-                const rows = r.rows.filter((x) => byId.has(x.id)).map((x) => ({ competitor: byId.get(x.id)!, value: x.value ?? NaN, display: x.display, note: x.note, rank: x.rank }));
+                const rows = r.rows.filter((x) => byId.has(x.id)).map((x) => ({ competitor: byId.get(x.id)!, value: x.value ?? NaN, display: x.display, note: x.note, rank: x.rank, assist: x.assist }));
                 const playerRow = rows.find((x) => x.competitor.isPlayer && (x.competitor.playerIndex ?? 1) === 1);
                 this.results.set(r.eventId, { eventId: r.eventId, rows, playerRow, newRecord: r.newRecord, personalBest: r.personalBest, stats: {} });
             }
@@ -57,22 +74,23 @@ export class Championship {
             this.showers.push(...(from.showers ?? []).filter((id) => this.events.includes(id)));
         } else {
             this.showers.push(...forecast(this.events));
-            this.field = this.party ? [game.playerCompetitor(), game.player2Competitor(), ...game.makeOpponents(6)] : [game.playerCompetitor(), ...game.makeOpponents(7)];
+            this.field = season?.field ?? game.makeField();
         }
+        this.humans = SEATS.slice(0, Math.max(1, this.field.filter((c) => c.isPlayer).length));
     }
 
     /** The Games as it stands, for the save: written after every result. */
     public checkpoint(game: Game): GamesCheckpoint {
         return {
             party: this.party,
-            difficulty: game.save.data.settings.difficulty,
+            difficulty: this.season?.level ?? game.save.data.settings.difficulty,
             events: this.events.slice(),
             field: this.field.map((c) => ({ id: c.id, name: c.name, nation: c.nation.code, appearance: c.appearance, isPlayer: c.isPlayer, skill: c.skill, playerIndex: c.playerIndex, rival: c.rival?.id })),
             results: this.events
                 .filter((id) => this.results.has(id))
                 .map((id) => {
                     const o = this.results.get(id)!;
-                    return { eventId: id, newRecord: o.newRecord, personalBest: o.personalBest, rows: o.rows.map((r) => ({ id: r.competitor.id, value: isFinite(r.value) ? r.value : null, display: r.display, note: r.note, rank: r.rank })) };
+                    return { eventId: id, newRecord: o.newRecord, personalBest: o.personalBest, rows: o.rows.map((r) => ({ id: r.competitor.id, value: isFinite(r.value) ? r.value : null, display: r.display, note: r.note, rank: r.rank, assist: r.assist })) };
                 }),
             showers: this.showers.slice(),
             hype: game.hype.snapshot(),
@@ -103,7 +121,7 @@ export class Championship {
         for (const c of this.field) {
             const k = this._key(c);
             const player = c.isPlayer ? (c.playerIndex ?? 1) : 0;
-            if (!map.has(k)) map.set(k, { nation: c.nation, label: this.party && player ? `Player ${player} · ${c.nation.name}` : c.nation.name, gold: 0, silver: 0, bronze: 0, isPlayer: c.isPlayer, player, points: 0 });
+            if (!map.has(k)) map.set(k, { nation: c.nation, label: this.party && player ? t("Player {n} · {name}", { n: player, name: c.nation.name }) : c.nation.name, gold: 0, silver: 0, bronze: 0, isPlayer: c.isPlayer, player, points: 0 });
         }
         for (const o of this.results.values()) {
             for (const r of o.rows) {

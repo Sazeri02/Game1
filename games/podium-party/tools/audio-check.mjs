@@ -22,6 +22,18 @@ try {
             for (let i = from; i < to; i++) power += samples[i] ** 2;
             return Math.sqrt(power / (to - from));
         };
+        /** How loud one pitch is: the crowd is made of chance, a test tone is not. */
+        const tone = (buffer, hz, start, end) => {
+            const samples = buffer.getChannelData(0);
+            const from = Math.round(start * buffer.sampleRate), to = Math.round(end * buffer.sampleRate);
+            let re = 0, im = 0;
+            for (let i = from; i < to; i++) {
+                const w = (2 * Math.PI * hz * i) / buffer.sampleRate;
+                re += samples[i] * Math.cos(w);
+                im += samples[i] * Math.sin(w);
+            }
+            return (2 * Math.hypot(re, im)) / (to - from);
+        };
         const render = async (ctx, events = []) => {
             const tasks = events.map(([time, fn]) => ctx.suspend(time).then(() => {
                 fn();
@@ -52,21 +64,24 @@ try {
             locked.stroke();
             check(!locked.cue("locked", 0, 1, () => {}), "No output before an audio gesture");
         }
-        for (const control of ["master", "music", "sfx"]) {
+        // each fader takes out its own sounds, reverb and all, and master takes out everybody's
+        for (const control of ["master", "music", "sfx", "crowd", "booth"]) {
             const { ctx, a } = await scene(0.55, 44100);
+            const on = (which) => control === which || control === "master";
             a.setNight(1);
             a.volumes[control] = 0;
             a.applyVolumes();
-            if (control !== "sfx") {
+            if (on("music")) {
                 a.playMusic("menu");
                 a.band.schedule(0.55);
             }
-            if (control !== "music") {
+            if (on("crowd")) {
                 a.setCrowd(0.8, 0.01);
-                a.playBand("swim");
-                a.setVenue("pool");
                 a.applause();
-                a.mumble("babs", "First!");
+            }
+            if (on("booth")) a.mumble("babs", "First!");
+            if (on("sfx")) {
+                a.setVenue("pool");
                 a.select();
                 a.splash();
                 a.turn(1);
@@ -101,10 +116,11 @@ try {
                 [0.62, () => a.submerge(false, 1)], [1.15, () => a.submerge(false, 2)],
                 [1.72, () => a.setPerspective(1, true, false)], [2.16, () => a.setPerspective(1, false, false)],
             ]);
-            const ref = rms(buf, 0, 0.16, 0.3);
-            check(ref > 0.01 && rms(buf, 0, 1.02, 1.14) < ref * 0.2, "Underwater until both swimmers surface");
-            check(rms(buf, 0, 1.52, 1.68) > ref * 0.67, "Pool opens back up on breakout");
-            check(rms(buf, 0, 2.01, 2.13) < ref * 0.15 && rms(buf, 0, 2.46, 2.61) > ref * 0.7, "Pause attenuates the field and resume restores it");
+            const ref = tone(buf, 4800, 0.16, 0.3);
+            const at = (from, to) => tone(buf, 4800, from, to) / ref;
+            check(ref > 0.005 && at(0.7, 0.8) < 0.2 && at(1.02, 1.14) < 0.2, `Underwater until both swimmers surface (${at(1.02, 1.14).toFixed(3)})`);
+            check(at(1.52, 1.68) > 0.55, `Pool opens back up on breakout (${at(1.52, 1.68).toFixed(3)})`);
+            check(at(2.01, 2.13) < 0.15 && at(2.46, 2.61) > 0.55, `Pause attenuates the field and resume restores it (${at(2.01, 2.13).toFixed(3)}, ${at(2.46, 2.61).toFixed(3)})`);
         }
         {
             // The top line should survive the full rhythm section. Measure the
@@ -182,7 +198,7 @@ try {
             const { ctx, a } = await scene(1.7, 48000, fallback);
             const name = a._bus.limiter ? "Worklet" : "Fallback";
             check(fallback === !a._bus.limiter, name + " limiter attached");
-            a.volumes = { master: 1, sfx: 1, music: 1 };
+            a.volumes = { master: 1, music: 1, sfx: 1, crowd: 1, booth: 1, mono: false };
             a.applyVolumes();
             a.playBand("highlights");
             a.setBandHype(1, true);

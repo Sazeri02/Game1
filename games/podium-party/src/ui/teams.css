@@ -1,0 +1,43 @@
+/* one team, or sides? (events/relay.ts) */
+.team-card {
+    position: absolute;
+    left: 50%;
+    bottom: 9%;
+    width: min(760px, calc(90 * var(--vw)));
+    padding: 12px 20px 16px;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--paper);
+    border: 4px solid var(--paper);
+    box-shadow: 8px 8px 0 var(--event, var(--cobalt));
+    pointer-events: auto;
+}
+.team-head {
+    margin-bottom: 10px;
+    color: var(--butter);
+    font-size: clamp(13px, calc(1.2 * var(--vw)), 18px);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+.team-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.team-slip {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2px 14px;
+    padding: 12px 14px 13px;
+    text-align: left;
+    color: var(--paper);
+    background: none;
+    border: 3px solid #ffffff3d;
+    font: 600 clamp(14px, calc(1.25 * var(--vw)), 19px)/1.25 var(--font-body);
+    cursor: pointer;
+}
+.team-slip .k { grid-row: span 2; }
+.team-slip b { font: italic 900 clamp(24px, calc(2.5 * var(--vw)), 40px)/1 var(--font-display); text-transform: uppercase; }
+.team-slip.on { color: var(--ink); background: var(--paper); border-color: var(--paper); }
+.team-foot { display: flex; justify-content: center; margin-top: 12px; }
+.team-foot button { display: inline-flex; align-items: center; gap: 10px; padding: 4px; color: var(--paper); background: none; border: 0; font: 700 clamp(15px, calc(1.35 * var(--vw)), 21px)/1 var(--font-body); cursor: pointer; }
+.team-time { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; }
+.team-time i { display: block; height: 100%; background: var(--butter); }

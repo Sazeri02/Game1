@@ -1,23 +1,24 @@
-# Podium Party — Summer Games (beta 0.5)
+# Podium Party — Summer Games
 
 ![Off the blocks in the rain](../../docs/screenshots/cover.jpg)
 
 Run the 100 m, clear the hurdles and chase your best jump in a summer sports broadcast inspired by
-1970s print. The meet spans nine events, two venues and a cast of twelve rivals. Play solo or
-share the screen with a friend.
+1970s print. The meet spans fourteen events, two venues and a cast of twelve rivals. Play solo, or
+with up to four of you on one screen.
 
-**Sunset Circuit** is a daily solo challenge. Choose a target for each of three events and
-save your double for the one you know best. A new route opens at midnight UTC.
+**The Season** is ten weeks on the air with Ray and Babs, a sponsor with conditions and a rival to
+fall out with, ending at the Summer Games if you are invited. **Sunset Circuit** is a daily solo
+challenge: three events and one odd rule, the same for everybody, new at midnight UTC.
 
 | Today's route | Quick Play |
 | --- | --- |
-| ![Choosing a target in Sunset Circuit](../../docs/screenshots/sunset-circuit.jpg) | ![Nine event posters, a lucky dip and a choice of light and weather](../../docs/screenshots/quick-play.jpg) |
+| ![Choosing a target in Sunset Circuit](../../docs/screenshots/sunset-circuit.jpg) | ![Event posters, a lucky dip and a choice of light and weather](../../docs/screenshots/quick-play.jpg) |
 
 The game uses the Babylon.js source in this repository. Its athletes, venues, animation, crowd
 displays and music are generated in the browser. The printed programme and the broadcast share
 a five-colour stripe, from the lettering on the title screen to the running lights on the HUD.
 
-## The nine events
+## The fourteen events
 
 | | |
 | --- | --- |
@@ -26,6 +27,10 @@ a five-colour stripe, from the lettering on the title screen to the running ligh
 | ![The hammer turn](../../docs/screenshots/hammer.jpg) | ![Front crawl between the lane ropes](../../docs/screenshots/gallery-swim.jpg) |
 | ![Somersault from the ten-metre platform](../../docs/screenshots/diving.jpg) | ![The archery target](../../docs/screenshots/archery.jpg) |
 | ![Over the bar in the pole vault](../../docs/screenshots/pole-vault.jpg) | ![The pole bent double under the vaulter](../../docs/screenshots/vault-bend.jpg) |
+
+The [high jump](docs/steam/events/highJump.jpg), the [trampoline](docs/steam/events/trampoline.jpg), the
+[weightlifting](docs/steam/events/weightlifting.jpg) and the [clay shooting](docs/steam/events/clays.jpg) each have a
+page of pictures, the mishaps included.
 
 These 1920×1080 screenshots come from the running game. See [Verification](#verification) for
 the capture command.
@@ -39,9 +44,32 @@ npm run dev          # http://localhost:5173
 ```
 
 ```bash
-npm run build        # production bundle in dist/
-npm run preview      # serve the production bundle
-npm run typecheck    # type-check the game sources
+npm run build        # release bundle in dist/ (no test hooks)
+npm run preview      # serve the release bundle on this computer
+npm run build:test   # the same game with the test hooks and URL flags, in dist-test/
+npm run playtest     # build that and serve it to the room, with the playtest log on
+```
+
+```bash
+npm test             # unit tests and the motion check, under a second
+npm run check        # everything: types, tests, builds, scans and every browser harness
+npm run check -- --quick     # only what needs no browser
+npm run check -- --only savecheck,partycheck
+```
+
+`npm run check` starts and stops its own servers, prints one table and exits non-zero if anything
+failed; each step's output is kept in `tools/out/check/`. The development server listens on this
+computer only. Use `npm run playtest` to put the game in front of other people.
+
+```bash
+npm ci --prefix desktop      # once: Electron and the Steam library
+npm run desktop              # the Windows build, in desktop/out/win32-x64/
+npm run desktop:check        # package it for this computer, play it, close it, open it again (Linux)
+```
+
+```bash
+npm run demo                 # the demo, packaged for Windows, in desktop/out/demo-win32-x64/
+npm run build:demo           # only its web build, in dist-demo/
 ```
 
 `npm run dev`/`build` first run `scripts/prepare-engine.mjs`, which uses the repository's own
@@ -59,7 +87,7 @@ Use Node.js 20.19+ on the 20.x line or Node.js 22.12+.
 | Diving: half twist (when stretched out) | `←` / `→` | `A` / `B` | on-screen L / R |
 | Diving: Dive Sheet (before each round) | `←` / `→` pick, `↑` half twist (party: `S` / `↓`), `Space` declare | `A` / `B`, d-pad for the twist, `X` | L / R / ½ TWIST / DECLARE |
 | Archery: sight windage (before the draw) | hold `←` / `→` | `A` / `B` | hold L / R |
-| Call a banked SHOWTIME | `Shift` (party: left `Shift` for P1, right `Shift` for P2) | Select / stick click (each pad calls its own player's) | tap the hype stripe |
+| Call a banked SHOWTIME | `Shift` (party: each half of the keyboard has a `Shift`) | Select / stick click (each pad calls its own player's) | tap the hype stripe |
 | Aim (archery) | arrow keys, or hold-and-drag the mouse | left stick | drag |
 | Menus | arrows + `Enter`, `Esc` back | d-pad + `A`, `B` back | tap |
 | Showboat (100 m, when clear late) | hold `Space` | hold `X` | hold ACTION |
@@ -67,21 +95,37 @@ Use Node.js 20.19+ on the 20.x line or Node.js 22.12+.
 | Celebrate (top three in a race) | `←` / `→` / `Space` | `A` / `B` / `X` | L / R / ACTION |
 | Pause | `Esc` / `P` | Start | pause button |
 
-**2-player party (Quick Play → Players: 2P):** Player 1 = `A` `D` + `W` (or `Space`),
-Player 2 = `←` `→` + `↑` (or `Enter`) — or gamepad 1 and gamepad 2. Sprint, hurdles and swimming are
-head-to-head in neighbouring lanes; field events and archery take turns. Player 2's look is edited in
-*My Athlete → Player 2*. Each player has a hype stripe of their own: what you earn, you spend, on
-your own SHOWTIME (left / right `Shift`) or your own Director's Retake (P1 answers on `W` / `D`, P2 on
-`↑` / `→`). Every turn-based attempt (run-up, take-off, block, swings, draw, aim and loose) answers only
-to the player who is up, and the touch buttons follow them. P1 is marked with a disc and P2 with a
-triangle (and numerals) on the bib, swim cap, lane chip, prompts and crowd stripe, so the two read
-apart in shadow and in monochrome. Both athletes warm up side by side before most events; in the
-long jump, javelin, swimming and diving each player takes practice reps in turn. The booth
-calls a close head-to-head to the hundredth, and stops quoting the gap once one player has stopped
-racing (over 2 s on the track, 4 s in the pool). The **Summer Games** can be played two-player too (*Players: 2P* on the Games
-card): both players and six rivals share one medal table (ties on medals go to placing points), the
-booth trades party banter, each race replays the head-to-head with the camera on whoever won, and the
-Games close on the highlight reel.
+Those are the keys and buttons as they come. *Settings → Controls* changes any of them, for each player
+and for each half of a shared keyboard, and warns before one is taken from another job. Every prompt
+prints the button in your hand: key caps, or Xbox, PlayStation, Switch and Deck glyphs. A mouse alone
+works every menu, and moving it during an event brings up a pause button.
+
+## Two, three or four of you
+
+*Quick Play*, the *Summer Games* and *Party night* all take up to four players on one screen. A join screen
+seats whoever presses first, on any mix of pads and the two halves of one keyboard (`A` `D` + `W`, and
+`←` `→` + `↑`), so four people need at least two pads.
+
+* **Who is who.** Each seat has a colour, a shape and a number: a red disc, a blue triangle, a teal square and
+  a yellow diamond. They are on the bib, the swim cap, the lane chip, the prompts and the crowd stripe, so
+  the four can be told apart in shadow and without colour. Everybody's look is edited in *My Athlete*.
+* **Races are side by side.** The 100 m, the hurdles and the 50 m freestyle put all of you in neighbouring lanes. In the
+  relay you are one team, a leg each and both hands on every baton, or on opposite sides. The booth calls a
+  close finish to the hundredth.
+* **Field events and archery take turns.** Every run-up, take-off, throw and arrow answers only to the player who is up.
+  The others cheer, boo and rattle, and predict the mark before it lands: the best caller scores.
+* **A stripe each.** What you earn from the crowd, you spend: on your own SHOWTIME, or on your own Retake.
+* **The evening keeps score**, across events and rematches: three points for each friend you beat, one to three for a medal,
+  two for the best calls from the sofa.
+
+**The Half-time Show** is three silly half-minutes with nothing at stake but points: the *Mascot Dash* (you, in a foam
+head you cannot see out of), the *Tug of War* over a paddling pool, and the *Sack Race*. It turns up in a
+party night, or on its own from Quick Play when there are two or more of you.
+
+**Party night** is a whole evening with nobody having to choose anything: seven events and the show, drawn so
+that races and turns alternate and tonight is not last night again. It takes about twenty to twenty-five minutes, the last event counts
+double, and it ends on a rostrum with a wooden spoon, the highlights and a final table. *Draw again* if
+you do not like the look of it. (`src/game/playlist.ts`, `src/game/partyNight.ts`, `src/events/halftime/`.)
 
 ## Art direction
 
@@ -107,7 +151,7 @@ ambient sound and music follow the same clock.
 | **Callouts** | One centre slot, one voice at a time. A small director (`Hud._showCallout`) queues and prioritises: starter's lamps (*On your marks / Set / GO*), rubber stamps (*Foul*, *Photo finish*), mark plates (big lamp digits with a tag: *Takes the lead*, *New game record*), place plates (gold / silver / bronze ordinal), programme slates (*Round 2 of 3*). The rainbow hero banner is kept for SHOWTIME alone, so it still means something. |
 | **Broadcast layer** | What a TV director paints over the field: target lines on the sand and the grass for the game record, the leader and your best (they flash as an attempt passes them), record-pace and best-pace bands sweeping down the track and the pool, and a running-order chip (your place and the gap that matters) beside the speed meter. Flat, unlit, never inked: they read as graphics, not objects. |
 | **Print press** | The print pass also misregisters: a big moment knocks the colour plate a few pixels off the ink plate for a beat (`print.slip`), with an optional paper flash; the press inks unevenly (low-frequency mottle) and the stock has fibre and tooth. Combined with a short hit-stop and an FOV kick, impacts feel like they were printed hard. |
-| **Pictograms** | Nine event pictograms and the interface icons are drawn for this game on one rule (100-unit grid, solid head, 11-unit round-capped limbs) in `ui/icons.ts`. No emoji anywhere. |
+| **Pictograms** | The event pictograms and the interface icons are drawn for this game on one rule (100-unit grid, solid head, 11-unit round-capped limbs) in `ui/icons.ts`. No emoji anywhere. |
 | **Athletes** | Chibi athletes sculpted as one continuous skinned body: knees, elbows, hips and shoulders bend as one surface, and builds and heights are real changes to the sculpt. Heads are sculpted too: full cheeks and a soft jaw, a button nose, ears, and blush painted into the skin. The kit is drawn per pixel (`engine/kit.ts`) from signed distances to every garment edge, so hems, armholes, sock tops and the nation's chest pattern print as crisp anti-aliased lines at any distance. Race bibs and ink outlines on top. |
 | **Cameras** | Each event has directed shots: lane intros, a low tracking shot that widens with speed, a finish-line long lens, a tracking camera that swings from behind the throw into profile at the apex and tilts down on descent, a follow cam that tracks a dive down the tower and cuts to a low shot on the water for the entry, landing close-ups, and a staged champion shot with the field applauding behind. After a race the finishers turn to the main stand and a raised telephoto from beyond the line catches the winner (or you, celebrating) from the front. |
 
@@ -116,7 +160,7 @@ ambient sound and music follow the same clock.
 ## Game design
 
 * **Rival Tour** lets you pick one rival from the twelve flags. Their two best events open and
-  close the series. Choose the middle one from the other seven. Each event has eight competitors,
+  close the series. Choose the middle one from the other eight. Each event has eight competitors,
   so you can lose the gold medal and still win a point by beating your rival. Equal marks or
   two missing marks score no points. Two wins in up to three events earn a stamp, and only a
   higher difficulty replaces it.
@@ -157,7 +201,7 @@ ambient sound and music follow the same clock.
   water. In a party race the measure pops up beside your lane and the race keeps running.
 * **Archery, arrow by arrow** — each arrow you loose is followed by the same arrow from every rival; the
   board shows each archer's latest arrow beside the total and the booth sets yours against the best of
-  theirs. In a party the two players alternate arrow by arrow.
+  theirs. In a party the players take it in turns, arrow by arrow.
 * **Showboating** — clear of the field late in the 100 m, hold action to play to the crowd: big hype,
   but you slow down and the rivals can catch you.
 * **Races stay races** — on Easy and Normal, mid-race the solo field is drawn gently towards you (runners
@@ -172,27 +216,42 @@ ambient sound and music follow the same clock.
 * **The stadium reacts** — the crowd's card stunts answer the race: SHOWTIME, a new record, the
   winner's flag during the anthem.
 * **Coach's notes** — three goals per event (a mark, a technique, a style goal) earn stars once each.
-  Stars unlock shades, gold spikes, sweatbands, a laurel wreath and the Legend rivals.
+  Earn all three and **Babs's list** opens: three more, for people who have nothing left to prove.
+* **Things to earn** — kit, shoes, celebrations, ways for the picture to look, songs, and things for the crowd to
+  hold. All of it is for show, except the Legend rivals, who are not. `node tools/unlocks.mjs` lists when each is likely to turn up.
+* **Ghosts** — in the sprint, the hurdles and the swim, your own best runs in the next lane; on Steam, a
+  friend's can (that half has only been tried against a stand-in for Steam).
 
 ## Events
 
 | Event | How it plays |
 |---|---|
-| **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the gold is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the gold, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
+| **100m Dash** | Lane introductions, *On your marks / Set*. In *set*, **hold `Space` to load the coil** and let go on the gun: a coil in the bright band is worth a stride of drive, sitting full too long rolls you out, letting go early is a flinch, and anything under 0.100 s is recalled (2nd false start = DQ). Then the **stride** (tap on the beat, lean out of the blocks and stand up in the bright band, see below) and a **dip gauge** over the last 15 m: dip on the last stride, not before. Photo-finish slow motion. |
 | **110m Hurdles** | Tap on the beat to run. The `1-2-3-UP` pips count your strides between barriers: hold the **3-stride rhythm** for a speed and hype streak. `Space` to jump: hold through the jump and let go over the bar to **skim** it; hold too long and the trail leg drags it down. |
 | **Long Jump** | 3 rounds on a 26 m runway. Run on the beat; over the last three strides the **board finder** shows where your foot will strike, and three clean micro-steps give the *penultimate drop*. Plant on the board *and* on a beat (a clean run-up tops out at 11.4 m/s), hold `Space` for the angle (~45°). In the air, alternate `←`/`→` for the **hitch-kick**, then `Space` for **Legs out!** |
 | **Pole Vault** | 3 attempts, and before each you **name your own height**: anything above your best so far, up to 6.60 m. Clear it and that is your mark, so each round is a bet on yourself. Run up on the beat and plant with your foot on the tape. On the pole there are two moments: tap when it is **bent double** to swing upside down, and again as it **snaps straight** to fly. Speed, plant, swing and release each add or cost centimetres, and the bar asks only whether the sum was enough. A brush can leave it rattling on its pegs. Equal heights go to whoever knocked fewer bars down. |
 | **Javelin** | Run-up on the beat. Between 13 m and 6.5 m from the line, `Space` withdraws the javelin into **crossover steps** (scored on the beat; there is room for four clean ones). Plant the **block**, hold for the release angle (~40°). In flight, `←`/`→` **pitch the nose**: ride the lift band on the aero gauge with the wind vane in mind, don't stall. Rivals fly the lift band too and read the gusts by skill and nerve; the ones scored off camera throw in the same wind. The leader's best flight hangs in the air as a **ghost** with a dotted arc, and a live rival's throw plays back in a **picture-in-picture** box with the mark stamped on it. |
-| **Hammer** | Tap at the bottom of each of the first four turns. Once the meter changes, tap at the top to release, or at the bottom to bank an extra turn. Each of the three optional turns adds speed and hype but narrows the next timing window. The beam on the infield shows whether the throw will stay in bounds. |
+| **Hammer** | Tap at the bottom of each of the first four turns: on the beat is best, and a little off it still helps. Once the meter changes, everything slows down; tap at the top to release, or at the bottom to bank an extra turn. Each of the three optional turns adds speed and hype but narrows the next timing window. The beam on the infield shows whether the throw will stay in bounds. |
+| **High Jump** | Three attempts, and you name each height, as in the vault. The stand claps you in: nine claps, a curved run, and a foot on every one, quickening. Ask for quicker claps before you set off and there is more height in it and less time to be right. Jump on the ninth, then the **arch**: hold as your shoulders reach the bar and let go as your hips cross it. The bar says by how many centimetres. |
+| **Trampoline** | Everybody at once, ten bounces. Press at the very bottom of the bed and it throws you higher; hold to somersault, and let go when the little figure's feet are in the green. Height is time, and time is another turn: a single is safe, a quadruple is a dare. Steer back to the cross, because the edge has springs in it. Come down badly and that bounce is worth nothing, and the next is a small one. The tenth counts double. |
+| **Weightlifting** | Three goes at weights you name yourself. Hands on as they slide to the marks, hold to **pull**, and let go at the line. Then stand up with it, one push for each time the crowd shouts, while the bar tips one way and the other. Hold it still for three white lamps. The heavier it is, the narrower everything gets. |
+| **Clay Shooting** | Everybody at once, at the same clays, each with a row of the sky and a colour of their own. Swing a ring in front of the clay and press as it flies in: the sooner, the more it is worth. **Pairs** cross in the middle, where one shot can have both, or miss both. In the **flurry** they do not stop, and the gold ones belong to whoever is quickest. |
 | **50m Freestyle** | Short course: two 25 m lengths with a bulkhead at the turn. Dive on the horn, stroke in rhythm with the timing ring, breathe before your oxygen runs out. At the wall, `Space` as the *FLIP* ring lights for a **flip turn**; keep holding to **streamline** and let go to break out as the glide meets your stroke speed. From 10 m out there is **no breathing**: hold it and every stroke surges, so breathe just before the mark. |
 | **10m Platform** | On the Dive Sheet, choose Safe (103C), Balanced (105C) or Risky (107C), then add a half twist if you want one. Confirm the sheet, release the button, then hold to load the spring and let go at the top of the ring. Twist while straight. Hold to tuck and release when **OPEN** appears. The cue predicts the entry angle from your current rotation and time to the water. Five judges score each dive. The middle three scores count, multiplied by the difficulty of the dive you performed. A different dive from your declaration caps each judge at 2. |
 | **Archery** | 2 ends × 3 arrows at 70 m. Pennants down the range and a ribbon on the bow show the crosswind; before the draw, **hold `←`/`→` to click the sight into the wind** (0.5 m/s clicks). Draw, aim through the scope against breathing sway, release; arrow-cam to the target. **Your heartbeat is the clock:** each lub-dub thumps, inks the edge of the scope and kicks the sight; in the **diastolic lull** after it the ink clears, the arm settles and the crowd hushes. Loose in the lull for an *IN THE LULL* call and hype; loose on the beat and you flinch. The heart quickens the longer you hold. Rivals misread the wind by skill. |
+| **4×100m Relay** | Four legs and three exchanges, run on the beat. As the incoming runner reaches the bright band, press to go; press again as the hands meet. Early and the baton is not there yet, late and you have both stopped. Two players can be one team, or the opposition. |
 
 Rivals come from the named cast (see *Game design*); field events show a rival's attempt live each
 round (two from round 2: the leader and whoever is closest to you; fast-forwardable), and the cameras cut
 away to the rest: a foul or a new lead from anyone gets an **Elsewhere** card and a reaction shot at the
 bench, with the rival's own line ("I was waving. That's on you."). A live leaderboard keeps the score. Difficulty: Easy / Normal / Hard, and Legend once
 earned.
+
+How strong the rivals are at each setting was measured, event by event, with automated players whose presses are out by about
+as much as a person's: 90 ms for somebody on their first evening, 45 for most of us, 20 for somebody practised. On Normal the
+first of them should have a medal within three goes at most events, and the second should win about every other time; the third
+should beat Legend about as often. `tools/medalline.mjs` works out the numbers and `src/game/medalLine.ts` holds them. Whether
+90, 45 and 20 describe real people is for playtests to say.
 
 ## The stride (sprint and hurdles)
 
@@ -203,7 +262,7 @@ mashing is slower than running to the beat. The beat quickens as you accelerate 
 per second), so you keep re-finding the groove.
 
 * **Lean** (`Space`, sprint only): hold it out of the blocks to drive hard, then **let go while the
-  cursor is in the gold band**. Let go early and you give up acceleration; hold on and you
+  cursor is in the bright band**. Let go early and you give up acceleration; hold on and you
   pitch onto your face (a faceplant costs about two and a half seconds).
 * **Groove**: eight clean plants in a row light the ribbon and add a little top speed.
 * **Hurdles**: clearing one resets your footfalls, so you land and find the beat again.
@@ -235,7 +294,7 @@ are done, and a partner who sits it out times out after a few seconds.
 | --- | --- | --- |
 | 100 m | *Build the cadence* | alternate feet on a beat that keeps speeding up |
 | Hurdles | *Three to the hurdle* | three strides, then SPACE, over and over |
-| Long jump | *Find the board* | hold, let go in the gold (the 45° release) |
+| Long jump | *Find the board* | hold, let go in the bright band (the 45° release) |
 | Pole vault | *Plant, invert, fly* | tap as the marker crosses a window that keeps moving |
 | Javelin | *The throwing arm* | hold, release near 40°; the window wanders |
 | Hammer | *The swing* | one tap as the marker crosses a window that keeps moving |
@@ -286,7 +345,7 @@ and writes a spectrogram, so the arrangement can be checked without speakers.
 ## The booth
 
 Two voices call the Games (`src/game/commentary.ts`). **Ray Dunmore** does the play-by-play: breathless,
-statistical, never quiet. **Babs Pryce** is the colour commentator: three Olympic silvers, no bronze, a dry
+statistical, never quiet. **Babs Pryce** is the colour commentator: three silvers at the Games, no bronze, a dry
 tongue. Before each event they trade a line ("Eight lanes, one gun, and about ten seconds of everyone's
 life." / "Nine if they're any good."); during it Ray calls the race (rivals by nickname) and Babs, now and
 then, reacts to what he just said, with an event-specific line when it was a great or a terrible one ("The
@@ -328,14 +387,14 @@ at the moments that matter; `tools/shoot.mjs <event> --bot --rshots 1,3,5` captu
 
 ### The highlight reel
 
-Every replay in a Summer Games is also quietly clipped (trimmed, thinned, props cloned) into
+Every replay is also quietly clipped (trimmed, thinned, props cloned) into
 `src/game/reel.ts`. After the final event and before the final standings the broadcast signs off with
-**Highlights**: the five best moments of your Games, one per event at most, ranked by drama (fouls and
+**Highlights**: the five best moments of your Games (six of a party night), one per event at most, ranked by drama (fouls and
 faceplants, lead changes, records and hype all score) and played back in running order, across the
 stadium and the pool. The cuts keep the original light, kit and lane numbers. The lane ropes come out for diving.
 Press Esc to skip the reel.
-*Settings -> Instant replays* off skips it entirely. It only exists in Summer Games (one or two players),
-so quick play stays snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs events with the bot and captures it.
+*Settings -> Instant replays* off skips it entirely. A Summer Games and a party night have one, so quick
+play stays snappy. `node tools/reel.mjs longJump,swim,dive --hq` runs events with the bot and captures it.
 
 These frames come from a four-event local party game, captured at 1280×720. Run
 `node tools/gamescheck.mjs --events longJump,swim,poleVault,sprint --hq` to capture the highlights and final table.
@@ -346,6 +405,21 @@ The frames appear in `tools/out/games`. The gallery uses `reel-b.jpg` and `final
 | --- | --- |
 | ![Local multiplayer highlights](../../docs/screenshots/highlight-party.jpg) | ![The final medal table after four events](../../docs/screenshots/party-table.jpg) |
 
+### Saving one to send to somebody
+
+*Save the replay*, on any results board, and *Save the highlights*, at the end of a Summer Games or a party night,
+film it again as it plays and leave a 1280×720 video: an MP4 where the browser can make one, otherwise a WebM. The
+broadcast graphics are printed again at the film's own size, with the game's title in the corner and a card
+at each end. What is on the screen while it films is the film. `Esc` stops it and keeps nothing. The browser version
+puts it with your downloads; the desktop version puts it in *Videos/Podium Party* and offers to show you. Nothing
+is uploaded anywhere. (`src/game/film.ts`; `src/game/webm.ts` writes the length into a WebM, which browsers forget to.)
+
+### Filming the game properly
+
+`?capture=1` in the test build turns on capture mode, for trailers and store pictures: a clean picture, eight cameras, slow motion and recording, on
+`F2` and `F6` to `F10` (`src/capture.ts`). `node tools/capture.mjs` takes the store's screenshots and clips from
+a list, `node tools/capsules.mjs` composes the store's artwork, and both leave their work in `docs/steam/store/`.
+
 ## Modes
 
 | Rival Tour | Summer Games |
@@ -353,26 +427,36 @@ The frames appear in `tools/out/games`. The gallery uses `reel-b.jpg` and `final
 | ![Picking a rival and an event](../../docs/screenshots/rival-tour.jpg) | ![The championship schedule](../../docs/screenshots/summer-games-hub.jpg) |
 | ![The supporters in the stands](../../docs/screenshots/supporters.jpg) | ![Podium under the floodlights](../../docs/screenshots/medal-ceremony.jpg) |
 
-* **Sunset Circuit** combines a field event in daylight, a pool event at sunset and a race
-  at night. Choose Bronze (100 points), Silver (250) or Gold (500) before each start. Your
-  displayed mark must meet or beat that target. One event per run can pay double.
-  A miss scores zero and spends the double if you used it. Quitting an unfinished event
-  costs nothing. Score 300 for a Bronze circuit, 700 for Silver or 1,200 for Gold. A perfect
-  run is 2,000. The game saves each completed stage, your best today and a lifetime best.
-  The 20 routes repeat in a fixed order and leave the Summer Games checkpoint intact.
+* **The Season** — ten weeks, or an evening or two. Each week you choose between meetings with a twist of
+  their own (a knockout, pairs, one go each), and play for two things at once: the result and the audience. Sponsors
+  make offers with conditions. The rivals remember how you treated them and say so. The best eight are invited to
+  the Summer Games. Finish one and there is a harder level to start again on. It saves after every event.
+* **Sunset Circuit** — three events, their hours and weather, and one rule of the day (the tape runs fast, the
+  picture is the wrong way round, everybody has to wear the heads), all worked out from the date. Choose Bronze (100 points),
+  Silver (250) or Gold (500) before each start: your mark must meet the target, and one event can pay double. A miss
+  scores nothing. 300 in all is a Bronze circuit, 700 Silver, 1,200 Gold. No two days in a month are alike. There are
+  daily and weekly boards on Steam (everybody, around you, friends), a result you can copy as text, and a run of days that forgives
+  you one.
 * **Rival Tour** — best of three against a rival within the full field. Your best stamp for each
   rival stays on your profile. Leaving a series ends that challenge and preserves your Summer Games checkpoint.
-* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all 9
+* **Summer Games** — the championship: you meet your seven rivals, then the same field contests all fourteen
   events; top 3 earn medals for their nation's medal table; podium ceremony with medals, rising flags and
   an anthem after each event. Crowd hype carries between events.
 * **Quick Play** remembers your choice of Day, Sunset or Night, and Dry or Rain. **Lucky dip** draws the
   event, the hour and the weather. Retry any single event solo
-  or as a **2-player party**. Summer Games advances the lighting as the meet progresses.
+  or as a **party of two to four**. Summer Games advances the lighting as the meet progresses.
+* **Party night** — two to four players, seven events and the Half-time Show, about 45 minutes, with a
+  running score and an award for everybody at the end.
 * **My Athlete** — name, nation (33 nations with drawn flags), skin, 10 hairstyles, hair colour, lashes,
   shoes, accessory (headband / glasses / wristbands), build and height. Kit colours follow your nation.
 * **Records** — game records (seeded with real-world marks), personal bests, career medals and the
   coach's-notes star track.
-* **Settings** — volumes, shadows, post-processing, camera shake, resolution.
+* **Settings** — *Display* (window, resolution, quality, frame cap), *Audio* (separate crowd and booth
+  levels), *Controls* (every key and button, vibration), *Accessibility* and *Game*.
+* **Accessibility** — kinder timing in three steps, taps instead of holds, a slower game when playing
+  alone, less flashing, less movement, larger text, a high-contrast broadcast, sounds in words, mono
+  sound, and a timing test that learns how late your screen and speakers are. Help is noted on the
+  results, never charged for. No cue is told by colour alone.
 
 Progress (profile, records, PBs, medals, settings) is saved in `localStorage`. Each player's profile keeps
 its own personal bests and head-to-heads, and a Summer Games is checkpointed when it begins and after
@@ -416,20 +500,65 @@ src/
                 palms.ts, props.ts, layout.ts, geo.ts,
                 paint.ts (fonts, stripe, lamp dot-matrix for in-world canvases),
                 broadcast.ts (target lines, pace bands)
-  events/       base.ts (coroutine-style event scripts), fieldBase.ts, trackRace.ts, longJump.ts, poleVault.ts,
-                javelin.ts, hammer.ts, swimming.ts, diving.ts, archery.ts,
+  events/       stage.ts (coroutine-style scripts), base.ts (what every event shares), fieldBase.ts, trackRace.ts, longJump.ts, poleVault.ts,
+                javelin.ts, hammer.ts, swimming.ts, diving.ts, archery.ts, relay.ts and exchange.ts, highJump.ts and barEvent.ts, trampoline.ts and
+                bounce.ts, weightlifting.ts and lift.ts, clayShooting.ts and clays.ts, ghost.ts, halftime/ (the show),
                 divingFlight.ts, fieldCamera.ts, pulseMeter.ts,
                 registry.ts, timing.ts (finish crossings and stroke timing)
   game/         game.ts (loop, slow-motion, hit-stop, fast-forward, venues, flow), attract.ts, ceremony.ts, championship.ts, tour.ts,
-                circuit.ts, circuitRules.ts (daily schedule and scoring), streamers.ts, replay.ts, reel.ts,
+                circuit.ts, circuitRules.ts (daily schedule and scoring), season/ (its rules, twists, sponsors and story), unlocks.ts, ghosts.ts, streamers.ts, replay.ts, reel.ts,
+                film.ts and webm.ts (replays as video), edition.ts (what only the demo says), playlist.ts and partyNight.ts, evening.ts (the running score),
                 rivals.ts (the named cast), hype.ts (crowd hype / SHOWTIME), notes.ts (coach's notes,
                 unlocks), nations.ts, save.ts, types.ts
   core/         renderer.ts, pace.ts (steps the resolution down on slow machines), camera.ts, input.ts, audio.ts (Web Audio mix), acoustics.ts, foley.ts, audience.ts,
                 sampleBank.ts, samples.worker.ts, samples.ts, synth.ts, coastalSounds.ts, sunset.ts,
                 band.ts (the house band), master.ts, fx.ts
-  ui/           ui.ts (screen manager, spatial navigation, HUD, callout director), screens.ts, styles.css (design system),
+  ui/           ui.ts (screen manager, spatial navigation, HUD, callout director), screens.ts, fullGame.ts, feedback.ts and carryOver.ts (the demo), styles.css (design system),
                 posters.ts, portrait.ts, icons.ts (pictograms + icons), tone.ts (semantic feedback colours)
 ```
+
+### The desktop build
+
+`desktop/` wraps the same web build in Electron. The page keeps its sandbox: it has no Node, is served
+over the game's own `podium://` scheme under a content security policy, and cannot open a window, leave
+for another site or reach the network. What it may ask for (write a save, change the window, talk to
+Steam) goes through one small bridge that checks every question.
+
+```
+desktop/  main.mjs (the shell)   bridge.cjs (what the page may ask)   page.mjs (the scheme and policy)
+          files.mjs (saves on disk, whole or not at all)   films.mjs   window.mjs   log.mjs
+          steam/   index.mjs (Steam, a stand-in, or nothing)   real.mjs   mock.mjs
+          package.mjs (the build)   steampipe/ (uploading it)   art/ (the icon, from tools/icon.mjs)
+src/platform/   index.ts (web or desktop)   services.ts (what a game service can do)   mock.ts   desktop.ts
+```
+
+A player's files are in `%APPDATA%\Podium Party`: `saves/` (which Steam Cloud keeps), `machine/` (this
+screen's own window and graphics settings, which it does not) and `logs/`. A save exported from the
+browser version can be imported in *Settings → Game*.
+
+The game never talks to Steam directly and plays the same without it. See
+[why this Steam library](docs/steam/steam-library.md), [what to type into Steamworks](docs/steam/steamworks.md),
+[how to upload](desktop/steampipe/README.md) and [the one-page script for a real PC](docs/steam/confirm-on-your-pc.md).
+
+### The demo
+
+Three events (100 m, long jump, archery), one round of the Half-time Show, a daily route of its own, one to
+four players, and no limit on how often it is played. It is the same code built with `--mode demo`:
+
+* `scripts/demo.mjs` says what is in it, and takes every table entry, `case` and comparison that names
+  another event out of the source before it is bundled. What nothing refers to any more is then left out by
+  the bundler. `tools/democheck.mjs --scan` looks for every line of text of the other events in the result.
+* It keeps its own save (`podium-party-save-demo-v1`) and, packaged, its own folder and Steam numbers. The
+  full game finds that save at its first start and offers to carry it over (`src/ui/carryOver.ts`).
+* It ends on `src/ui/fullGame.ts`: what else there is, and a button that opens the store page. From there a
+  player may open a short form (`src/ui/feedback.ts`), which shows the whole message before anything is
+  done with it. It is sent to the address in `demo.config.json` when they press *Send*; with no address
+  there, as now, it can only be copied.
+* A new event has to be added to `FULL_ONLY` in `scripts/demo.mjs` and to `REST` in `src/game/edition.ts`.
+  `tests/demo.test.ts` fails until it is.
+
+Every build writes `THIRD_PARTY_NOTICES.txt` from what is actually in it; the same list is under
+*Settings → Game → Credits*.
 
 ### Babylon.js from source
 
@@ -494,6 +623,7 @@ ponytails swing on springs; landings squash & stretch.
   the player and the input used last. It is kept in `localStorage["pp-playtest"]` and echoed to the
   console. The main menu gains *Save playtest log*, which downloads it as JSON (phones too) and offers
   to clear it for the next player; `node tools/playtest-report.mjs <files>` summarises the files
+* `?steam=mock` or `?steam=deck` — a stand-in for Steam: honours, leaderboards and the Deck's keyboard
 * `?manual=1` — the render loop stops advancing time; tests step it with `__game.advance(seconds)` and
   take screenshots at exact moments (`__screens` exposes every screen)
 
@@ -502,15 +632,14 @@ Dev pages (`dev/`): `lineup.html` renders athletes through the real renderer (`?
 
 ## Verification
 
-Run these commands from `games/podium-party`. The motion check bundles the game’s own source
-aliases and exercises the rig, stride, board contact and timing at 24, 30, 60, 120 and 144 Hz.
+`npm run check` runs everything below, with its own servers, and prints one table (`-- --quick` skips
+the browser). To run pieces by hand, from `games/podium-party`:
 
 ```bash
 npm run typecheck
 npm run build
 npm run simulate:stride
-npx esbuild tools/motioncheck.ts --bundle --platform=node --outfile=/tmp/pp-motioncheck.cjs
-node /tmp/pp-motioncheck.cjs
+npm test
 ```
 
 Start `npm run dev` in another terminal for the browser checks. They look for Chrome or Chromium on
@@ -520,30 +649,56 @@ server address. Audio checks and the development line-up use source modules and 
 | Command | Coverage |
 | --- | --- |
 | `node tools/controlscheck.mjs` | Player ownership of inputs and turns |
-| `node tools/partycheck.mjs` | Both players finish all nine events |
+| `node tools/devicecheck.mjs` | A Quick Play, a Summer Games event, a rename and a volume change with only a pad, then with only a keyboard, and no button on screen the player is not holding |
+| `node tools/mousecheck.mjs` | The menus with a mouse alone |
+| `node tools/glyphshots.mjs` | The prompts for a keyboard and four kinds of pad, checked and photographed |
+| `node tools/textcheck.mjs` | No text under 12 px at 1280×800 and nothing printed over anything at five window sizes, through every menu and event |
+| `node tools/timingcheck.mjs` | The same recorded presses give the same marks at 30, 60, 120 and 144 frames a second, in every event |
+| `node tools/shadercheck.mjs` | No shader is compiled once the curtain is up, in any event, the ceremony or the title |
+| `node tools/flashcheck.mjs` | Flashes per second in the brightest moments, counted as WCAG 2.3.1 counts them |
+| `node tools/accessshots.mjs`, `node tools/eyeshots.mjs` | Pictures: each accessibility option before and after; each gauge through colour-blind eyes |
+| `node tools/desktopcheck.mjs` | The packaged game: starts sandboxed, plays an event with a stand-in for Steam, saves, closes and reopens with everything there; refuses scripts, sites, files and the network; recovers a save torn in half |
+| `node tools/democheck.mjs [--scan]` | The demo has nothing of the full game in it; is finished by one to four players; ends on its highlights, the full game and a wishlist button; sends nothing; and hands its save to the full game |
+| `node tools/steamfiles.mjs --check` | What Steam is told is what the game does |
+| `node tools/firsthour.mjs` | Which honours turn up in a first hour of play |
+| `node tools/partycheck.mjs` | One, two, three and four players finish every event, and two to four the Half-time Show |
+| `node tools/firstlaunch.mjs` | A newcomer's first evening: title to running in under 30 seconds, and a respectable finish |
+| `node tools/patchcheck.mjs --from old --to new` | One build put in over another, and back again, with a player's save in between ([patching](docs/steam/launch/patching.md)) |
+| `node tools/filmcheck.mjs [--keep folder]` | A replay and a highlight reel are saved, open as videos, say how long they are, carry the title, and leave the game as it was; `Esc` leaves nothing |
+| `node tools/storecheck.mjs` | Every file for the store page is there, at Steam's sizes |
+| `node tools/bloopercheck.mjs [name or event] [--shots folder]` | Every way of going wrong happens, makes its noise, gets its line from the booth, goes in the collection and is replayed |
 | `node tools/savecheck.mjs` | Checkpoints, profiles and medal standings after a reload |
 | `node tools/gamescheck.mjs` | Two-player Summer Games through the highlight reel, lighting cuts and final standings |
-| `node --import tsx tools/circuitcheck.mjs` | All 20 routes (and the 16 from before the pole vault), marks, bonuses, rollover and one complete run through both venues with a quit and reload |
+| `node --import tsx tools/circuitcheck.mjs` | Every rule of the day, marks, bonuses, rollover and one complete run through both venues with a quit and reload |
+| `node tools/seasoncheck.mjs` | A whole Season, played by the bot from the first week to the closing ceremony, with a reload in the middle |
+| `node tools/ghostcheck.mjs` | A best is kept, raced against, and sent to the boards with its splits |
+| `node tools/eventsheet.mjs <event>` | A page of pictures of an event, as it is played |
+| `node tools/langcheck.mjs [--lang all] [--shots folder]` | Every menu and event in a language two fifths longer than English, or in any of the ten: nothing cut off, covered, off the edge, too small, broken in the middle of a word or left in English |
+| `node tools/textscan.mjs`, `node tools/strings.mjs --check` | No sentence in the source that skips the translator, and none missing from any language |
+| `node tools/reviewsheets.mjs [--take de file.csv]` | Writes the pages a native speaker is given, and puts back what they corrected |
+| `node tools/sleepcheck.mjs` | The computer goes to sleep in the middle of an event, and wakes |
 | `node tools/tourcheck.mjs` | Rival selection, series, drawn events, stamps, reload and quitting |
 | `npx tsx tools/pacecheck.ts` | What the frame-pace governor settles on for ten kinds of machine |
 | `node tools/audio-check.mjs` | Timing, stereo placement, gain, mute, night ambience, music transitions and pause |
 | `node tools/readme-shots.mjs --dpr 1` | Capture the 1920×1080 gallery in `docs/screenshots` |
 | `node tools/shoot.mjs poleVault --bot --hq --time dusk` | Capture one event at chosen moments; add `--rain` for a wet track |
 
-## Known beta limitations
+## Known limitations
 
-* Local multiplayer supports two people on one device. Online matches are unavailable.
+* Up to four people play on one device. There is no online play: a friend elsewhere needs something like
+  Steam Remote Play Together, which has not been tried yet.
 * In field events and diving, the camera follows one or two live rivals per round. Other results
   are simulated, with cutaways for fouls and lead changes.
 * The automated player and audio renders help tune balance and levels. Timing, readability and sound
   on real devices still need human playtesting. See the
   [playtest and listening checklists](docs/commercial-upgrade.md) in sections 5.1 and 5.2.
-* The picture costs roughly half as much again to draw as it did in 0.4 (measured with a software renderer,
-  not on a range of real GPUs). If frames run slow for a few seconds, the game lowers its own resolution in up to three
-  steps and thins the grass (`core/pace.ts`), and undoes it if that made no difference. For slower GPUs, also
-  lower *Settings → Resolution* or turn off shadows and ink outlines.
+* Frame rates have not been measured on a range of real machines yet. *Settings → How does it run here?*
+  runs a two-minute benchmark and writes one file ([how to use it](docs/steam/benchmark.md)). Low, Medium,
+  High and Ultra are picked by a short measurement at first launch. If frames still run slow for a few seconds,
+  the game lowers its own resolution in up to three steps and thins the grass (`core/pace.ts`), and undoes it
+  if that made no difference.
 
 ## Originality note
 
-Podium Party is an original game in the multi-event sports genre. It does not use any official Olympic,
-IOC or London 2012 names, logos, mascots, music or assets; nations are represented with simplified flags.
+Podium Party is an original game in the multi-event sports genre. It does not use the names, logos,
+mascots, music or assets of any real games, federation or broadcaster; nations are represented with simplified flags.

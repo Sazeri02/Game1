@@ -8,8 +8,8 @@
 }
 
 .sc-ticket {
-    width: min(94vw, 62em);
-    font-size: clamp(14px, min(1.47vw, 2.59vh), 25px);
+    width: min(calc(94 * var(--vw)), 62em);
+    font-size: clamp(14px, min(calc(1.47 * var(--vw)), calc(2.4 * var(--vh))), 25px);
     background: var(--paper) var(--grain);
     border: .16em solid var(--sc-navy);
     box-shadow: .5em .5em var(--sc-navy), 0 1.1em 4em #0005;
@@ -61,6 +61,8 @@
     margin: .04em 0;
 }
 .sc-head h1 { text-shadow: .048em .048em #c83729; }
+/* (capitals with something on top of them) */
+:root:is(:lang(tr), :lang(pl), :lang(es), :lang(fr), :lang(pt), :lang(de)) .sc-head h1 { margin-top: .14em; }
 .sc-ticket small {
     font: 700 .91em/1.2 var(--font-body, "Barlow Semi Condensed", sans-serif);
     letter-spacing: .08em;
@@ -72,6 +74,11 @@
 .sc-scores b { display: block; font: italic 900 2.5em/1 var(--font-display); }
 .sc-ticket .ico, .sc-ticket .picto { display: inline-flex; height: 1.22em; width: 1.22em; flex: none; }
 .sc-ticket svg { width: 100%; height: 100%; }
+/* the one thing that is not as usual today */
+.sc-rule { display: flex; align-items: center; gap: .6em; padding: .5em 1.75em; background: var(--butter); border-bottom: .16em solid var(--sc-navy); }
+.sc-rule strong { font: italic 900 1.4em/1 var(--font-display); text-transform: uppercase; }
+.sc-rule span:not(.ico) { font: 600 1.02em/1.2 var(--font-body, "Barlow Semi Condensed", sans-serif); }
+.sc-rule .ico { width: 1.7em; height: 1.7em; }
 .sc-stageboard {
     display: grid;
     grid-template-columns: 40% minmax(0, 1fr);
@@ -117,6 +124,8 @@
 .sc-info span { font-weight: 600; }
 .sc-stage > b, .sc-stage > .ico { margin-right: .6em; font: italic 900 1.35em/1 var(--font-display); }
 .sc-stage.current :is(small, .ico) { color: var(--butter); }
+.sc-stage > .sc-worth { background: var(--butter); color: var(--sc-navy); padding: .16em .3em; border: 2px solid var(--sc-navy); }
+.sc-stage.wet .sc-stamp::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(107deg, transparent 0 .5em, #fff9 .5em .58em, transparent .58em .95em); }
 .sc-made { color: #007167; }
 .sc-missed { color: var(--sc-red); }
 
@@ -146,12 +155,22 @@
 .sc-offer { font-size: 1.18em; font-weight: 800; }
 .sc-picks p { font: 500 1em/1.24 var(--font-body, "Barlow Semi Condensed", sans-serif); margin: .18em 0 0; }
 .sc-finish { text-align: center; align-items: center; }
-.sc-finish > .ico { width: 5em; height: 5em; color: #bd4e1f; filter: drop-shadow(.12em .15em var(--sc-navy)); }
-.sc-finish[data-medal="Silver"] > .ico { color: #96afcb; }
-.sc-finish[data-medal="Gold"] > .ico { color: #f3ac12; }
+.sc-won { display: flex; align-items: center; gap: 1em; text-align: left; }
+.sc-won .ico { width: 5.6em; height: 5.6em; color: #bd4e1f; filter: drop-shadow(.12em .15em var(--sc-navy)); }
+.sc-finish[data-medal="Silver"] .sc-won .ico { color: #96afcb; }
+.sc-finish[data-medal="Gold"] .sc-won .ico { color: #f3ac12; }
 .sc-finish h2 { margin: .2em 0; }
-.sc-finish > b { font: italic 900 3.5em/.95 var(--font-display); color: var(--sc-red); }
-.sc-finish p { margin: .7em 0; }
+.sc-won b { font: italic 900 3.5em/.95 var(--font-display); color: var(--sc-red); }
+.sc-won b small { font: 700 .36em/1 var(--font-display); letter-spacing: 0; }
+.sc-finish p { margin: .3em 0; }
+.sc-finish .unlock { margin-top: .5em; text-transform: none; }
+.sc-streak strong { text-transform: uppercase; }
+.sc-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3em; width: 100%; margin: 1em 0 .5em; padding: 0; list-style: none; }
+.sc-week li { border: 2px solid var(--sc-navy); background: #fff8e6; padding: .22em .1em .3em; text-align: center; color: var(--sc-navy); }
+.sc-week b { display: block; font: italic 800 1.06em/1.1 var(--font-display); min-height: 1.1em; }
+.sc-week .counts { background: #bfe3d2; }
+.sc-week .today { box-shadow: 0 .18em var(--sc-red); }
+.sc-week .ahead { opacity: .55; }
 .sc-footer { padding-block: .9em; }
 .sc-tiers { gap: 1.6em; font: italic 800 1.36em/1 var(--font-display); }
 .sc-tiers span { gap: .22em; }
@@ -161,8 +180,21 @@
 .sc-ticket .bar { font-size: 1.35em; min-height: 2em; padding: .4em .84em; gap: .45em; }
 .sc-ticket .bar.primary { font-size: 1.52em; }
 
+/* the scores: three little pictures and what was made of them */
+.sc-weekbox { font-size: 21px; color: var(--ink); }
+.sc-weekbox small { font: 700 .74em/1.2 var(--font-body); letter-spacing: .06em; text-transform: uppercase; }
+.sc-table .sc-legs { white-space: nowrap; }
+.sc-legs > span { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; margin-right: 5px; border: 2px solid var(--ink); background: #0000000f; }
+.sc-legs > .bronze { background: #e59a68; }
+.sc-legs > .silver { background: #c4d6e6; }
+.sc-legs > .gold { background: #f7c23c; }
+.sc-legs > .none { opacity: .45; }
+.sc-legs .picto { width: 26px; height: 26px; }
+.sc-legs b { font: italic 900 17px/1 var(--font-display); }
+.sc-legs > .sc-days { border: 0; background: none; }
+
 @media (orientation: landscape) and (max-width: 900px), (orientation: landscape) and (max-height: 550px) {
-    .sc-ticket { width: min(94vw, 69em); font-size: clamp(9.5px, min(1.52vw, 2.78vh), 14px); }
+    .sc-ticket { width: min(calc(94 * var(--vw)), 69em); font-size: clamp(9.5px, min(calc(1.52 * var(--vw)), calc(2.78 * var(--vh))), 14px); }
     .sc-stageboard { gap: 1em; padding: 1em; }
     .sc-picks { padding-left: 1em; }
     .sc-option strong { font-size: 1.55em; }
@@ -171,7 +203,7 @@
     .sc-double { margin: .74em 0; }
 }
 @media (max-aspect-ratio: 1/1) {
-    .sc-ticket { font-size: clamp(11px, min(3.45vw, 1.99vh), 19px); width: min(94vw, 36em); }
+    .sc-ticket { font-size: clamp(11px, min(calc(3.45 * var(--vw)), calc(1.99 * var(--vh))), 19px); width: min(calc(94 * var(--vw)), 36em); }
     .sc-head { flex-direction: column; align-items: stretch; text-align: center; padding: .9em .65em 1.1em; gap: .85em; }
     .sc-head h1 { font-size: 2.85em; }
     .sc-scores { justify-content: space-around; }

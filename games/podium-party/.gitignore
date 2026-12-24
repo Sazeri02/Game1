@@ -1,4 +1,10 @@
 node_modules
 dist
+dist-test
+dist-demo
+dist-demo-test
+docs/steam/store/clips/
 tools/out/
 tools/hq/
+desktop/out
+desktop/steamworks

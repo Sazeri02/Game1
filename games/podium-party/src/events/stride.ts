@@ -13,6 +13,8 @@
  *
  * This file is pure logic (no engine, no DOM) so it can be unit-tested and bot-played.
  */
+import { slip } from "../game/hands";
+import { chance } from "../core/chance";
 
 export type PlantGrade = "perfect" | "good" | "early" | "late" | "miss" | "double";
 
@@ -55,6 +57,8 @@ export class StrideRunner {
     public inGroove = false;
     /** Timing window scale for this seat. The ribbon uses the same multiplier as the judge. */
     public window = 1;
+    /** How late the picture reaches this player (s): their taps are judged against the beat they saw. */
+    public lag = 0;
     public perfects = 0;
     public goods = 0;
     public misses = 0;
@@ -92,7 +96,7 @@ export class StrideRunner {
         this.strideScale = strideScale;
         // the first foot strike lands about 0.2 s after the gun: it is the reaction to it
         this.steps = 0.5;
-        if (bot) this._bot = new BotPlayer();
+        if (__PP_DEBUG__ && bot) this._bot = new BotPlayer();
     }
 
     /** Played by the test bot? */
@@ -111,6 +115,11 @@ export class StrideRunner {
         return Math.max(2.4, v / ((0.9 + 0.19 * v) * this.strideScale));
     }
 
+    /** Seconds until a foot strike (negative: since). */
+    public timeTo(beat: number): number {
+        return (beat - this.steps) / this.cadence;
+    }
+
     /** Seconds until the foot that is next to land comes down. */
     public timeToNextBeat(): number {
         return (this.nextBeat() - this.steps) / this.cadence;
@@ -123,7 +132,7 @@ export class StrideRunner {
 
     /** The beat index a tap right now would land on. */
     public nearestBeat(): number {
-        return Math.max(1, Math.round(this.steps));
+        return Math.max(1, Math.round(this.steps - this.lag * this.cadence));
     }
 
     /** Key to suggest for a beat: alternate from the last accepted tap. */
@@ -133,11 +142,16 @@ export class StrideRunner {
         return (beat - this.nextBeat()) % 2 === 0 ? first : other;
     }
 
-    /** A hurdle clearance resets the footfalls: you land, then find the beat again. */
-    public land(): void {
+    /**
+     * A hurdle clearance resets the footfalls: you land, then find the beat again. Given the `room`
+     * there is (m), the stride out of the landing is cut short, as a hurdler's is, so that the third
+     * foot comes down inside it: at full speed three whole strides would not go in.
+     */
+    public land(room = Infinity): void {
         // An early tap may already have paid for the next strike on take-off.
         this._resolved = Math.max(this._resolved, Math.floor(this.steps));
-        this.steps = this._resolved + 0.15;
+        const stride = this.speed / this.cadence;
+        this.steps = this._resolved + Math.min(0.55, Math.max(0.15, 3 - room / stride));
     }
 
     /** A hurdle clipped or crashed: the rhythm breaks. */
@@ -180,7 +194,7 @@ export class StrideRunner {
         }
         // misses: a foot struck with nobody there
         if (!airborne && this.tumbling <= 0) {
-            while ((this.steps - (this._resolved + 1)) / this.cadence > WINDOW.outer) {
+            while ((this.steps - (this._resolved + 1)) / this.cadence > this._outer + this.lag) {
                 this._resolved++;
                 this._judge("miss", 0, null, out, false, this._resolved);
             }
@@ -234,12 +248,17 @@ export class StrideRunner {
         return out;
     }
 
+    /** Beyond this a tap belongs to no beat at all. It gives way for the widest assisted windows. */
+    private get _outer(): number {
+        return Math.max(WINDOW.outer, WINDOW.good * this.window + 0.02);
+    }
+
     private _tap(side: "left" | "right", out: StrideEvent[]): void {
         const cad = this.cadence;
         const n = this.nearestBeat();
-        const err = (this.steps - n) / cad;
+        const err = (this.steps - n) / cad - this.lag;
         const abs = Math.abs(err);
-        if (abs > WINDOW.outer) {
+        if (abs > this._outer) {
             // nothing near: a stray tap
             this._judge(err < 0 ? "early" : "late", err, null, out, true, 0);
             this._sinceTap = Math.min(this._sinceTap, 0.25);
@@ -321,7 +340,7 @@ class BotPlayer {
         // like the javelin block, about +-10 ms)
         if (this._forBeat !== next) {
             this._forBeat = next;
-            this._offset = (Math.random() + Math.random() + Math.random() - 1.5) * (r.focus ? 0.015 : 0.045);
+            this._offset = (chance() + chance() + chance() - 1.5) * (r.focus ? 0.015 : 0.045) + slip(r.focus ? 0.7 : 1);
         }
         // the tap is judged after this frame's turnover: press on the first frame that reaches the
         // chosen moment, as a key press lands on the next frame (deciding on the steps before the

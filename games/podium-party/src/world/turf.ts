@@ -264,12 +264,14 @@ export class Turf {
         cut(jv.runwayStartX, jv.lineX + 0.12, jv.z - 2, jv.z + 2);
         round(L.hammer.x, L.hammer.z, L.hammer.circleRadius + 0.12);
         // the high-jump fan and bed, the shot circle, the vault, the water jump (see infield.ts)
-        const hx = TRACK.straight / 2 + 23;
+        const hj = L.highJump;
+        const hx = hj.barX + 0.1;
         c.beginPath();
-        c.moveTo(hx, 9);
-        c.arc(hx, 9, 14.05, Math.PI * 0.55, Math.PI * 1.45);
+        c.moveTo(hx, hj.z);
+        c.arc(hx, hj.z, hj.fan + 0.05, Math.PI * 0.55, Math.PI * 1.45);
         c.fill();
-        cut(hx, hx + 4.3, 5.9, 12.1);
+        cut(hj.barX + hj.tongue.from, hj.barX + hj.tongue.to, hj.z + hj.tongue.z0, hj.z + hj.tongue.z1);
+        cut(hx, hx + 4.3, hj.z - 3.1, hj.z + 3.1);
         round(TRACK.straight / 2 + 8, -17, 1.25);
         const pv = L.poleVault;
         cut(pv.runwayStartX, pv.boxX + 0.6, pv.z - 0.62, pv.z + 0.62);
@@ -297,6 +299,17 @@ export class Turf {
         };
         if (this._event === "javelin") sector(jv.lineX - jv.arcRadius, jv.z, 28.96, jv.arcRadius, 108, jv.arcRadius);
         if (this._event === "hammer") sector(L.hammer.x, L.hammer.z, 34.92, L.hammer.cageRadius + 1, 92);
+        if (this._event === "mascotDash" || this._event === "sackRace") {
+            const { startX, finishX, z, lane } = this._event === "mascotDash" ? L.halfTime.dash : L.halfTime.sack;
+            c.fillStyle = "#ff0";
+            for (const x of [startX, finishX]) c.fillRect(x - 0.09, z - 2 * lane, 0.18, 4 * lane);
+            for (let i = -2; i <= 2; i++) c.fillRect(startX, z + i * lane - 0.05, finishX - startX, 0.1);
+        }
+        if (this._event === "tugOfWar") {
+            const { x, z } = L.halfTime.tug;
+            c.fillStyle = "#ff0";
+            for (const dx of [-2.1, 2.1]) c.fillRect(x + dx - 0.06, z - 1.5, 0.12, 3);
+        }
         this._mask.update(true);
     }
 }

@@ -1,0 +1,15 @@
+"DepotBuild"
+{
+	"DepotID" "DEPOT_ID"
+
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+
+	// Only ever there while testing outside Steam. It must not reach a player.
+	"FileExclusion" "steam_appid.txt"
+	"FileExclusion" "*.log"
+}

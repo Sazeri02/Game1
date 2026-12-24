@@ -1,78 +1,47 @@
-// node --import tsx tools/circuitcheck.mjs [--rules-only]
-// Exercise one full daily route including a quit, split save and reload on results.
+// Goes round one day's Sunset Circuit in a browser: quits a stage, reloads on a results board, runs
+// all three, copies the result, reads the boards, and is still there at midnight. The rules themselves
+// (a year of routes, the targets, the scoring, the streak) are tests/circuit.test.ts.
+//   node tools/circuitcheck.mjs
 import assert from "node:assert/strict";
-import { AWARDS, TIERS, STAGES, VAULT_DAY, dailyEvents, dailyCard, circuitPoints, targetMark, bankLeg, circuitTotal } from "../src/game/circuitRules.ts";
-import { gameURL, launch } from "./browser.mjs";
+import { gameURL, launch } from "./lib/harness.mjs";
 
-const day = 20799; // archery, swimming, hurdles
-// the last block of sixteen before the pole vault joined, and the first of twenty with it
-const before = VAULT_DAY - 16;
-const routes = Array.from({ length: 16 }, (_, i) => dailyEvents(before + i));
-assert.equal(new Set(routes.map((route) => route.join())).size, 16);
-assert.deepEqual(dailyEvents(before - 16), routes[0]);
-assert.equal(new Set(routes.flat()).size, 8);
-const later = Array.from({ length: 20 }, (_, i) => dailyEvents(VAULT_DAY + i));
-assert.equal(new Set(later.map((route) => route.join())).size, 20);
-assert.deepEqual(dailyEvents(VAULT_DAY + 20), later[0]);
-assert.equal(new Set(later.flat()).size, 9);
-for (const [i, route] of [...routes, ...later].entries()) {
-    const card = dailyCard(before + i);
-    for (const id of route) {
-        const timed = ["swim", "hurdles", "sprint"].includes(id);
-        const worse = timed ? 1 : -1;
-        for (const tier of TIERS) {
-            const target = targetMark(id, tier);
-            const score = (mark, boost = false) => circuitPoints(id, { tier, boost, mark });
-            assert.equal(score(target), AWARDS[tier]);
-            assert.equal(score(target - worse, true), 2 * AWARDS[tier]);
-            assert.equal(score(target + worse, true), 0);
-            if (id !== "archery") {
-                assert.equal(score(target + 0.004 * worse), AWARDS[tier]);
-                assert.equal(score(target + 0.006 * worse), 0);
-            }
-            for (const mark of [null, NaN, Infinity]) assert.equal(score(mark), 0);
-        }
-        bankLeg(card, { tier: "Gold", boost: id === route[1], mark: targetMark(id, "Gold") });
-    }
-    assert.equal(card.best, 2000);
-    assert.equal(card.completed, 1);
-    assert.throws(() => bankLeg(card, { tier: "Gold", boost: false, mark: null }));
-    assert.deepEqual(dailyCard(card.day + 1, card), { ...card, day: card.day + 1, best: null, legs: [] });
-}
-const miss = { tier: "Bronze", boost: true, mark: null };
-const card = dailyCard(day);
-bankLeg(card, miss);
-assert.throws(() => bankLeg(card, miss));
-assert.deepEqual(dailyCard(day, { ...card, legs: [miss, miss] }).legs, []);
-assert.deepEqual(dailyCard(day, { ...card, legs: [null] }).legs, []);
-console.log("16 + 20 daily routes, scoring boundaries, misses, double, rollover and invalid saves passed");
-if (process.argv.includes("--rules-only")) process.exit(0);
-
-const today = dailyEvents(day);
 const browser = await launch();
+const done = (what) => console.log(`✔ ${what}`);
 try {
-    const page = await browser.newPage({ viewport: { width: 1024, height: 576 } });
+    const context = await browser.newContext({ viewport: { width: 1024, height: 576 } });
+    const page = await context.newPage();
     page.setDefaultTimeout(120000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
         if (m.type() === "error" && !m.text().includes("404")) errors.push(m.text());
     });
-    await page.clock.setFixedTime(new Date((day + 0.5) * 86400000));
+    await page.addInitScript(() => {
+        window.__copied = [];
+        Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => void window.__copied.push(text) } });
+    });
+    const noon = (day) => page.clock.setFixedTime(new Date((day + 0.5) * 86400000));
+    // (the page has the rules; the day is found with them)
+    let day = 20_999;
+    await noon(day);
     const screen = page.locator(".screen:not(.leaving)");
     const step = (s) => page.evaluate((s) => window.__game.advance(s, 1 / 30, false), s);
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("podium-party-save-v1")));
+    const daily = (fn, arg) => page.evaluate(([fn, arg]) => new Function("C", "arg", `return (${fn})(C, arg)`)(window.__daily, arg), [String(fn), arg]);
     const press = async (name) => {
         await screen.getByRole("button", { name, exact: true }).click();
         await step(0.4);
     };
     const open = async () => {
-        await page.goto(gameURL + "/?manual=1&bot=1&quality=low", { waitUntil: "domcontentloaded" });
+        await page.goto(gameURL + "/?manual=1&bot=1&quality=low&steam=mock", { waitUntil: "domcontentloaded" });
         await page.waitForFunction(() => window.__game && !document.getElementById("loading"));
         await page.keyboard.press("Enter");
         await step(0.5);
     };
     await open();
+    day = await daily((C) => { for (let d = 21_000; ; d++) if (C.routeOf(d).rule === "fast" && C.weekday(d) === 6 && !C.routeOf(d).events.includes("relay")) return d; });
+    await noon(day);
+    const route = await daily((C, day) => C.routeOf(day), day);
     const recording = await page.evaluate(() => {
         const g = window.__game;
         g.save.data.settings.replays = false;
@@ -93,9 +62,12 @@ try {
     await press("Sunset Circuit");
     const start = async (index) => {
         await press("Start event");
-        await page.waitForFunction((id) => window.__game._event?.info.id === id, today[index]);
-        assert.equal(await page.evaluate(() => window.__game.mood.current), STAGES[index]);
-        assert.ok(await page.evaluate(() => window.__game.hud.circuitGoal));
+        await page.waitForFunction((id) => window.__game._event?.info.id === id, route.events[index]);
+        const on = await page.evaluate(() => { const g = window.__game; return { mood: g.mood.current, wet: g.wet, goal: g.hud.circuitGoal, pace: g.house.pace }; });
+        assert.equal(on.mood, route.hours[index]);
+        assert.equal(on.wet, route.wet[index]);
+        assert.equal(on.pace, 1.1, "the day's rule is on");
+        assert.ok(on.goal);
     };
     await press("Double points");
     await start(0);
@@ -112,8 +84,8 @@ try {
     assert.ok(frozen, "Quitting must freeze the attempt throughout the wipe");
     await step(1);
     assert.equal((await stored()).circuit.legs.length, 0);
-    console.log("Quick Play time saved, separate tournament preserved, quit refunded the double");
-    for (const [index, id] of today.entries()) {
+    done("the time of day is saved, the Games are left alone, and quitting gives the double back");
+    for (const [index, id] of route.events.entries()) {
         if (!index) {
             await press(/^Bronze/);
             await press("Double points");
@@ -135,13 +107,15 @@ try {
         await step(0.1);
         assert.equal(await page.evaluate(() => window.__game._paused), false, "Results cannot be paused");
         const saved = await stored();
-        assert.equal(saved.circuit.legs.length, index + 1);
-        assert.equal(saved.circuit.legs[index].boost, index === 0);
-        assert.equal(saved.circuit.legs[index].tier, index === 0 ? "Bronze" : "Silver");
+        const { legs } = saved.circuit;
+        assert.equal(legs.length, index + 1);
+        assert.equal(legs[index].boost, index === 0);
+        assert.equal(legs[index].tier, index === 0 ? "Bronze" : "Silver");
         assert.deepEqual(saved.games, checkpoint);
         const line = await screen.locator(".circuit-score").textContent();
-        assert.ok(line.includes(circuitTotal(saved.circuit) + " total"));
-        console.log(id, STAGES[index], line);
+        const total = await daily((C, card) => C.circuitTotal(card), saved.circuit);
+        assert.ok(line.includes(total.toLocaleString("en-GB") + " total"), line);
+        console.log(`  ${id}, ${route.hours[index]}${route.wet[index] ? ", rain" : ""}: ${line}`);
         if (index === 0) {
             await open();
             await press("Sunset Circuit");
@@ -149,25 +123,62 @@ try {
         await screen.locator(".sc-ticket").waitFor();
     }
     const finished = (await stored()).circuit;
+    const total = await daily((C, card) => C.circuitTotal(card), finished);
     assert.equal(finished.completed, 1);
-    assert.equal(finished.record, circuitTotal(finished));
+    assert.equal(finished.record, total);
+    assert.equal(finished.week.days[6], total);
+    assert.deepEqual(finished.streak, { n: 1, longest: 1, last: day, spared: false });
+    done("the result survives a reload, and the double is spent once");
+
+    await press("Copy result");
+    const [text] = await page.evaluate(() => window.__copied);
+    assert.equal(text.split("\n").length, 7);
+    assert.ok(text.includes("The tape runs fast") && text.includes(total.toLocaleString("en-GB")) && !/https?:|@/.test(text));
+    console.log(text.replace(/^/gm, "    "));
+    const boards = await page.evaluate(() => window.__platform.services.marks);
+    const [today, week] = [Object.keys(boards).find((b) => /^daily_\d+_\d+$/.test(b)), Object.keys(boards).find((b) => /_week_/.test(b))];
+    assert.equal(boards[today].score, total);
+    assert.ok(await daily((C, [day, b]) => C.honest(day, b.score, b.details), [day, boards[today]]), "what went up adds up");
+    assert.equal(boards[week].score, total);
+    await press("Scores");
+    await press("Everybody");
+    const names = await screen.locator(".who").allTextContents();
+    assert.ok(names.includes("Player One") && names.length >= 5);
+    assert.ok(!names.includes("The Vicar"), "a score of 99,999 is not printed");
+    assert.equal(await screen.locator(".rk").first().textContent(), "1");
+    await screen.getByRole("tab", { name: "This week" }).click();
+    await step(0.4);
+    assert.ok(!(await screen.locator(".who").allTextContents()).includes("The Vicar"));
+    await press("Back");
+    done("the result copies as text, goes on both boards, and an impossible one is left off them");
+
     await press("Play again");
     const next = (await stored()).circuit;
     assert.equal(next.legs.length, 0);
     assert.equal(next.best, finished.record);
     assert.equal(next.completed, 1);
-    console.log("Circuit result survives reload, double spent only once, score retained on restart");
     // Leave the picker open over midnight. A stale target must never start an event.
     await press("Double points");
     await page.clock.setFixedTime(new Date((day + 1) * 86400000));
     await press("Start event");
     const tomorrow = (await stored()).circuit;
-    assert.deepEqual(tomorrow, dailyCard(day + 1, next));
+    assert.deepEqual(tomorrow, await daily((C, [day, card]) => C.dailyCard(day, card), [day + 1, next]));
+    assert.deepEqual(tomorrow.week.days, [0, 0, 0, 0, 0, 0, 0], "Monday starts a new week");
+    assert.equal(tomorrow.streak.n, 1);
     assert.equal(await page.evaluate(() => window.__game.eventActive), false);
     assert.equal(await screen.locator(".sc-double").getAttribute("aria-pressed"), "false");
     assert.deepEqual((await stored()).games, checkpoint);
+    done("an open page changes its targets at midnight, and never runs yesterday's");
+
+    // wider timing is allowed, counts at home, and is not posted
+    await page.evaluate(() => { const g = window.__game; g.save.data.settings.timing = 1; g.brisk = "all"; });
+    const before = await page.evaluate(() => JSON.stringify(window.__platform.services.marks));
+    await press("Start event");
+    for (let i = 0; i < 400 && !(await screen.locator(".circuit-score").count()); i++) await step(1);
+    assert.equal((await stored()).circuit.helped, true);
+    assert.equal(await page.evaluate(() => JSON.stringify(window.__platform.services.marks)), before);
+    done("a circuit run with wider timing stays in the player's own book");
     assert.deepEqual(errors, []);
-    console.log("Open picker resets the chosen target and double at midnight UTC");
 } finally {
     await browser.close();
 }

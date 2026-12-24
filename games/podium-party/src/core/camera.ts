@@ -94,7 +94,31 @@ export class CameraDirector {
         this.targetStiffness = s.targetStiffness;
     }
 
+    // ------------------------------------------------------------------ between ticks
+    /** how many ticks in a row have placed the camera themselves (a script riding along with an arrow) */
+    private _placed = 0;
+    private _snapped = false;
+    private readonly _was = new Vector3();
+    private readonly _wasTarget = new Vector3();
+    /** How much of a tick has passed since the last one: such a camera is carried on by that much. */
+    public share = 0;
+
+    /** Called before each tick. */
+    public mark(): void {
+        this._placed = this._snapped ? this._placed + 1 : 0;
+        this._snapped = false;
+        this._was.copyFrom(this.position);
+        this._wasTarget.copyFrom(this.target);
+    }
+
+    private _carry(at: Vector3, was: Vector3, out: Vector3): void {
+        out.copyFrom(at);
+        if (!this._snapped || this._placed < 2 || this.share <= 0 || Vector3.DistanceSquared(at, was) > 1.5) return;
+        out.set(at.x + (at.x - was.x) * this.share, at.y + (at.y - was.y) * this.share, at.z + (at.z - was.z) * this.share);
+    }
+
     public snap(): void {
+        this._snapped = true;
         this.position.copyFrom(this._desiredPos);
         this.target.copyFrom(this._desiredTarget);
         this.fov = this._desiredFov;
@@ -109,9 +133,22 @@ export class CameraDirector {
         this._fovKick += amount;
     }
 
+    /** Somebody else has the camera (capture mode): it goes exactly where this says. */
+    public override: (() => Shot) | null = null;
+
     /** dt here is real (unscaled) time so camera motion stays smooth in slow motion. */
     public update(dt: number): void {
         this._t += dt;
+        if (this.override) {
+            const s = this.override();
+            this.position.copyFrom(s.position);
+            this.target.copyFrom(s.target);
+            this.fov = s.fov ?? this.fov;
+            this._camera.position.copyFrom(s.position);
+            this._camera.fov = this.fov;
+            this._camera.setTarget(s.target);
+            return;
+        }
         if (this._shotFn) {
             const s = this._shotFn(dt);
             this._desiredPos.copyFrom(s.position);
@@ -126,7 +163,8 @@ export class CameraDirector {
         this._fovKick *= Math.exp(-dt * 5);
 
         const cam = this._camera;
-        cam.position.copyFrom(this.position);
+        this._carry(this.position, this._was, cam.position);
+        this._carry(this.target, this._wasTarget, this._aim);
         if (this._shakeTime > 0) {
             this._shakeTime -= dt;
             const k = this._shake * Math.max(0, this._shakeTime) * 3;
@@ -140,6 +178,8 @@ export class CameraDirector {
         const fov = this.fov + this._fovKick;
         const aspect = cam.getEngine().getAspectRatio(cam);
         cam.fov = aspect < PORTRAIT_KEEP ? 2 * Math.atan((Math.tan(fov / 2) * PORTRAIT_KEEP) / aspect) : fov;
-        cam.setTarget(this.target);
+        cam.setTarget(this._aim);
     }
+
+    private readonly _aim = new Vector3();
 }

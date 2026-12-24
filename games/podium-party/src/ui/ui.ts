@@ -1,52 +1,66 @@
-import type { Action, Input } from "../core/input";
-import type { AudioSystem } from "../core/audio";
-import type { EventInfo } from "../game/types";
-import { ICONS, icon, pictogram } from "./icons";
+import { fit } from "./fit";
+import { seatAction, type Action, type Button, type Channel, type Input, type MenuAction, type Seat } from "../core/input";
+import type { AudioSystem, SoundCue } from "../core/audio";
+import type { EventInfo, StageId } from "../game/types";
+import { ordinalParts, shown, t, told, tr } from "../text/t";
+import { ICONS, icon, pictogram, type BadgeId } from "./icons";
+import { noteRow } from "./noteRow";
 import { poster } from "./posters";
-import { TONE, seatTag } from "./tone";
+import { TONE } from "./tone";
+import { ordinal } from "./parts";
+import { seatMark } from "./seat";
+import { SeatTags, type SeatTag } from "./seatTags";
+import "./party.css";
+import { asIs, h, rich } from "./dom";
+import { cap, caps, phrase } from "./glyphs";
+import "./access.css";
 
-type Child = Node | string | null | undefined | false;
-
-/** Tiny hyperscript helper. */
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, any> = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) {
-        if (v === undefined || v === null || v === false) continue;
-        if (k === "class") el.className = v;
-        else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
-        else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
-        else if (k === "html") el.innerHTML = v;
-        else el.setAttribute(k, v === true ? "" : String(v));
-    }
-    const add = (c: Child | Child[]) => {
-        if (Array.isArray(c)) c.forEach(add);
-        else if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-    };
-    children.forEach(add);
-    return el;
-}
+export { h };
 
 /**
  * Lamp-board digits. The dot-matrix face draws its full stop as a cross of lamps, which reads as
  * "+", so the decimal point is a single drawn lamp instead.
  */
 export function lampDigits(text: string): HTMLElement {
+    text = shown(text);
     const span = h("span", { class: "lampnum", role: "img", "aria-label": text });
-    for (const part of text.split(/(\.)/)) {
-        if (part === ".") span.append(h("i", { class: "dp" }));
+    for (const part of text.split(/([.,])/)) {
+        if (part === "." || part === ",") span.append(h("i", { class: part === "." ? "dp" : "dp comma" }));
         else if (part) span.append(part);
     }
     return span;
 }
 
-export function keycaps(keys: string[]): HTMLElement {
-    return h("span", {}, ...keys.map((k) => h("span", { class: "keycap" }, k)));
-}
+const NAV: readonly [MenuAction, number, number][] = [
+    ["navUp", 0, -1],
+    ["navDown", 0, 1],
+    ["navLeft", -1, 0],
+    ["navRight", 1, 0],
+];
 
 interface ScreenOpts {
     onBack?: () => void;
     focus?: HTMLElement | null;
     passthrough?: boolean;
+}
+
+/** A place on a plate, with whatever the language writes round the number. */
+function placing(n: number): HTMLElement {
+    const { before, number, after, raised } = ordinalParts(n);
+    const small = (text: string) => (text.length ? (raised ? h("sup", {}, text) : /^\p{Script=Han}|^\p{Script=Hangul}/u.test(text) ? h("small", {}, text) : asIs(text)) : null);
+    return h("span", {}, small(before), number, small(after));
+}
+
+/** About how wide a line is, in small Latin letters: the others are printed on a square. */
+function breadth(text: string): number {
+    let wide = 0;
+    for (const c of text) wide += /[\u1100-\uffdc]/.test(c) ? 2.5 : /[\u0400-\u04ff]/.test(c) ? 1.2 : /[A-ZÀ-Þ]/.test(c) ? 1.08 : 1;
+    return wide;
+}
+
+/** A stamp keeps clear of the standings: a long word (they come longer in German) is printed smaller. */
+function stampFit(text: string, size: "md" | "lg" | "xl"): string {
+    return Math.min(1, { md: 23, lg: 14, xl: 11 }[size] / Math.max(1, breadth(shown(text)))).toFixed(3);
 }
 
 export class UI {
@@ -75,6 +89,16 @@ export class UI {
         };
         this.root.addEventListener("pointerover", follow);
         this.root.addEventListener("focusin", follow);
+        // a second press while the bands sweep over must not start a second event
+        this.root.addEventListener(
+            "click",
+            (e) => {
+                if (!this._spent.some((el) => el.contains(e.target as Node))) return;
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            },
+            true
+        );
         // Changing an option can rebuild its row. Preserve that spot for the next key press.
         this.root.addEventListener("click", (e) => {
             const root = this._activeRoot();
@@ -107,14 +131,18 @@ export class UI {
             const old = this._screen;
             old.inert = true;
             old.classList.add("leaving");
-            setTimeout(() => old.remove(), 220);
+            setTimeout(() => old.classList.contains("leaving") && old.remove(), 220);
         }
         this._screen = el;
         this._opts = opts;
         if (el) {
+            // (it may be one that has been up before)
+            el.inert = false;
+            el.classList.remove("leaving");
             el.classList.add("screen");
             if (opts.passthrough) el.classList.add("passthrough");
             this.root.append(el);
+            fit(el);
             this.setFocus(opts.focus ?? (el.querySelector("[data-nav]") as HTMLElement | null), false);
         } else {
             this._focus = null;
@@ -135,6 +163,7 @@ export class UI {
             el.setAttribute("role", "dialog");
             el.setAttribute("aria-modal", "true");
             this.root.append(el);
+            fit(el);
             this.setFocus(opts.focus ?? (el.querySelector("[data-nav]") as HTMLElement | null), false);
         } else if (this._screen) {
             this.setFocus(this._opts.focus && this._screen.contains(this._opts.focus) ? this._opts.focus : (this._screen.querySelector("[data-nav]") as HTMLElement | null), false);
@@ -143,6 +172,11 @@ export class UI {
 
     public get hasOverlay(): boolean {
         return !!this._overlay;
+    }
+
+    /** Is there anything on screen for the player to use? */
+    public get hasScreen(): boolean {
+        return !!(this._screen ?? this._overlay);
     }
 
     public setFocus(el: HTMLElement | null, sound = true): void {
@@ -158,7 +192,13 @@ export class UI {
         }
     }
 
-    private _move(dx: number, dy: number): void {
+    /** The item the keyboard and pads are on. */
+    public get focused(): HTMLElement | null {
+        return this._focus;
+    }
+
+    /** Moves the focus to the nearest item in a direction. */
+    public move(dx: number, dy: number): void {
         const root = this._activeRoot();
         if (!root) return;
         const items = Array.from(root.querySelectorAll("[data-nav]")) as HTMLElement[];
@@ -169,19 +209,24 @@ export class UI {
             return;
         }
         const r = this._focus.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
         let best: HTMLElement | null = null;
         let bestScore = Infinity;
         for (const e of visible) {
             if (e === this._focus) continue;
             const b = e.getBoundingClientRect();
-            const ex = b.left + b.width / 2 - cx;
-            const ey = b.top + b.height / 2 - cy;
+            const ex = (b.left + b.right - r.left - r.right) / 2;
+            const ey = (b.top + b.bottom - r.top - r.bottom) / 2;
             const along = ex * dx + ey * dy;
             if (along <= 2) continue;
-            const perp = Math.abs(ex * dy - ey * dx);
-            const score = along + perp * 2.2;
+            // the gap to cross, and how far to the side it lies: nothing, if the two overlap that way
+            const gapX = Math.max(b.left - r.right, r.left - b.right);
+            const gapY = Math.max(b.top - r.bottom, r.top - b.bottom);
+            const [gap, aside, size] = dx ? [gapX, gapY, Math.min(b.width, r.width)] : [gapY, gapX, Math.min(b.height, r.height)];
+            // side by side is not one above the other
+            if (gap < -size / 2) continue;
+            // a bar stuck to the edge of a scrolling sheet floats over the rows it hides: those come first
+            const floats = e.closest("[data-sticky]") && !this._focus.closest("[data-sticky]") ? 1e5 : 0;
+            const score = Math.max(0, gap) + Math.max(0, aside) * 2.2 + Math.abs(dx ? ey : ex) * 0.2 + along * 0.1 + floats;
             if (score < bestScore) {
                 bestScore = score;
                 best = e;
@@ -194,14 +239,15 @@ export class UI {
     public update(): void {
         const i = this._input;
         const root = this._activeRoot();
-        if (!root) return;
-        const tag = (document.activeElement as HTMLElement | null)?.tagName;
-        if (tag === "INPUT") return;
-        if (i.pressed("up")) this._move(0, -1);
-        if (i.pressed("down")) this._move(0, 1);
-        if (i.pressed("aimLeft")) this._move(-1, 0);
-        if (i.pressed("aimRight")) this._move(1, 0);
-        if ((i.pressed("confirm") || i.pressed("action")) && this._focus && root.contains(this._focus)) {
+        if (!root || this._spent.includes(root)) return;
+        // letters typed into a field never get here; a pad's buttons still do
+        for (const [action, dx, dy] of NAV) {
+            if (!this._nav(action)) continue;
+            if (dx && this._focus && this._nudge(this._focus, dx)) continue;
+            if (dy && this._focus && this._turn(this._focus, dy)) continue;
+            this.move(dx, dy);
+        }
+        if ((i.pressed("ok") || i.pressed("confirm")) && this._focus && root.contains(this._focus)) {
             this._focus.click();
         }
         if (i.pressed("back")) {
@@ -213,8 +259,56 @@ export class UI {
         }
     }
 
+    /** A direction was pressed, or has been held long enough to repeat. */
+    private _nav(action: MenuAction): boolean {
+        if (this._input.pressed(action)) {
+            this._repeat = 0.42;
+            return true;
+        }
+        if (!this._input.down(action) || this._input.heldFor(action) < this._repeat) return false;
+        this._repeat += 0.09;
+        return true;
+    }
+
+    private _repeat = Infinity;
+
+    /** Up and down on a sheet too long for the screen read on through it, until there is no more. */
+    private _turn(el: HTMLElement, dy: number): boolean {
+        if (!("scroll" in el.dataset)) return false;
+        const left = dy > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+        if (left < 2) return false;
+        el.scrollTop += dy * Math.min(left, Math.max(60, el.clientHeight * 0.22));
+        this._audio.blip(1.1);
+        return true;
+    }
+
+    /** Left and right on a slider move it rather than the focus. */
+    private _nudge(el: HTMLElement, dx: number): boolean {
+        const range = el instanceof HTMLInputElement && el.type === "range" ? el : el.querySelector<HTMLInputElement>("input[type=range]");
+        if (!range) return false;
+        const by = Number(range.dataset.by ?? range.step) * dx;
+        const before = range.value;
+        range.value = String(Number(range.value) + by);
+        if (range.value !== before) {
+            range.dispatchEvent(new Event("input", { bubbles: true }));
+            range.dispatchEvent(new Event("change", { bubbles: true }));
+            this._audio.blip(1 + (Number(range.value) - Number(range.min)) / (Number(range.max) - Number(range.min)) / 2);
+        }
+        return true;
+    }
+
+    /** The screens a choice has just been made on: they take no more presses while the wipe covers them. */
+    private _spent: HTMLElement[] = [];
+
+    /** When the wipe that began last has covered the picture. */
+    private _wiped = 0;
+
     public fadeOut(): Promise<void> {
+        this._spent = [this._screen, this._overlay].filter((el): el is HTMLElement => !!el);
         const w = this._fade;
+        // down already, or on its way
+        if (this.wiping) return new Promise((r) => setTimeout(r, Math.max(0, this._wiped - performance.now())));
+        this._wiped = performance.now() + 430;
         w.classList.add("reset");
         w.classList.remove("on", "off");
         void w.offsetWidth;
@@ -224,18 +318,46 @@ export class UI {
     }
 
     public fadeIn(): void {
+        this._spent = [];
         const w = this._fade;
         if (!w.classList.contains("on")) return;
         w.classList.remove("on");
         w.classList.add("off");
     }
 
-    public toast(text: string, ms = 2200): void {
+    /** The picture is changing. */
+    public get wiping(): boolean {
+        return this._fade.classList.contains("on");
+    }
+
+    /** The sheet a film is being made on, in front of everything, until it is removed. */
+    public film(sheet: HTMLCanvasElement): HTMLElement {
+        const el = h("div", { class: "filming", role: "status" }, sheet, h("p", {}, h("i"), t("Filming"), "  ·  ", ...rich(t("{back} stops it"), { back: cap("back") })));
+        this.root.append(el);
+        return el;
+    }
+
+    public toast(text: string | HTMLElement, ms = 2200): void {
         const t = h("div", { class: "toast", role: "status" }, text);
         this.root.append(t);
         setTimeout(() => t.remove(), ms);
     }
 }
+
+/** The mark says what sort of sound it is: a signal, the crowd, or music. */
+const SOUND_WORDS: Record<SoundCue, [string, string]> = {
+    gun: ["!", tr("The gun")],
+    horn: ["!", tr("Starting horn")],
+    whistle: ["!", tr("Whistle")],
+    marker: ["!", tr("Beep")],
+    hush: ["…", tr("The crowd goes quiet")],
+    drums: ["♪", tr("Drum roll")],
+    cheer: ["»", tr("The crowd roars")],
+    applause: ["»", tr("Applause")],
+    groan: ["»", tr("The crowd groans")],
+    chant: ["»", tr("The crowd chants")],
+    rattle: ["»", tr("Rattles and whistles")],
+};
 
 type CalloutKind = "cue" | "stamp" | "mark" | "place" | "slate" | "hero";
 const CALLOUT_PRIORITY: Record<CalloutKind, number> = { slate: 1, mark: 2, place: 2, stamp: 4, cue: 4, hero: 5 };
@@ -302,6 +424,8 @@ interface LbRow {
     name: string;
     value: string;
     me?: boolean;
+    /** in a party: whose row it is */
+    seat?: Seat;
     active?: boolean;
     /** the last score added (e.g. an archer's latest arrow), shown beside the total */
     last?: string;
@@ -312,8 +436,8 @@ export class Hud {
     public readonly el: HTMLElement;
     private readonly _parts = new Map<string, HTMLElement>();
     private _touch: HTMLElement;
-    /** Whose buttons the on-screen controls press: 0 solo, 1 / 2 the party player whose turn it is. */
-    public touchChannel: 0 | 1 | 2 = 0;
+    /** Whose buttons the on-screen controls press: 0 solo, else the party player whose turn it is. */
+    public touchChannel: Channel = 0;
 
     constructor(
         root: HTMLElement,
@@ -322,7 +446,7 @@ export class Hud {
         this.el = h("div", { class: "hud" });
         root.append(this.el);
         this._touch = this._buildTouch();
-        this.el.append(this._touch);
+        this.el.append(this._seatTags.el, this._touch);
     }
 
     private _part(key: string, make: () => HTMLElement): HTMLElement {
@@ -337,6 +461,8 @@ export class Hud {
 
     /** HUD clock (ms of real game time): stepped test runs age cards exactly as play does. */
     private _now = 0;
+    /** When each small call went up. */
+    private readonly _popped = new WeakMap<HTMLElement, number>();
     private _timers: { at: number; fn: () => void }[] = [];
 
     /** Advances the HUD clock and fires what is due; called once per simulated frame. */
@@ -369,14 +495,23 @@ export class Hud {
     /** Set by the game: called by the on-screen pause button. */
     public onPause: (() => void) | null = null;
 
-    /** Small on-screen pause button (useful on touch devices). */
+    private _hidePause: (() => void) | null = null;
+
+    /** The mouse moved during an event: the pause button comes up for a moment, for a hand with no Esc key. */
+    public mouseMoved(): void {
+        this.pauseButton(true);
+        this._hidePause?.();
+        this._hidePause = this._after(() => this.pauseButton(false), 2500);
+    }
+
+    /** Small on-screen pause button: always there on a touch screen, called up by moving a mouse. */
     public pauseButton(show: boolean): void {
         if (!show) {
             this._remove("pause");
             return;
         }
         this._part("pause", () => {
-            const b = h("button", { class: "pause-button", "aria-label": "Pause", onclick: () => this.onPause?.() }, icon(ICONS.pause));
+            const b = h("button", { class: "pause-button", "aria-label": t("Pause"), onclick: () => this.onPause?.() }, icon(ICONS.pause));
             return b;
         });
     }
@@ -394,12 +529,11 @@ export class Hud {
     /** The event is being run in the rain: the scorebug and the intro card say so. */
     public wet = false;
 
-    public badge(info: EventInfo, sub = ""): void {
+    public badge(info: { id: BadgeId; name: string; color: string }, sub = ""): void {
         if (this.circuitGoal) sub = this.circuitGoal;
         // Long subtitles can run into the central lane reserved for hints.
-        if (sub === "Final, two ends of three arrows") sub = "Final · 2 × 3 arrows";
-        if (sub.startsWith("Final, three ")) sub = sub.replace("Final, three ", "Final · 3 ");
-        if (this.wet && sub) sub = `${sub} · Rain`;
+        sub = shown(sub);
+        if (this.wet && sub) sub = `${sub} · ${t("Rain")}`;
         const b = this._part("badge", () => h("div", { class: "hud-badge" }));
         b.classList.toggle("circuit", !!this.circuitGoal);
         b.innerHTML = "";
@@ -425,19 +559,18 @@ export class Hud {
 
     /**
      * Crowd hype: the stripe under the scorebug, lit band by band (0..1). A full stripe is banked
-     * SHOWTIME: the label turns into the call to make (and a tap on the stripe makes it).
+     * SHOWTIME: the label turns into the call to make (and a tap on the stripe makes it). A party
+     * has one stripe per player, side by side; when they take turns, the others' sit back (`off`).
      */
-    public hype(v: number, showtime: boolean, flash: boolean, ready = false, onCall?: () => void, seat: 0 | 1 | 2 = 0, off = false): void {
-        // a party has one stripe per player (seat 1 and 2), side by side under the scorebug
-        const key = seat === 2 ? "hype2" : "hype";
-        const el = this._part(key, () => {
+    public hype(seat: 0 | Seat, s: { v: number; showtime: boolean; flash: boolean; ready: boolean; off: boolean }, onCall: () => void): void {
+        const el = this._part(`hype${seat || ""}`, () => {
             const bands = ["var(--vermilion)", "var(--tangerine)", "var(--butter)", "var(--teal)", "var(--cobalt)"];
             const stripe = h(
                 "div",
-                { class: `hud-hype${seat ? ` p${seat}` : ""}`, "aria-label": seat ? `Player ${seat} crowd` : "Crowd" },
-                seat ? h("span", { class: "who" }, seatTag(seat)) : null,
+                { class: `hud-hype${seat ? ` own p${seat}` : ""}`, "aria-label": seat ? t("Player {n} crowd", { n: seat }) : t("Crowd") },
+                seat ? seatMark(seat) : null,
                 ...bands.map((c) => h("span", { class: "seg" }, h("span", { class: "fill", style: { background: c, color: c } }))),
-                h("span", { class: "lbl" }, "Crowd")
+                h("span", { class: "lbl" }, t("Crowd"))
             );
             stripe.addEventListener("pointerdown", (e) => {
                 if (!stripe.classList.contains("ready")) return;
@@ -446,21 +579,23 @@ export class Hud {
             });
             return stripe;
         });
-        this._onHypeCall[seat] = onCall ?? null;
+        this._onHypeCall[seat] = onCall;
         const segs = el.querySelectorAll(".seg .fill");
-        segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, v * 5 - i)) * 100}%`));
-        el.classList.toggle("showtime", showtime);
-        el.classList.toggle("ready", ready);
-        el.classList.toggle("flash", flash);
-        // party, turn-based: the stripe of the player who is not up sits back
-        el.classList.toggle("off", off);
-        const call = this._input.lastDevice === "gamepad" ? "SELECT" : this._input.lastDevice === "touch" ? "TAP" : seat === 1 ? "L-SHIFT" : seat === 2 ? "R-SHIFT" : "SHIFT";
-        const lbl = el.querySelector(".lbl")!;
-        const text = showtime ? "Showtime" : ready ? `${call}: Showtime!` : "Crowd";
-        if (lbl.textContent !== text) lbl.textContent = text;
+        segs.forEach((f, i) => ((f as HTMLElement).style.width = `${Math.max(0, Math.min(1, s.v * 5 - i)) * 100}%`));
+        el.classList.toggle("showtime", s.showtime);
+        el.classList.toggle("ready", s.ready);
+        el.classList.toggle("flash", s.flash);
+        el.classList.toggle("off", s.off);
+        const lbl = el.querySelector<HTMLElement>(".lbl")!;
+        const state = s.showtime ? t("Showtime") : s.ready ? "1" : t("Crowd");
+        if (lbl.dataset.state !== state) {
+            lbl.dataset.state = state;
+            if (s.ready && !s.showtime) lbl.replaceChildren(cap("showtime", seat as Channel), ` ${t("Showtime!")}`);
+            else lbl.textContent = shown(state);
+        }
     }
 
-    private readonly _onHypeCall: ((() => void) | null)[] = [null, null, null];
+    private readonly _onHypeCall: ((() => void) | null)[] = [];
 
     /** Commentary caption (null hides it). */
     public caption(text: string | null, who: "ray" | "babs" = "ray"): void {
@@ -474,7 +609,7 @@ export class Hud {
         }
         this._remove("caption");
         this._part("caption", () =>
-            h("div", { class: `caption ${who}` }, h("span", { class: "who" }, who === "ray" ? "Ray" : "Babs"), h("span", { class: "txt" }, text)),
+            h("div", { class: `caption ${who}` }, h("span", { class: "who" }, who === "ray" ? t("Ray") : t("Babs")), h("span", { class: "txt" }, text)),
         );
     }
 
@@ -488,7 +623,7 @@ export class Hud {
             h(
                 "div",
                 { class: "cutaway" },
-                h("div", { class: "ct-tag" }, "Elsewhere"),
+                h("div", { class: "ct-tag" }, t("Elsewhere")),
                 h("div", { class: "ct-row" }, flag ? h("img", { src: flag, alt: "" }) : null, h("b", {}, name), h("span", { class: "ct-val" }, value)),
                 note ? h("div", { class: "ct-note" }, note) : null
             )
@@ -500,6 +635,22 @@ export class Hud {
             this._after(() => this._parts.get("cutaway") === el && this._remove("cutaway"), 220);
         }, ms);
     }
+
+    /** A sound, in words, for whoever cannot hear it. */
+    public soundCue(cue: SoundCue): void {
+        // a crowd that is still cheering has nothing new to say
+        const said = this._cueSaid.get(cue) ?? -Infinity;
+        this._cueSaid.set(cue, this._now);
+        if (this._now - said < 1600) return;
+        const list = this._part("sounds", () => h("div", { class: "sounds", role: "log", "aria-label": t("Sounds") }));
+        const [mark, text] = SOUND_WORDS[cue];
+        const line = h("div", { class: "sound" }, h("i", {}, mark), text);
+        list.append(line);
+        while (list.children.length > 3) list.firstChild!.remove();
+        this._after(() => line.remove(), 2400);
+    }
+
+    private readonly _cueSaid = new Map<SoundCue, number>();
 
     public hideClock(): void {
         this._remove("clock");
@@ -535,7 +686,8 @@ export class Hud {
             const el = cur.el;
             this._calloutQueue.unshift({ kind: cur.kind, build: () => el.cloneNode(true) as HTMLElement, ms: Math.min(1600, cur.until - this._now), priority: cur.priority });
         }
-        this._dropCallout();
+        // the one it replaces goes at once: fading out underneath, the two would print over each other
+        this._dropCallout(true);
         const el = build();
         el.classList.add("callout", kind);
         this.el.append(el);
@@ -544,14 +696,16 @@ export class Hud {
         this._callout = { el, kind, priority, until, timer };
     }
 
-    private _dropCallout(): void {
+    private _dropCallout(replaced = false): void {
+        if (replaced) this.el.querySelectorAll(":scope > .callout.out").forEach((e) => e.remove());
         const cur = this._callout;
         if (!cur) return;
         cur.timer();
+        this._callout = null;
         const el = cur.el;
+        if (replaced) return el.remove();
         el.classList.add("out");
         this._after(() => el.remove(), 260);
-        this._callout = null;
     }
 
     private _expireCallout(el: HTMLElement): void {
@@ -587,6 +741,7 @@ export class Hud {
                 const el = h("div", { class: `sz-${opts.size ?? "lg"}`, style: { "--tone": tone, "--plate": plateFor(tone) } as any }, h("span", { class: "t", "data-t": text }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
                 el.style.setProperty("--tone", tone);
                 el.style.setProperty("--plate", plateFor(tone));
+                el.style.setProperty("--fit", stampFit(text, opts.size ?? "lg"));
                 el.style.setProperty("--tilt", `${(Math.random() * 2 - 1) * 2.5 - 2}deg`);
                 return el;
             },
@@ -616,18 +771,24 @@ export class Hud {
 
     /** A finishing place: big ordinal block and the time. */
     public place(place: number, time: string, opts: { tag?: string; ms?: number; who?: string } = {}): void {
-        const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
         this._showCallout(
             "place",
             () =>
                 h(
                     "div",
                     { class: `r${Math.min(place, 4)}` },
-                    h("div", { class: "pp-ord" }, h("span", {}, String(place), h("sup", {}, suffix))),
+                    h("div", { class: "pp-ord" }, placing(place)),
                     h("div", { class: "pp-body" }, opts.who ? h("div", { class: "pp-who" }, opts.who) : null, h("div", { class: "pp-time" }, lampDigits(time)), opts.tag ? h("div", { class: "pp-tag" }, opts.tag) : null)
                 ),
             opts.ms ?? 2600
         );
+    }
+
+    /** Party races: a player is home. Their column says where they came for as long as the others are out there. */
+    public home(seat: Seat, place: number, time: string): void {
+        for (const part of ["prompt", "stride", "ring", "o2"]) this._remove(`${part}${seat}`);
+        this._remove(`home${seat}`);
+        this._part(`home${seat}`, () => h("div", { class: `home-plate p${seat} r${Math.min(place, 4)}` }, seatMark(seat), h("b", {}, ordinal(place)), h("span", {}, lampDigits(time))));
     }
 
     /** A small programme slate ("Round 2 of 3"). Never interrupts anything. */
@@ -641,6 +802,9 @@ export class Hud {
             "hero",
             () => {
                 const b = h("div", {}, h("span", { class: "t" }, text), opts.sub ? h("span", { class: "sub" }, opts.sub) : null);
+                // (a record is announced in a sentence in some languages, and it keeps clear of the standings too)
+                b.style.setProperty("--fit", Math.min(1, 12.5 / breadth(shown(text))).toFixed(3));
+                if (opts.sub) b.style.setProperty("--sub-fit", Math.min(1, 38 / breadth(shown(opts.sub))).toFixed(3));
                 if (opts.color) b.style.color = opts.color;
                 return b;
             },
@@ -651,54 +815,101 @@ export class Hud {
     public popup(text: string, xPct = 50, yPct = 45, color?: string): void {
         const p = h("div", { class: "popup", style: { left: `${xPct}%`, top: `min(${yPct}%, calc(100% - var(--popup-floor)))` } }, h("span", {}, text));
         if (color) p.style.setProperty("--tone", color);
+        const others = Array.from(this.el.querySelectorAll<HTMLElement>(":scope > .popup"));
+        const since = this._now;
+        this._popped.set(p, since);
         this.el.append(p);
         this._after(() => p.remove(), 1000);
+        const box = (el: HTMLElement) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth / 2, h: el.offsetHeight / 2 });
+        // the big lettering is read first: a label waits underneath it
+        const big = this._callout?.el;
+        const me = box(p);
+        if (big) {
+            const [r, at] = [big.getBoundingClientRect(), this.el.getBoundingClientRect()];
+            const floor = r.bottom - at.top + me.h + 8;
+            if (me.y - me.h < r.bottom - at.top && me.y + me.h > r.top - at.top && me.x + me.w > r.left - at.left && me.x - me.w < r.right - at.left) p.style.top = `${(me.y = floor)}px`;
+        }
+        // and two things said at once are said one above the other (a low window pushes them to one line)
+        // (one that has been up for a moment has been read, and is on its way up into the new one: it makes room)
+        for (const o of others) {
+            const b = box(o);
+            if (since - (this._popped.get(o) ?? since) > 150 && Math.abs(b.x - me.x) < b.w + me.w && Math.abs(b.y - me.y) < b.h + me.h + 60) o.remove();
+        }
+        const taken = others.filter((o) => o.isConnected).map(box);
+        for (let tries = 0; tries < 4; tries++) {
+            const o = taken.find((o) => Math.abs(o.x - me.x) < o.w + me.w && Math.abs(o.y - me.y) < o.h + me.h + 4);
+            if (!o) break;
+            p.style.top = `${(me.y = big ? o.y + o.h + me.h + 8 : o.y - o.h - me.h - 8)}px`;
+        }
     }
 
-    public prompt(keys: string[], text: string): void {
-        const p = this._part("prompt", () => h("div", { class: "prompt" }));
-        p.innerHTML = "";
-        p.append(keycaps(this._deviceKeys(keys)), h("span", {}, this._deviceText(text)));
+    /** What to press and why. `cues` and any {cue} in the text are printed as the player's own buttons. */
+    public prompt(cues: readonly string[], text: string, ch: Channel = 0): void {
+        this._prompt("prompt", cues, text, ch);
     }
 
-    /** Translate keyboard labels for the device the player is using. */
-    private _deviceKeys(keys: string[]): string[] {
-        const dev = this._input.lastDevice;
-        if (dev === "keyboard") return keys;
-        const pad: Record<string, string> = { "←": "A", "→": "B", SPACE: "X", "HOLD SPACE": "HOLD X", "↑": "↑", "↓": "↓" };
-        const touch: Record<string, string> = { "←": "L", "→": "R", SPACE: "ACTION", "HOLD SPACE": "HOLD ACTION" };
-        const map = dev === "gamepad" ? pad : touch;
-        return keys.map((k) => map[k] ?? k);
+    /** The badges over the players' heads (none of them, most of the time). */
+    public tag(list: readonly SeatTag[]): void {
+        if (list.length || this._tagged) this._seatTags.show(list);
+        this._tagged = list.length > 0;
+    }
+    private readonly _seatTags = new SeatTags();
+    private _tagged = false;
+
+    /** How many are playing: the screen is laid out in that many columns (styles.css, `--col-1` on). */
+    public set players(n: number) {
+        this.el.dataset.players = String(n);
     }
 
-    private _deviceText(text: string): string {
-        const dev = this._input.lastDevice;
-        if (dev === "gamepad") return text.replace(/\bSPACE\b/g, "X");
-        if (dev === "touch") return text.replace(/\bSPACE\b/g, "ACTION");
-        return text;
+    /** Party: a prompt in a player's own column. With more than two of them there is room for the first sentence. */
+    public seatPrompt(seat: Seat, cues: readonly string[], text: string): void {
+        if (Number(this.el.dataset.players) > 2) {
+            text = told(text).split(/\. |(?<=。)/)[0];
+            cues = cues.filter((c) => !text.includes(`{${c}}`));
+        }
+        this._prompt(`prompt${seat}`, cues, text, seat);
     }
 
-    /** Highlights keycaps in the prompt whose label matches. */
-    public litKey(label: string, on: boolean): void {
-        const p = this._parts.get("prompt");
-        if (!p) return;
-        p.querySelectorAll(".keycap").forEach((k) => {
-            if (k.textContent === label) k.classList.toggle("lit", on);
-        });
+    public hideSeatPrompt(seat: Seat): void {
+        this._remove(`prompt${seat}`);
+    }
+
+    private _prompt(key: string, cues: readonly string[], text: string, ch: Channel): void {
+        const p = this._part(key, () => h("div", { class: `prompt${key === "prompt" ? "" : ` own p${ch}`}` }, h("span", {}), h("span", {})));
+        if (ch && !p.querySelector(".seat-mark")) p.prepend(seatMark(ch));
+        else if (!ch) p.querySelector(":scope > .seat-mark")?.remove();
+        // asked every frame in places: only what changed is printed again, and a lit cap stays lit
+        const want = `${ch}:${cues.join()}`;
+        if (p.dataset.want !== want) {
+            p.dataset.want = want;
+            p.lastElementChild!.previousElementSibling!.replaceWith(caps(cues, ch));
+        }
+        if (p.dataset.text !== text) {
+            p.dataset.text = text;
+            p.lastElementChild!.replaceWith(phrase(text, ch));
+        }
+    }
+
+    /** Lights the cap of a button that is down. */
+    public litKey(cue: Button, on: boolean, ch: Channel = 0): void {
+        for (const [key, p] of this._parts) {
+            if (!key.startsWith("prompt")) continue;
+            p.querySelectorAll<HTMLElement>(`[data-ch="${ch}"]`).forEach((k) => k.dataset.cue!.endsWith(cue) && k.classList.toggle("lit", on));
+        }
     }
 
     public hidePrompt(): void {
-        this._remove("prompt");
+        for (const key of Array.from(this._parts.keys())) if (key.startsWith("prompt")) this._remove(key);
     }
 
     /**
      * The broadcast "skip" chip, docked bottom-right like the replay's, so a skippable sequence
      * (ceremony, lane introductions) never puts an instruction over the athletes' faces.
      */
-    public skip(text = "Skip"): void {
+    public skip(text = t("Skip")): void {
         const p = this._part("skip", () => h("div", { class: "skip" }));
         p.innerHTML = "";
-        p.append(keycaps(this._deviceKeys(["SPACE"])), h("span", {}, text));
+        p.append(caps(["ok"]), h("span", {}, text));
     }
 
     public hideSkip(): void {
@@ -708,7 +919,7 @@ export class Hud {
     public meter(v: number, label = "", marks: number[] = []): void {
         const m = this._part("meter", () => h("div", { class: "meter" }, h("div", { class: "fill" }), h("div", { class: "label" })));
         (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
-        (m.querySelector(".label") as HTMLElement).textContent = label;
+        (m.querySelector(".label") as HTMLElement).textContent = shown(label);
         m.querySelectorAll(".mark").forEach((e) => e.remove());
         for (const mk of marks) m.append(h("div", { class: "mark", style: { left: `${mk * 100}%` } }));
     }
@@ -725,8 +936,7 @@ export class Hud {
         const el = this._part("racepos", () => h("div", { class: "racepos" }, h("div", { class: "rp-ord" }), h("div", { class: "rp-body" }, h("div", { class: "rp-label" }), h("div", { class: "rp-gap" }))));
         const prev = Number(el.dataset.place || 0);
         if (prev !== place) {
-            const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
-            (el.querySelector(".rp-ord") as HTMLElement).replaceChildren(h("span", {}, String(place), h("sup", {}, suffix)));
+            (el.querySelector(".rp-ord") as HTMLElement).replaceChildren(placing(place));
             el.className = `racepos r${Math.min(place, 4)}`;
             if (prev) {
                 // restart the flash animation
@@ -736,6 +946,7 @@ export class Hud {
             el.dataset.place = String(place);
         }
         const lb = el.querySelector(".rp-label") as HTMLElement;
+        label = shown(label);
         if (lb.textContent !== label) lb.textContent = label;
         const gp = el.querySelector(".rp-gap") as HTMLElement;
         if (gp.dataset.v !== gap) {
@@ -748,45 +959,30 @@ export class Hud {
         this._remove("racepos");
     }
 
-    /** Party mode: one compact speed meter per player (value < 0 hides it). */
-    public duoMeter(player: number, v: number, label: string): void {
-        const key = `duo${player}`;
-        if (v < 0) {
-            this._remove(key);
-            return;
-        }
-        const m = this._part(key, () => {
-            const el = h("div", { class: "meter duo" }, h("div", { class: "fill" }), h("div", { class: "label" }));
-            el.style.width = "min(300px, 40vw)";
-            el.style.bottom = "150px";
-            el.style.left = player === 1 ? "calc(25% )" : "calc(75%)";
-            el.style.boxShadow = `0 -6px 0 ${player === 1 ? TONE.p1 : TONE.p2}, 3px 3px 0 ${TONE.ink}`;
-            return el;
-        });
-        (m.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
-        (m.querySelector(".label") as HTMLElement).textContent = label;
-    }
-
     /** Semi-circular angle gauge (0..90 degrees) with an ideal zone. */
-    public gauge(angleDeg: number, idealDeg: number, tolerance = 6, label = "ANGLE"): void {
+    public gauge(angleDeg: number, idealDeg: number, tolerance = 6, label = t("ANGLE")): void {
         const g = this._part("gauge", () => {
             const el = h("div", { class: "gauge" });
             el.innerHTML = `<svg viewBox="-112 -112 224 150" width="100%" height="100%">
                 <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="${TONE.ink}" stroke-width="34"/>
                 <path d="M -100 0 A 100 100 0 0 1 0 -100" fill="none" stroke="#3a3050" stroke-width="22" stroke-dasharray="6 4"/>
-                <path class="zone" fill="none" stroke="${TONE.good}" stroke-width="22" stroke-dasharray="6 4"/>
+                <path class="edge" fill="none" stroke="${TONE.ink}" stroke-width="40"/>
+                <path class="zone" fill="none" stroke="${TONE.good}" stroke-width="32"/>
                 <line class="needle" x1="0" y1="0" x2="-92" y2="0" stroke="${TONE.paper}" stroke-width="8" stroke-linecap="square"/>
                 <circle r="13" fill="${TONE.bad}" stroke="${TONE.ink}" stroke-width="5"/>
                 <rect x="-112" y="10" width="96" height="30" fill="${TONE.ink}"/>
                 <text class="val" x="-22" y="34" text-anchor="end" font-size="26" font-weight="900" fill="${TONE.lamp}" font-family="Doto, monospace">0°</text>
-                <text x="-108" y="-4" font-size="15" font-weight="800" font-style="italic" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="5" paint-order="stroke" font-family="'Barlow Condensed', sans-serif">${label}</text>
+                <text x="-108" y="-4" font-size="15" font-weight="800" font-style="italic" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="5" paint-order="stroke" style="font-family: var(--font-display)">${label}</text>
             </svg>`;
             return el;
         });
         const a0 = ((180 - (idealDeg - tolerance)) * Math.PI) / 180;
         const a1 = ((180 - (idealDeg + tolerance)) * Math.PI) / 180;
         const p = (a: number) => `${Math.cos(a) * 100} ${-Math.sin(a) * 100}`;
+        // (the window is solid and wider than the scale it sits on, so it reads without its colour)
         g.querySelector(".zone")!.setAttribute("d", `M ${p(a0)} A 100 100 0 0 1 ${p(a1)}`);
+        const lip = 0.035;
+        g.querySelector(".edge")!.setAttribute("d", `M ${p(a0 + lip)} A 100 100 0 0 1 ${p(a1 - lip)}`);
         const na = ((180 - angleDeg) * Math.PI) / 180;
         const needle = g.querySelector(".needle")!;
         needle.setAttribute("x2", String(Math.cos(na) * 92));
@@ -824,13 +1020,13 @@ export class Hud {
         let show = rows.map((r, i) => ({ r, rank: i + 1 }));
         const focus = rows.findIndex((r) => r.active) >= 0 ? rows.findIndex((r) => r.active) : rows.findIndex((r) => r.me);
         // a portrait phone has no room for the full board over the play: it stays collapsed there
-        const compact = (this._lbCompact || matchMedia("(max-width: 760px)").matches) && focus >= 0 && rows.length > 2;
+        const compact = (this._lbCompact || this.el.clientWidth <= 760) && focus >= 0 && rows.length > 2;
         lb.classList.toggle("compact", compact);
         // off the podium, the mark that matters is the medal line; on it, the rival just ahead
         const other = focus > 2 ? 2 : focus > 0 ? focus - 1 : 1;
         if (compact) show = show.filter((x) => x.rank - 1 === focus || x.rank - 1 === other);
-        lb.append(h("h4", {}, compact ? `${focus > 2 ? "Medal line" : focus > 0 ? "To beat" : "Leading"} · ${title}` : title));
-        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}` }, h("span", {}, `${rank}`), h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
+        lb.append(h("h4", {}, compact ? `${shown(focus > 2 ? t("Medal line") : focus > 0 ? t("To beat") : t("Leading"))} · ${shown(title)}` : title));
+        for (const { r, rank } of show) lb.append(h("div", { class: `lb-row${r.me ? " me" : ""}${breadth(r.name) > 27 ? " long longer" : breadth(r.name) > 21.5 ? " long" : ""}` }, h("span", {}, `${rank}`), r.seat ? seatMark(r.seat) : h("img", { src: r.flag }), h("span", {}, r.name), r.last ? h("span", { class: "last" }, r.last) : null, h("span", { class: "v" }, lampDigits(r.value))));
     }
 
     public hideLeaderboard(): void {
@@ -838,38 +1034,38 @@ export class Hud {
         this._lb = null;
     }
 
-    public lowerThird(lane: string, flag: string, name: string, note: string, laneColor?: string): void {
+    public lowerThird(lane: string, flag: string, name: string, note: string, seat?: Seat, laneColor?: string): void {
         this._remove("lt");
-        this._part("lt", () => h("div", { class: "lower-third" }, lane ? h("div", { class: "lane", style: laneColor ? { background: laneColor } : undefined }, lane) : null, h("img", { src: flag }), h("div", { class: "who" }, h("div", { class: "nm" }, name), h("div", { class: "nt" }, note))));
+        this._part("lt", () => h("div", { class: "lower-third" }, lane ? h("div", { class: "lane", style: laneColor ? { background: laneColor } : undefined }, lane) : null, h("img", { src: flag }), h("div", { class: "who" }, h("div", { class: "nm" }, seat ? seatMark(seat) : null, name), h("div", { class: "nt" }, note))));
     }
 
     public hideLowerThird(): void {
         this._remove("lt");
     }
 
-    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, notes: { text: string; done: boolean }[] = [], onWarm?: () => void, pbLabel = "Your best"): void {
+    public intro(info: EventInfo, recordText: string, pbText: string, onStart: () => void, goals: { babs: boolean; notes: { text: string; done: boolean }[] } = { babs: false, notes: [] }, onWarm?: () => void, pbLabel = t("Your best"), fresh = false): void {
         this._remove("intro");
         const card = h(
             "div",
-            { class: "intro-card panel", role: "dialog", "aria-label": info.name },
+            { class: `intro-card panel${fresh ? " fresh" : ""}`, role: "dialog", "aria-label": info.name },
             h("div", { class: `field ${info.id}`, style: { background: info.color } },
                 poster(info.id),
-                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? "Aquatics" : "Stadium"),
-                this.wet ? h("div", { class: "wet" }, icon(ICONS.rain), h("span", {}, h("b", {}, "Wet track"), "Tighter timing, louder crowd")) : null
+                h("div", { class: "venue" }, pictogram(info.id), info.venue === "pool" ? t("Aquatics") : t("Stadium")),
+                this.wet ? h("div", { class: "wet" }, icon(ICONS.rain), h("span", {}, h("b", {}, t("Wet track")), t("Tighter timing, louder crowd"))) : null
             ),
             h(
                 "div",
                 { class: "body" },
                 h("h2", {}, info.name),
-                h("div", { class: "tag" }, info.tagline),
-                ...info.controls.map((c) => h("div", { class: "ctrl" }, keycaps(this._deviceKeys(c.keys)), h("span", {}, this._deviceText(c.text)))),
-                notes.length ? h("div", { class: "notes" }, h("div", { class: "nh" }, "Coach's notes"), ...notes.map((n) => h("div", { class: `note-row${n.done ? " done" : ""}` }, icon(ICONS.star, "ico star"), h("span", {}, n.text)))) : null,
-                h("div", { class: "rec" }, h("div", {}, "Game record", h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
+                fresh ? h("p", { class: "idea" }, info.idea) : h("div", { class: "tag" }, info.tagline),
+                ...info.controls.map((c) => h("div", { class: "ctrl" }, caps(c.keys), phrase(c.text))),
+                goals.notes.length && !fresh ? h("div", { class: "notes" }, h("div", { class: "nh" }, goals.babs ? t("Babs’s list") : t("Coach’s notes")), ...goals.notes.map((n) => noteRow(n, goals.babs))) : null,
+                h("div", { class: "rec" }, h("div", {}, t("Game record"), h("b", {}, recordText)), pbText ? h("div", {}, pbLabel, h("b", {}, pbText)) : null),
                 h(
                     "div",
                     { class: "go" },
-                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, this._input.lastDevice === "touch" ? null : keycaps(this._deviceKeys(["↑"])), h("span", {}, "Warm up first")) : null,
-                    h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, "Step up"), icon(ICONS.next))
+                    onWarm ? h("button", { class: "bar warm", "data-nav": true, onclick: onWarm }, h("span", { class: "not-touch" }, caps(["up"])), h("span", {}, t("Warm up first"))) : null,
+                    h("button", { class: "bar primary", "data-nav": true, onclick: onStart }, h("span", {}, t("Step up")), icon(ICONS.next))
                 )
             )
         );
@@ -881,13 +1077,13 @@ export class Hud {
     }
 
     /** The warm-up chip: what you're rehearsing, and how to bail out of it. */
-    public warmup(title: string | null, skipKeys = "ENTER"): void {
+    public warmup(title: string | null, skippable = true): void {
         this._remove("warm");
         // party: the two rings sit low on both sides, so the booth's caption rides above them
-        this.el.classList.toggle("warm-pair", title !== null && !skipKeys);
+        this.el.classList.toggle("warm-pair", title !== null && !skippable);
         if (title === null) return;
         // party: no skip key (Enter is player 2's action); the drills run their course
-        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, "WARM-UP"), h("b", {}, title), skipKeys ? h("span", { class: "skip" }, keycaps(this._deviceKeys([skipKeys])), h("i", {}, "skip")) : null));
+        this._part("warm", () => h("div", { class: "warm-chip" }, h("span", { class: "k" }, t("WARM-UP")), h("b", {}, title), skippable ? h("span", { class: "skip" }, caps(["ok"]), h("i", {}, "skip")) : null));
     }
 
     public speedlines(v: number): void {
@@ -917,13 +1113,6 @@ export class Hud {
         });
     }
 
-    public flash(): void {
-        const f = this._part("flash", () => h("div", { class: "flash" }));
-        f.classList.remove("go");
-        void f.offsetWidth;
-        f.classList.add("go");
-    }
-
     /** Circular rhythm meter: a pointer travelling round with a target window. */
     public ring(progress: number, windowStart: number, windowEnd: number, label = "", good = false, key = "", xPct = 50, bonus?: readonly [number, number]): void {
         const r = this._part(`ring${key}`, () => {
@@ -932,11 +1121,13 @@ export class Hud {
             el.innerHTML = `<svg width="170" height="170" viewBox="-85 -85 170 170">
                 <circle r="64" fill="${TONE.ink}" stroke="${TONE.ink}" stroke-width="22"/>
                 <circle r="64" fill="none" stroke="#433960" stroke-width="14" stroke-dasharray="6 4"/>
-                <path class="bonus" fill="none" stroke="#ffac3f" stroke-width="16"/>
-                <path class="win" fill="none" stroke="${TONE.good}" stroke-width="16"/>
+                <path class="bonus" fill="none" stroke="#ffac3f" stroke-width="22" stroke-dasharray="4 3"/>
+                <path class="win" fill="none" stroke="${TONE.good}" stroke-width="22"/>
                 <circle class="dot" r="11" fill="${TONE.paper}" stroke="${TONE.ink}" stroke-width="4"/>
-                <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" font-family="'Barlow Condensed', sans-serif"></text>
+                <text class="lbl" y="10" text-anchor="middle" font-size="28" font-weight="900" font-style="italic" fill="${TONE.paper}" style="font-family: var(--font-display)"></text>
             </svg>`;
+            // whose it is, when everybody has one
+            if (key) el.append(seatMark(Number(key) as Seat));
             return el;
         });
         const arc = (a0: number, a1: number) => {
@@ -950,7 +1141,13 @@ export class Hud {
         const dot = r.querySelector(".dot")!;
         dot.setAttribute("cx", String(Math.sin(progress * Math.PI * 2) * 64));
         dot.setAttribute("cy", String(-Math.cos(progress * Math.PI * 2) * 64));
-        r.querySelector(".lbl")!.textContent = label;
+        const lbl = r.querySelector(".lbl")!;
+        const said = shown(label);
+        if (lbl.textContent !== said) {
+            lbl.textContent = said;
+            // it has to stay inside the ring in every language
+            lbl.setAttribute("font-size", Math.min(28, 200 / breadth(said)).toFixed(1));
+        }
     }
 
     public hideRing(key = ""): void {
@@ -959,11 +1156,8 @@ export class Hud {
 
     public oxygen(v: number, flashing = false, key = ""): void {
         const o = this._part(`o2${key}`, () => {
-            const el = h("div", { class: "oxygen" }, h("div", { class: "fill" }), h("div", { class: "label" }, key ? `P${key}` : "O₂"));
-            if (key === "2") {
-                el.style.left = "auto";
-                el.style.right = "24px";
-            }
+            const el = h("div", { class: "oxygen" }, h("div", { class: "fill" }), key ? seatMark(Number(key) as Seat, "label") : h("div", { class: "label" }, "O₂"));
+            if (key) el.classList.add("own", `p${key}`);
             return el;
         });
         const f = o.querySelector(".fill") as HTMLElement;
@@ -995,7 +1189,7 @@ export class Hud {
                     // a pointer the browser no longer tracks: the press still counts
                 }
                 // a party's turn-based events hand the one screen to whoever is up
-                held = this.touchChannel ? (`p${this.touchChannel}${base[0]}` as Action) : base;
+                held = this.touchChannel ? seatAction(this.touchChannel, base) : base;
                 this._input.virtual(held, true, `touch-${cls}`);
             };
             const up = (e: PointerEvent) => {
@@ -1010,12 +1204,12 @@ export class Hud {
             b.addEventListener("pointerleave", up);
             return b;
         };
-        wrap.append(mk("l", "L", "left"), mk("r", "R", "right"), mk("u", "½ TWIST", "up"), mk("a", "ACTION", "action"));
+        wrap.append(mk("l", "L", "left"), mk("r", "R", "right"), mk("u", t("½ TWIST"), "up"), mk("a", t("ACTION"), "action"));
         return wrap;
     }
 
     /** Shows on-screen buttons on touch devices. */
-    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = "ACTION", upLabel = "½ TWIST", rightLabel = "R"): void {
+    public touch(buttons: ("l" | "r" | "a" | "u")[] | null, actionLabel = t("ACTION"), upLabel = t("½ TWIST"), rightLabel = "R"): void {
         const isTouch = matchMedia("(pointer: coarse)").matches || this._input.lastDevice === "touch";
         if (!buttons || !isTouch) {
             this._touch.classList.remove("show");

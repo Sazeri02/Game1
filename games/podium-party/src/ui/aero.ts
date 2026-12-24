@@ -1,4 +1,6 @@
 import { h } from "./ui";
+import { short } from "./glyphs";
+import { shown, t } from "../text/t";
 
 /** Angle-of-attack scale on the gauge (degrees, bottom..top). */
 const A_MIN = -6;
@@ -37,7 +39,7 @@ export class AeroGauge {
         this._wind = h("div", { class: "aero-wind" });
         this._cur = h("i", { class: "cur" });
         this._strip = h("div", { class: "aero-strip" }, band(AERO.liftFrom, AERO.liftTo, "lift"), band(AERO.stall, A_MAX, "stall"), h("i", { class: "zero", style: { bottom: `${pct(0)}%` } }), this._cur);
-        this._tag = h("div", { class: "aero-tag" }, "Pitch");
+        this._tag = h("div", { class: "aero-tag" }, t("Pitch"));
         this.el = h("div", { class: "aero" }, h("div", { class: "aero-left" }, vane, this._wind), h("div", { class: "aero-right" }, this._strip, this._tag));
     }
 
@@ -49,13 +51,13 @@ export class AeroGauge {
         // the arrow points where the wind blows TO (screen right = down the field)
         const s = Math.min(1, Math.abs(wind) / 3);
         this._vane.setAttribute("transform", `rotate(${wind >= 0 ? 0 : 180}) scale(${0.65 + 0.35 * s})`);
-        this._wind.textContent = `${Math.abs(wind) < 0.15 ? "CALM" : wind > 0 ? "TAIL" : "HEAD"} ${Math.abs(wind).toFixed(1)}`;
+        this._wind.textContent = `${t(Math.abs(wind) < 0.15 ? "CALM" : wind > 0 ? "TAIL" : "HEAD")} ${shown(Math.abs(wind).toFixed(1))}`;
         this.el.classList.toggle("live", alpha !== null);
         if (alpha === null) return;
         const p = Math.max(0, Math.min(100, ((alpha - A_MIN) / (A_MAX - A_MIN)) * 100));
         this._cur.style.bottom = `${p}%`;
         const lift = alpha >= AERO.liftFrom && alpha <= AERO.liftTo;
-        this._tag.textContent = stalled ? "STALL!" : lift ? "LIFT" : alpha < AERO.liftFrom ? "Nose up →" : "← Nose down";
+        this._tag.textContent = stalled ? t("STALL!") : lift ? t("LIFT") : alpha < AERO.liftFrom ? t("Nose up {key}", { key: short("right", 0) }) : t("{key} Nose down", { key: short("left", 0) });
         this._tag.className = `aero-tag${stalled ? " stall" : lift ? " lift" : ""}`;
     }
 }

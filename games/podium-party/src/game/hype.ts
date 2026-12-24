@@ -1,5 +1,11 @@
+import { query } from "../debug";
+import { TIMING } from "./save";
+import { worded } from "../ui/glyphs";
+import { SEATS, seatAction, type Seat } from "../core/input";
+import { shoutColumn } from "../ui/tone";
 import type { Game } from "./game";
 import type { Competitor } from "./types";
+import { t, tr } from "../text/t";
 
 /**
  * Crowd hype: the crowd's mood, shown as the five-band stripe under the scorebug lighting up band
@@ -13,14 +19,14 @@ import type { Competitor } from "./types";
  * goodwill buys one or the other, rarely both.
  *
  * In a party game each player has a stripe of their own (a *seat*): what player 1 earns, player 1
- * spends, on a retake or on a SHOWTIME called with their own key (left Shift / pad 1 Select for
- * player 1, right Shift / pad 2 Select for player 2). Turn-based events point the stripe at whoever
+ * spends, on a retake or on a SHOWTIME called with their own key (a Shift on their half of the
+ * keyboard, or Select on their pad). Turn-based events point the stripe at whoever
  * is up (`use`); races credit each runner by name (`add(amount, c)`).
  *
  * In the Summer Games hype carries over between events (momentum), halved each time, so a stripe
  * banked and never spent is half lost.
  */
-interface Seat {
+interface Stripe {
     value: number;
     /** Highest hype reached in the current event. */
     peak: number;
@@ -33,7 +39,7 @@ interface Seat {
     readyHinted: boolean;
 }
 
-const newSeat = (): Seat => ({ value: 0, peak: 0, showtime: 0, showtimes: 0, flash: 0, chant: 0, readyHinted: false });
+const newStripe = (): Stripe => ({ value: 0, peak: 0, showtime: 0, showtimes: 0, flash: 0, chant: 0, readyHinted: false });
 
 export class Hype {
     public static readonly MAX = 5;
@@ -49,11 +55,11 @@ export class Hype {
     public static readonly DOWNPOUR = 1.35;
     /** Bands a Director's Retake costs. */
     public static readonly RETAKE = 2;
-    /** Seat 0 is solo play; seats 1 and 2 are the party players. */
-    private readonly _seats: Seat[] = [newSeat(), newSeat(), newSeat()];
+    /** Seat 0 is solo play; seats 1 to 4 are the party's. */
+    private readonly _seats: Stripe[] = [0, ...SEATS].map(newStripe);
     /** The seat untargeted calls read and write (the player who is up, in a party). */
     private _seat = 0;
-    /** Party, turn-based: only the player who is up may call their SHOWTIME. 0 = both (races). */
+    /** Party, turn-based: only the player who is up may call their SHOWTIME. 0 = everybody (races). */
     private _turn = 0;
     private _settling = false;
 
@@ -63,6 +69,11 @@ export class Hype {
         return this._game.party;
     }
 
+    /** The stripes in play. */
+    private get _live(): readonly (0 | Seat)[] {
+        return this._party ? SEATS.slice(0, this._game.players) : [0];
+    }
+
     /** The seat a competitor's hype lives in (-1: a rival, who has none). */
     public seatOf(c: Competitor | null | undefined): number {
         if (!c) return this._seat;
@@ -70,14 +81,14 @@ export class Hype {
         return this._party ? (c.playerIndex ?? 1) : 0;
     }
 
-    private _s(c?: Competitor | null): Seat | null {
+    private _s(c?: Competitor | null): Stripe | null {
         const i = this.seatOf(c);
         return i < 0 ? null : this._seats[i];
     }
 
     /**
      * Party, turn-based events: point the stripe at the player who is up (their own bands are the
-     * ones won, spent and burnt). `null` hands it back to both (races, and between turns).
+     * ones won, spent and burnt). `null` hands it back to everybody (races, and between turns).
      */
     public use(c: Competitor | null): void {
         const i = c ? this.seatOf(c) : this._party ? 1 : 0;
@@ -114,7 +125,7 @@ export class Hype {
 
     /** The band's level: the loudest stripe in the house. */
     public get level(): number {
-        return this._party ? Math.max(this._seats[1].value, this._seats[2].value) : this._seats[0].value;
+        return Math.max(...this._live.map((i) => this._seats[i].value));
     }
 
     /** Any SHOWTIME burning (the band plays the fanfare level). */
@@ -128,7 +139,10 @@ export class Hype {
     }
 
     public windowFor(c: Competitor | null): number {
-        return ((this._s(c)?.showtime ?? 0) > 0 ? 1.4 : 1) * (this._game.wet ? Hype.SLICK : 1);
+        const s = this._s(c);
+        if (!s) return this._game.wet ? Hype.SLICK : 1;
+        const own = TIMING[this._game.save.data.settings.timing] * (this._game.house.window ?? 1);
+        return Math.min(2.5, (s.showtime > 0 ? 1.4 : 1) * own) * (this._game.wet ? Hype.SLICK : 1);
     }
 
     /** Running and swimming speed scale for the humans (the SHOWTIME ceiling). */
@@ -153,7 +167,12 @@ export class Hype {
         return this._ready(this._seats[this._seat]);
     }
 
-    private _ready(s: Seat): boolean {
+    public readyFor(c: Competitor): boolean {
+        const s = this._s(c);
+        return !!s && this._ready(s);
+    }
+
+    private _ready(s: Stripe): boolean {
         return s.showtime <= 0 && s.value >= Hype.MAX - 1e-6;
     }
 
@@ -164,18 +183,21 @@ export class Hype {
         const s = this._seats[i];
         if (s.showtime > 0 && amount > 0) return; // burning: the stripe only goes down
         const before = s.value;
-        if (amount > 0 && this._game.wet && !this._settling) amount *= Hype.DOWNPOUR;
+        if (amount > 0 && !this._settling) amount *= (this._game.wet ? Hype.DOWNPOUR : 1) * (this._game.house.gain ?? 1);
         s.value = Math.max(0, Math.min(Hype.MAX, s.value + amount));
         s.peak = Math.max(s.peak, s.value);
         if (Math.floor(s.value) > Math.floor(before)) s.flash = 0.5;
         const save = this._game.save;
-        if (amount > 0 && !save.data.hints.includes("crowd")) {
+        // (the opening race has one idea in it, and this is not it)
+        if (amount > 0 && !this._game.debut && !save.data.hints.includes("crowd")) {
             save.data.hints.push("crowd");
             save.write();
-            const dev = this._game.input.lastDevice;
-            const call = dev === "gamepad" ? "press SELECT" : dev === "touch" ? "tap the stripe" : "press Shift";
             // after the call that earned it (a stamp in the same lane) has cleared
-            setTimeout(() => this._game.ui.toast(`The crowd liked that. Fill all five bands, then ${call} for SHOWTIME`, 5200), 1700);
+            const event = this._game.eventId;
+            const hint = this._game.party
+                ? t("The crowd liked that. Whoever fills all five bands can call SHOWTIME")
+                : worded({ keyboard: tr("The crowd liked that. Five full bands, then {showtime}!"), gamepad: tr("The crowd liked that. Five full bands, then {showtime}!"), touch: tr("The crowd liked that. Fill all five bands, then tap the stripe for SHOWTIME") });
+            this._game.fx.later(1.7, () => event === this._game.eventId && this._game.ui.toast(hint, 5200));
         }
         if (this._ready(s) && before < Hype.MAX) this._bank(i);
         this._render();
@@ -201,14 +223,15 @@ export class Hype {
     private _bank(i: number): void {
         const g = this._game;
         const s = this._seats[i];
-        g.hud.popup(i > 0 ? `P${i} SHOWTIME READY` : "SHOWTIME READY", i === 2 ? 70 : i === 1 ? 30 : 50, 30, "var(--butter)");
+        g.hud.popup(i > 0 ? t("P{n} SHOWTIME READY", { n: i }) : t("SHOWTIME READY"), shoutColumn(g.players, i), 30, "var(--butter)");
         g.audio.cheer(0.7, 1.5);
         g.stadium.crowd.cheer(0.9, 0.3);
         s.chant = 0;
+        g.audio.onCue?.("chant");
         if (!s.readyHinted) {
             s.readyHinted = true;
-            const who = i > 0 ? `Player ${i}` : "";
-            g.commentary.say(g.commentary.pick(i > 0 ? [`Five bands for ${who}. The crowd is waiting on the call.`, `Listen to that chant. ${who} has a show in the bank!`] : ["The crowd is ready to go. Are you?", "Listen to that chant. They want a show!", "Five bands lit. Say the word."]), 2);
+            const who = i > 0 ? t("Player {n}", { n: i }) : "";
+            g.commentary.say(g.commentary.pick(i > 0 ? [t("Five bands for {who}. The crowd is waiting on the call.", { who }), t("Listen to that chant. {who} has a show in the bank!", { who })] : [t("The crowd is ready to go. Are you?"), t("Listen to that chant. They want a show!"), t("Five bands lit. Say the word.")]), 2);
         }
     }
 
@@ -216,14 +239,15 @@ export class Hype {
     public trigger(seat = this._seat): boolean {
         const s = this._seats[seat];
         if (!this._ready(s)) return false;
-        // party, turn-based: a SHOWTIME on the other player's attempt would only burn your bands
+        // party, turn-based: a SHOWTIME on somebody else's attempt would only burn your bands
         if (this._turn && seat !== this._turn) return false;
         const g = this._game;
         s.showtime = Hype.LENGTH;
         s.showtimes++;
-        g.hud.banner("SHOWTIME", { sub: seat > 0 ? `The crowd is carrying Player ${seat}` : "The crowd is carrying you", ms: 1600 });
+        g.hud.banner(t("SHOWTIME"), { sub: seat > 0 ? t("The crowd is carrying Player {seat}", { seat }) : t("The crowd is carrying you"), ms: 1600 });
         g.impact("heavy", { flash: true, stop: false });
-        g.commentary.say(g.commentary.pick(["Listen to this crowd!", "The whole stadium is on its feet!", "They're loving this!"]), 3);
+        g.rumble.play("showtime", seat as 0 | Seat);
+        g.commentary.say(g.commentary.pick([t("Listen to this crowd!"), t("The whole stadium is on its feet!"), t("They're loving this!")]), 3);
         g.audio.cheer(1.3, 4);
         g.audio.fanfare("gold");
         g.audio.bandHit();
@@ -235,7 +259,7 @@ export class Hype {
         return true;
     }
 
-    /** Bands in each stripe (solo, P1, P2), for a Games checkpoint. */
+    /** Bands in each stripe (solo, then the seats), for a Games checkpoint. */
     public snapshot(): number[] {
         return this._seats.map((s) => s.value);
     }
@@ -249,7 +273,7 @@ export class Hype {
     /** New event: keep half the momentum in a Games, start cold otherwise. */
     public beginEvent(carry: boolean): void {
         for (const s of this._seats) {
-            s.value = carry ? s.value * 0.5 : 0;
+            s.value = Math.min(Hype.MAX, (carry ? s.value * 0.5 : 0) + (this._game.house.start ?? 0));
             s.peak = s.value;
             s.showtime = 0;
             s.showtimes = 0;
@@ -262,16 +286,15 @@ export class Hype {
     }
 
     public reset(): void {
-        for (const s of this._seats) Object.assign(s, newSeat());
+        for (const s of this._seats) Object.assign(s, newStripe());
         this._seat = 0;
         this._turn = 0;
     }
 
     public update(dt: number): void {
         const g = this._game;
-        const seats = this._party ? [1, 2] : [0];
         let dirty = false;
-        for (const i of seats) {
+        for (const i of this._live) {
             const s = this._seats[i];
             if (s.showtime > 0) {
                 s.showtime -= dt;
@@ -291,8 +314,14 @@ export class Hype {
                     g.audio.applause(0.25, 0.6);
                 }
                 const ctl = g.input;
-                const key = i === 1 ? "p1s" : i === 2 ? "p2s" : "showtime";
-                if (ctl.pressed(key) || (ctl.bot && i <= 1 && !BOT_HOLD)) this.trigger(i);
+                if (ctl.pressed(i === 0 ? "showtime" : seatAction(i, "showtime")) || (ctl.bot && i <= 1 && !BOT_HOLD)) this.trigger(i);
+            }
+            // a house that forgets: a little goes every minute, until the stripe is full
+            const fade = g.house.fade;
+            if (fade && s.showtime <= 0 && s.value > 0 && !this._ready(s) && g.eventId) {
+                const was = Math.ceil(s.value * 20);
+                s.value = Math.max(0, s.value - (fade / 60) * dt);
+                dirty ||= Math.ceil(s.value * 20) !== was;
             }
             if (s.flash > 0) {
                 s.flash -= dt;
@@ -304,19 +333,14 @@ export class Hype {
 
     private _render(): void {
         const hud = this._game.hud;
-        if (this._party) {
-            for (const i of [1, 2] as const) {
-                const s = this._seats[i];
-                const off = this._turn > 0 && this._turn !== i;
-                hud.hype(s.value / Hype.MAX, s.showtime > 0, s.flash > 0, this._ready(s) && !off, () => this.trigger(i), i, off);
-            }
-        } else {
-            const s = this._seats[0];
-            hud.hype(s.value / Hype.MAX, s.showtime > 0, s.flash > 0, this._ready(s), () => this.trigger(0));
+        for (const i of this._live) {
+            const s = this._seats[i];
+            const off = this._turn > 0 && this._turn !== i;
+            hud.hype(i, { v: s.value / Hype.MAX, showtime: s.showtime > 0, flash: s.flash > 0, ready: this._ready(s) && !off, off }, () => this.trigger(i));
         }
         hud.showtimeLines(this.anyActive);
     }
 }
 
 /** Test harness: `?showtime=hold` keeps a full stripe banked (so a retake can be bought with it). */
-const BOT_HOLD = new URLSearchParams(location.search).get("showtime") === "hold";
+const BOT_HOLD = __PP_DEBUG__ && query("showtime") === "hold";

@@ -182,6 +182,12 @@ export class GroundMarks {
         return mesh;
     }
 
+    /** One of each mark, put by. */
+    public rehearse(): void {
+        for (const kind of Object.keys(SPECS) as MarkKind[]) this._get(kind);
+        this.clear();
+    }
+
     private _place(kind: MarkKind, x: number, y: number, z: number, yaw: number, scale = 1): Mesh {
         const m = this._get(kind);
         m.position.set(x, y, z);

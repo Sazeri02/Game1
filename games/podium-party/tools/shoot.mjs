@@ -59,12 +59,12 @@ await page.evaluate(async ([ev, height, time, rain]) => {
     const me = g.playerCompetitor();
     if (height) me.appearance = { ...me.appearance, height };
     const field = [me, ...g.makeOpponents(7, 1234)];
-    g.runEvent(ev, field, undefined, time, rain).then((o) => (g.__outcome = o ?? "none"));
+    g.runEvent(ev, field, { time, rain }).then((o) => (g.__outcome = o ?? "none"));
 }, [event, height, time, args.includes("--rain")]);
 
 for (let i = 0; i < 60 && !(await page.evaluate(() => !!window.__game._event)); i++) await page.evaluate(() => window.__game.advance(0.2, 1 / 30, false));
 if (opt("hype", "")) await page.evaluate((h) => window.__game.hype.add(h), Number(opt("hype", "0")));
-const isField = !["sprint", "hurdles", "swim"].includes(event);
+const isField = !["sprint", "hurdles", "swim", "relay"].includes(event);
 if (isField) {
     await fieldMode();
     await browser.close();

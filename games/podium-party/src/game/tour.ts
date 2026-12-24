@@ -6,6 +6,7 @@ import { mainMenu, results, tallyMedals, difficultyGroup, bar } from "../ui/scre
 import { icon, ICONS, pictogram } from "../ui/icons";
 import { h } from "../ui/ui";
 import "./tour.css";
+import { t } from "../text/t";
 
 // The rival gets their two strongest events. The player can counterpick the middle leg.
 // EVENT_ORDER breaks ties, so each rival always has the same itinerary.
@@ -16,6 +17,7 @@ function specialties(rival: Rival): EventId[] {
 type Point = "You" | "Rival" | "Draw";
 type Series = { events: EventId[]; points: Point[] };
 
+// (names of results in the code, not words on the screen: from here on, not to be translated)
 export function tourPoint(outcome: EventOutcome): Point {
     const info = EVENT_INFOS[outcome.eventId];
     const rival = outcome.rows.find((r) => r.competitor.tourOpponent);
@@ -27,6 +29,7 @@ export function tourPoint(outcome: EventOutcome): Point {
     const gap = isFinite(us) && isFinite(them) ? (outcome.playerRow?.rank ?? 0) - (rival?.rank ?? 0) : 0;
     return gap < 0 ? "You" : gap > 0 ? "Rival" : "Draw";
 }
+// to here
 
 function scoreOf(series: Series) {
     const won = series.points.filter((p) => p === "You").length;
@@ -52,14 +55,23 @@ async function playLeg(game: Game, index: number, series: Series): Promise<void>
     game.ui.show(null);
     // a decider is always run late and in the rain: that is how anyone remembers them
     const decider = series.points.length === 2;
-    const outcome = await game.runEvent(series.events[series.points.length], field, () => rivalTour(game, index), decider ? "night" : undefined, decider || undefined);
+    const outcome = await game.runEvent(series.events[series.points.length], field, {
+        time: decider ? "night" : undefined,
+        rain: decider || undefined,
+        onQuit: () => rivalTour(game, index),
+        // a breakdown is not a walkover: the series stands, with this leg still to play
+        onBroken: () => rivalTour(game, index, series),
+    });
     if (!outcome) return;
     tallyMedals(game, outcome);
     series.points.push(tourPoint(outcome));
     const { won, lost } = scoreOf(series);
-    if (won === 2) stamp(game, rv);
+    if (won === 2) {
+        stamp(game, rv);
+        game.honours.award("TOUR_WIN");
+    }
     results(game, outcome, {
-        tourScore: `You ${won} – ${lost} ${rv.name}`,
+        tourScore: t("You {won} – {lost} {name}", { won, lost, name: rv.name }),
         onContinue: async () => {
             await game.ui.fadeOut();
             game.ui.show(null);
@@ -87,18 +99,18 @@ export function rivalTour(game: Game, index = 0, progress?: Series): void {
     const exit = () => mainMenu(game);
     const { tour } = game.save.data;
     const count = RIVALS.filter((r) => tour[r.id]).length;
-    const score = won === 2 ? "Tour win" : lost === 2 ? "Rival wins" : done ? "No stamp" : "You vs rival";
+    const score = won === 2 ? t("Tour win") : lost === 2 ? t("Rival wins") : done ? t("No stamp") : t("You vs rival");
 
     const leg = (id: EventId, i: number) => {
         const info = EVENT_INFOS[id];
-        const label = series.points[i] ?? (i === 1 ? "Your pick" : i === 0 ? "Opening" : "Decider");
+        const label = series.points[i] ?? (i === 1 ? t("Your pick") : i === 0 ? t("Opening") : t("Decider"));
         return h("div", { class: "tour-leg" + (!done && i === n ? " up" : "") },
             h("small", {}, label), pictogram(id), h("strong", {}, info.short));
     };
     const legs = h("div", { class: "tour-legs" }, series.events.map(leg));
     // Changing the pick never rebuilds the roster or restarts the portrait animation.
     const pick = h("button", {
-        class: "tour-pick", "data-nav": true, "aria-label": "Switch your event",
+        class: "tour-pick", "data-nav": true, "aria-label": t("Switch your event"),
         onclick: () => {
             const id = options[(options.indexOf(series.events[1]) + 1) % options.length];
             series.events[1] = id;
@@ -115,14 +127,14 @@ export function rivalTour(game: Game, index = 0, progress?: Series): void {
         return button;
     }));
     let starting = false;
-    const play = bar(done ? "Choose rival" : n ? `Play ${EVENT_INFOS[series.events[n]].short}` : "Challenge", () => {
+    const play = bar(done ? t("Choose rival") : n ? t("Play {name}", { name: EVENT_INFOS[series.events[n]].short }) : t("Challenge"), () => {
         if (starting) return;
         starting = true;
         if (done) rivalTour(game, index);
         else void playLeg(game, index, series);
     }, { icon: ICONS.next, primary: true });
     const card = h("div", { class: "tour-card" },
-        h("div", { class: "tour-mast" }, h("strong", {}, "Rival tour"), h("span", {}, icon(ICONS.star), `${count} / ${RIVALS.length}`)),
+        h("div", { class: "tour-mast" }, h("strong", {}, t("Rival tour")), h("span", {}, icon(ICONS.star), `${count} / ${RIVALS.length}`)),
         h("div", { class: "tour-body" },
             h("div", { class: "tour-id" },
                 h("img", { src: flagDataUrl(rival.nation), alt: rival.nation.name }),
@@ -132,11 +144,11 @@ export function rivalTour(game: Game, index = 0, progress?: Series): void {
             h("p", {}, rv.persona),
             !n ? flags : h("div", { class: "tour-score" }, score, " ", h("b", {}, `${won} – ${lost}`)),
             legs,
-            h("p", { class: "tour-hint" }, !n ? "Pick the middle event. Finish ahead of your rival twice to earn a stamp." :
-                done ? (won === 2 ? `Stamp earned on ${game.save.data.settings.difficulty}!` : "Try another matchup or change your pick.") :
-                n === 2 ? "All square: the decider is under the lights, whatever the weather." : "First to two wins. A tie scores no point. Leaving ends this series."),
+            h("p", { class: "tour-hint" }, !n ? t("Pick the middle event. Finish ahead of your rival twice to earn a stamp.") :
+                done ? (won === 2 ? t("Stamp earned on {difficulty}!", { difficulty: game.save.data.settings.difficulty }) : t("Try another matchup or change your pick.")) :
+                n === 2 ? t("All square: the decider is under the lights, whatever the weather.") : t("First to two wins. A tie scores no point. Leaving ends this series.")),
             !n ? difficultyGroup(game) : null,
-            h("div", { class: "tour-actions" }, bar("Back", exit, { icon: ICONS.back, slim: true }), play)
+            h("div", { class: "tour-actions" }, bar(t("Back"), exit, { icon: ICONS.back, slim: true }), play)
         )
     );
     game.ui.show(h("div", { class: "tour" }, card), { focus: play, onBack: exit });

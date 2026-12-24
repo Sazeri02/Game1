@@ -28,9 +28,6 @@ export const HALL = {
     slot: 0.6,
 };
 
-/** Afternoon sun for the hall: low, through the +z glazing, so the light reaches the water. */
-export const HALL_SUN = { azimuth: 24, elevation: 34 };
-
 export interface NatatoriumBuild {
     meshes: Mesh[];
     nodes: TransformNode[];

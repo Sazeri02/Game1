@@ -79,9 +79,9 @@ async function startEvent(page, id, { time = null, rain = false } = {}) {
         g.__outcome = null;
         const lighting = {
             sprint: "night", hurdles: "dusk", javelin: "dusk", longJump: "day",
-            hammer: "night", archery: "day", swim: "night", dive: "day", poleVault: "dusk",
+            hammer: "night", archery: "day", swim: "night", dive: "day", poleVault: "dusk", highJump: "day", trampoline: "dusk", clays: "day", weightlifting: "night",
         };
-        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)], undefined, time ?? lighting[id], rain).then((o) => (g.__outcome = o ?? "none"));
+        g.runEvent(id, [g.playerCompetitor(), ...g.makeOpponents(7, 1234)], { time: time ?? lighting[id], rain }).then((o) => (g.__outcome = o ?? "none"));
     }, [id, time, rain]);
     await until(page, () => !!window.__game._event, { max: 20 });
 }

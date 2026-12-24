@@ -218,6 +218,10 @@ export class PoseSolver {
     public readonly world: Quaternion[] = [];
     public readonly worldPos: Vector3[] = [];
     public readonly hipsPos = new Vector3();
+    /** Arms may be this many times their length when they are asked to reach something (1: as they are). */
+    public elastic = 1;
+    /** How long each joint's bone is now, against its rest. Only elbows and hands are ever anything but 1. */
+    public readonly stretch: number[] = new Array(JOINT_COUNT).fill(1);
     private readonly _ikQ = new Quaternion();
 
     constructor(private readonly _rest: Vector3[]) {
@@ -234,6 +238,7 @@ export class PoseSolver {
         for (let j = 0; j < JOINT_COUNT; j++) {
             Quaternion.RotationYawPitchRollToRef(rot[j * 3 + 1], rot[j * 3], rot[j * 3 + 2], this.local[j]);
         }
+        this.stretch.fill(1);
         for (let j = 0; j < JOINT_COUNT; j++) this._forward(j);
         for (let l = 0; l < LIMBS.length; l++) {
             const i = l * IK_STRIDE;
@@ -253,6 +258,7 @@ export class PoseSolver {
         } else {
             this.world[p].multiplyToRef(this.local[j], this.world[j]);
             this._rest[j].applyRotationQuaternionToRef(this.world[p], tmpV1);
+            if (this.stretch[j] !== 1) tmpV1.scaleInPlace(this.stretch[j]);
             this.worldPos[p].addToRef(tmpV1, this.worldPos[j]);
         }
     }
@@ -261,11 +267,17 @@ export class PoseSolver {
         const limb = LIMBS[limbIndex];
         const [j0, j1, j2] = LIMB_JOINTS[limb];
         const isLeg = limbIndex < 2;
-        const a = this._rest[j1].length();
-        const b = this._rest[j2].length();
+        let a = this._rest[j1].length();
+        let b = this._rest[j2].length();
         const S = this.worldPos[j0];
         const u = tmpV2.set(tx - S.x, ty - S.y, tz - S.z);
         const length = u.length();
+        if (!isLeg && this.elastic > 1) {
+            const k = 1 + (Math.min(this.elastic, Math.max(1, length / (0.985 * (a + b)))) - 1) * weight;
+            this.stretch[j1] = this.stretch[j2] = k;
+            a *= k;
+            b *= k;
+        }
         const c = Math.min(Math.max(length, Math.abs(a - b) + 1e-4), a + b - 1e-4);
         if (length > 1e-6) u.scaleInPlace(1 / length);
         else u.set(0, -1, 0);

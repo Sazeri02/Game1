@@ -1,3 +1,4 @@
+import { oneShader } from "../engine/ready";
 import { Mesh, Quaternion, Vector3, type Scene } from "../engine/babylon";
 import { INK_WEIGHT, PALETTE, setInk } from "../engine/look";
 import { toonMaterial } from "../engine/toon";
@@ -34,6 +35,7 @@ export class VaultPole {
         for (let i = 0; i < SEGMENTS; i++) {
             const kind = i === 0 ? kinds.tip : i >= SEGMENTS - 4 ? kinds.tape : i % 4 === 3 ? kinds.band : kinds.shaft;
             const part = kind.clone(`vaultPole${i}`, null)!;
+            oneShader(part);
             part.rotationQuaternion = Quaternion.Identity();
             this.parts.push(part);
         }

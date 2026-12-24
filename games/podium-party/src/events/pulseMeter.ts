@@ -1,5 +1,6 @@
 import { h } from "../ui/ui";
 import { TONE } from "../ui/tone";
+import { t } from "../text/t";
 
 /** A mechanical sports chronograph. The hand, coloured sector and narrowing
  * inner ring all run on the game's beat, so the cue stays in sync when paused. */
@@ -10,7 +11,7 @@ export class PulseMeter {
     });
     private readonly face = h("div", {
         style: {
-            position: "absolute", left: "50%", top: "50%", width: "clamp(125px,26vmin,205px)",
+            position: "absolute", left: "50%", top: "50%", width: "clamp(125px,calc(26 * var(--vmin)),205px)",
             aspectRatio: "1", transform: "translate(-50%, -50%)",
         },
     });
@@ -29,7 +30,7 @@ export class PulseMeter {
             `<path transform="rotate(${i * 9})" d="M0 -51v${i % 5 === 0 ? 5 : 2}" stroke-width="${i % 5 === 0 ? 1.85 : 1}"/>`
         ).join("");
         this.face.innerHTML = `<svg width="100%" height="100%" viewBox="-78 -78 156 156" fill="none"
-            font-family="'Barlow Condensed',sans-serif" font-weight="800" text-anchor="middle">
+            style="font-family:var(--font-display)" font-weight="800" text-anchor="middle">
             <circle r="46" stroke="${paper}" stroke-width="14" opacity=".78"/>
             <circle r="46" stroke="${ink}" stroke-width="12"/>
             <circle r="45" stroke="${good}" stroke-width="8" pathLength="1" transform="rotate(${start * 360 - 90})" stroke-dasharray="${end - start} 1"/>
@@ -64,7 +65,7 @@ export class PulseMeter {
         this.ring.setAttribute("transform", `scale(${0.93 - 0.28 * calm + 0.19 * beat})`);
         this.ring.style.color = lull ? TONE.good : TONE.bad;
         this.pulse.setAttribute("transform", `scale(${0.72 + 0.37 * beat})`);
-        const label = lull ? "LULL" : "WAIT";
+        const label = lull ? t("LULL") : t("WAIT");
         const bpm = String(Math.round(60 / interval));
         if (this.status.textContent !== label) {
             this.status.textContent = label;

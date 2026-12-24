@@ -909,7 +909,7 @@ export function buildBowl(scene: Scene, lights: VenueLights): BowlBuild {
                 m = { ...m, text: m.text === "GO" ? `GO ${n.code}!` : m.text };
             }
             ctx.fillStyle = m.fg;
-            ctx.font = `italic 900 ${m.text.length > 12 ? 54 : 74}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+            ctx.font = `italic 900 ${m.text.length > 12 ? 54 : 74}px ${FONT_DISPLAY}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             // a slightly wobbly, painted baseline

@@ -1,18 +1,23 @@
-import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
+import { Bone, Color3, CreateBox, CreateCylinder, CreateDisc, CreateLathe, DynamicTexture, Matrix, Mesh, Quaternion, Skeleton, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from "../engine/babylon";
 import { BoundingInfo } from "core/Culling/boundingInfo";
 import { kitColors, kitMaterial, type KitMode, type KitPlugin } from "../engine/kit";
 import { PALETTE } from "../engine/look";
 import { disposeModels, toonMaterial } from "../engine/toon";
 import { faceMaterial, type FacePlugin } from "../engine/face";
 import { hairMaterial, type HairPlugin } from "../engine/hair";
+import { oneShader } from "../engine/ready";
+import { draw, prepare } from "../engine/thrift";
 import { FONT_DISPLAY } from "../world/paint";
 import { Animator } from "../anim/animator";
 import type { BodyDims, ClipName } from "../anim/clips";
 import { PoseSolver, type Pose } from "../anim/pose";
 import { Spring, damp } from "../anim/spring";
 import type { Appearance } from "./appearance";
+import type { Seat } from "../core/input";
+import { SEAT_LOOK } from "../ui/tone";
 import { faceLook } from "./portrait";
 import { teamFabric } from "./teamKit";
+import { VEST_COLORS } from "./wardrobe";
 import { partsToBabylon } from "./bridge";
 import { J, JOINT_COUNT, JOINT_NAMES, JOINT_PARENT } from "./rig";
 import { HAND_POSES, patternForNation, sculptBody, sculptFoot, sculptHand, sculptShoe, type HandPose, type RigidPart } from "./sculpt/body";
@@ -215,6 +220,9 @@ export class Athlete {
     public hold: { L: Vector3 | null; R: Vector3 | null; weight: number } | null = null;
 
     private readonly _solver: PoseSolver;
+    private readonly _rest: readonly Vector3[];
+    /** The arms were longer than they should be a moment ago. */
+    private _long = false;
     private readonly _nodes: Map<string, TransformNode>;
     private _expression: Expression = "neutral";
     private _expressionTimer = 0;
@@ -296,6 +304,7 @@ export class Athlete {
             return new Vector3(p.x, p.y, p.z);
         });
         this._solver = new PoseSolver(rest);
+        this._rest = rest;
         const shoulderY = rest[J.hips].y + rest[J.spine].y + rest[J.chest].y + rest[J.shoulderL].y;
         this.dims = {
             legLength: built.dims.legLength,
@@ -343,7 +352,38 @@ export class Athlete {
         this._blob.material = getBlobMaterial(scene);
         this._blob.isPickable = false;
         this._blob.metadata = { noInk: true };
+        for (const m of [...this.meshes, this._blob]) {
+            prepare(m);
+            oneShader(m);
+        }
+        for (const h of this._hands) draw(h.mesh, 1);
     }
+
+    /** How large the athlete comes out on screen (pixels, head to foot): small figures are drawn simply. */
+    public seenAt(px: number): void {
+        if (this._hull !== Athlete.hulls) {
+            this._hull = Athlete.hulls;
+            for (const m of this.meshes) if (m.metadata?.hull) m.renderOutline = this._hull;
+        }
+        // (a little slack, so nobody stands on the line and flickers)
+        const small = px < (this._small ? 290 : 260);
+        const bare = px < (this._bare ? 660 : 600);
+        if (small !== this._small) {
+            this._small = small;
+            for (const m of this.meshes) if (!this._hands.some((h) => h.mesh === m)) draw(m, small ? 1 : 0);
+        }
+        if (bare !== this._bare) {
+            this._bare = bare;
+            // a hand alone has as many triangles as a head
+            for (const h of this._hands) draw(h.mesh, bare ? 1 : 0);
+        }
+    }
+
+    private _small = false;
+    private _bare = true;
+    private _hull = false;
+    /** Draw a dark shell around heads and hair: the outline of a picture that is printed without ink. */
+    public static hulls = false;
 
     /**
      * Gives the hair mesh a two-bone skeleton: bone 0 stays with the head, bone 1 is pushed by
@@ -377,7 +417,9 @@ export class Athlete {
      * The sculpted body: one skinned surface for torso, neck and limbs (bones follow the joint
      * nodes the animation drives), plus rigid sculpted mitts and spike shoes.
      */
-    private _buildBody(scene: Scene, app: Appearance, nation?: string): void {
+    private _buildBody(scene: Scene, look: Appearance, nation?: string): void {
+        const vest = look.vest && VEST_COLORS[look.vest];
+        const app = vest ? { ...look, top: vest.top, topAccent: vest.accent, shorts: vest.shorts } : look;
         const fabric = teamFabric(scene, app, nation);
         const data = sculptBody({
             height: app.height,
@@ -428,7 +470,7 @@ export class Athlete {
 
         // mitts and spikes
         const limbW = 0.92 + app.build * 0.18;
-        const partMat = toonMaterial(scene, "spikes", { character: true, halftone: 0.22, gloss: app.shoes === "#e8b23a" ? 0.56 : 0.16, glossPower: 58, rim: 0.19, threshold: 0.24 });
+        const partMat = toonMaterial(scene, "spikes", { character: true, halftone: 0.22, gloss: app.footwear === "slippers" ? 0 : app.footwear === "wellies" ? 0.5 : app.shoes === "#e8b23a" ? 0.56 : 0.16, glossPower: 58, rim: 0.19, threshold: 0.24 });
         const skinMat = toonMaterial(scene, "bridge-skin", { color: new Color3(1, 1, 1), character: true, halftone: 0.12, rim: 0.12, threshold: 0.2, skin: true });
         const skin = Color3.FromHexString(app.skin);
         const shoe = Color3.FromHexString(app.shoes);
@@ -443,9 +485,22 @@ export class Athlete {
             rubber: tread, stripe: shoeAccent, team, eyelet: Color3.FromHexString("#87674f"),
             laces: Color3.FromHexString("#fff9ea"), lining: Color3.Lerp(team, tread, 0.42),
         };
+        const hex = Color3.FromHexString;
+        if (app.footwear === "slippers") Object.assign(panels, { upper: hex("#a8322c"), suede: hex("#274a7a"), team: hex("#ffcf4a"), stripe: hex("#fff1d6"), laces: hex("#f0d9b0"), lining: hex("#fff1d6"), welt: hex("#c9a57a") });
+        else if (app.footwear === "wellies") Object.assign(panels, { upper: hex("#2f7d4e"), suede: hex("#256440"), stripe: hex("#ffcf4a"), team: hex("#256440"), lining: hex("#1f1a2e"), welt: hex("#1f1a2e"), eyelet: hex("#ffe9ba") });
+        else if (app.footwear === "quicks") Object.assign(panels, { upper: hex("#ef3d39"), suede: hex("#b3242a"), stripe: hex("#ffc83d"), team: hex("#fff1d6"), lining: hex("#22305c") });
+        else if (app.footwear === "sunsets") Object.assign(panels, { stripe: hex("#1c1a36"), team: hex("#1c1a36"), lining: hex("#1c1a36") });
         const palette = SPIKE_PANELS.map((name) => panels[name]);
-        const body = sculptShoe(limbW);
-        const shoePaint = (_x: number, _y: number, _z: number, i: number): Color3 => palette[body.panels[i]];
+        const body = sculptShoe(limbW, app.footwear);
+        const fade = ["#2f5fc4", "#2a9d8f", "#ffc83d", "#f28c38", "#e8432f"].map(hex);
+        const shoePaint = (_x: number, _y: number, z: number, i: number): Color3 => {
+            const panel = body.panels[i];
+            if (app.footwear !== "sunsets" || panel > 1) return palette[panel];
+            // heel to toe, the whole evening
+            const t = Math.max(0, Math.min(3.999, ((z + 0.07) / 0.22) * 4));
+            const c = Color3.Lerp(fade[Math.floor(t)], fade[Math.floor(t) + 1], t % 1);
+            return panel ? c.scale(0.86) : c;
+        };
         this._skinColor = skin;
         for (const side of ["L", "R"] as const) {
             const sgn = side === "L" ? 1 : -1;
@@ -668,6 +723,43 @@ export class Athlete {
 
     public play(clip: ClipName, opts?: { fade?: number; speed?: number; restart?: boolean; time?: number }): void {
         this.anim.play(clip, opts);
+        if (clip === "tea" && !this._cup.length) this._pour();
+        for (const m of this._cup) m.setEnabled(clip === "tea");
+    }
+
+    /** A cup and a saucer, for the length of the tea break. */
+    private readonly _cup: Mesh[] = [];
+    private _pour(): void {
+        const scene = this.root.getScene();
+        const china = toonMaterial(scene, "china", { color: Color3.FromHexString("#fff4dc"), character: true, halftone: 0.12, rim: 0.12, threshold: 0.24 });
+        const rim = toonMaterial(scene, "china-rim", { color: Color3.FromHexString("#e8432f"), character: true, halftone: 0, threshold: 0.24 });
+        const tea = toonMaterial(scene, "tea", { color: Color3.FromHexString("#b5672c"), halftone: 0, threshold: 0.1 });
+        const part = (name: string, profile: number[][], mat: StandardMaterial) => {
+            const m = CreateLathe(`${this.name}-${name}`, { shape: profile.map(([r, h]) => new Vector3(r, h, 0)), tessellation: 20, sideOrientation: Mesh.DOUBLESIDE }, scene);
+            m.material = mat;
+            m.parent = this.root;
+            m.rotationQuaternion = new Quaternion();
+            m.isPickable = false;
+            this._cup.push(m);
+        };
+        part("cup", [[0.001, 0], [0.032, 0.002], [0.052, 0.024], [0.06, 0.074], [0.055, 0.072], [0.044, 0.024], [0.001, 0.012]], china);
+        part("cup-rim", [[0.059, 0.062], [0.062, 0.069], [0.061, 0.075]], rim);
+        part("tea", [[0.001, 0.06], [0.056, 0.06]], tea);
+        part("saucer", [[0.001, 0], [0.05, 0.001], [0.092, 0.016], [0.09, 0.02], [0.001, 0.007]], china);
+        part("saucer-rim", [[0.084, 0.0135], [0.0935, 0.0175], [0.09, 0.0215]], rim);
+    }
+
+    /** China stays level whatever the wrist does, except on its way to the mouth. */
+    private _serve(): void {
+        const heading = Quaternion.Inverse(this.root.rotationQuaternion!);
+        const at = (hand: string, up: number) => this.worldPos(hand).subtractInPlace(this.root.position).applyRotationQuaternionInPlace(heading).addInPlaceFromFloats(0, up, 0.02);
+        const cup = at("gripR", -0.02);
+        const saucer = at("gripL", -0.012);
+        const tip = Math.max(0, Math.min(1, (cup.y - this.dims.shoulderY + 0.02) / 0.14));
+        this._cup.forEach((m, i) => {
+            m.position.copyFrom(i < 3 ? cup : saucer);
+            if (i < 3) Quaternion.RotationYawPitchRollToRef(0, -0.75 * tip, 0, m.rotationQuaternion!);
+        });
     }
 
     /** Joint node by name (e.g. "handR") or face/attachment node ("gripR", "medal", "head"...). */
@@ -744,6 +836,11 @@ export class Athlete {
         this._squash.kick(amount * 14);
     }
 
+    /** Arms that give a bit: up to so many times their length, when that is what it takes to reach (1: no). */
+    public set elastic(times: number) {
+        this._solver.elastic = times;
+    }
+
     public lookAt(target: Vector3 | null): void {
         this._lookTarget = target ? target.clone() : null;
     }
@@ -752,7 +849,7 @@ export class Athlete {
     private _bibText = "";
     private _goggled = false;
     /** Party seat (1 or 2) printed on the bib and the cap; 0 for everyone else. */
-    private _seat: 0 | 1 | 2 = 0;
+    private _seat: 0 | Seat = 0;
     private readonly _capMarks: Mesh[] = [];
 
     /** Swim goggles down over the eyes for the race (true) or pushed up on the cap (false). */
@@ -768,10 +865,10 @@ export class Athlete {
     }
 
     /**
-     * A party player's seat mark: P1 a disc, P2 a triangle, each with its numeral, printed on the
-     * bib and both sides of the swim cap. Shape and numeral both read in shadow and in monochrome.
+     * A party player's seat mark: a shape and a colour of their own with their number in it, printed
+     * on the bib and both sides of the swim cap. Shape and number both read in shadow and in grey.
      */
-    public setSeat(seat: 0 | 1 | 2): void {
+    public setSeat(seat: 0 | Seat): void {
         if (seat === this._seat) return;
         this._seat = seat;
         const scene = this.root.getScene();
@@ -833,6 +930,7 @@ export class Athlete {
             vd.indices = flipWinding(indices);
             vd.uvs = uvs;
             vd.applyToMesh(p);
+            oneShader(p);
             p.material = mat;
             p.parent = this._nodes.get("bib")!;
             p.isPickable = false;
@@ -898,6 +996,11 @@ export class Athlete {
 
     public get visible(): boolean {
         return this._visible;
+    }
+
+    /** Hair, away for as long as something is on top of it. */
+    public tuckHair(on: boolean): void {
+        for (const n of ["hairMesh", "hairTailMesh"]) this._nodes.get(n)?.setEnabled(!on);
     }
 
     /** Clears per-event state (overlays, look-at, expression...) so the athlete starts fresh. */
@@ -1012,6 +1115,10 @@ export class Athlete {
             this.joints[j].rotationQuaternion!.copyFrom(this._solver.local[j]);
         }
         this.joints[J.hips].position.copyFrom(this._solver.hipsPos);
+        if (this._long || this._solver.elastic > 1) {
+            for (const j of [J.elbowL, J.handL, J.elbowR, J.handR]) this._rest[j].scaleToRef(this._solver.stretch[j], this.joints[j].position);
+            this._long = this._solver.elastic > 1;
+        }
 
         // squash & stretch around the feet
         const s = this._squash.update(dt);
@@ -1021,6 +1128,7 @@ export class Athlete {
         this._updateHands();
         this._updateHair(dt, pose.rot);
         this._updateBlob();
+        if (this._cup[0]?.isEnabled(false)) this._serve();
     }
 
     /** Turns the held world points into arm targets for the wrists (a palm short of the point). */
@@ -1306,27 +1414,25 @@ export class Athlete {
 }
 
 /** Babylon keeps triangles clockwise; the sculptor emits them counter-clockwise. */
-/** P1: an ink-rimmed vermilion disc; P2: an ink-rimmed cobalt triangle. The numeral sits inside. */
-export function drawSeatMark(c: CanvasRenderingContext2D, seat: 1 | 2, x: number, y: number, r: number): void {
+/** A seat's shape in its colour, rimmed in ink, with the number inside (see SEAT_LOOK). */
+export function drawSeatMark(c: CanvasRenderingContext2D, seat: Seat, x: number, y: number, r: number): void {
+    const { path, color, ink, fit } = SEAT_LOOK[seat];
     c.save();
-    c.beginPath();
-    if (seat === 1) c.arc(x, y, r * 0.86, 0, Math.PI * 2);
-    else {
-        c.moveTo(x, y - r);
-        c.lineTo(x + r * 0.98, y + r * 0.72);
-        c.lineTo(x - r * 0.98, y + r * 0.72);
-        c.closePath();
-    }
-    c.fillStyle = seat === 1 ? PALETTE.vermilion : PALETTE.cobalt;
-    c.fill();
-    c.lineWidth = Math.max(3, r * 0.16);
+    c.translate(x, y);
+    c.scale(r, r);
+    const shape = new Path2D(path);
+    c.fillStyle = color;
+    c.fill(shape);
+    c.lineWidth = Math.max(3 / r, 0.16);
+    c.lineJoin = "round";
     c.strokeStyle = PALETTE.ink;
-    c.stroke();
-    c.fillStyle = PALETTE.paper;
-    c.font = `italic 900 ${Math.round(r * (seat === 1 ? 1.15 : 0.95))}px ${FONT_DISPLAY}`;
+    c.stroke(shape);
+    c.scale(1 / r, 1 / r);
+    c.fillStyle = ink;
+    c.font = `italic 900 ${Math.round(r * fit[0])}px ${FONT_DISPLAY}`;
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillText(String(seat), x, y + (seat === 1 ? 1 : r * 0.24));
+    c.fillText(String(seat), 0, r * fit[1]);
     c.restore();
 }
 

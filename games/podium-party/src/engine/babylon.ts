@@ -30,6 +30,7 @@ export { CreateCylinder } from "core/Meshes/Builders/cylinderBuilder";
 export { CreateGround } from "core/Meshes/Builders/groundBuilder";
 export { CreatePlane } from "core/Meshes/Builders/planeBuilder";
 export { CreateDisc } from "core/Meshes/Builders/discBuilder";
+export { CreateLathe } from "core/Meshes/Builders/latheBuilder";
 export { CreateTorus } from "core/Meshes/Builders/torusBuilder";
 
 export { FreeCamera } from "core/Cameras/freeCamera";
@@ -56,7 +57,6 @@ export type { BaseTexture } from "core/Materials/Textures/baseTexture";
 export { ImageProcessingConfiguration } from "core/Materials/imageProcessingConfiguration";
 
 export { ParticleSystem } from "core/Particles/particleSystem";
-export { DefaultRenderingPipeline } from "core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 export { PostProcess } from "core/PostProcesses/postProcess";
 
 export type { SubMesh } from "core/Meshes/subMesh";

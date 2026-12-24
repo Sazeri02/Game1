@@ -3,7 +3,7 @@
 // --detail prints the bot's technique on each human javelin attempt (where it withdrew, clean
 // crossover steps, block timing against the beat, foul), long jump (board, plant, steered steps,
 // angle, hitch-kick, legs out) and dive (sheet, turned, entry), to check it plays like a skilled human.
-import { gameURL, launch } from "./browser.mjs";
+import { open } from "./lib/harness.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -19,12 +19,18 @@ const detail = args.includes("--detail");
 // to a whole 33 ms frame late, which costs a rhythm event like the swim about 2 % of its strokes
 const fps = Number(opt("fps", 60));
 
-const browser = await launch();
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
-const errors = [];
-page.on("pageerror", (e) => errors.push(e.message));
-await page.goto(`${gameURL}/?manual=1&bot=1&quality=low${query ? "&" + query : ""}`);
-await page.waitForFunction(() => window.__game && !document.getElementById("loading"), null, { timeout: 180000 });
+const { page, browser, errors } = await open({ query: `manual=1&bot=1&quality=low&crowd=0${query ? "&" + query : ""}`, viewport: { width: 960, height: 540 } });
+// (the high jump: feet, jump, arch, kick, and what each part had to spare)
+if (detail)
+    await page.evaluate(() => {
+        let was = null;
+        window.__game.frameHooks.add(() => {
+            const j = window.__game._event?._jump;
+            const phase = j?.run && j.c.isPlayer ? j.phase : null;
+            if (was === "fly" && phase && phase !== "fly") window.__tech.push({ hj: { bar: j.bar, form: j.run.form, claps: j.run.claps, height: j.height, arch: (j.arched - 0.36) * 1200, kick: (j.kicked - 0.66) * 1200, spare: j.spare, ok: j.cleared } });
+            was = phase;
+        });
+    });
 // technique log: a frame hook watches the human's javelin run-up (withdraw, crossovers, block)
 if (detail)
     await page.evaluate(() => {
@@ -51,7 +57,7 @@ if (detail)
         let ljLast = null;
         g.frameHooks.add(() => {
             const j = g._event?._jump;
-            if (!j || !j.c?.isPlayer) {
+            if (!j?.runup || !j.c?.isPlayer) {
                 ljLast = null;
                 return;
             }
@@ -150,7 +156,7 @@ for (const level of levels) {
                     return { me: fmt(me?.value), rank: me?.rank, field: others.slice(0, 3).map(fmt).join(" / ") };
                 });
             }
-            await page.evaluate(() => { try { window.__game.quitEvent?.(); } catch {} });
+            if (!res) await page.evaluate(() => { try { window.__game.quitEvent?.(); } catch {} });
             const stuck = res ? "" : `phase ${await page.evaluate(phaseOf)}, screen "${await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 120))}"`;
             lines.push(res ? (res.error ? `error ${res.error}` : `bot ${res.me} (#${res.rank})  top rivals ${res.field}`) : `did not finish: ${stuck}`);
             if (detail) {
@@ -158,6 +164,8 @@ for (const level of levels) {
                 for (const r of tech)
                     if (r.dv)
                         lines.push(`    ${r.dv.code}: turned ${r.dv.halves}/${r.dv.plan} halves, ${r.dv.twists} half twists, entry off ${r.dv.err} rad, tuck ${r.dv.tuck}, spring ${r.dv.power}${r.dv.rip ? ", RIP" : ""}${r.dv.showtime ? ", SHOWTIME" : ""}`);
+                    else if (r.hj)
+                        lines.push(`    ${r.hj.bar.toFixed(2)}: feet ${r.hj.form.toFixed(2)}, claps +${r.hj.claps}, worth ${r.hj.height.toFixed(3)}, arch ${r.hj.arch.toFixed(0)} ms, kick ${r.hj.kick.toFixed(0)} ms, ${Object.entries(r.hj.spare).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}`).join(", ")} cm${r.hj.ok ? "" : "  MISSED"}`);
                     else if (r.lj)
                         lines.push(`    ${r.lj.board ?? "-"} m behind the board, plant ${r.lj.err ?? "-"} ms off the beat${r.lj.micro ? ", penultimate drop" : ""}, ${r.lj.speed} m/s, ${r.lj.angle}°, hitch ${r.lj.hitch}, legs out at ${r.lj.reach ?? "-"}${r.lj.foul ? ", FOUL" : ""} -> ${r.lj.mark ?? "X"}`);
                     else

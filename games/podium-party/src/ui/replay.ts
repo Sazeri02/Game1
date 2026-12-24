@@ -1,4 +1,7 @@
 import { h } from "./ui";
+import { cap } from "./glyphs";
+import { shown, t } from "../text/t";
+import { rich } from "./dom";
 
 /** One telestrator drawing for the current frame. */
 export interface Chalk {
@@ -11,6 +14,8 @@ export interface Chalk {
     cx: number;
     cy: number;
     ry: number;
+    /** Half its width, when the body is not standing up in it. */
+    rx?: number;
     /** Size of the overlay in CSS pixels. */
     w: number;
     h: number;
@@ -24,16 +29,17 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
     return el;
 }
 
-/** A hand-drawn loop around (cx, cy): two turns that never quite agree with each other. */
-function loopPath(cx: number, cy: number, rx: number, ry: number, seed: number): string {
-    const pts: string[] = [];
+/** A hand-drawn loop around somebody: two turns that never quite agree with each other. */
+export function loopPoints({ id, cx, cy, ry, rx = ry * 0.72 }: Chalk): [number, number][] {
+    const pts: [number, number][] = [];
+    const seed = id * 1.7;
     const steps = 64;
     for (let i = 0; i <= steps; i++) {
         const a = -2.2 + (i / steps) * (Math.PI * 2 + 0.95);
         const wob = 1 + 0.05 * Math.sin(a * 3 + seed) + 0.03 * Math.sin(a * 5 + seed * 2) + (i / steps) * 0.07;
-        pts.push(`${i ? "L" : "M"}${(cx + Math.cos(a) * rx * wob).toFixed(1)} ${(cy + Math.sin(a) * ry * wob).toFixed(1)}`);
+        pts.push([cx + Math.cos(a) * rx * wob, cy + Math.sin(a) * ry * wob]);
     }
-    return pts.join(" ");
+    return pts;
 }
 
 interface ChalkEl {
@@ -50,11 +56,13 @@ interface ChalkEl {
  */
 export class ReplayOverlay {
     public readonly el: HTMLElement;
-    private readonly _bugText = h("b", {}, "Replay");
-    private readonly _skipText = h("span", {}, "Skip replay");
+    /** What it says, for the film to say too. */
+    public readonly now = { bug: t("Replay"), title: "", sub: "", rate: 1, progress: 0, chalks: [] as readonly Chalk[], leaving: false };
+    private readonly _bugText = h("b", {}, t("Replay"));
+    private readonly _skipText = h("span", {}, t("Skip replay"));
     private readonly _title = h("b", { class: "rp-title" });
     private readonly _sub = h("span", { class: "rp-sub" });
-    private readonly _rate = h("em", { class: "rp-rate" }, "1.00×");
+    private readonly _rate = h("em", { class: "rp-rate" }, `${shown("1.00")}×`);
     private readonly _bar = h("i", { class: "rp-fill" });
     private readonly _ticks = h("div", { class: "rp-ticks" });
     private readonly _svg = svg("svg", { class: "rp-svg" });
@@ -71,22 +79,22 @@ export class ReplayOverlay {
             this._tags,
             h("div", { class: "rp-bug" }, h("span", { class: "rp-reel" }, h("i"), h("i")), this._bugText, this._rate),
             h("div", { class: "rp-cap" }, this._title, this._sub),
-            h("div", { class: "rp-skip" }, h("kbd", {}, "SPACE"), this._skipText),
+            h("div", { class: "rp-skip" }, cap("ok"), this._skipText),
             h("div", { class: "rp-scrub" }, this._bar, this._ticks),
             this._wipe
         );
     }
 
     public setCaption(title: string, sub: string): void {
-        this._title.textContent = title;
-        this._sub.textContent = sub;
+        this._title.textContent = this.now.title = shown(title);
+        this._sub.textContent = this.now.sub = shown(sub);
         this._sub.style.display = sub ? "" : "none";
     }
 
     public setBug(text: string): void {
-        this._bugText.textContent = text;
+        this._bugText.textContent = this.now.bug = shown(text);
         // only the highlight reel renames the bug, and it can be skipped whole
-        this._skipText.textContent = "Next clip  ·  ESC skips the reel";
+        this._skipText.replaceChildren(t("Next clip"), "  ·  ", ...rich(t("{back} skips the reel"), { back: cap("back") }) as Node[]);
     }
 
     public setMarks(positions: number[]): void {
@@ -95,20 +103,24 @@ export class ReplayOverlay {
     }
 
     public setProgress(p: number): void {
+        this.now.progress = p;
         this._bar.style.width = `${Math.max(0, Math.min(1, p)) * 100}%`;
     }
 
     public setRate(r: number): void {
-        this._rate.textContent = r < 0.97 ? `SLOW-MO ${r.toFixed(2)}×` : "1.00×";
+        this.now.rate = r;
+        this._rate.textContent = r < 0.97 ? `${t("SLOW-MO")} ${shown(r.toFixed(2))}×` : `${shown("1.00")}×`;
         this.el.classList.toggle("slow", r < 0.97);
     }
 
     public wipeOut(): void {
+        this.now.leaving = true;
         this._wipe.classList.add("out");
     }
 
     /** Draws this frame's chalk. Drawings that are no longer listed are removed. */
     public setChalks(list: Chalk[]): void {
+        this.now.chalks = list;
         const live = new Set<number>();
         for (const c of list) {
             live.add(c.id);
@@ -124,8 +136,8 @@ export class ReplayOverlay {
                 e = { g, ink, chalk, tag };
                 this._chalks.set(c.id, e);
             }
-            const rx = c.ry * 0.72;
-            const d = loopPath(c.cx, c.cy, rx, c.ry, c.id * 1.7);
+            const rx = c.rx ?? c.ry * 0.72;
+            const d = `M${loopPoints(c).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`;
             const off = String(1 - c.draw * c.draw * (3 - 2 * c.draw));
             for (const p of [e.ink, e.chalk]) {
                 p.setAttribute("d", d);
@@ -136,8 +148,10 @@ export class ReplayOverlay {
             // the tape label sits off the shoulder, on whichever side has room
             const left = c.cx > c.w * 0.62;
             const tx = left ? c.cx - rx - 14 : c.cx + rx + 14;
-            const ty = Math.max(c.h * 0.12, c.cy - c.ry * 0.95);
-            e.tag.style.left = `${tx}px`;
+            const ty = Math.min(c.h * 0.84, Math.max(c.h * 0.12, c.cy - c.ry * 0.95));
+            // (and wholly on the screen, however long the word is in this language)
+            const wide = e.tag.offsetWidth + 10;
+            e.tag.style.left = `${left ? Math.max(wide, Math.min(c.w - 10, tx)) : Math.max(4, Math.min(c.w - wide, tx))}px`;
             e.tag.style.top = `${ty}px`;
             e.tag.style.transform = `translate(${left ? "-100%" : "0"}, 0) rotate(${left ? 2.5 : -2.5}deg) scale(${c.draw > 0.7 ? 1 : 0.6})`;
             e.tag.style.opacity = c.draw > 0.7 ? String(c.alpha) : "0";

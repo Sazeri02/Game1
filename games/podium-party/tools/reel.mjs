@@ -29,7 +29,8 @@ await page.waitForFunction(() => window.__game && !document.getElementById("load
 await page.evaluate(() => window.__game.audio.unlock());
 await page.evaluate(() => {
     const g = window.__game;
-    g.championship = { index: 0 };
+    // (just enough of a Games for the clips to be kept)
+    g.championship = { index: 0, timeOf: () => "day", showers: [], results: { has: () => true } };
     g.reel.clear();
     g.__field = [g.playerCompetitor(), ...g.makeOpponents(7, 1234)];
 });

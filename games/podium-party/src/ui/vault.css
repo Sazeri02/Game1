@@ -3,7 +3,7 @@
     position: absolute;
     left: 50%;
     bottom: 8%;
-    width: min(600px, 88vw);
+    width: min(600px, calc(88 * var(--vw)));
     transform: translateX(-50%);
     pointer-events: none;
 }
@@ -14,20 +14,18 @@
     background: var(--ink);
     color: var(--paper);
     border: 4px solid var(--paper);
-    box-shadow: 8px 8px 0 var(--olive, #7fa047);
+    box-shadow: 8px 8px 0 var(--event, #7fa047);
     pointer-events: auto;
     animation: rt-in 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 
-.bar-card.p1 .bar-slip { box-shadow: 8px 8px 0 var(--vermilion); }
-.bar-card.p2 .bar-slip { box-shadow: 8px 8px 0 var(--cobalt); }
 
 .bar-head {
     display: flex;
     justify-content: space-between;
     gap: 16px;
     color: var(--butter);
-    font-size: clamp(13px, 1.2vw, 18px);
+    font-size: clamp(13px, calc(1.2 * var(--vw)), 18px);
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -52,7 +50,7 @@
     color: var(--paper);
     font: inherit;
     font-weight: 600;
-    font-size: clamp(14px, 1.35vw, 20px);
+    font-size: clamp(14px, calc(1.35 * var(--vw)), 20px);
     cursor: pointer;
 }
 
@@ -62,7 +60,7 @@
 .bar-height {
     color: var(--lamp);
     font-family: var(--font-lamp);
-    font-size: clamp(52px, 6.2vw, 96px);
+    font-size: clamp(52px, calc(6.2 * var(--vw)), 96px);
     font-weight: 900;
     line-height: 1;
     white-space: nowrap;
@@ -126,6 +124,10 @@
 
 /* neighbours too close to share the row: the later flag hangs lower */
 .bar-rule i.low span { bottom: 5px; }
+/* and a third one stands above them both */
+.bar-rule.tall { height: 62px; }
+.bar-rule i.over span { bottom: 41px; }
+.bar-rule i.over::before { height: 43px; }
 
 .bar-rule b {
     position: absolute;
@@ -145,7 +147,7 @@
     align-items: center;
     gap: 16px;
     margin-top: 16px;
-    font-size: clamp(14px, 1.35vw, 20px);
+    font-size: clamp(14px, calc(1.35 * var(--vw)), 20px);
     font-weight: 600;
 }
 
@@ -189,7 +191,7 @@
     position: absolute;
     left: 50%;
     bottom: 17%;
-    width: min(520px, 78vw);
+    width: min(520px, calc(78 * var(--vw)));
     transform: translateX(-50%);
     pointer-events: none;
 }
@@ -227,6 +229,7 @@
     font-weight: 900;
     letter-spacing: 0.05em;
     text-transform: uppercase;
+    white-space: nowrap;
 }
 
 .vault-strip .win.now span {
@@ -255,7 +258,7 @@
     box-shadow: 0 0 0 2px var(--ink);
 }
 
-@media (max-height: 520px) {
+@container ui (max-height: 520px) {
     .bar-card { bottom: 4%; }
     .bar-slip { padding: 6px 14px 12px; }
     .bar-height { font-size: 44px; }
@@ -266,16 +269,16 @@
 
 /* Touch: the L, R and SET buttons under the thumbs do the choosing, so the slip only shows arrows
    and stands clear of them, above on an upright phone and between them on one held sideways. */
-.touching .bar-card { bottom: 142px; width: min(520px, 92vw); }
+.touching .bar-card { bottom: 142px; width: min(520px, calc(92 * var(--vw))); }
 .touching .bar-slip { padding: 10px 16px 16px; }
 .touching .bar-head { font-size: 14px; letter-spacing: 0.06em; }
 .touching .bar-pick button { font-size: 0; }
 .touching .bar-pick .keycap { min-width: 42px; padding: 6px 0; font-size: 20px; text-align: center; }
 .touching .bar-foot { justify-content: center; margin-top: 15px; }
 .touching .bar-foot button { display: none; }
-.touching .vault-strip { bottom: 30%; width: min(460px, 78vw); }
+.touching .vault-strip { bottom: 30%; width: min(460px, calc(78 * var(--vw))); }
 
-@media (max-height: 520px) {
+@container ui (max-height: 520px) {
     .touching .bar-card { left: 178px; right: 106px; bottom: 9px; width: auto; transform: none; }
     .touching .bar-slip { padding: 5px 14px 11px; }
     .touching .bar-pick { margin: 0 0 2px; }

@@ -1,0 +1,44 @@
+/* Sounds, in words: bottom left, out of the way of the ribbon. */
+.sounds {
+    position: absolute;
+    left: clamp(14px, calc(2.4 * var(--vw)), 40px);
+    bottom: calc(var(--prompt-b) + 64px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+.sound {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 4px 12px 5px 5px;
+    background: var(--ink);
+    color: var(--paper);
+    border: 2px solid var(--paper);
+    font-size: 18px;
+    font-weight: 700;
+}
+.sound i { min-width: 1.5em; background: var(--butter); color: var(--ink); font-style: normal; text-align: center; }
+
+/* High contrast: solid ink behind every word on the broadcast, brighter paper, and no texture under text. */
+:root[data-contrast="high"] {
+    --ink: #0b0a16;
+    --ink-2: #0f0e1c;
+    --ink-3: #2a2740;
+    --paper: #fffdf6;
+    --paper-2: #fffdf6;
+    --paper-3: #8d8268;
+    --grain: none;
+}
+:root[data-contrast="high"] .prompt,
+:root[data-contrast="high"] .caption,
+:root[data-contrast="high"] .hud-badge,
+:root[data-contrast="high"] .hud-clock,
+:root[data-contrast="high"] .stride .st-track { background: var(--ink); outline: 3px solid var(--paper); }
+:root[data-contrast="high"] .popup span { background: var(--ink); color: var(--paper); padding: 2px 12px 4px; outline: 3px solid var(--tone, var(--paper)); -webkit-text-stroke: 0; text-shadow: none; }
+:root[data-contrast="high"] .hint,
+:root[data-contrast="high"] .menu .bar::after { color: var(--ink); opacity: 1; }
+:root[data-contrast="high"] .veil,
+:root[data-contrast="high"] .screen.programme[role="dialog"] { background: rgb(11 10 22 / 94%); }
+:root[data-contrast="high"] .focus { outline: 4px solid #0050ff; outline-offset: 3px; }

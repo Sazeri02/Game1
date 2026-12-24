@@ -1,5 +1,6 @@
 import { capsule, Geo, mergeGeometries, sphere, torus } from "../kit";
 import type { RigidPart } from "./body";
+import type { Footwear } from "../wardrobe";
 
 /** Panel colours are assigned at assembly time so all athletes of one build share the mesh. */
 export const SPIKE_PANELS = ["upper", "suede", "welt", "rubber", "stripe", "team", "eyelet", "laces", "lining"] as const;
@@ -7,7 +8,7 @@ export type SpikePanel = typeof SPIKE_PANELS[number];
 interface Shoe extends RigidPart {
     panels: Uint8Array;
 }
-const cache = new Map<number, Shoe>();
+const cache = new Map<string, Shoe>();
 
 // The last in ankle space, in millimetres. Heel to toe, half-width and instep height.
 // The long flat under the ball, rounded toe spring and heel match the contact solver.
@@ -35,9 +36,12 @@ const widthHeight = (z: number) => {
 
 /** A stitched low-cut racing shoe. Each curved panel has a crisp join with its neighbours.
  * Assembly is indexed and batched, including the lace crossings and metal eyelets. */
-export function sculptShoe(limbW: number): Shoe {
+export function sculptShoe(limbW: number, style?: Footwear): Shoe {
     const w = Math.round(limbW * 20) / 20;
-    const existing = cache.get(w);
+    const soft = style === "slippers";
+    const boot = style === "wellies";
+    const key = `${w}|${soft || boot || style === "quicks" ? style : ""}`;
+    const existing = cache.get(key);
     if (existing) return existing;
     const pieces: Geo[] = [];
     const ids: number[] = [];
@@ -71,9 +75,15 @@ export function sculptShoe(limbW: number): Shoe {
     };
     const steps = LAST.length - 1;
     const half = Math.PI / 2;
-    patch(steps, 16, "upper", (t, u) => upper(zAt(t), (u - 0.5) * Math.PI));
+    if (soft) {
+        // a good loud tartan, a square at a time so that the weave prints crisply
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 8; j++) {
+            const colour = (["upper", "suede", "team"] as const)[i % 3 === 1 && j % 3 === 1 ? 2 : (i % 3 === 1 ? 1 : 0) + (j % 3 === 1 ? 1 : 0) ? 1 : 0];
+            patch(3, 3, colour, (t, u) => upper(mix(-85, 172.3, ((i + t) / 9)), ((j + u) / 8 - 0.5) * Math.PI));
+        }
+    } else patch(steps, 16, "upper", (t, u) => upper(zAt(t), (u - 0.5) * Math.PI));
     // A suede toe cap with a curved seam and an extended heel counter.
-    patch(7, 16, "suede", (t, u) => {
+    if (!soft) patch(7, 16, "suede", (t, u) => {
         const angle = (u - 0.5) * Math.PI;
         const z = mix(141 - 19 * Math.sin(angle) ** 2, 172.3, t);
         return upper(z, angle, 1.75 * (1 - t ** 8));
@@ -91,18 +101,18 @@ export function sculptShoe(limbW: number): Shoe {
         layer("team", 0.67, 0.83, 1.02, 1.006);
         layer("welt", 0.83, 1, 1.006, 0.94);
         // Sweep the speed marks toward the heel. Each strip is fitted to the actual instep.
-        for (const [offset, thickness, panel] of [[8, 33, "stripe"], [-11, 10, "team"]] as const) {
+        if (!soft && !boot) for (const [offset, thickness, panel] of [[8, 33, "stripe"], [-11, 10, "team"]] as const) {
             patch(10, 4, panel, (u, v) => {
                 const theta = side * mix(0.59, 1.51, u);
                 const z = offset + 56 * (1 - u) ** 2 - 18 * u + v * thickness * (0.58 + 0.48 * u);
                 return upper(z, theta, 2.3);
             }, side > 0);
         }
-        patch(8, 7, "suede", (t, u) => {
+        if (!soft) patch(8, 7, "suede", (t, u) => {
             const z = mix(-85, -38 - u * 6, t);
             return upper(z, side * u * half, 1.75 * (1 - (1 - t) ** 7));
         }, side < 0);
-        patch(7, 4, "team", (t, u) => {
+        if (!soft && !boot) patch(7, 4, "team", (t, u) => {
             const z = mix(-82, -49, t);
             return upper(z, side * u * 0.77, 3.2 + t * 0.5);
         }, side < 0);
@@ -116,6 +126,47 @@ export function sculptShoe(limbW: number): Shoe {
             const z = row[0] + 4.3 * (1 - Math.abs(u * 2 - 1)) * clamp(row[1] / 50);
             return [row[1] * (u * 2 - 1) * 0.91, base(z), z];
         }, true);
+    }
+    const finished = () => {
+        const mesh = mergeGeometries(pieces).scale(0.001 * w, 0.001, 0.001);
+        const shoe = { positions: mesh.positions, normals: mesh.normals!, indices: mesh.index!, panels: new Uint8Array(ids) };
+        cache.set(key, shoe);
+        return shoe;
+    };
+    if (soft) {
+        // a fleece collar, folded over, and a pompom that has been chewed
+        add(torus(50, 13, 9, 26).scale(1, 1.05, 1).place([0, 14, -6], [half + 0.1, 0, 0]), "lining");
+        const top = upper(96, 0, 14);
+        add(sphere(21, 14, 9).place(top), "stripe");
+        for (let i = 0; i < 26; i++) {
+            const y = 1 - (2 * (i + 0.5)) / 26;
+            const a = i * 2.39996;
+            const q = Math.sqrt(1 - y * y);
+            add(sphere(7.5, 6, 5).place([top[0] + q * Math.cos(a) * 19, top[1] + y * 19, top[2] + q * Math.sin(a) * 19]), i % 2 ? "stripe" : "laces");
+        }
+        return finished();
+    }
+    if (boot) {
+        // up to the calf, with a band round the top and a buckle nobody has ever undone
+        const ring = (y: number, r: number): [number, number, number, number] => [y, r, r * 1.1, -7 - y * 0.03];
+        const shaft = [ring(4, 57), ring(40, 58), ring(80, 63), ring(124, 70), ring(158, 73)];
+        for (let i = 1; i < shaft.length; i++) patch(1, 20, i === shaft.length - 1 ? "stripe" : "upper", (t, u) => {
+            const [y, rx, rz, z] = t ? shaft[i] : shaft[i - 1];
+            const a = u * Math.PI * 2;
+            return [Math.sin(a) * rx, y, z + Math.cos(a) * rz];
+        }, true);
+        add(torus(73, 5.5, 7, 24).scale(1, 1.1, 1).place([0, 158, -12], [half, 0, 0]), "stripe");
+        for (const s of [-1, 1]) {
+            add(capsule(6, 34, 3, 7).place([s * 72, 140, -10], [half, 0, 0]), "lining");
+            add(sphere(8, 9, 6).place([s * 77, 140, 12]), "eyelet");
+        }
+        return finished();
+    }
+    if (style === "quicks") {
+        // three feathers a side: they are not real, and Vance will tell you they are
+        for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+            add(sphere(1, 12, 7).scale(6, 15 - i * 2, 62 - i * 11).place([s * (56 + i * 5), 0 + i * 24, -88 - i * 4], [0.5 + i * 0.16, s * -0.55, 0]), i === 1 ? "stripe" : "laces");
+        }
     }
     // Padded collar, tongue underlay and a small woven tongue tab.
     add(torus(48, 6, 7, 24).scale(1, 1.05, 1).place([0, 12, -6], [half + 0.1, 0, 0]), "lining");
@@ -142,8 +193,5 @@ export function sculptShoe(limbW: number): Shoe {
     }
     // Small raised reflective tab on the heel.
     add(capsule(3, 21, 2, 6).place([0, -33, -80], [0.18, 0, Math.PI / 2]), "stripe");
-    const mesh = mergeGeometries(pieces).scale(0.001 * w, 0.001, 0.001);
-    const shoe = { positions: mesh.positions, normals: mesh.normals!, indices: mesh.index!, panels: new Uint8Array(ids) };
-    cache.set(w, shoe);
-    return shoe;
+    return finished();
 }

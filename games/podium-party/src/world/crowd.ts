@@ -1,4 +1,4 @@
-import { BoundingInfo, Color3, Constants, DynamicTexture, MaterialPluginBase, Matrix, Mesh, Quaternion, StandardMaterial, Vector3, type Material, type Scene, type UniformBuffer } from "../engine/babylon";
+import { BoundingInfo, Color3, Constants, DynamicTexture, MaterialPluginBase, Matrix, Mesh, Quaternion, StandardMaterial, Vector3, type Material, type Scene, type TransformNode, type UniformBuffer } from "../engine/babylon";
 import { ToonPlugin } from "../engine/toon";
 import { PALETTE } from "../engine/look";
 import { NATIONS, drawFlag, type Nation } from "../game/nations";
@@ -44,7 +44,10 @@ const FLAG_COLS = 8;
 const FLAG_ROWS = Math.ceil(NATIONS.length / FLAG_COLS);
 
 /** Accessories use the same seat transforms and pose as the thin-instanced fans. */
-type Kind = "fan" | "headwear" | "card" | "flag" | "scarf" | "lamp";
+type Kind = "fan" | "headwear" | "card" | "flag" | "scarf" | "lamp" | "float" | "hand";
+/** What can be given out at the gate (game/unlocks.ts, by the same names). */
+export type Handout = "ducks" | "umbrellas" | "balloons" | "foamHands";
+export const HANDOUTS: readonly Handout[] = ["ducks", "umbrellas", "balloons", "foamHands"];
 
 /** What one crowd's shaders read every frame (each venue keeps its own). */
 interface CrowdState {
@@ -58,6 +61,9 @@ interface CrowdState {
     lookWeight: number;
     /** the camera (crowd space): fans close to it look into the lens */
     eye: Vector3;
+    /** clapping together: which clap they are on (a whole number: hands meeting), and how many have joined in */
+    claps: number;
+    together: number;
 }
 
 class CrowdPlugin extends MaterialPluginBase {
@@ -67,7 +73,7 @@ class CrowdPlugin extends MaterialPluginBase {
         private readonly _tex: DynamicTexture | null,
         private readonly _state: CrowdState
     ) {
-        super(material, "Crowd", 150, { CROWD: false, CROWD_FAN: false, CROWD_HEADWEAR: false, CROWD_CARD: false, CROWD_FLAG: false, CROWD_SCARF: false, CROWD_LAMP: false, CROWD_TEX: false }, true, true);
+        super(material, "Crowd", 150, { CROWD: false, CROWD_FAN: false, CROWD_HEADWEAR: false, CROWD_CARD: false, CROWD_FLAG: false, CROWD_SCARF: false, CROWD_LAMP: false, CROWD_FLOAT: false, CROWD_HAND: false, CROWD_TEX: false }, true, true);
     }
 
     public override prepareDefines(defines: any): void {
@@ -75,7 +81,9 @@ class CrowdPlugin extends MaterialPluginBase {
         defines.CROWD_FAN = this._kind === "fan";
         defines.CROWD_HEADWEAR = this._kind === "headwear";
         defines.CROWD_CARD = this._kind === "card";
-        defines.CROWD_FLAG = this._kind === "flag";
+        defines.CROWD_FLAG = this._kind === "flag" || this._kind === "hand";
+        defines.CROWD_HAND = this._kind === "hand";
+        defines.CROWD_FLOAT = this._kind === "float";
         defines.CROWD_SCARF = this._kind === "scarf";
         defines.CROWD_LAMP = this._kind === "lamp";
         defines.CROWD_TEX = this._kind === "card" || this._kind === "flag";
@@ -100,16 +108,19 @@ class CrowdPlugin extends MaterialPluginBase {
                 { name: "crowdParams", size: 4, type: "vec4" },
                 { name: "crowdLook", size: 4, type: "vec4" },
                 { name: "crowdEye", size: 4, type: "vec4" },
+                { name: "crowdClap", size: 4, type: "vec4" },
             ],
             vertex: `#ifdef CROWD
                 uniform vec4 crowdParams;
                 uniform vec4 crowdLook;
                 uniform vec4 crowdEye;
+                uniform vec4 crowdClap;
             #endif`,
             fragment: `#ifdef CROWD
                 uniform vec4 crowdParams;
                 uniform vec4 crowdLook;
                 uniform vec4 crowdEye;
+                uniform vec4 crowdClap;
             #endif`,
         };
     }
@@ -119,6 +130,7 @@ class CrowdPlugin extends MaterialPluginBase {
         ubo.updateFloat4("crowdParams", st.time, st.excite, st.wave, st.cards);
         ubo.updateFloat4("crowdLook", st.look.x, st.look.y, st.look.z, st.lookWeight);
         ubo.updateFloat4("crowdEye", st.eye.x, st.eye.y, st.eye.z, st.night);
+        ubo.updateFloat4("crowdClap", st.claps, st.together, 0, 0);
         if (this._tex) ubo.setTexture("crowdTexSampler", this._tex);
     }
 
@@ -347,6 +359,8 @@ class CrowdPlugin extends MaterialPluginBase {
                     float stand = smoothstep(0.58, 0.87, level * (0.55 + 0.66 * pers) + chant * 0.24);
                     float tempo = t * 6.45 + ang * 3.0 + row * 0.072;
                     float rhythm = mix(tempo + ph * 0.19, t * (5.4 + pers * 2.2) + ph, step(0.72, pers));
+                    // clapping somebody in: every pair of hands on the same beat
+                    rhythm = mix(rhythm, (crowdClap.x + 0.5) * 3.14159 + (pers - 0.5) * 0.3, step(0.5, crowdClap.y));
                     // One cue per seat, shared by face, clothes, signage, scarves and flags.
                     float cardDelay = 0.28 * (1.0 + cos(ang * 2.0)) + 0.004 * row + 0.05 * pers;
                     float card = smoothstep(0.0, 1.0, crowdParams.w * 1.72 - cardDelay);
@@ -408,7 +422,8 @@ class CrowdPlugin extends MaterialPluginBase {
                             float bend = 1.05;
                             // clapping along when it is warm: hands meet on the beat
                             float clap = smoothstep(0.12, 0.3, crowdParams.y) * (1.0 - smoothstep(0.55, 0.85, ex)) * (1.0 - card) * step(0.45, fract(seed * 13.7));
-                            float raise = smoothstep(0.32, 0.8, ex + 0.08 * sin(rhythm)) * (1.0 - card);
+                            clap = max(clap, crowdClap.y * step(0.12, fract(seed * 13.7)) * (1.0 - card));
+                            float raise = smoothstep(0.32, 0.8, ex + 0.08 * sin(rhythm)) * (1.0 - card) * (1.0 - crowdClap.y);
                             float flagger = (step(0.5, crowdSeat.w) - step(2.5, crowdSeat.w)) * lefty * (1.0 - card);
                             clap *= 1.0 - raise;
                             float beat = pow(abs(sin(rhythm)), 4.0);
@@ -574,6 +589,17 @@ class CrowdPlugin extends MaterialPluginBase {
                         p = hip + crowdRotX(crowdRotZ(p - hip, sway), lean);
                     }
                     #endif
+                    #ifdef CROWD_FLOAT
+                    {
+                        // a balloon on a string: the higher up it, the more the breeze has it
+                        float k = clamp((p.y - 0.6) / 1.5, 0., 1.);
+                        k *= k;
+                        p.x += k * (0.17 * sin(t * 0.9 + ph) + 0.09 * sin(t * 1.9 + ph * 1.7));
+                        p.z += k * 0.12 * cos(t * 1.15 + ph);
+                        p.y += k * (0.05 * sin(t * 1.4 + ph) - 0.12 * pers);
+                        p = (p + vec3(0.21, 0.0, 0.16)) * (1.0 - card);
+                    }
+                    #endif
                     #ifdef CROWD_FLAG
                     {
                         // geometry: stick up from the hand at the origin, cloth from x = 0.02
@@ -581,10 +607,16 @@ class CrowdPlugin extends MaterialPluginBase {
                         float W = 0.72;
                         float H = 0.46;
                         float top = 0.95;
+                        #ifdef CROWD_HAND
+                        float isCloth = 0.;
+                        #else
                         float isCloth = step(0.015, p.x);
+                        #endif
                         float fu = clamp((p.x - 0.02) / W, 0.0, 1.0);
                         float fv = clamp((p.y - (top - H)) / H, 0.0, 1.0);
+                        #ifndef CROWD_HAND
                         vCrowdUV = isCloth > 0.5 ? crowdSeat.yz + vec2(fu, fv - 1.0) * vec2(${(1 / FLAG_COLS).toFixed(5)}, ${(1 / FLAG_ROWS).toFixed(5)}) : vec2(-1.0);
+                        #endif
                         // cloth ripples, the whole flag sweeps (big flags in great arcs overhead)
                         p.z += isCloth * sin(t * 7.5 - fu * 5.0 + ph) * 0.09 * fu;
                         p.y += isCloth * sin(t * 6.0 - fu * 4.0 + ph) * 0.03 * fu;
@@ -646,7 +678,7 @@ function crowdMaterial(scene: Scene, name: string, kind: Kind, tex: DynamicTextu
     const m = new StandardMaterial(name, scene);
     m.diffuseColor = new Color3(1, 1, 1);
     m.specularColor = new Color3(0, 0, 0);
-    if (kind === "flag" || kind === "card" || kind === "scarf") m.backFaceCulling = false;
+    if (kind === "flag" || kind === "card" || kind === "scarf" || kind === "float" || kind === "hand") m.backFaceCulling = false;
     new CrowdPlugin(m, kind, tex, state);
     if (kind === "lamp") {
         m.disableLighting = true;
@@ -1005,11 +1037,36 @@ class FanBuilder {
 /**
  * One seated fan facing +Z (seat at the origin), in the athletes' proportions: a big round head
  * on a short body. Bones (for the shader): 0 body, 1-2 left upper arm / forearm, 3-4 right,
- * 5-6 left thigh / shin, 7-8 right, 9 head. `fine` picks the near or the far level of detail.
+ * 5-6 left thigh / shin, 7-8 right, 9 head.
  */
-function buildFan(fine: boolean): FanBuilder {
+function buildFan(level: Level): FanBuilder {
     const f = new FanBuilder();
-    if (!fine) {
+    if (level === DISTANT) {
+        // Fifty pixels tall at most and always seen from in front: the shape of a person, and arms
+        // that still go up. Each side of the lap and the shins hangs on its own leg.
+        f.lathe(0, 0, [[0.2, 0.165, 0.12], [0.62, 0.195, 0.135], [0.79, 0.05, 0.05]], 4, M_SHIRT, 0);
+        f.lathe(0, 0, [[0.765, 0.085, 0.075], [0.905, 0.187, 0.174], [1.06, 0.115, 0.11]], 6, M_SKIN, 9);
+        const g = f.g;
+        const row = (y: number, z: number, joint: number) => [-1, 1].map((sx) => {
+            f.bones[g.vertexCount] = (sx > 0 ? 5 : 7) + joint;
+            return g.vertex(sx * 0.15, y, z, M_PANTS);
+        });
+        const strip = (a: number[], b: number[], hint: V3) => {
+            const from = g.indices.length;
+            g.quad(a[0], a[1], b[1], b[0]);
+            g.orient(() => hint, from);
+        };
+        strip(row(0.32, 0.02, 0), row(0.32, 0.35, 0), [0, 1, 0]);
+        strip(row(0.32, 0.35, 1), row(0.0, 0.36, 1), [0, 0, 1]);
+        for (const sx of [1, -1]) {
+            const arm = sx > 0 ? 1 : 3;
+            const x = 0.19 * sx;
+            f.tube([x, 0.7, 0], [x, 0.451, 0], 0.075, 0.05, 3, M_SHIRT, arm, false, false);
+            f.tube([x, 0.46, 0], [x, 0.215, 0], 0.048, 0.052, 3, M_SKIN, arm + 1, false, false);
+        }
+        return f;
+    }
+    if (level === PLAIN) {
         // At broadcast distances heads are only a few pixels wide. Keep all nine joints,
         // but let the boots, mitten hands and neck share rings with the adjoining limbs.
         f.lathe(0, 0, [[0.22, 0.16, 0.115], [0.66, 0.18, 0.129], [0.78, 0.052, 0.05]], 5, M_SHIRT, 0);
@@ -1152,7 +1209,7 @@ function buildHair(style: number, seg: number): GeoBuilder {
         case 2:
             shell(() => 0.19, line(1.0, 2.15), fine ? 4 : 2);
             for (const side of [-1, 1]) {
-                g.ellipsoid(0.142 * side, cy + 0.141, -0.08, 0.087, 0.086, 0.081, white, fine ? 9 : 5, fine ? 6 : 3);
+                g.ellipsoid(0.142 * side, cy + 0.141, -0.08, 0.087, 0.086, 0.081, white, fine ? 9 : seg > 5 ? 5 : 4, fine ? 6 : seg > 5 ? 3 : 2);
                 if (fine) {
                     lock(side * 0.069, 1.045, 0.109, 0.098, 0.037, 0.072, side * -0.19, 1.14);
                     lock(side * 0.157, 0.946, 0.068, 0.019, 0.091, 0.034, side * 0.13);
@@ -1177,10 +1234,22 @@ function buildHair(style: number, seg: number): GeoBuilder {
 }
 
 /** Broad straw boaters with ribbon bands, or two-tone baseball caps. */
-function buildHat(kind: number): GeoBuilder {
+function buildHat(kind: number, fine: boolean): GeoBuilder {
     const g = new GeoBuilder();
     const white = new Color3(1, 1, 1);
     const dark = new Color3(0.32, 0.24, 0.4);
+    if (!fine) {
+        if (kind === 0) {
+            g.cylinder(0, 1.022, -0.01, 0.256, 0.2, 1.056, white, 7);
+            g.cylinder(0, 1.04, -0.01, 0.185, 0.155, 1.159, white, 6);
+        } else {
+            g.cylinder(0, 0.985, -0.01, 0.197, 0.13, 1.135, white, 6);
+            const from = g.indices.length;
+            g.quad(g.vertex(-0.14, 1.03, 0.13, dark), g.vertex(0.14, 1.03, 0.13, dark), g.vertex(0.11, 1.005, 0.285, dark), g.vertex(-0.11, 1.005, 0.285, dark));
+            g.orient(() => [0, 1, 0], from);
+        }
+        return g;
+    }
     if (kind === 0) {
         g.cylinder(0, 1.025, -0.01, 0.256, 0.25, 1.049, white, 12);
         g.cylinder(0, 1.048, -0.01, 0.185, 0.16, 1.159, white, 12);
@@ -1191,6 +1260,43 @@ function buildHat(kind: number): GeoBuilder {
         g.ellipsoid(0, 1.014, 0.147, 0.156, 0.016, 0.135, dark, 8, 3);
         g.ellipsoid(0, 1.073, 0.172, 0.031, 0.03, 0.012, dark, 7, 3);
         g.cylinder(0, 1.151, -0.01, 0.027, 0.018, 1.17, dark, 6);
+    }
+    return g;
+}
+
+/** What is given out at the gate: on the head, on a string, or on the end of an arm. */
+function buildHandout(what: Handout): GeoBuilder {
+    const g = new GeoBuilder();
+    const white = new Color3(1, 1, 1);
+    const hex = (c: string) => Color3.FromHexString(c);
+    if (what === "ducks") {
+        const yellow = hex("#ffce33"), beak = hex("#f07a28"), ink = hex(PALETTE.ink);
+        g.ellipsoid(0, 1.235, -0.02, 0.15, 0.105, 0.195, yellow, 9, 5);
+        g.ellipsoid(0, 1.29, -0.19, 0.06, 0.05, 0.075, yellow, 6, 3);
+        g.ellipsoid(0, 1.4, 0.075, 0.1, 0.098, 0.1, yellow, 9, 5);
+        g.ellipsoid(0, 1.385, 0.185, 0.055, 0.021, 0.055, beak, 7, 3);
+        for (const s of [-1, 1]) g.ellipsoid(s * 0.05, 1.43, 0.15, 0.018, 0.022, 0.014, ink, 5, 3);
+    } else if (what === "umbrellas") {
+        // the kind that goes on the head and leaves both hands free for shouting
+        const colours = [PALETTE.stripe[0], PALETTE.paper, PALETTE.stripe[2], PALETTE.paper, PALETTE.stripe[3], PALETTE.paper, PALETTE.stripe[4], PALETTE.paper].map(hex);
+        g.cylinder(0, 1.04, -0.01, 0.2, 0.19, 1.085, hex(PALETTE.ink), 8);
+        g.cylinder(0, 1.08, -0.01, 0.012, 0.012, 1.5, hex(PALETTE.ink), 4);
+        for (let i = 0; i < 8; i++) {
+            const at = (k: number, r: number, y: number) => g.vertex(Math.sin((k / 8) * Math.PI * 2) * r, y, -0.01 + Math.cos((k / 8) * Math.PI * 2) * r, colours[i]);
+            g.tri(g.vertex(0, 1.47, -0.01, colours[i]), at(i, 0.3, 1.41), at(i + 1, 0.3, 1.41));
+            g.quad(at(i, 0.3, 1.41), at(i, 0.5, 1.26), at(i + 1, 0.5, 1.26), at(i + 1, 0.3, 1.41));
+        }
+        g.orient((x, y) => [x, Math.max(0.4, y - 1), 0]);
+    } else if (what === "balloons") {
+        g.box(0, 1.28, 0, 0.012, 1.3, 0.012, white);
+        g.cylinder(0, 1.9, 0, 0.045, 0.01, 1.96, white, 5);
+        g.ellipsoid(0, 2.2, 0, 0.22, 0.27, 0.22, white, 9, 6);
+    } else {
+        // one finger, and no doubt at all about who is number one
+        g.ellipsoid(0, 0.24, 0, 0.15, 0.19, 0.06, white, 9, 5);
+        g.ellipsoid(-0.035, 0.56, 0, 0.055, 0.24, 0.05, white, 7, 5);
+        for (let i = 0; i < 3; i++) g.ellipsoid(0.02 + i * 0.05, 0.39 - i * 0.022, 0.018, 0.034, 0.06, 0.06, white, 6, 3);
+        g.ellipsoid(-0.155, 0.3, 0.01, 0.05, 0.11, 0.045, white, 6, 4);
     }
     return g;
 }
@@ -1221,8 +1327,18 @@ export interface CrowdOptions {
 
 /** Angular slices of the bowl: each is culled on its own and picks its own level of detail. */
 const SECTORS = 12;
-/** Slices nearer the camera than this (metres) draw the fine fans. */
-const LOD_NEAR = 10;
+/** How much of a person is drawn: a portrait, a figure, or a shape with its arms up. */
+const PORTRAIT = 0;
+const PLAIN = 1;
+const DISTANT = 2;
+type Level = typeof PORTRAIT | typeof PLAIN | typeof DISTANT;
+/**
+ * Where a slice changes level (metres). Portraits go by the distance itself; the far stands by how
+ * large people come out, so a long lens gets its figures back.
+ */
+const LEVELS = { full: { portrait: 10, distant: 22 }, plain: { portrait: 4.75, distant: 9 } };
+/** Half the view of the lens those distances were chosen with. */
+const LENS = Math.tan(0.4);
 /** The apron and the upper seating have separate bounds. A cut to the first
  * row should never promote an entire terrace of thousands to portrait detail. */
 const PORTRAIT_ROWS = 6;
@@ -1230,11 +1346,9 @@ const PORTRAIT_ROWS = 6;
 interface Sector {
     min: Vector3;
     max: Vector3;
-    fine: Mesh[];
-    coarse: Mesh[];
-    /** drawn at any distance (hats) */
-    always: Mesh[];
-    near: boolean | null;
+    /** the meshes of each level (the upper seating has no portraits) */
+    levels: [Mesh[], Mesh[], Mesh[]];
+    level: Level | null;
 }
 
 /** Instance data gathered for one mesh. */
@@ -1252,13 +1366,20 @@ class Bucket {
     public get count(): number {
         return this.s.length / 4;
     }
+    public static both(p: Bucket, q: Bucket): Bucket {
+        const out = new Bucket();
+        out.m = p.m.concat(q.m);
+        out.s = p.s.concat(q.s);
+        out.a = p.a.concat(q.a);
+        return out;
+    }
 }
 
 export class Crowd {
-    /** Every crowd mesh (parent them to the venue). */
+    /** Every crowd mesh. */
     public readonly meshes: Mesh[] = [];
-    /** Fewer polygons everywhere (low quality). */
-    public static lowDetail = false;
+    /** Fewer portraits and more distant figures, for machines that need it. */
+    public static simple = false;
     private _t = 0;
     private _excite = 0.15;
     private _exciteTarget = 0.15;
@@ -1275,7 +1396,7 @@ export class Crowd {
     private _designT = 0;
     private _animated = false;
     private _redraw = 0;
-    private readonly _state: CrowdState = { time: 0, excite: 0.15, wave: 0, cards: 0, night: 0, look: new Vector3(0, 1, 0), lookWeight: 0, eye: new Vector3(0, -1000, 0) };
+    private readonly _state: CrowdState = { time: 0, excite: 0.15, wave: 0, cards: 0, night: 0, look: new Vector3(0, 1, 0), lookWeight: 0, eye: new Vector3(0, -1000, 0), claps: 0, together: 0 };
     private readonly _sectors: Sector[] = [];
     private readonly _accessories: Mesh[] = [];
     private _visible = true;
@@ -1307,19 +1428,17 @@ export class Crowd {
         // --- the meshes every slice of the bowl shares ---
         const fanMat = crowdMaterial(scene, "crowdFanMat", "fan", null, st);
         const wearMat = crowdMaterial(scene, "crowdWearMat", "headwear", null, st);
-        const fanMesh = (fine: boolean) => {
-            const f = buildFan(fine);
-            const mesh = f.g.build(fine ? "crowdFan" : "crowdFanFar", scene, fanMat);
+        const fanMesh = (level: Level) => {
+            const f = buildFan(level);
+            const mesh = f.g.build(["crowdFan", "crowdFanFar", "crowdFanDistant"][level], scene, fanMat);
             const bones = new Float32Array(f.bones.length * 2);
             for (let i = 0; i < f.bones.length; i++) bones[i * 2] = f.bones[i];
             mesh.setVerticesData("crowdBone", bones, false, 2);
             return mesh;
         };
-        const fanFine = fanMesh(true);
-        const fanCoarse = fanMesh(false);
-        const hairFine = [0, 1, 2, 3].map((k) => buildHair(k, 17).build(`crowdHair${k}`, scene, wearMat));
-        const hairCoarse = [0, 1, 2, 3].map((k) => buildHair(k, 7).build(`crowdHairFar${k}`, scene, wearMat));
-        const hats = [0, 1].map((k) => buildHat(k).build(`crowdHat${k}`, scene, wearMat));
+        const fans = [fanMesh(PORTRAIT), fanMesh(PLAIN), fanMesh(DISTANT)];
+        const hair = [17, 7, 5].map((seg, l) => [0, 1, 2, 3].map((k) => buildHair(k, seg).build(`crowdHair${["", "Far", "Distant"][l]}${k}`, scene, wearMat)));
+        const hats = [true, false].map((fine) => [0, 1].map((k) => buildHat(k, fine).build(`crowdHat${fine ? "" : "Far"}${k}`, scene, wearMat)));
         // --- the card every fan keeps under their seat ---
         const card = new GeoBuilder();
         card.quad(card.vertex(-0.29, 0.985, 0.21), card.vertex(0.29, 0.985, 0.21), card.vertex(0.29, 1.565, 0.21), card.vertex(-0.29, 1.565, 0.21));
@@ -1347,6 +1466,9 @@ export class Crowd {
         const flags = new Bucket();
         const scarves = new Bucket();
         const lights = new Bucket();
+        const heads = new Bucket();
+        const strings = new Bucket();
+        const hands = new Bucket();
         const mat = new Float32Array(16);
         const m = new Matrix();
         const q = new Quaternion();
@@ -1421,6 +1543,12 @@ export class Crowd {
             const bc = BAND_CARDS[s.band] ?? BAND_CARDS[0];
             rgb(col, bc);
             if (scarf) scarves.add(mat, seatV, col);
+            // who would take one at the gate: worked out for everybody now, given out later
+            const taker = (seatSeed * 91.7) % 1;
+            const bright = BAND_CARDS[Math.floor((seatSeed * 53.3) % BAND_CARDS.length)];
+            if (hat < 0 && taker < 0.15) heads.add(mat, seatV, col);
+            if (taker > 0.4 && taker < 0.52) strings.add(mat, seatV, [bright.r, bright.g, bright.b, 1]);
+            if (flagger) hands.add(mat, [seatSeed, -1, -1, 2], [bright.r, bright.g, bright.b, 1]);
             if (lamp) lights.add(mat, seatV, col);
             // Card placements are regular even when the fans turn to face the event.
             if (cu >= 0) {
@@ -1460,7 +1588,7 @@ export class Crowd {
         let si = 0;
         for (const sec of sectors) {
             if (!sec.fan.count) continue;
-            const sector: Sector = { min: sec.min.clone(), max: sec.max.clone(), fine: [], coarse: [], always: [], near: null };
+            const sector: Sector = { min: sec.min.clone(), max: sec.max.clone(), levels: [[], [], []], level: null };
             const box = { min: sec.min, max: sec.max };
             const add = (base: Mesh, b: Bucket, attrs: "fan" | "color", list: Mesh[]) => {
                 if (!b.count) return;
@@ -1469,17 +1597,23 @@ export class Crowd {
                 setup(mesh, b, attrs, box);
                 list.push(mesh);
             };
-            if (sec.portrait) add(fanFine, sec.fan, "fan", sector.fine);
-            add(fanCoarse, sec.fan, "fan", sector.coarse);
-            sec.hair.forEach((b, k) => {
-                if (sec.portrait) add(hairFine[k], b, "color", sector.fine);
-                add(hairCoarse[k], b, "color", sector.coarse);
-            });
-            sec.hats.forEach((b, k) => add(hats[k], b, "color", sector.always));
+            for (const level of sec.portrait ? [PORTRAIT, PLAIN, DISTANT] : [PLAIN, DISTANT]) {
+                const list = sector.levels[level];
+                add(fans[level], sec.fan, "fan", list);
+                if (level === DISTANT) {
+                    // from across the stadium hair is short or long, and a hat is a hat
+                    add(hair[level][0], Bucket.both(sec.hair[0], sec.hair[3]), "color", list);
+                    add(hair[level][1], Bucket.both(sec.hair[1], sec.hair[2]), "color", list);
+                    add(hats[1][0], Bucket.both(sec.hats[0], sec.hats[1]), "color", list);
+                    continue;
+                }
+                sec.hair.forEach((b, k) => add(hair[level][k], b, "color", list));
+                sec.hats.forEach((b, k) => add(hats[level === PORTRAIT ? 0 : 1][k], b, "color", list));
+            }
             this._sectors.push(sector);
             si++;
         }
-        for (const base of [fanFine, fanCoarse, ...hairFine, ...hairCoarse, ...hats]) base.dispose();
+        for (const base of [...fans, ...hair.flat(), ...hats.flat()]) base.dispose();
         if (cards.count) setup(this._cardMesh, cards, "none", null);
         if (scarves.count) {
             const scarf = buildScarf().build("crowdScarf", scene, crowdMaterial(scene, "crowdScarfMat", "scarf", null, st));
@@ -1499,7 +1633,49 @@ export class Crowd {
             setup(flagMesh, flags, "none", null);
             this._accessories.push(flagMesh);
         } else flagMesh.dispose();
+        this._takers = { heads, strings, hands };
+        this._setup = setup;
+        this._flagMesh = flags.count ? flagMesh : null;
         this._lod();
+    }
+
+    private _takers!: { heads: Bucket; strings: Bucket; hands: Bucket };
+    private _setup!: (mesh: Mesh, b: Bucket, attrs: "color" | "none", box: null) => void;
+    private _flagMesh!: Mesh | null;
+    private _handout: { what: Handout; mesh: Mesh } | null = null;
+
+    /** Gives something out at the gate, or takes it back. */
+    public handOut(what: Handout | null): void {
+        if ((this._handout?.what ?? null) === what) return;
+        if (this._handout) {
+            const { mesh } = this._handout;
+            this.meshes.splice(this.meshes.indexOf(mesh), 1);
+            this._accessories.splice(this._accessories.indexOf(mesh), 1);
+            mesh.material?.dispose();
+            mesh.dispose();
+            this._handout = null;
+        }
+        // nobody can wave a flag and a hand that size
+        if (this._flagMesh) {
+            const i = this._accessories.indexOf(this._flagMesh);
+            if (what === "foamHands" && i >= 0) this._accessories.splice(i, 1);
+            else if (what !== "foamHands" && i < 0) this._accessories.push(this._flagMesh);
+            this._flagMesh.setEnabled(this._visible && what !== "foamHands");
+        }
+        if (!what) return;
+        const { heads, strings, hands } = this._takers;
+        const bucket = what === "balloons" ? strings : what === "foamHands" ? hands : heads;
+        if (!bucket.count) return;
+        const scene = this._cardMesh.getScene();
+        const kind = what === "balloons" ? "float" : what === "foamHands" ? "hand" : "headwear";
+        const mesh = buildHandout(what).build(`crowdHandout-${what}`, scene, crowdMaterial(scene, `crowdHandout-${what}`, kind, null, this._state));
+        mesh.material!.backFaceCulling = false;
+        this._setup(mesh, bucket, kind === "headwear" ? "none" : "color", null);
+        mesh.parent = this._cardMesh.parent;
+        mesh.freezeWorldMatrix();
+        mesh.setEnabled(this._visible);
+        this._accessories.push(mesh);
+        this._handout = { what, mesh };
     }
 
     /** The venue light transition, from afternoon (0) to a full night show (1). */
@@ -1509,10 +1685,18 @@ export class Crowd {
         if ((previous > 0.37) !== (this._state.night > 0.37)) this._lights?.setEnabled(this._visible && this._state.night > 0.37);
     }
 
+    /** Gives the crowd its place in a venue, for good: two hundred meshes nobody has to look up again. */
+    public sitDown(venue: TransformNode): void {
+        for (const m of this.meshes) {
+            m.parent = venue;
+            m.freezeWorldMatrix();
+        }
+    }
+
     /** Hides or shows the whole crowd. */
     public set visible(v: boolean) {
         this._visible = v;
-        for (const s of this._sectors) s.near = null;
+        for (const s of this._sectors) s.level = null;
         if (!v) {
             for (const mesh of this.meshes) mesh.setEnabled(false);
         } else {
@@ -1552,7 +1736,9 @@ export class Crowd {
         if (!this._visible) return;
         const cam = this._scene.activeCamera;
         const p = this._tmpV;
-        const nearDistance = Crowd.lowDetail ? 4.75 : LOD_NEAR;
+        const at = Crowd.simple ? LEVELS.plain : LEVELS.full;
+        const zoom = LENS / Math.tan((cam?.fov ?? 0.8) / 2);
+        const far = at.distant * zoom;
         // An unparented broadcast camera can cut several times between renders.
         // Its globalPosition is cached until the next view-matrix evaluation.
         if (cam) this._toCrowd(cam.parent ? cam.globalPosition : cam.position, p);
@@ -1562,12 +1748,13 @@ export class Crowd {
             const dx = Math.max(s.min.x - p.x, 0, p.x - s.max.x);
             const dy = Math.max(s.min.y - p.y, 0, p.y - s.max.y);
             const dz = Math.max(s.min.z - p.z, 0, p.z - s.max.z);
-            const near = s.fine.length > 0 && dx * dx + dy * dy + dz * dz < nearDistance * nearDistance;
-            if (near === s.near) continue;
-            if (s.near === null) for (const mesh of s.always) mesh.setEnabled(true);
-            s.near = near;
-            for (const mesh of s.fine) mesh.setEnabled(near);
-            for (const mesh of s.coarse) mesh.setEnabled(!near);
+            const d2 = dx * dx + dy * dy + dz * dz;
+            const level: Level = s.levels[PORTRAIT].length && d2 < at.portrait * at.portrait ? PORTRAIT : d2 < far * far ? PLAIN : DISTANT;
+            if (level === s.level) continue;
+            s.level = level;
+            s.levels.forEach((list, k) => {
+                for (const mesh of list) mesh.setEnabled(k === level);
+            });
         }
     }
 
@@ -1582,6 +1769,12 @@ export class Crowd {
 
     public set waving(on: boolean) {
         this._waveTarget = on ? 1 : 0;
+    }
+
+    /** Everybody claps the same beat (whole numbers are hands meeting). Asked for on every tick it lasts. */
+    public clapAlong(beat: number, together: number): void {
+        this._state.claps = beat;
+        this._state.together = Math.max(this._state.together, together);
     }
 
     /** Short burst of cheering that decays back to `base`. */
@@ -1643,6 +1836,8 @@ export class Crowd {
         }
         this._cardMesh.setEnabled(this._visible && this._cards > 0);
         const st = this._state;
+        // nobody keeps it up unless they are kept at it
+        st.together = Math.max(0, st.together - dt * 1.6);
         st.time = this._t;
         st.excite = this._excite;
         st.wave = this._wave;

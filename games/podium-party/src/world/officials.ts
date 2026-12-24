@@ -292,6 +292,7 @@ export class Marshals {
             hammer: { x: L.hammer.x + 7.3, z: L.hammer.z - 5.3, yaw: -0.69 },
             // between the runway and the bed, clear of the height board
             poleVault: { x: L.poleVault.boxX - 4.6, z: L.poleVault.z - 4.3, yaw: 0.34 },
+            highJump: { x: L.highJump.barX - 3.4, z: L.highJump.z - 4.4, yaw: 0.3 },
         };
         for (const [id, p] of Object.entries(spots)) {
             const root = new TransformNode(`marshal-${id}`, scene);

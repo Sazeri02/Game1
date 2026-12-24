@@ -1,6 +1,6 @@
 // Save check: a two-player Summer Games is checkpointed after every result and resumes after the
 // tab is closed; each player's rivalry and the party duel go on their own profile.
-//   node tools/savecheck.mjs        (needs npm run dev on http://127.0.0.1:5173)
+//   node tools/savecheck.mjs        (GAME_URL points at a served test build)
 import { gameURL, launch } from "./browser.mjs";
 
 const browser = await launch();
@@ -40,7 +40,11 @@ await adv(3);
 await page.keyboard.press("Enter");
 await adv(2);
 await press(/^Summer Games$/);
-await press(/Two-player party/);
+await press(/^Party$/);
+// the join screen: whoever presses first is player 1
+await page.keyboard.press("KeyA");
+await page.keyboard.press("ArrowLeft");
+await press(/^(Everybody ready|Ready, )/);
 await press(/Begin the Games/);
 await page.evaluate(() => window.__game.championship.events.splice(0, Infinity, "sprint", "hurdles"));
 let s = await stored();
@@ -55,7 +59,7 @@ for (let i = 0; i < 2000 && !(await page.evaluate(() => [...document.querySelect
 }
 s = await stored();
 check(s.games?.results?.length === 1 && s.games.results[0].eventId === "sprint", `the result is checkpointed before Continue (${s.games?.results?.length} result)`);
-check(Array.isArray(s.games?.hype) && s.games.hype.length === 3, `the stripes are checkpointed (${JSON.stringify(s.games?.hype?.map((v) => +v.toFixed(2)))})`);
+check(Array.isArray(s.games?.hype) && s.games.hype.length === 5, `the stripes are checkpointed (${JSON.stringify(s.games?.hype?.map((v) => +v.toFixed(2)))})`);
 const r1 = Object.values(s.rivalry ?? {});
 const r2 = Object.values(s.rivalry2 ?? {});
 check(r1.length > 0 && r2.length > 0, `each player's rivalry is kept on their own profile (P1 ${r1.length} rivals, P2 ${r2.length})`);
@@ -69,6 +73,12 @@ await adv(3);
 await page.keyboard.press("Enter");
 await adv(2);
 check(await press(/^Resume the Games/), "the main menu offers to resume the Games");
+check(await page.evaluate(() => !!document.querySelector(".join-seats")), "and asks the two of them what they are playing on today");
+await page.keyboard.press("ArrowLeft");
+await page.keyboard.press("KeyA");
+check((await page.evaluate(() => [window.__game.input.joining, document.querySelectorAll(".join-seat.in").length].join())) === "true,2", "whoever presses first sits down first");
+await press(/^(Everybody ready|Ready, )/);
+check((await page.evaluate(() => [window.__game.input.deviceOf(1), window.__game.input.deviceOf(2)].join())) === "keysRight,keysLeft", "so the arrow keys are player 1 this time");
 const ch = await page.evaluate(() => { const c = window.__game.championship; return c && { party: c.party, index: c.index, events: c.events, done: [...c.results.keys()], p2: c.field.some((x) => x.playerIndex === 2), table: JSON.stringify(c.medalTable().map((r) => [r.label, r.gold, r.silver, r.bronze])), rivals: c.field.filter((x) => x.rival).length }; });
 check(ch && ch.party && ch.p2 && ch.index === 1 && ch.events.join() === "sprint,hurdles", `the resumed Games is the same two-player Games at event 2 (${JSON.stringify(ch && { index: ch.index, events: ch.events })})`);
 check(ch?.table === medalsBefore, "the medal table is the same after the reload");

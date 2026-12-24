@@ -1,7 +1,11 @@
-import { CreateCylinder, CreatePlane, Mesh, Quaternion, TrailMesh, Vector3 } from "../engine/babylon";
+import { slipAt } from "../game/hands";
+import { chance } from "../core/chance";
+import { CreateCylinder, CreatePlane, Mesh, Quaternion, Vector3 } from "../engine/babylon";
+import { Streamer } from "../core/fx";
 import { toonMaterial } from "../engine/toon";
 import type { Athlete } from "../characters/athlete";
 import { flagDataUrl } from "../game/nations";
+import type { BlooperId } from "../game/bloopers";
 import type { Competitor } from "../game/types";
 import { hex } from "../world/geo";
 import { EVENTS_LAYOUT } from "../world/layout";
@@ -14,6 +18,7 @@ import { FieldLines } from "../world/broadcast";
 import { TONE } from "../ui/tone";
 import { trait } from "../game/rivals";
 import { AERO, AeroGauge } from "../ui/aero";
+import { say, tn, tr } from "../text/t";
 
 const D2R = Math.PI / 180;
 /** Aerodynamics: lift and induced drag per (m/s)^2, and the stall ramp (degrees). */
@@ -38,7 +43,7 @@ const JV = EVENTS_LAYOUT.javelin;
 const ARC_CX = JV.lineX - JV.arcRadius;
 const TIME_SQUEEZE = 2.2; // flight plays faster than real physics (same range)
 /** Wind along the throw for one attempt (m/s, + tail). */
-const windDraw = (wet: boolean): number => (Math.random() * 2 - 1) * (wet ? 3.2 : 2.4);
+const windDraw = (wet: boolean): number => (chance() * 2 - 1) * (wet ? 3.2 : 2.4);
 
 interface Throw {
     c: Competitor;
@@ -71,20 +76,24 @@ interface Throw {
     alpha: number;
     stalled: boolean;
     stalls: number;
+    /** how this one is going wrong, how long since (s), and how far a flat one has left to skid (m/s) */
+    oops: BlooperId | null;
+    oopsT: number;
+    skid: number;
 }
 
 export class Javelin extends FieldEvent {
-    protected override liveDrill = { title: "CROSSOVER AND BLOCK", coach: "Withdraw, cross over on the beat, then block on the beat. We stop at the release and measure the block." };
+    protected override liveDrill = { title: say("CROSSOVER AND BLOCK"), coach: say("Withdraw, cross over on the beat, then block on the beat. We stop at the release and measure the block.") };
     private _throw: Throw | null = null;
     private _runup: FieldRunup | null = null;
     private readonly _javelin: Mesh;
     private readonly _props: Mesh[] = [];
     protected override replayLines = {
-        ok: ["Watch the block, then the hand. Everything comes through the arm.", "Spear's-eye view of that one.", "Another look at the release. That's textbook, or close to it.", "And away it goes, one more time."],
-        foul: ["Over the line. The replay doesn't lie.", "The arc is lovely; the foot is not.", "Let's see how far past the line that was.", "Right, that's a foul in high definition."],
+        ok: [say("Watch the block, then the hand. Everything comes through the arm."), say("Spear's-eye view of that one."), say("Another look at the release. That's textbook, or close to it."), say("And away it goes, one more time.")],
+        foul: [say("Over the line. The replay doesn't lie."), say("The arc is lovely; the foot is not."), say("Let's see how far past the line that was."), say("Right, that's a foul in high definition.")],
     };
     private _slow = false;
-    private _trail: TrailMesh | null = null;
+    private _trail: Streamer | null = null;
     private _aero: AeroGauge | null = null;
 
     constructor(...args: ConstructorParameters<typeof FieldEvent>) {
@@ -104,7 +113,7 @@ export class Javelin extends FieldEvent {
 
     protected setup(): void {
         this.placeBench();
-        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, "JAVELIN", "FINAL", this.info.color);
+        for (const s of this.game.stadium.screens) this.game.stadium.drawScreen(s, say("JAVELIN"), say("FINAL"), this.info.color);
     }
 
     protected benchPosition(i: number): { pos: Vector3; heading: number } {
@@ -124,7 +133,7 @@ export class Javelin extends FieldEvent {
 
     protected simulate(c: Competitor): number {
         const nerve = trait(c, "nerve");
-        if (Math.random() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
+        if (chance() < (0.07 + 0.08 * (1 - c.skill)) * (1 - 0.5 * nerve)) return NaN;
         // the same wind draw as a live attempt. Fitted from the live rival steer and aero: a
         // headwind lifts the spear a little, a tailwind costs more the faster the thrower
         const wind = windDraw(this.game.wet);
@@ -134,11 +143,11 @@ export class Javelin extends FieldEvent {
     protected async script(): Promise<void> {
         const g = this.game;
         g.cam.shot({ position: new Vector3(JV.lineX - 6, 4, JV.z + 12), target: new Vector3(JV.lineX + 20, 0, JV.z), fov: 0.85 }, true);
-        g.hud.badge(this.info, "Final, three attempts");
+        g.hud.badge(this.info, this.goes(say("Final · 3 attempts"), say("Final · 1 attempt")));
         await this.showIntro();
         await this.runRounds();
         await this.wait(0.6);
-        await this.celebrateWinner("celebrateAirplane", "JAVELIN RESULTS");
+        await this.celebrateWinner("celebrateAirplane", say("JAVELIN RESULTS"));
         this.finishField();
     }
 
@@ -167,7 +176,7 @@ export class Javelin extends FieldEvent {
             targetAngle: 39 + noise() * (3 + 7 * (1 - c.skill)) * (1 - 0.35 * trait(c, "nerve")),
             foul: false,
             vmax: 8.4 + 1.5 * c.skill + difficultyFactor(g) * 0.2,
-            throwAt: JV.lineX - 4.2 - Math.random() * 1.5,
+            throwAt: JV.lineX - 4.2 - chance() * 1.5,
             pos: new Vector3(),
             vel: new Vector3(),
             mark: NaN,
@@ -180,10 +189,13 @@ export class Javelin extends FieldEvent {
             crossSteps: 0,
             botBlock: false,
             wind: windDraw(this.game.wet),
-            gust: Math.random() * 6,
+            gust: chance() * 6,
             alpha: 0,
             stalled: false,
             stalls: 0,
+            oops: null,
+            oopsT: 0,
+            skid: 0,
         };
         this._throw = t;
         g.hud.lowerThird("", flagDataUrl(c.nation, 66, 44), c.name, this.attemptNote(c, this.round));
@@ -197,9 +209,9 @@ export class Javelin extends FieldEvent {
                 if (!t.cross || t.phase !== "run") return;
                 if (grade === "perfect" || grade === "good") {
                     t.crossSteps++;
-                    g.hud.popup(`Cross ${t.crossSteps}`, 50, 66, TONE.good);
+                    g.hud.popup(say("Cross {n}", { n: t.crossSteps }), 50, 66, TONE.good);
                     g.audio.blip(0.9 + t.crossSteps * 0.12);
-                } else g.hud.popup("Stumbled cross", 50, 66, TONE.warn);
+                } else g.hud.popup(say("Stumbled cross"), 50, 66, TONE.warn);
                 // the test bot plays it like a skilled thrower: the block goes down on the beat of the
                 // fourth crossover, or of the last one that still leaves room to throw before the line
                 if (runup.stride.bot) {
@@ -211,8 +223,8 @@ export class Javelin extends FieldEvent {
                     else if (t.crossSteps >= 3 || nextBeat - step < BOT_BLOCK_ROOM) st.focus = true;
                 }
             };
-            this.promptFor(c, ["←", "→"], "Tap on the beat to run up");
-            g.hud.touch(["l", "r", "a"], "THROW");
+            this.promptFor(c, ["left", "right"], tr("Tap on the beat to run up"));
+            g.hud.touch(["l", "r", "a"], say("THROW"));
             await this.until(() => runup.wantsStart());
             t.runup = runup;
             runup.begin();
@@ -235,6 +247,13 @@ export class Javelin extends FieldEvent {
     }
 
     private _shot(t: Throw): { position: Vector3; target: Vector3; fov: number } {
+        if (t.oops && t.oops !== "wormBurner" && (t.phase === "flight" || t.phase === "stuck")) {
+            // never mind the spear: stay with the thrower
+            const x = t.a.position.x;
+            return t.oops === "moonshot"
+                ? { position: new Vector3(x + 4.6, 1.5, JV.z + 8.4), target: new Vector3(x + 2.6, 1.75, JV.z), fov: 0.74 }
+                : { position: new Vector3(x + 2.9, 1.5, JV.z + 4.9), target: new Vector3(x + 0.55, 1.25, JV.z), fov: 0.68 };
+        }
         if (t.phase === "flight" || t.phase === "stuck") {
             const p = t.pos;
             if (t.phase === "stuck") return { position: new Vector3(p.x - 3.5, 1.6, p.z + 4.5), target: new Vector3(p.x, 0.6, p.z), fov: 0.65 };
@@ -280,8 +299,8 @@ export class Javelin extends FieldEvent {
                     g.hud.speedlines((t.speed - 8) / 2.5);
                     const toLine = JV.lineX - t.x;
                     const ctl = g.controls(t.c);
-                    if (!t.cross && toLine < CROSS.from + 3) this.promptFor(t.c, ["SPACE"], toLine > CROSS.from ? `Withdraw for the crossover in ${(toLine - CROSS.from).toFixed(1)} m` : toLine > CROSS.to ? "WITHDRAW! Crossover steps" : "Too late to cross: block now!");
-                    else if (t.cross) this.promptFor(t.c, ["←", "→", "SPACE"], `Crossover on the beat, block before the line: ${toLine.toFixed(1)} m`);
+                    if (!t.cross && toLine < CROSS.from + 3) this.promptFor(t.c, ["action"], toLine > CROSS.from ? say("Withdraw for the crossover in {n} m", { n: (toLine - CROSS.from).toFixed(1) }) : toLine > CROSS.to ? tr("WITHDRAW! Crossover steps") : tr("Too late to cross: block now!"));
+                    else if (t.cross) this.promptFor(t.c, ["left", "right", "action"], say("Crossover on the beat, block before the line: {n} m", { n: toLine.toFixed(1) }));
                     const press = ctl.pressed("action");
                     // the bot withdraws as soon as it may (more crossover steps), and blocks on a beat
                     // (see onPlant), or at the last moment that still leaves room to throw
@@ -313,7 +332,7 @@ export class Javelin extends FieldEvent {
                 if (!isP && t.phase === "run") a.play("run", { fade: 0.2 });
                 if (t.phase === "run" && t.x > JV.lineX + 0.3) {
                     t.foul = true;
-                    if (isP) this.verdict = "ran over the line before the throw";
+                    if (isP) this.verdict = say("ran over the line before the throw");
                     this._windup(t);
                 }
                 break;
@@ -321,7 +340,7 @@ export class Javelin extends FieldEvent {
             case "windup": {
                 // crossover steps decelerating; hold to raise the angle
                 const ctl = isP ? g.controls(t.c) : null;
-                const holding = ctl ? ctl.down("action") || (ctl.bot && t.angle < 39) : t.angle < t.targetAngle;
+                const holding = ctl ? ctl.held || (ctl.bot && t.angle < 39 + 80 * slipAt(`angle:${this.round}`, 1, 1)) : t.angle < t.targetAngle;
                 // the needle runs in real time (slow motion doesn't slow it) but holds while the
                 // world is frozen on the deciding frame, so the run-up can't keep its speed through it
                 if (holding && dt > 0) t.angle = Math.min(75, t.angle + g.realDt * 80);
@@ -377,15 +396,66 @@ export class Javelin extends FieldEvent {
             }
             case "stuck": {
                 t.wobble *= Math.exp(-dt * 3);
+                if (t.oops === "wormBurner") {
+                    // flat along the grass, mowing as it goes
+                    t.skid *= Math.exp(-dt * 1.7);
+                    t.pos.x += t.skid * dt;
+                    t.pitch *= Math.exp(-dt * 14);
+                    this._javelin.position.copyFrom(t.pos);
+                    if (t.skid > 0.8 && Math.floor(t.t * 22) !== Math.floor((t.t - dt) * 22)) g.fx.burst("grass", new Vector3(t.pos.x + 1.2, 0.05, t.pos.z), 7, 0.2, 0.9);
+                    Quaternion.RotationYawPitchRollToRef(0.05 * Math.sin(t.t * 21) * Math.min(1, t.skid / 4), 0, t.pitch, this._javelin.rotationQuaternion!);
+                    if (t.t > 2.8) t.phase = "done";
+                    break;
+                }
                 const pitch = t.pitch + Math.sin(t.t * 40) * t.wobble;
                 Quaternion.RotationYawPitchRollToRef(0, 0, pitch, this._javelin.rotationQuaternion!);
                 if (t.t > 2.8) t.phase = "done";
                 break;
             }
         }
+        if (t.oops && t.oops !== "wormBurner") return this._comeuppance(t, dt);
         // the thrower watches the flight
         if ((t.phase === "flight" || t.phase === "stuck") && a.anim.done) {
             a.play("watch", { fade: 0.4 });
+        }
+    }
+
+    /** The thrower's side of a throw gone wrong: over the line with the arms going, or underneath it. */
+    private _comeuppance(t: Throw, dt: number): void {
+        const g = this.game;
+        // (nobody is reading the wind now)
+        if (!t.oopsT) g.hud.custom("aero", null);
+        const a = t.a;
+        const was = t.oopsT;
+        t.oopsT += dt;
+        const at = (when: number) => was < when && t.oopsT >= when;
+        if (t.oops === "teeter") {
+            if (at(0.32)) {
+                a.play("windmill", { fade: 0.12 });
+                a.setExpression("shock");
+                this.mishap("teeter", t.c, { cam: "close", slow: 0.45, hold: 2.4, core: 1.6 });
+            }
+            a.anim.params.amount = clamp((t.oopsT - 0.6) / 0.9, 0, 1);
+            if (at(1.55)) {
+                a.play("bellySlide", { fade: 0.12, restart: true });
+                a.setExpression("wince", 1.2, "sad");
+                g.audio.comic("splat");
+                g.audio.aww();
+                g.fx.burst("dust", new Vector3(a.position.x + 0.8, 0.05, a.position.z), 10, 0.3);
+                g.replay.mark(say("AND DOWN"), { more: true, cam: "lead", slow: 0.4, fx: () => g.audio.comic("splat") });
+            }
+            if (t.oopsT > 1.55) a.position.x += 1.1 * Math.exp(-(t.oopsT - 1.55) * 4) * dt;
+            return;
+        }
+        // straight up: watch it go, think about it, get down
+        if (at(0.35)) {
+            a.play("watch", { fade: 0.3 });
+            a.setExpression("surprised");
+        }
+        if (at(0.85)) {
+            a.play("duck", { fade: 0.12 });
+            a.setExpression("shock");
+            this.mishap("moonshot", t.c, { cam: "tele", slow: 0.5, hold: 2.2, core: 1.4 });
         }
     }
 
@@ -396,7 +466,7 @@ export class Javelin extends FieldEvent {
         t.crossFrom = toLine;
         t.crossSteps = 0;
         g.audio.whoosh(0.7, 0.15);
-        g.hud.popup(toLine > CROSS.from ? "Withdrew early" : "Withdraw!", 50, 70, toLine > CROSS.from ? TONE.warn : TONE.good);
+        g.hud.popup(toLine > CROSS.from ? say("Withdrew early") : say("Withdraw!"), 50, 70, toLine > CROSS.from ? TONE.warn : TONE.good);
         t.a.anim.overlay("carry", "javelinThrow", { mask: "upper", ik: "armR", fade: 0.12, speed: 0 });
     }
 
@@ -418,31 +488,30 @@ export class Javelin extends FieldEvent {
             if (t.cross) {
                 const q = Math.min(4, t.crossSteps) / 4;
                 t.speed *= 1 + 0.07 * q - (t.crossFrom > CROSS.from ? 0.03 : 0);
-                g.hud.popup(q >= 0.75 ? `${t.crossSteps} CROSSOVERS!` : `${t.crossSteps} crossover${t.crossSteps === 1 ? "" : "s"}`, 50, 54, q >= 0.75 ? TONE.great : TONE.good);
+                g.hud.popup(q >= 0.75 ? tn(t.crossSteps, say("{n} CROSSOVER!"), say("{n} CROSSOVERS!")) : tn(t.crossSteps, "{n} crossover", "{n} crossovers"), 50, 54, q >= 0.75 ? TONE.great : TONE.good);
                 if (q >= 0.75) this.credit(t.c, 0.4, "crossovers");
             } else {
                 t.speed *= 0.94;
-                g.hud.popup("No crossover", 50, 54, TONE.warn);
+                g.hud.popup(say("No crossover"), 50, 54, TONE.warn);
             }
         }
         if (plant && !t.foul) {
             t.speed *= plant.quality === "perfect" ? 1.07 : plant.quality === "good" ? 1 : 0.88;
             // the deciding frame: the block foot against the beat, in milliseconds
-            const line = { perfect: "SOLID BLOCK", good: "BLOCK", off: "ARM ONLY" }[plant.quality];
+            const line = { perfect: say("SOLID BLOCK"), good: say("BLOCK"), off: say("ARM ONLY") }[plant.quality];
             this.repClean = plant.quality !== "off" && t.cross && t.crossSteps >= 3;
             const ms = Math.round(Math.abs(plant.err) * 1000);
-            const when = plant.quality === "perfect" ? "" : plant.err < 0 ? " early" : " late";
-            this.decider(t.c, `${line} · ${ms} ms${when}`, plant.quality === "perfect" ? "The block foot landed on the beat" : plant.err < 0 ? "Blocked before the beat: let the last step land first" : "Blocked after the beat: press as the last foot lands", plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
+            this.decider(t.c, `${line} · ${say(plant.quality === "perfect" ? "{n} ms" : plant.err < 0 ? "{n} ms early" : "{n} ms late", { n: ms })}`, plant.quality === "perfect" ? say("The block foot landed on the beat") : plant.err < 0 ? say("Blocked before the beat: let the last step land first") : say("Blocked after the beat: press as the last foot lands"), plant.quality === "perfect" ? TONE.great : plant.quality === "good" ? TONE.good : TONE.warn);
             if (plant.quality === "perfect") {
                 g.audio.perfect();
                 this.credit(t.c, 0.6, "perfectBlocks");
             }
         }
-        if (plant && !t.foul) g.replay.mark(plant.quality === "perfect" ? "SOLID BLOCK" : plant.quality === "off" ? "ARM ONLY" : "", { cam: "close", slow: 0.4 });
+        if (plant && !t.foul) g.replay.mark(plant.quality === "perfect" ? say("SOLID BLOCK") : plant.quality === "off" ? say("ARM ONLY") : "", { cam: "close", slow: 0.4 });
         t.runup?.dispose();
         g.setTimeScale(0.35);
         g.hud.speedlines(0);
-        if (t.c.isPlayer) this.promptFor(t.c, ["HOLD SPACE"], "Release inside the marked angle");
+        if (t.c.isPlayer) this.promptFor(t.c, [tr("hold action")], tr("Release inside the marked angle"));
     }
 
     /** Gusting wind along the throw (m/s, + tail) at the current flight time. */
@@ -503,7 +572,7 @@ export class Javelin extends FieldEvent {
         if (stalled && !t.stalled && t.c.isPlayer) {
             t.stalls++;
             this.game.audio.blip(0.5);
-            this.game.hud.popup("STALL!", 50, 40, TONE.bad);
+            this.game.hud.popup(say("STALL!"), 50, 40, TONE.bad);
         }
         t.stalled = stalled;
     }
@@ -515,8 +584,9 @@ export class Javelin extends FieldEvent {
         // foul if the thrower is over the line
         const over = t.a.position.x + 0.25 - JV.lineX;
         if (over > 0) t.foul = true;
-        if (t.c.isPlayer && !this.verdict) this.verdict = `front foot ${Math.max(over > 0 ? 1 : 0, Math.round(Math.abs(over) * 100))} cm ${over > 0 ? "over" : "behind"} the line`;
-        if (over > 0) this.decider(t.c, `${Math.max(1, Math.round(over * 100))} cm over`, "Front foot past the line: foul. Block a stride earlier", TONE.bad);
+        if (t.c.isPlayer && !this.verdict && over < -1) this.verdict = say("front foot {n} m behind the line", { n: (-over).toFixed(1) });
+        else if (t.c.isPlayer && !this.verdict) this.verdict = say(over > 0 ? "front foot {n} cm over the line" : "front foot {n} cm behind the line", { n: Math.max(over > 0 ? 1 : 0, Math.round(Math.abs(over) * 100)) });
+        if (over > 0) this.decider(t.c, say("{n} cm over", { n: Math.max(1, Math.round(over * 100)) }), say("Front foot past the line: foul. Block a stride earlier"), TONE.bad);
         // practice stops at the release: the run-up, the crossover and the block were the rep
         if (this.practicing && t.c.isPlayer) {
             if (t.foul) this.repClean = false;
@@ -527,12 +597,18 @@ export class Javelin extends FieldEvent {
         const th = (t.angle * Math.PI) / 180;
         const eff = 1 - 0.3 * Math.pow((t.angle - 40) / 30, 2);
         // real release velocity; the flight is fast-forwarded by TIME_SQUEEZE (same range)
-        const v = vr * Math.sqrt(Math.max(0.3, eff));
+        let v = vr * Math.sqrt(Math.max(0.3, eff));
+        // a player's own special ways of doing it: over the line, straight up, or straight along the grass
+        if (t.c.isPlayer && !this.practicing) {
+            t.oops = t.foul ? "teeter" : t.angle >= 66 ? "moonshot" : t.angle <= 17 ? "wormBurner" : null;
+            // the wrist has gone right under it: all the pace goes into the sky, and comes back
+            if (t.oops === "moonshot") v = 14.5;
+        }
         t.pos.copyFrom(hand);
         t.vel.set(Math.cos(th) * v, Math.sin(th) * v, 0);
         t.alpha = 0;
         t.stalled = false;
-        if (t.c.isPlayer) this.promptFor(t.c, ["←", "→"], "Fly it: keep the nose in the lift band, don't stall");
+        if (t.c.isPlayer) this.promptFor(t.c, ["left", "right"], tr("Fly it: keep the nose in the lift band, don't stall"));
         g.hud.hideGauge();
         g.hud.hidePrompt();
         g.hud.hideMeter();
@@ -541,19 +617,19 @@ export class Javelin extends FieldEvent {
         if (t.foul) this.credit(t.c, -0.6, "fouls");
         else if (Math.abs(t.angle - 40) <= 1.5 * g.hype.window) this.credit(t.c, 1, "perfectReleases");
         else if (inZone) this.credit(t.c, 0.3);
+        g.buzz("good", t.c);
         g.audio.whoosh(1.6, 0.5);
+        if (t.oops === "teeter") t.a.setExpression("shock");
         const clean = Math.abs(t.angle - 40) <= 1.5 * g.hype.window;
-        g.replay.mark(t.foul ? "OVER THE LINE" : clean ? "PERFECT RELEASE" : inZone ? "RELEASE" : "RELEASE?", { cam: "close", slow: 0.25 });
-        g.replay.mark("", { cam: "prop", slow: 0.6, at: 0.45 });
+        g.replay.mark(t.foul ? say("OVER THE LINE") : clean ? say("PERFECT RELEASE") : inZone ? say("RELEASE") : say("RELEASE?"), { cam: "close", slow: 0.25 });
+        if (!t.oops || t.oops === "wormBurner") g.replay.mark("", { cam: "prop", slow: 0.6, at: 0.45 });
         // rigid tracking in flight (it is fast-forwarded), soften again on landing
         g.cam.follow(() => this._shot(t), false, 40, 50);
         this._trail?.dispose();
-        this._trail = new TrailMesh("javelinTrail", this._javelin, g.scene, 0.1, 30, true);
-        this._trail.material = toonMaterial(g.scene, "javTrail", { color: hex("#f6eedc"), alpha: 0.55, unlit: true, backFaceCulling: false });
-        this._trail.metadata = { noInk: true };
+        this._trail = new Streamer(g.scene, this._javelin, { width: 0.1, length: 30, alpha: 0.55 });
         if (t.c.isPlayer && !t.foul) g.impact(Math.abs(t.angle - 40) <= 1.5 * g.hype.window ? "medium" : "light");
         if (t.foul) {
-            g.hud.stamp("Foul", { tone: TONE.bad, sub: t.c.isPlayer && this.verdict ? this.verdict : "Over the line", ms: 1800 });
+            g.hud.stamp(say("Foul"), { tone: TONE.bad, sub: t.c.isPlayer && this.verdict ? this.verdict : say("Over the line"), ms: 1800 });
             g.audio.bad();
         }
     }
@@ -565,6 +641,12 @@ export class Javelin extends FieldEvent {
         t.pos.y = 0.3;
         t.pitch = Math.min(-0.5, pitch);
         t.wobble = 0.18;
+        if (t.oops === "wormBurner") {
+            t.pos.y = 0.1;
+            t.pitch = pitch;
+            t.skid = 13;
+            this.mishap("wormBurner", t.c, { cam: "prop", slow: 0.6, hold: 2, core: 1 });
+        }
         this._javelin.position.copyFrom(t.pos);
         g.fx.burst("grass", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 40, 0.3);
         g.fx.burst("turf", new Vector3(t.pos.x + 1.1, 0.05, t.pos.z), 8, 0.15, 0.8);
@@ -588,6 +670,7 @@ export class Javelin extends FieldEvent {
             if (great) t.a.play("celebrateJump", { fade: 0.3 });
         } else {
             g.audio.aww();
+            if (t.oops) return;
             t.a.setExpression("sad", 2.5);
             t.a.play("sadHands", { fade: 0.3 });
         }

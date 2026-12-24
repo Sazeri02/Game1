@@ -109,6 +109,8 @@ export interface MasterBus {
     input: GainNode;
     /** Processing time of the glue compressor and peak limiter in seconds. */
     latency: number;
+    /** The finished mix, before anybody has turned it down. */
+    out: GainNode;
     /** The user's master volume (after the limiter, so normalisation is independent of it). */
     volume: GainNode;
     /** Resolves once the brickwall limiter is in the chain (true = worklet, false = fallback). */
@@ -131,6 +133,8 @@ export function buildMaster(ctx: BaseAudioContext): MasterBus {
     input.connect(glue);
     const volume = ctx.createGain();
     volume.connect(ctx.destination);
+    const out = ctx.createGain();
+    out.connect(volume);
     // fallback limiter until (unless) the worklet is in: fast compressor + 4x oversampled clipper
     const fast = ctx.createDynamicsCompressor();
     fast.threshold.value = CEILING_DB - 1;
@@ -143,18 +147,18 @@ export function buildMaster(ctx: BaseAudioContext): MasterBus {
     clip.oversample = "4x";
     glue.connect(fast);
     fast.connect(clip);
-    clip.connect(volume);
+    clip.connect(out);
     // DynamicsCompressorNode has a fixed 6 ms pre-delay. Include both stages in the
     // rhythm clock, replacing the second compressor with the worklet's own lookahead.
     const lookahead = 0.005;
-    const bus: MasterBus = { input, volume, latency: 0.012, ready: Promise.resolve(false), limiter: null };
+    const bus: MasterBus = { input, out, volume, latency: 0.012, ready: Promise.resolve(false), limiter: null };
     bus.ready = loadLimiter(ctx).then((ok) => {
         if (!ok) return false;
         try {
             const lim = new AudioWorkletNode(ctx, "podium-limiter", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { ceilingDb: CEILING_DB, lookahead, release: 0.08 } });
             glue.disconnect();
             glue.connect(lim);
-            lim.connect(volume);
+            lim.connect(out);
             fast.disconnect();
             clip.disconnect();
             bus.limiter = lim;

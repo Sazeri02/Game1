@@ -1,6 +1,13 @@
 import { TONE } from "./tone";
-import { h, keycaps, lampDigits } from "./ui";
+import type { Seat } from "../core/input";
+import { cap } from "./glyphs";
+import { h, lampDigits } from "./ui";
+import { shown, t, tr } from "../text/t";
 import "./vault.css";
+
+/** What the card says, for a bar that goes up. An event that asks for something else brings its own words. */
+export const HEIGHT_WORDS = { ask: tr("Name your height"), less: tr("Lower"), more: tr("Raise"), set: tr("Set the bar"), fails: tr("Knocks it"), does: tr("Clears it"), done: tr("Cleared"), miss: tr("Missed"), unit: tr("{n} m"), digits: 2, tick: 0.1 };
+export type BarWords = { [K in keyof typeof HEIGHT_WORDS]: (typeof HEIGHT_WORDS)[K] extends string ? string : number };
 
 export interface HeightFlag {
     label: string;
@@ -31,22 +38,26 @@ export class BarCard {
         private readonly _to: number,
         flags: HeightFlag[],
         on: { less: () => void; more: () => void; set: () => void },
-        opts: { player?: 1 | 2; keys?: [string, string, string] } = {}
+        opts: { player?: Seat } = {},
+        private readonly _words: BarWords = HEIGHT_WORDS
     ) {
-        const [less, more, set] = opts.keys ?? ["←", "→", "SPACE"];
-        this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, "m"));
-        this._less = h("button", { type: "button", onPointerDown: on.less }, keycaps([less]), "Lower") as HTMLButtonElement;
-        this._more = h("button", { type: "button", onPointerDown: on.more }, "Raise", keycaps([more])) as HTMLButtonElement;
+        const ch = opts.player ?? 0;
+        this._big = h("div", { class: "bar-height" }, this._num, h("small", {}, t(_words.unit, { n: "" }).trim()));
+        this._less = h("button", { type: "button", onPointerDown: on.less }, cap("left", ch), t(_words.less)) as HTMLButtonElement;
+        this._more = h("button", { type: "button", onPointerDown: on.more }, t(_words.more), cap("right", ch)) as HTMLButtonElement;
         const rule = h("div", { class: "bar-rule" });
-        rule.style.setProperty("--tick", `${(0.1 / (_to - _from)) * 100}%`);
-        let last = -Infinity;
+        rule.style.setProperty("--tick", `${(_words.tick / (_to - _from)) * 100}%`);
+        // flags too close to share a row hang on the next one: each row remembers where its last flag ends
+        const rows = [-Infinity, -Infinity, -Infinity];
         for (const f of flags.filter((f) => f.at >= _from && f.at <= _to).sort((a, b) => a.at - b.at)) {
             const p = this._pct(f.at);
-            const flag = h("i", { class: p - last < 24 ? "low" : "" }, h("span", {}, f.label));
+            const half = 2.5 + f.label.length * 1.02;
+            const row = Math.max(0, rows.findIndex((end) => p - half > end));
+            rows[row] = p + half;
+            const flag = h("i", { class: ["", "low", "over"][row] }, h("span", {}, f.label));
+            if (row === 2) rule.classList.add("tall");
             flag.style.left = `${p}%`;
             flag.style.setProperty("--tone", f.tone);
-            // a hung flag frees the row for the one after it
-            last = p - last < 24 ? -Infinity : p;
             rule.append(flag);
         }
         rule.append(this._caret);
@@ -55,7 +66,7 @@ export class BarCard {
                 h("div", { class: "bar-head" }, h("span", {}, title), h("span", {}, round)),
                 h("div", { class: "bar-pick" }, this._less, this._big, this._more),
                 rule,
-                h("div", { class: "bar-foot" }, h("button", { type: "button", onPointerDown: on.set }, keycaps([set]), "Set the bar"), this._tag),
+                h("div", { class: "bar-foot" }, h("button", { type: "button", onPointerDown: on.set }, cap("action", ch), t(_words.set)), this._tag),
                 h("div", { class: "bar-time" }, this._fill)));
     }
 
@@ -72,9 +83,9 @@ export class BarCard {
             if (isFinite(this._at)) this._big.classList.add("bump");
             this._at = v;
         }
-        this._num.replaceChildren(lampDigits(v.toFixed(2)));
+        this._num.replaceChildren(lampDigits(v.toFixed(this._words.digits)));
         this._caret.style.left = `${this._pct(v)}%`;
-        this._tag.textContent = tag;
+        this._tag.textContent = shown(tag);
         this._tag.style.setProperty("--tone", tone);
         this._less.disabled = v <= min + 1e-6;
         this._more.disabled = v >= max - 1e-6;

@@ -1,4 +1,4 @@
-// 1920x1080 broadcast gallery: Title, Menu, all nine events at a hero moment, a broadcast
+// 1920x1080 broadcast gallery: Title, Menu, every event at a hero moment, a broadcast
 // replay and the medal ceremony, captured from the real game with the test bot playing.
 //
 //   node tools/gallery.mjs [--out tools/out/gallery] [--only title,menu,sprint,...] [--low]
@@ -49,6 +49,10 @@ const EVENTS = {
     hammer: [{ phase: "spin", off: 1.5, name: "spin" }, { phase: "release1", off: 0.1, name: "greed" }, { phase: "release2", off: 0.1, name: "greed2" }, { phase: "release3", off: 0, name: "greed3" }, { phase: "landed", off: 0.4, name: "landed" }, marshal("hammer", "landed", 1.2)],
     swim: [{ phase: "race", off: 7, name: "race" }, { phase: "race", off: 9.1, name: "turn" }, { phase: "race", off: 9.75, name: "stream" }, { phase: "race", off: 17, name: "surge" }],
     poleVault: [{ phase: "name", off: 1, name: "height" }, { phase: "ride", off: 1, name: "bend" }, { phase: "fly", off: 0.75, name: "bar" }, marshal("poleVault", "land", 1.6)],
+    highJump: [{ phase: "wait", off: 0.6, name: "claps" }, { phase: "run", off: 2.6, name: "bend" }, { phase: "fly", off: 0.7, name: "arch" }, { phase: "land", off: 1, name: "land" }],
+    trampoline: [{ phase: "go", off: 6, name: "air" }, { phase: "go", off: 12.3, name: "bounce" }, { phase: "post", off: 1.2, name: "scores" }],
+    clays: [{ phase: "go", off: 4, name: "single" }, { phase: "go", off: 9, name: "pair" }, { phase: "post", off: 1.2, name: "scores" }],
+    weightlifting: [{ phase: "name", off: 1, name: "weight" }, { phase: "lift", off: 1.4, name: "pull" }, { phase: "lift", off: 3.1, name: "stand" }, { phase: "won", off: 1, name: "won" }],
     dive: [{ phase: "stand", off: 0.6, name: "board" }, { phase: "air", off: 0.45, name: "air" }, { phase: "under", off: 0.2, name: "entry" }],
     archery: [{ phase: "draw", off: 0.62, name: "draw" }, { phase: "aim", off: 1.4, name: "aim" }, { phase: "hit", off: 0.5, name: "hit" }],
 };
@@ -117,7 +121,7 @@ const probe = () =>
         if (!e) return { phase: "none" };
         if (e.offering) return { phase: "retake" };
         if (e.naming) return { phase: "name" };
-        if (e._runners) return { phase: e._phase };
+        if (e._runners || e._riders || e._shooters) return { phase: e._phase };
         if (e._state && e.constructor.name === "Swimming") return { phase: e._state };
         const cands = [e._jump, e._throw, e._spin, e._dive, e._shot, e._vault].filter((x) => x && typeof x === "object");
         const j = cands[0];

@@ -1,4 +1,4 @@
-import type { EventId } from "../game/types";
+import type { StageId } from "../game/types";
 import { icon } from "./icons";
 
 /**
@@ -31,8 +31,7 @@ function head(x: number, y: number, tilt = 0, pony = false): string {
     </g>`;
 }
 
-const cuts: Record<PosterId, string> = {
-    sprint: `
+const sprinter = (): string => `
         <path d="M155 57Q146 50 127 44L95 54L86 52L81 58L91 64L126 57L148 74ZM142 99Q125 113 106 121L68 108L65 116L109 137Q131 134 158 113Z"/>
         <path d="M130 100Q135 74 164 44L176 33L186 43Q179 69 159 89L155 96Q176 93 195 96Q203 98 201 108L187 149L198 157L178 158L178 147L182 113Q155 121 138 115Q130 113 130 100Z"/>
         ${head(184, 34, 18)}
@@ -40,7 +39,10 @@ const cuts: Record<PosterId, string> = {
         <path d="M177 53L196 73L224 52L227 46L234 47L238 55L228 61L199 88Q192 91 187 85L164 64Q161 50 177 53Z"/>
         <path fill="${cream}" d="M64 104L72 108L68 118L57 130H53L57 114ZM177 149L187 149L203 158Q206 162 197 162H174Z"/>
         <path stroke="var(--vest)" stroke-width="4" d="M215 59L221 66M179 137L189 140"/>
-    `,
+    `;
+
+const cuts: Record<PosterId, string> = {
+    sprint: `${sprinter()}`,
     hurdles: `
         <path d="M138 70L117 53L82 61L76 67L69 66L65 59L77 54L119 39L153 53ZM151 83L93 91Q78 94 79 83L89 51L97 55L98 72L136 61Z"/>
         <path d="M119 79L147 45L164 32L177 38Q166 73 151 77L189 71L226 57L233 64L197 86L152 98Q120 101 119 79Z"/>
@@ -92,6 +94,57 @@ const cuts: Record<PosterId, string> = {
         <path d="M303 14H311V230H303Z"/>
         </g>
     `,
+    highJump: `
+        <path d="M60 128H78V170H60ZM253 74H262V134H253Z"/>
+        <path fill="${cream}" d="M56 124L262 73V80L56 133Z"/><path d="M84 117L110 111V118L84 125ZM140 103L164 97V104L140 111ZM192 90L214 85V92L192 98Z"/>
+        <g transform="translate(0 -6)">
+        <path d="M165 47L138 41L117 38L109 41L101 63L91 86L99 91L117 64L122 57L142 66L163 70Z"/>
+        <path d="M168 61L140 63L121 60L113 66L112 88L108 107L117 109L127 83L128 76L150 82L171 78Z"/>
+        <g transform="translate(228 83) rotate(118) scale(-1 1)">${head(0, 0)}</g>
+        ${shirt("M154 44Q178 36 201 50L219 66L212 86L190 77Q174 70 155 77Q148 60 154 44Z", "M176 41L184 43L178 71L170 71Z")}
+        <path d="M205 55L190 37L171 24L163 28L168 35L184 46L194 64Z"/>
+        <path fill="${cream}" d="M91 83L101 90L94 104L85 104L82 98ZM108 103L118 106L114 121L104 122L101 115Z"/>
+        </g>
+    `,
+    clays: `
+        <g transform="translate(-34 12)">
+        <g transform="translate(-6 -12)">
+        <path fill="${cream}" d="M262 22L276 4L286 12L272 28ZM294 14L312 12L308 26L294 26ZM292 38L310 46L300 56L286 46ZM262 44L272 42L274 58L260 58Z"/>
+        <path d="M268 32L282 26L290 34L280 42Z"/>
+        </g>
+        <path d="M126 72L148 60L178 67L168 107L190 128L203 165L190 167L162 132L141 118L120 164L110 162L118 119Z"/>
+        ${head(150, 47, -8, true)}
+        ${shirt("M126 67L147 57L166 63L161 107L126 110Z", "M124 88L163 71L163 81L123 98Z")}
+        <path d="M137 66L150 58L247 21L250 29L186 57L160 72L142 82L132 80Z"/><path fill="${cream}" d="M206 36L216 32L219 41L209 45Z"/>
+        <path d="M130 64L143 62L160 80L186 58L195 48L203 53L198 63L166 95L155 95L134 80ZM154 62L170 60L176 66L170 74L158 74Z"/>
+        <path fill="${cream}" d="M109 159L121 159L136 167L107 168ZM189 162L202 159L217 167H191Z"/>
+        </g>
+    `,
+    weightlifting: `
+        <g transform="translate(0 6)">
+        <path fill="${cream}" d="M8 41H322V47H8Z"/>
+        <path d="M30 6H46V82H30ZM284 6H300V82H284Z"/><path fill="${cream}" d="M50 14H58V74H50ZM272 14H280V74H272Z"/><path d="M62 24H68V64H62ZM262 24H268V64H262Z"/>
+        <path d="M94 38H108L117 62L147 92L139 108L108 74ZM236 38H222L213 62L183 92L191 108L222 74Z"/>
+        <path fill="${cream}" d="M91 35H111V52H94ZM239 35H219V52H236Z"/>
+        ${head(167,79,-4)}
+        ${shirt("M139 92Q165 99 191 92L197 108L186 134L188 158H142L144 134L133 108Z","M137 118L193 111L189 124L141 131Z")}
+        <path d="M143 146L187 146L190 160L232 128L245 140L238 160L241 197L225 199L217 163L183 184H147L113 163L105 199L89 197L92 160L85 140L98 128L140 160Z"/>
+        <path fill="${cream}" d="M104 193L107 206L99 213H72L70 205L88 193ZM226 193L223 206L231 213H258L260 205L242 193Z"/>
+        </g>
+    `,
+    trampoline: `
+        <path fill="${cream}" d="M64 143H262L272 152H54Z"/><path d="M54 151H272V159H54ZM75 158H84L70 176H61ZM242 158H251L265 176H256Z"/>
+        <path stroke="currentColor" stroke-width="3" fill="none" d="M72 159Q163 178 254 159"/>
+        <path fill="none" stroke="${cream}" stroke-width="3" d="M99 118A74 74 0 0 1 104 32M226 32A74 74 0 0 1 231 118"/>
+        <g transform="translate(172 66) rotate(-116) scale(1.12)">
+        <path d="M-15 7L-8 -9L12 -13L41 -41L54 -36L52 -25L17 11L-2 16Z"/>
+        <path d="M42 -40L55 -33L50 -6L46 14L36 14L36 -6Z"/>
+        <path fill="${cream}" d="M35 12L47 12L62 21L61 27L34 25Z"/>
+        ${head(12, -68, 8, true)}
+        ${shirt("M-15 8L-17 -12L-9 -46Q4 -56 18 -49L22 -40L13 -12L12 -2Q-2 12 -15 8Z", "M-17 -14L14 -18L12 -9L-17 -4Z")}
+        <path d="M-4 -44Q2 -50 9 -46L28 -26L52 -17L57 -11L52 -7L22 -17Z"/>
+        </g>
+    `,
     swim: `
         <path d="M70 112Q130 80 184 90Q199 94 209 109L234 110L274 102L296 108L286 113L266 111L241 128L126 149Z"/>
         <path fill="var(--vest)" d="M67 112L136 91L154 136L110 157L54 140Z"/>
@@ -118,6 +171,13 @@ const cuts: Record<PosterId, string> = {
         <path stroke="${cream}" stroke-width="3" stroke-dasharray="4 9" fill="none" d="M87 17Q133 -18 179 25"/>
         <path fill="${cream}" d="M20 165L135 158L97 169L236 153L164 169H20Z"/>
     `,
+    // the same runner twice, and the one thing they have to agree about
+    relay: `
+        <g transform="translate(-3 41) scale(.7)">${sprinter()}</g>
+        <g transform="translate(93 24) scale(.7)" style="--vest:#ffcf5a">${sprinter()}</g>
+        <path fill="${cream}" stroke="currentColor" stroke-width="3" d="M155 62L186 73L183 82L152 71Z"/>
+        <path fill="var(--vest)" d="M163 66L177 71L175 78L161 73Z"/>
+    `,
     archery: `
         <path d="M126 72L148 60L178 67L168 107L190 128L203 165L190 167L162 132L141 118L120 164L110 162L118 119Z"/>
         ${head(146, 48, 0, true)}
@@ -126,6 +186,23 @@ const cuts: Record<PosterId, string> = {
         <path fill="none" stroke="currentColor" stroke-width="5" d="M195 12Q243 62 195 123"/>
         <path fill="none" stroke="currentColor" stroke-width="2" d="M195 12L149 63L195 123M145 62H241"/>
         <path fill="${cream}" d="M109 159L121 159L136 167L107 168ZM189 162L202 159L217 167H191Z"/>
+    `,
+    // a gull and an ice cream, neither of whom can see where they are going
+    halfTime: `
+        <path d="M209 108L226 92L238 96L236 116L247 137L240 158L250 165H229L232 139L219 124L204 142L186 145L185 137L198 133Z"/>
+        <path fill="${cream}" d="M188 74Q188 51 220 50Q253 52 253 76Q254 96 236 98Q221 104 205 98Q187 94 188 74Z"/>
+        <path d="M193 59L223-8L250 60Q222 45 193 59Z"/>
+        <path fill="none" stroke="${cream}" stroke-width="2" d="M203 40L240 50M210 23L246 47M239 32L198 52M231 14L207 45"/>
+        <path d="M210 72H217V81H210ZM229 72H236V81H229ZM217 88H228V93H217Z"/>
+        <path d="M121 113L138 102L158 104L161 126L183 143L180 166L195 172H168L169 148L145 134L124 150L93 152L89 141L116 136Z"/>
+        ${shirt("M121 111L142 100L160 105L160 127L126 130Z", "M121 117L160 112V119L123 124Z")}
+        <path d="M122 114L93 126L74 114L69 121L93 137L127 126ZM158 108L188 118L207 104L212 110L190 129L159 122Z"/>
+        <path fill="${cream}" d="M96 66Q93 25 137 22Q181 23 181 65Q181 103 138 106Q98 104 96 66Z"/>
+        <path fill="var(--vest)" d="M174 58L231 74L176 85Q183 72 174 58Z"/><path d="M176 74L213 78L176 85Q179 80 176 74Z"/>
+        <path d="M143 49Q143 41 150 41T157 49T150 60T143 49ZM163 51Q163 44 168 44T173 51T168 60T163 51Z"/>
+        <path fill="var(--vest)" d="M102 28L160 8L164 21L107 41Z"/><path fill="${cream}" d="M110 21Q112 5 131 1T158 7L160 13L112 29Z"/>
+        <path d="M98 84L79 97L94 96L87 107L107 98Z"/>
+        <g fill="${cream}">${sparkle(70, 47, .7)}${sparkle(262, 27, .8)}${sparkle(60, 84, .4)}</g>
     `,
     // three tickets out of the drum, and nobody can see what is on them
     lucky: `
@@ -145,7 +222,7 @@ const cuts: Record<PosterId, string> = {
 };
 
 /** Every event has a print; so do the lucky dip and the closing ceremony. */
-export type PosterId = EventId | "lucky" | "ceremony";
+export type PosterId = StageId | "lucky" | "ceremony";
 
 // Sky, horizon, terrain, foreground, singlet, sun's horizontal position.
 const inks: Record<PosterId, [string, string, string, string, string, number]> = {
@@ -155,16 +232,22 @@ const inks: Record<PosterId, [string, string, string, string, string, number]> =
     javelin: ["#129a9e", "#a0efbd", "#328979", "#195575", "#18be95", 205],
     swim:    ["#1c92d9", "#8af2ed", "#4475c9", "#214695", "#e24c51", 198],
     poleVault:["#5f8f3a", "#ffe58a", "#3f8263", "#1f5560", "#a4c93f", 118],
+    highJump:["#2f8f5f", "#ffd98a", "#2f7a5c", "#1f4f56", "#ff8f4a", 196],
+    trampoline:["#e2654a", "#ffe19a", "#9a4a72", "#4a2c60", "#2ab7a4", 163],
+    clays:   ["#b8405a", "#ffd089", "#7d4a7e", "#3d2a60", "#f2913a", 172],
+    weightlifting:["#a85c38", "#ffcf7d", "#8a4a3a", "#4a2740", "#2ab7a4", 163],
     hammer:  ["#3d62c9", "#ffa8ba", "#715eb3", "#3b407f", "#629dff", 158],
     dive:    ["#d53c83", "#ffbb8b", "#cf4678", "#823a6f", "#fd5d83", 145],
     archery: ["#8147a1", "#ff9f94", "#874792", "#463879", "#ba6de0", 209],
+    relay:   ["#4c4a9e", "#ff9d7a", "#5a4a9a", "#2c2a66", "#f2664a", 176],
+    halfTime:["#d65a80", "#ffd27a", "#b9486f", "#5c2c5e", "#2a9d8f", 214],
     lucky:   ["#24737f", "#ffdc72", "#3a7b73", "#28425f", "#ee5c3d", 160],
     ceremony:["#c23f5c", "#ffc56b", "#a34566", "#5e2f66", "#f5c54a", 160],
 };
 
 function venue(id: PosterId): string {
     if (id === "ceremony") return `<path fill="var(--land)" d="M-650 137H950V540H-650Z"/><path d="M-650 149H950M-650 167H950" stroke="${cream}" stroke-width="2" stroke-opacity=".5"/>`;
-    if (id === "sprint" || id === "hurdles") {
+    if (id === "sprint" || id === "hurdles" || id === "relay") {
         return `<path fill="var(--land)" d="M-650 113H950V540H-650Z"/>
             <path d="M-650 120H950M-650 136H950M-650 151H950M-650 174H950M-650 202H950M-650 237H950M-650 284H950" stroke="${cream}" stroke-width="2" stroke-opacity=".85"/>
             <path d="M183 113L844 436M212 113L875 394" stroke="${cream}" stroke-width="9" stroke-opacity=".8"/>`;
@@ -181,6 +264,9 @@ function stars(): string {
     return [[82, 26, .55], [147, 41, .4], [201, 57, .32], [244, 21, .7], [262, 61, .29], [46, 45, .41], [289, 42, .45], [101, 62, .38], [158, 16, .28]]
         .map(([x, y, s]) => sparkle(x, y, s)).join("");
 }
+
+/** The athlete alone, in the 320 × 180 frame, for tools/capsules.mjs. */
+export const cutOf = (id: PosterId): string => cuts[id];
 
 /** The selection cards and pre-event cards use the same print. */
 export function poster(id: PosterId): HTMLElement {

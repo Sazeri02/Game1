@@ -1,13 +1,13 @@
 /* Collectors' album. The right half of the spread is a live portrait on the oval. */
 .screen.tour {
     background: linear-gradient(95deg, #14142fb0, transparent 70%);
-    padding: 3vh 5vw;
+    padding: calc(3 * var(--vh)) calc(5 * var(--vw));
     align-items: flex-start;
     touch-action: pan-y;
 }
 .tour-card {
-    width: min(44vw, 72vh, 650px);
-    font-size: clamp(13px, min(1.4vw, 2.35vh), 21px);
+    width: min(calc(44 * var(--vw)), calc(72 * var(--vh)), 650px);
+    font-size: clamp(13px, min(calc(1.4 * var(--vw)), calc(2.35 * var(--vh))), 21px);
     background: var(--paper) var(--grain);
     box-shadow: .45em .45em var(--ink);
     border: var(--rule);
@@ -113,18 +113,18 @@
 @media (max-aspect-ratio: 1/1) {
     .screen.tour {
         align-items: center;
-        padding: 42vh 2vw 1em;
+        padding: calc(42 * var(--vh)) calc(2 * var(--vw)) 1em;
         background: linear-gradient(0deg, #14142fb0, transparent 70%);
     }
-    .tour-card { font-size: clamp(13px, min(3.6vw, 1.68vh), 19px); width: min(92vw, 60vh); }
+    .tour-card { font-size: clamp(13px, min(calc(3.6 * var(--vw)), calc(1.68 * var(--vh))), 19px); width: min(calc(92 * var(--vw)), calc(60 * var(--vh))); }
     .tour-body { padding: .85em 1em 1em; }
     .tour-body h1 { font-size: 2.3em; }
     .tour-mast { padding: .3em 1em; }
     .tour-flags img { height: 1.8em; width: 2.7em; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 530px) {
-    .screen.tour { padding: 1em 3vw; }
-    .tour-card { font-size: 12px; width: 48vw; }
+    .screen.tour { padding: 1em calc(3 * var(--vw)); }
+    .tour-card { font-size: 12px; width: calc(48 * var(--vw)); }
     .tour-body { padding: .6em 1.1em; }
     .tour-legs { margin: .4em 0; padding-top: .4em; }
     .tour-body h1 { font-size: 2em; }

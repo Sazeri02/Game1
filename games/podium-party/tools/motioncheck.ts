@@ -48,7 +48,8 @@ function checkJudging(): void {
             assert.equal(tap(0)?.grade, "perfect");
             assert.equal(tap(-0.044)?.grade, "good");
             assert.equal(tap(-0.044)?.ms, -44);
-            assert.equal(tap(0.108)?.grade, "miss");
+            assert.equal(tap(0.108)?.grade, "near");
+            assert.equal(tap(0.2)?.grade, "miss");
             assert.equal(tap(-2 * Math.PI / speed), null, "late fourth beat cannot start a new turn");
             assert.ok(turnWindow(speed, 1.4).good > turnWindow(speed, 1).good);
         }

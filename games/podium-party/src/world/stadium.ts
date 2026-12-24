@@ -9,13 +9,14 @@ import { Crowd } from "./crowd";
 import { GeoBuilder, hex, mixColor } from "./geo";
 import { SEAT_TOP, STAND, buildBowl, inGate, type BowlBuild } from "./bowl";
 import { buildInfield } from "./infield";
-import { VaultStand } from "./vaultStand";
+import { BarStand, HIGH_STAND, VAULT_STAND } from "./barStand";
 import { VenueLights, type NightControl } from "./venueLights";
 import { harbour } from "./harbour";
 import { GroundMarks } from "./marks";
 import { Marshals } from "./officials";
 import { EVENTS_LAYOUT, PERIMETER, TRACK, TRACK_WIDTH, ovalAt, ovalSamples } from "./layout";
 import { FONT_BODY, FONT_DISPLAY, dotMatrix, gamesSun, paperFill, stripe } from "./paint";
+import { loud, shown } from "../text/t";
 
 /** World palette - derived from the print palette in engine/look.ts. */
 const COLORS = {
@@ -76,8 +77,9 @@ export class Stadium {
     public readonly rainfall: Rainfall;
     /** White/red flag marshals at the field events. */
     public readonly marshals: Marshals;
-    /** The pole vault's uprights, bar and height board. */
-    public readonly vault: VaultStand;
+    /** Uprights, bar and height board: the pole vault's, and the high jump's. */
+    public readonly vault: BarStand;
+    public readonly high: BarStand;
 
     constructor(private readonly _scene: Scene) {
         this.root = new TransformNode("stadium", _scene);
@@ -94,9 +96,12 @@ export class Stadium {
         for (const m of infield.meshes) this._add(m);
         this.shadeCasters.push(...infield.shadeCasters);
         this.photoLenses.push(...infield.lenses);
-        this.vault = new VaultStand(_scene);
-        for (const m of this.vault.meshes) this._add(m);
-        this.shadowCasters.push(...this.vault.casters);
+        this.vault = new BarStand(_scene, VAULT_STAND);
+        this.high = new BarStand(_scene, HIGH_STAND);
+        for (const stand of [this.vault, this.high]) {
+            for (const m of stand.meshes) this._add(m);
+            this.shadowCasters.push(...stand.casters);
+        }
         this.bowl = buildBowl(_scene, lights);
         for (const m of this.bowl.meshes) this._add(m);
         this.shadeCasters.push(...this.bowl.shadeCasters);
@@ -111,7 +116,7 @@ export class Stadium {
         });
         for (let i = 0; i < seats.length; i += 37) this.flashSeats.push(new Vector3(seats[i].x, seats[i].y + 1.1, seats[i].z));
         this.crowd = new Crowd(_scene, seats, { seatTop: SEAT_TOP });
-        for (const m of this.crowd.meshes) m.parent = this.root;
+        this.crowd.sitDown(this.root);
         this.rainfall = new Rainfall(_scene, this.root, seats);
         this._buildScreens();
         this.finishClock = this._buildFinishClock();
@@ -827,10 +832,10 @@ export class Stadium {
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.font = `italic 900 160px ${FONT_DISPLAY}`;
-        ctx.fillText(title, 350, h / 2 - 78, w - 390);
+        ctx.fillText(loud(title), 350, h / 2 - 78, w - 390);
         ctx.font = `600 78px ${FONT_BODY}`;
         ctx.fillStyle = PALETTE.butter;
-        ctx.fillText(subtitle.toUpperCase(), 354, h / 2 + 65, w - 390);
+        ctx.fillText(loud(subtitle), 354, h / 2 + 65, w - 390);
         screen.texture.update(true);
     }
 
@@ -845,22 +850,24 @@ export class Stadium {
             ctx.font = `italic 900 58px ${FONT_DISPLAY}`;
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
-            ctx.fillText(title.toUpperCase(), 30, 60, 960);
+            ctx.fillText(loud(title), 30, 60, 960);
+            // (a short list is written large, so that it can be read from the grass)
+            const big = rows.length > 4 ? 1 : 2;
             rows.slice(0, 8).forEach((r, i) => {
-                const y = 130 + i * 48;
+                const y = 130 + (big - 1) * 26 + i * 48 * big;
                 ctx.fillStyle = i % 2 ? "#2a2440" : "#241f37";
-                ctx.fillRect(0, y - 23, 1024, 46);
+                ctx.fillRect(0, y - 23 * big, 1024, 46 * big);
                 ctx.fillStyle = i < 3 ? [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] : PALETTE.paper;
-                ctx.font = `italic 800 40px ${FONT_DISPLAY}`;
+                ctx.font = `italic 800 ${40 * big}px ${FONT_DISPLAY}`;
                 ctx.textAlign = "left";
                 ctx.fillText(String(i + 1), 30, y);
                 ctx.fillStyle = r.color ?? PALETTE.paper;
-                ctx.font = `600 38px ${FONT_BODY}`;
-                ctx.fillText(r.name.toUpperCase(), 90, y, 640);
+                ctx.font = `600 ${38 * big}px ${FONT_BODY}`;
+                ctx.fillText(loud(r.name), 90 + 10 * (big - 1), y, 640);
                 ctx.textAlign = "right";
                 ctx.fillStyle = "#ffb534";
-                ctx.font = `700 40px ${FONT_DISPLAY}`;
-                ctx.fillText(r.value, 994, y);
+                ctx.font = `700 ${40 * big}px ${FONT_DISPLAY}`;
+                ctx.fillText(shown(r.value), 994, y);
             });
             sc.texture.update(true);
         }

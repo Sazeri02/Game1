@@ -15,6 +15,29 @@ const SETTLE = 900;
 /** Longer than this is not a frame but a hitch: a tab in the background, an event loading (ms). */
 const HITCH = 250;
 
+/**
+ * Holds the picture to a chosen number of frames a second on a screen that offers more. The next frame
+ * is due on a fixed timetable rather than so long after the last, or a 60 frame cap on a 144 Hz screen
+ * would wait for every third refresh and come out at 48.
+ */
+export class Cap {
+    private _due = 0;
+
+    /** Whether to draw at `now` (ms). `fps` 0 is no cap. */
+    public open(now: number, fps: number): boolean {
+        if (fps <= 0) {
+            this._due = now;
+            return true;
+        }
+        const period = 1000 / fps;
+        // (a refresh that is a hair early is the one that was meant)
+        if (now < this._due - 1.2) return false;
+        // back from a pause or a hitch: start the timetable again from here
+        this._due = now - this._due > period ? now + period : this._due + period;
+        return true;
+    }
+}
+
 export class Pace {
     /** 0 the full picture .. 3 the coarsest. */
     public level = 0;
@@ -38,8 +61,10 @@ export class Pace {
     }
 
     /** One displayed frame took `ms`. True when `level` has changed. */
-    public frame(ms: number): boolean {
+    public frame(ms: number, cap = 0): boolean {
         if (this._done) return false;
+        // held back on purpose: only what goes beyond the cap is the machine's doing
+        const slow = cap > 0 ? Math.max(SLOW, (1000 / cap) * 1.25) : SLOW;
         // (one long frame is a hitch; five in a row are just a very slow machine)
         this._hitches = ms > HITCH ? this._hitches + 1 : 0;
         if (this._hitches > 0 && this._hitches < 5) {
@@ -60,7 +85,7 @@ export class Pace {
         let mean = 0;
         for (let i = 0; i < keep; i++) mean += t[i] / keep;
         this._look();
-        if (mean <= SLOW) return false;
+        if (mean <= slow) return false;
 
         if (this.level < SCALES.length - 1) {
             this._first ||= mean;

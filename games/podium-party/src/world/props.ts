@@ -1,5 +1,6 @@
 import { Color3, CreateCylinder, CreatePlane, CreateSphere, CreateTorus, DynamicTexture, Mesh, StandardMaterial, TransformNode, Vector3, type Scene } from "../engine/babylon";
 import { INK_WEIGHT, PALETTE, setInk } from "../engine/look";
+import { oneShader } from "../engine/ready";
 import { toonMaterial } from "../engine/toon";
 import { ClothWave } from "../engine/wave";
 import { FONT_DISPLAY } from "./paint";
@@ -49,6 +50,27 @@ export function buildHurdle(scene: Scene, height: number, width = 1.1): Mesh {
     return hero(g.build("hurdle", scene, toonMaterial(scene, "propVC", {})));
 }
 
+/** Relay baton standing along +Y, origin in the middle: a team's colour between two pale ends. */
+export function buildBaton(scene: Scene, tint: string): Mesh {
+    const g = new GeoBuilder();
+    const n = 8;
+    const r = 0.03;
+    const at = [-0.19, -0.1, 0.1, 0.19];
+    const col = [WHITE, hex(tint), WHITE] as const;
+    for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const b = ((i + 1) / n) * Math.PI * 2;
+        for (let k = 0; k < 3; k++) {
+            const c = col[k];
+            const v = (ang: number, y: number) => g.vertex(Math.cos(ang) * r, y, Math.sin(ang) * r, c);
+            g.quad(v(a, at[k]), v(b, at[k]), v(b, at[k + 1]), v(a, at[k + 1]));
+        }
+        for (const y of [at[0], at[3]]) g.tri(g.vertex(0, y, 0, DARK), g.vertex(Math.cos(a) * r, y, Math.sin(a) * r, DARK), g.vertex(Math.cos(b) * r, y, Math.sin(b) * r, DARK));
+    }
+    g.orient((x, y, z) => (Math.abs(y) > 0.189 && Math.hypot(x, z) < r * 0.9 ? [0, Math.sign(y), 0] : [x, 0, z]));
+    return hero(g.build("baton", scene, toonMaterial(scene, "propVC", {})));
+}
+
 /** Javelin pointing along +X, origin at the grip. */
 export function buildJavelin(scene: Scene): Mesh {
     const g = new GeoBuilder();
@@ -90,31 +112,60 @@ export function buildHammer(scene: Scene): { ball: Mesh; wire: Mesh; handle: Mes
     hero(ball);
     hero(handle);
     setInk(wire, INK_WEIGHT.light);
+    oneShader(wire);
     return { ball, wire, handle };
 }
 
 /** Recurve bow lying in the XY plane (string along Y), origin at the grip. */
 export function buildBow(scene: Scene): { bow: Mesh; stringTop: Mesh; stringBottom: Mesh } {
     const g = new GeoBuilder();
-    const seg = 14;
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= seg; i++) {
-        const t = i / seg - 0.5;
-        const y = t * 1.35;
-        const x = -0.18 * Math.cos(t * Math.PI) + 0.05 * Math.pow(Math.abs(t * 2), 6);
-        pts.push([x, y]);
+    // One section carried along the bow's own curve: a stout dark riser, limbs that thin and flatten
+    // as they go, and tips that turn back toward the target. (The string meets them at y = ±0.675.)
+    const SEG = 44;
+    const at = (t: number): [number, number] => [-0.18 * Math.cos(t * Math.PI) + 0.05 * Math.pow(Math.abs(t * 2), 6), t * 1.35];
+    const RED: [number, number, number] = [0.894, 0.278, 0.184];
+    const PAPER: [number, number, number] = [0.968, 0.93, 0.835];
+    const BUTTER: [number, number, number] = [0.98, 0.76, 0.23];
+    const paint = (k: number) => (k < 0.075 ? BUTTER : k < 0.24 ? DARK : k < 0.27 ? PAPER : k > 0.955 ? DARK : RED);
+    const rings: number[][] = [];
+    const from = g.indices.length;
+    for (let i = 0; i <= SEG; i++) {
+        const t = i / SEG - 0.5;
+        const [x, y] = at(t);
+        const [xa, ya] = at(t - 0.004);
+        const [xb, yb] = at(t + 0.004);
+        const len = Math.hypot(xb - xa, yb - ya);
+        // across the curve, in the plane of the bow
+        const nx = (yb - ya) / len;
+        const ny = -(xb - xa) / len;
+        const k = Math.abs(t * 2);
+        const riser = k < 0.24 ? 1 : 0;
+        const thick = riser ? 0.024 - 0.007 * Math.cos((k / 0.24) * Math.PI * 2) * (k < 0.12 ? 1 : 0.4) : 0.0135 - 0.0062 * ((k - 0.24) / 0.76);
+        const deep = riser ? 0.021 : 0.027 - 0.013 * ((k - 0.24) / 0.76);
+        // each colour starts on an edge of its own, so the paint has a line and not a blend
+        for (const c of i === 0 || i === SEG ? [paint(k)] : [paint(Math.abs((t - 0.5 / SEG) * 2)), paint(Math.abs((t + 0.5 / SEG) * 2))]) {
+            rings.push([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => g.vertex(x + nx * thick * a, y + ny * thick * a, deep * b, c)));
+        }
     }
-    for (let i = 0; i < seg; i++) {
-        const [x0, y0] = pts[i];
-        const [x1, y1] = pts[i + 1];
-        const c: [number, number, number] = Math.abs(i - seg / 2) < 1.5 ? DARK : [0.894, 0.278, 0.184];
-        g.box((x0 + x1) / 2, (y0 + y1) / 2, 0, 0.04, Math.hypot(x1 - x0, y1 - y0) + 0.01, 0.035, c);
-    }
+    for (let i = 0; i < rings.length - 1; i += 2) for (let q = 0; q < 4; q++) g.quad(rings[i][q], rings[i][(q + 1) % 4], rings[i + 1][(q + 1) % 4], rings[i + 1][q]);
+    for (const r of [rings[0], rings[rings.length - 1]]) g.quad(r[0], r[1], r[2], r[3]);
+    // outward from the nearest point of the curve
+    g.orient((x, y, z) => {
+        const [cx] = at(Math.max(-0.5, Math.min(0.5, y / 1.35)));
+        return [x - cx, Math.abs(y) > 0.674 ? y * 0.2 : 0, z];
+    }, from);
+    // the stabiliser out in front, and the sight above the hand
+    const [rx] = at(0);
+    g.tube([rx - 0.02, -0.075, 0], [rx - 0.46, -0.095, 0], 0.0075, new Color3(...DARK), 0.006, 6);
+    g.tube([rx - 0.44, -0.094, 0], [rx - 0.5, -0.097, 0], 0.019, new Color3(...BUTTER), 0.019, 8);
+    g.box(rx - 0.05, 0.13, 0.02, 0.075, 0.012, 0.012, DARK);
+    g.box(rx - 0.085, 0.13, 0.03, 0.01, 0.05, 0.028, RED);
     const bow = hero(g.build("bow", scene, toonMaterial(scene, "propVC", {})));
     const smat = toonMaterial(scene, "string", { color: hex(PALETTE.paper), unlit: true });
     const mk = (name: string) => {
         const s = CreateCylinder(name, { diameter: 0.006, height: 1, tessellation: 3 }, scene);
         s.material = smat;
+        oneShader(s);
         return s;
     };
     return { bow, stringTop: mk("stringTop"), stringBottom: mk("stringBottom") };

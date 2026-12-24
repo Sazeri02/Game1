@@ -2,15 +2,36 @@
  * Procedural audio. No sound files: every effect and the music are synthesised with WebAudio,
  * which keeps the game self-contained.
  */
+import { seatColumn } from "../ui/tone";
 import { BroadcastMix, gain, pan, type Venue } from "./acoustics";
 import { Audience } from "./audience";
-import { Band, type SongName, type ThemeName } from "./band";
+import { Band, type Request, type SongName, type ThemeName } from "./band";
 import { Foley } from "./foley";
 import { SUNSET_BPM, SUNSET_MELODY } from "./sunset";
 import { prepareSamples, sample } from "./sampleBank";
 import { buildMaster, type MasterBus } from "./master";
+import { t } from "../text/t";
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
+
+/** See `comic`. */
+export type ComicNoise = "slideDown" | "slideUp" | "boing" | "splat" | "bonk" | "wobble" | "birds" | "clatter";
+
+/** Writing with a syllable to a letter, and no gaps between the words. */
+const EAST = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const CYRILLIC = "аяэеёиыоую";
+/** A sentence as the booth mumbles it: words with their vowels in plain letters, in whatever language it is printed. */
+export function spoken(text: string): string[] {
+    const low = text.toLowerCase();
+    const words = EAST.test(low) && !/[\uac00-\ud7af]/.test(low)
+        // (three at a time, or up to the next stop)
+        ? (low.match(/[^\s、。，！？…「」『』“”：；]{1,3}[、。，！？…：；]*/gu) ?? []).map((w) => w.replace(/[、，]$/, ",").replace(/。$/, ".").replace(/！$/, "!").replace(/？$/, "?"))
+        : low.split(/\s+/).filter(Boolean).map((w) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[а-яё]/g, (c) => { const at = CYRILLIC.indexOf(c); return at < 0 ? c : "aaeeeiiouu"[at]; }));
+    return words.slice(0, 14);
+}
+
+/** Sounds that tell a player something. Each has a line on screen for whoever cannot hear it. */
+export type SoundCue = "gun" | "horn" | "whistle" | "marker" | "hush" | "drums" | "cheer" | "applause" | "groan" | "chant" | "rattle";
 
 export class AudioSystem {
     // Voice groups, grain clusters and the room responses can be printed while the game loads.
@@ -21,12 +42,20 @@ export class AudioSystem {
     private _bus!: MasterBus;
     private _mix!: BroadcastMix;
     private _foley!: Foley;
-    private readonly _feet = [0, 0, 0];
+    private readonly _feet = [0, 0, 0, 0, 0];
+    /** How many are playing: each one's own noises come from where their column of the screen is. */
+    public players = 1;
+    private _side(seat: number | undefined): number {
+        return (seatColumn(this.players, seat) - 50) / 62;
+    }
+
     private _venue: Venue = "stadium";
     private _night = 0;
     private _inReplay = false;
     private _pickedAt = -1;
     private _ui!: GainNode;
+    /** The commentators' own fader (the mix rides the one after it). */
+    private _booth!: GainNode;
     private _sfx!: GainNode;
     private _music!: GainNode;
     private _crowdBus!: GainNode;
@@ -38,7 +67,11 @@ export class AudioSystem {
     private _band: Band | null = null;
     private _bandTimer: number | null = null;
     private _bandWant: ThemeName | null = null;
-    public volumes = { master: 1, music: 0.55, sfx: 0.9 };
+    public volumes = { master: 1, music: 0.55, sfx: 0.9, crowd: 0.9, booth: 0.9, mono: false };
+    /** Told about every sound that carries meaning, so that it can be written on screen as well. */
+    public onCue: ((cue: SoundCue) => void) | null = null;
+    /** Seconds to play rhythm cues early, on top of what the browser says the output takes. */
+    public lead = 0;
 
     /** Must be called from a user gesture before anything plays. */
     public unlock(): void {
@@ -69,7 +102,8 @@ export class AudioSystem {
         this._mix = new BroadcastMix(ctx, this._bus.input, this._venue);
         this._sfx = this._mix.sport;
         this._foley = new Foley(ctx, this._sfx);
-        this._ui = this._mix.sfx;
+        this._ui = gain(ctx, this._mix.sfx);
+        this._booth = gain(ctx, this._mix.booth);
         this._music = this._mix.band;
         this._crowdBus = this._mix.crowd;
         this.applyVolumes();
@@ -80,6 +114,15 @@ export class AudioSystem {
         this._audience.setRain(this._rain);
         this.setCrowd(this._crowdLevel);
         if (this._song || this._bandWant) this._score();
+    }
+
+    /** Everything that is heard, to be recorded: as loud as it is in the room, or (full) as loud as it was mixed. */
+    public tap(full = false): { stream: MediaStream; off: () => void } | null {
+        if (!this._ctx || this._offline) return null;
+        const to = (this._ctx as AudioContext).createMediaStreamDestination();
+        const from = full ? this._bus.out : this._bus.volume;
+        from.connect(to);
+        return { stream: to.stream, off: () => from.disconnect(to) };
     }
 
     /** The band engine (tools drive it directly offline). */
@@ -101,9 +144,14 @@ export class AudioSystem {
             }
         };
         set(this._bus.volume, this.volumes.master);
-        set(this._mix.sfx, this.volumes.sfx);
+        set(this._ui, this.volumes.sfx);
+        set(this._mix.sport, this.volumes.sfx);
+        set(this._booth, this.volumes.booth);
         set(this._mix.music, this.volumes.music * 0.8);
-        this._crowdBus.gain.value = 0.8;
+        set(this._crowdBus, this.volumes.crowd * 0.8);
+        // one ear is enough: both channels are folded together before the last fader
+        this._bus.volume.channelCount = this.volumes.mono ? 1 : 2;
+        this._bus.volume.channelCountMode = "explicit";
     }
 
     public setVenue(venue: Venue): void {
@@ -189,14 +237,14 @@ export class AudioSystem {
 
     public submerge(under: boolean, seat?: number): void {
         if (!this._mix?.submerge(under, seat) || !this.ok) return;
-        if (under) this._foley.play("bubbles", 0.153, this.t, 1.09, seat === 2 ? 0.4 : -0.24, this._sfx, 0.38);
-        else this._foley.play("rip", 0.137, this.t + 0.026, 1.12, seat === 2 ? 0.3 : -0.17);
+        if (under) this._foley.play("bubbles", 0.153, this.t, 1.09, this._side(seat) - 0.1, this._sfx, 0.38);
+        else this._foley.play("rip", 0.137, this.t + 0.026, 1.12, this._side(seat) - 0.05);
         this._burst(under ? 0.8 : 0.37, 0.25, "bandpass", under ? 850 : 270, under ? 160 : 2700, this._sfx, this.t, 0.7, 0.045);
     }
 
     public breathe(good: boolean, seat?: number): void {
         if (!this.ok) return;
-        const out = pan(this._ctx!, this._sfx, seat === 2 ? 0.26 : -0.1);
+        const out = pan(this._ctx!, this._sfx, this._side(seat) * 0.7);
         if (!good) this._burst(0.18, 0.19, "bandpass", 3150, 930, out, this.t + 0.098, 0.74, 0.045);
         this._burst(0.23, 0.18, "bandpass", 820, good ? 1980 : 1400, out, this.t, 2.3, 0.1);
         this._burst(0.26, 0.08, "bandpass", 3500, 1900, out, this.t + 0.02, 0.8, 0.08);
@@ -224,6 +272,9 @@ export class AudioSystem {
     // ------------------------------------------------------------------ the audio clock
     private readonly _cued = new Map<string, number>();
 
+    /** How long ago the tick being played happened (seconds): a slow frame plays several at once. */
+    public ago = 0;
+
     /**
      * Audio-clock time for a moment `ahead` seconds of game time from now (at `timeScale`), moved
      * earlier by the output latency so the sound reaches the speaker on the frame that shows it.
@@ -231,7 +282,7 @@ export class AudioSystem {
     public when(ahead: number, timeScale = 1): number {
         if (!this._ctx) return 0;
         const ctx = this._ctx as AudioContext;
-        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0);
+        const late = this._bus.latency + (ctx.outputLatency || ctx.baseLatency || 0) + this.lead + this.ago;
         return Math.max(ctx.currentTime, ctx.currentTime + Math.max(0, ahead) / Math.max(0.05, timeScale) - late);
     }
 
@@ -241,6 +292,7 @@ export class AudioSystem {
      * instant (zero latency), once per `key`. Returns true when it was scheduled this call.
      */
     public cue(key: string, ahead: number, timeScale: number, play: (at: number) => void, lookahead = 0.12): boolean {
+        lookahead += Math.max(0, this.lead);
         if (!this.ok || ahead > lookahead * Math.max(0.05, timeScale) || (this._cued.get(key) ?? -Infinity) > this.t - 1) return false;
         const at = this.when(ahead, timeScale);
         this._cued.set(key, at);
@@ -321,19 +373,201 @@ export class AudioSystem {
     }
 
     public cheer(level = 1, dur = 2.5): void {
+        this.onCue?.("cheer");
         if (this.ok) this._audience?.react("cheer", dur, level);
     }
 
     public applause(dur = 3, level = 1): void {
+        this.onCue?.("applause");
         if (this.ok) this._audience?.react("clap", dur, level);
     }
 
+    /** A stand clapping together, once: a crack of hands from each side, never quite at the same moment. */
+    public claps(level: number, at = this.t): void {
+        if (!this.ok || level <= 0) return;
+        for (let i = 0; i < 7; i++) {
+            const side = ((i * 0.37) % 1) * 1.7 - 0.85;
+            const f = 900 + ((i * 431) % 900);
+            this._burst(0.05 + 0.012 * (i % 3), 0.085 * level * (1 - 0.06 * i), "bandpass", f * 1.25, f * 0.8, pan(this._ctx!, this._sfx, side), at + i * 0.0055, 1.2, 0.0015);
+        }
+        this._burst(0.16, 0.05 * level, "bandpass", 1500, 700, pan(this._ctx!, this._sfx, 0.2), at + 0.03, 0.7, 0.004);
+    }
+
+    /** Several thousand people saying "hup" at once: a few voices each side, up a bit and off again. */
+    public shout(level: number, at = this.t): void {
+        if (!this.ok || level <= 0) return;
+        const ctx = this._ctx!;
+        for (let i = 0; i < 6; i++) {
+            const start = at + (i % 3) * 0.011;
+            const out = pan(ctx, this._sfx, (i / 5) * 1.7 - 0.85);
+            const f0 = [104, 131, 157, 118, 196, 146][i];
+            const src = ctx.createOscillator();
+            src.type = "sawtooth";
+            src.frequency.setValueAtTime(f0 * 0.92, start);
+            src.frequency.linearRampToValueAtTime(f0 * 1.16, start + 0.06);
+            src.frequency.linearRampToValueAtTime(f0 * 0.84, start + 0.24);
+            const env = ctx.createGain();
+            this._env(env, start, 0.018, 0.12 * level, 0.2);
+            // the two resonances of an open "u"
+            for (const [f, q, v] of [[640, 5, 1], [1190, 7, 0.62], [2500, 6, 0.2]]) {
+                const band = ctx.createBiquadFilter();
+                band.type = "bandpass";
+                band.frequency.value = f * (0.94 + 0.03 * (i % 5));
+                band.Q.value = q;
+                const amp = ctx.createGain();
+                amp.gain.value = v;
+                src.connect(band).connect(amp).connect(env);
+            }
+            env.connect(out);
+            src.start(start);
+            src.stop(start + 0.4);
+        }
+        this._burst(0.07, 0.05 * level, "bandpass", 1500, 1100, pan(ctx, this._sfx, 0), at, 0.8, 0.004);
+    }
+
+    /** One barrel, out of doors. */
+    public pop(vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, Math.random() * 0.5 - 0.25);
+        const v = 0.94 + Math.random() * 0.12;
+        this._burst(0.05, 0.34 * vol, "highpass", 1500 * v, 700, out, at, 0.7, 0.001);
+        this._burst(0.16, 0.5 * vol, "lowpass", 1300 * v, 170, out, at, 0.8, 0.002);
+        this._tone(132 * v, 0.12, "sine", 0.24 * vol, out, at, 52, 0.002);
+        // (and the far stand sends it back)
+        this._burst(0.22, 0.06 * vol, "bandpass", 620 * v, 330, this._sfx, at + 0.19, 0.8, 0.03);
+    }
+
+    /** A saucer, all at once. */
+    public crack(vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, Math.random() * 0.8 - 0.4);
+        this._burst(0.05, 0.22 * vol, "highpass", 3400, 2300, out, at, 0.8, 0.001);
+        for (let i = 0; i < 5; i++) {
+            const f = 1900 + Math.random() * 2600;
+            this._tone(f, 0.07 + Math.random() * 0.08, "triangle", 0.045 * vol, out, at + i * 0.017 + Math.random() * 0.012, f * 0.97, 0.001);
+        }
+    }
+
+    /** Somebody has sat on it, or it has sat on somebody. */
+    public quack(vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, 0);
+        for (const [when, f, v] of [[0.03, 620, 1], [0.2, 540, 0.8]]) {
+            this._tone(f, 0.11, "sawtooth", 0.07 * v * vol, out, at + when, f * 0.72, 0.006);
+            this._burst(0.1, 0.12 * v * vol, "bandpass", 1500, 1050, out, at + when, 6, 0.004);
+        }
+    }
+
+    /** A plate meeting a floor, or another plate. */
+    public plate(kg: number, vol: number, at = this.t): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, Math.random() * 0.6 - 0.3);
+        const f = 1500 - 28 * Math.min(25, kg);
+        this._tone(f, 0.42, "triangle", 0.05 * vol, out, at, f * 0.985, 0.002);
+        this._tone(f * 1.51, 0.3, "sine", 0.035 * vol, out, at, f * 1.49, 0.002);
+        this._tone(f * 2.37, 0.16, "sine", 0.02 * vol, out, at, f * 2.3, 0.002);
+        this._burst(0.09, 0.3 * vol, "lowpass", 420, 120, out, at, 0.8, 0.002);
+    }
+
     public aww(): void {
+        this.onCue?.("groan");
         if (this.ok) this._audience?.react("aww", 1.48, 0.8);
+    }
+
+    /** The noises that go with falling over: an effects cupboard of a slide whistle, a spring, and a wet sponge. */
+    public boing(up: number, vol: number): void {
+        if (!this.ok) return;
+        const out = pan(this._ctx!, this._sfx, 0.05);
+        const base = 86 + 70 * up;
+        // the springs take the strain, and then the bed gives it all back
+        this._warble(base, base * (1.7 + 0.9 * up), 0.34 + 0.2 * up, "triangle", vol * 0.5, 13, 26, out, this.t);
+        this._burst(0.12, vol * 0.24, "bandpass", 1500 + 900 * up, 700, out, this.t, 3);
+        this._burst(0.2, vol * 0.1, "bandpass", 3600, 2200, out, this.t + 0.03, 9);
+    }
+
+    public comic(kind: ComicNoise): void {
+        if (!this.ok) return;
+        const t = this.t;
+        const out = pan(this._ctx!, this._sfx, 0.1);
+        const bend = 0.95 + Math.random() * 0.1;
+        switch (kind) {
+            case "slideDown":
+                this._warble(1240 * bend, 250, 0.62, "sine", 0.12, 7, 26, out, t);
+                this._burst(0.55, 0.018, "bandpass", 2400, 700, out, t, 5);
+                break;
+            case "slideUp":
+                this._warble(330 * bend, 1560, 0.5, "sine", 0.115, 7, 24, out, t);
+                this._burst(0.45, 0.016, "bandpass", 800, 2900, out, t, 5);
+                break;
+            case "boing":
+                this._warble(128 * bend, 205, 0.66, "triangle", 0.2, 15, 62, out, t);
+                this._warble(384 * bend, 590, 0.42, "sine", 0.04, 15, 150, out, t);
+                break;
+            case "splat":
+                this._burst(0.15, 0.3, "lowpass", 1500, 170, out, t, 1.1);
+                this._tone(150 * bend, 0.12, "sine", 0.24, out, t, 52);
+                this._burst(0.12, 0.11, "bandpass", 620, 240, out, t + 0.07, 2.4);
+                break;
+            case "bonk":
+                this._foley.play("block", 0.6, t, 0.62 * bend, 0.1);
+                this._tone(560 * bend, 0.13, "triangle", 0.12, out, t, 330, 0.002);
+                break;
+            case "wobble":
+                this._warble(690 * bend, 940, 0.72, "sine", 0.075, 10, 120, out, t);
+                this._warble(1040 * bend, 1400, 0.6, "sine", 0.03, 10, 180, out, t);
+                break;
+            case "birds":
+                for (let i = 0; i < 5; i++) this._tone((2350 + (i % 2) * 520) * bend, 0.07, "sine", 0.045, out, t + i * 0.13, (3050 - (i % 2) * 700) * bend, 0.01);
+                break;
+            case "clatter":
+                this._foley.play("hurdle", 0.34, t, 0.9 * bend);
+                this._foley.play("hurdle", 0.2, t + 0.13, 1.16, 0.3);
+                this._foley.play("block", 0.24, t + 0.24, 0.8, -0.2);
+                break;
+        }
+    }
+
+    /** A gliding note with a vibrato that dies away: slide whistles, springs, wobble boards. */
+    private _warble(from: number, to: number, dur: number, type: OscillatorType, vol: number, rate: number, depth: number, out: AudioNode, t0: number): void {
+        const ctx = this._ctx!;
+        const o = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
+        const swing = ctx.createGain();
+        const g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(from, t0);
+        o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+        lfo.frequency.value = rate;
+        swing.gain.setValueAtTime(depth, t0);
+        swing.gain.linearRampToValueAtTime(depth * 0.15, t0 + dur);
+        lfo.connect(swing).connect(o.frequency);
+        o.connect(g);
+        g.connect(out);
+        this._env(g, t0, 0.012, vol, dur);
+        for (const n of [o, lfo]) {
+            n.start(t0);
+            n.stop(t0 + dur + 0.08);
+        }
+    }
+
+    /** What each seat has brought to wave about: a rattle, a horn, a cowbell and a kazoo. */
+    public noisemaker(seat: number): void {
+        if (!this.ok) return;
+        const t = this.t;
+        const out = pan(this._ctx!, this._sfx, this._side(seat));
+        const bend = 0.94 + Math.random() * 0.12;
+        if (seat === 1) for (let i = 0; i < 6; i++) this._burst(0.028, 0.16, "bandpass", 1900 * bend, 1300, out, t + i * 0.03, 3);
+        else if (seat === 2) for (const f of [311, 392]) this._tone(f * bend, 0.24, "sawtooth", 0.05, out, t, f * bend * 0.97, 0.02);
+        else if (seat === 3) for (const [f, v] of [[587, 0.12], [845, 0.08], [1420, 0.035]]) this._tone(f * bend, 0.22, "square", v * 0.6, out, t, undefined, 0.002);
+        else {
+            this._tone(262 * bend, 0.17, "sawtooth", 0.06, out, t, 349 * bend, 0.02);
+            this._burst(0.17, 0.05, "bandpass", 700, 1100, out, t, 6);
+        }
     }
 
     // ------------------------------------------------------------------ sfx
     public gun(): void {
+        this.onCue?.("gun");
         if (!this.ok) return;
         if (this.volumes.sfx > 0) this._mix.duck(0.55, 0.19);
         this._foley.play("start", 0.61, this.t);
@@ -341,6 +575,7 @@ export class AudioSystem {
     }
 
     public horn(): void {
+        this.onCue?.("horn");
         if (!this.ok) return;
         if (this.volumes.sfx > 0) this._mix.duck(0.5, 0.21);
         for (const f of [432, 440, 659]) this._tone(f, 0.38, "triangle", 0.095, this._sfx, this.t, f * 0.984, 0.009);
@@ -350,11 +585,11 @@ export class AudioSystem {
     public step(intensity = 1, at = this.t, seat = 0): void {
         if (!this.ok) return;
         const side = ++this._feet[seat] % 2 ? 1 : -1;
-        const position = (seat === 2 ? 0.4 : seat === 1 ? -0.4 : 0) + 0.095 * side;
+        const position = this._side(seat) + 0.095 * side;
         const rate = 0.92 + intensity * 0.075 + side * 0.043 + Math.random() * 0.05;
         this._foley.play(side > 0 ? "heel" : "toe", 0.24 * intensity, at, rate, position);
         if (intensity <= 0.45) return;
-        if (this._bandWant === "sprint" || this._bandWant === "hurdles") {
+        if (this._bandWant === "sprint" || this._bandWant === "hurdles" || this._bandWant === "relay") {
             this._foley.play("pack", 0.058 * intensity, at + 0.041, rate, -side * 0.68);
         } else {
             this._foley.play("cloth", 0.057 * intensity, at + 0.029, rate, side * 0.23);
@@ -385,12 +620,19 @@ export class AudioSystem {
         if (!this.ok) return;
         if (this._bandWant === "archery") this._foley.play("pulse", vol, at, vol > 0.18 ? 0.9 : 1.3, 0, this._ui);
         else if (this._bandWant === "longJump") this._foley.play("board", vol * 0.89, at);
-        else if (this._bandWant === "poleVault") {
+        else if (this._bandWant === "poleVault" || this._bandWant === "highJump") {
             // a foam bed: more cloth than thump
             this._foley.play("turf", vol * 0.5, at, 0.74);
             this._foley.play("cloth", vol * 0.4, at + 0.02, 0.6);
-        }
-        else {
+        } else if (this._bandWant === "trampoline") {
+            // tight canvas, with a floor a good way under it
+            this._foley.play("cloth", vol * 0.62, at, 0.7);
+            this._foley.play("impact", vol * 0.22, at + 0.01, 0.6);
+        } else if (this._bandWant === "weightlifting") {
+            // boards, with a hollow under them
+            this._foley.play("impact", vol * 0.8, at, 0.58);
+            this._foley.play("board", vol * 0.5, at + 0.008, 0.62);
+        } else {
             this._foley.play(this._venue === "pool" ? "impact" : "turf", vol * 0.64, at);
             if (this._bandWant === "hammer") {
                 this._foley.play("chain", vol * 0.19, at + 0.057, 0.96, 0.19);
@@ -415,12 +657,13 @@ export class AudioSystem {
 
     public stroke(quality = 1, side = "left", seat?: number): void {
         if (!this.ok) return;
-        const pos = (side === "left" ? -0.25 : 0.25) + (seat === 2 ? 0.36 : -0.05);
+        const pos = (side === "left" ? -0.25 : 0.25) + this._side(seat) * 0.9;
         this._foley.play("stroke", 0.14 + quality * 0.12, this.t, 0.94 + Math.random() * 0.16, pos);
         if (quality < 0.35) this._foley.play("splash", 0.18, this.t + 0.018, 1.33, pos);
     }
 
     public clank(): void {
+        this.onCue?.("rattle");
         if (!this.ok) return;
         if (this._bandWant === "sprint") {
             this._foley.play("impact", 0.36, this.t);
@@ -470,6 +713,7 @@ export class AudioSystem {
     }
 
     public beep(high = false): void {
+        this.onCue?.("marker");
         if (!this.ok) return;
         const f = high ? 1320 : 880;
         this._tone(f, high ? 0.32 : 0.17, "sine", 0.115, this._ui, this.t, undefined, 0.002);
@@ -483,6 +727,7 @@ export class AudioSystem {
      * adds weight, pitch and filter, and `rate` (Hz) pulses it in time with the spin.
      */
     public build(level: number, rate = 0): void {
+        if (level > 0) this.onCue?.("drums");
         if (!this.ok) return;
         const ctx = this._ctx!;
         const t = this.t;
@@ -553,8 +798,8 @@ export class AudioSystem {
      * carry the words, the sound stays a muffled, wordless booth conversation.
      */
     public mumble(voice: "ray" | "babs", text: string): void {
-        if (!this.ok || this.volumes.sfx <= 0) return;
-        const words = text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 14);
+        if (!this.ok || this.volumes.booth <= 0) return;
+        const words = spoken(text);
         if (!words.length) return;
         const ctx = this._ctx!;
         const start = this.t + 0.014;
@@ -565,7 +810,7 @@ export class AudioSystem {
             this._phrase.voice.stop(start + 0.025);
             this._phrase.air.stop(start + 0.025);
         }
-        const mic = gain(ctx, pan(ctx, this._mix.booth, ray ? -0.13 : 0.13));
+        const mic = gain(ctx, pan(ctx, this._booth, ray ? -0.13 : 0.13));
         const source = ctx.createOscillator();
         source.type = "sawtooth";
         const syllable = gain(ctx, mic, 0);
@@ -588,9 +833,9 @@ export class AudioSystem {
         const formants = ray
             ? [[680, 1240], [470, 1690], [300, 2010], [460, 960], [327, 793]]
             : [[810, 1440], [580, 1930], [330, 2340], [539, 1170], [370, 970]];
-        const question = /\?$/.test(text);
-        const call = /!$/.test(text);
-        const counts = words.map((word) => Math.min(4, Math.max(1, Math.round(word.length / 3.4))));
+        const question = /[?？]$/.test(text);
+        const call = /[!！]$/.test(text);
+        const counts = words.map((word) => (EAST.test(word) ? Math.min(4, word.replace(/[^\p{L}\d]/gu, "").length || 1) : Math.min(4, Math.max(1, Math.round(word.length / 3.4)))));
         const total = counts.reduce((a, b) => a + b);
         let t = start;
         let n = 0;
@@ -666,6 +911,7 @@ export class AudioSystem {
     }
 
     public whistle(): void {
+        this.onCue?.("whistle");
         if (!this.ok) return;
         const ctx = this._ctx!;
         const o = ctx.createOscillator();
@@ -722,7 +968,15 @@ export class AudioSystem {
 
     // ------------------------------------------------------------------ the broadcast band
     /** The studio and live scores share a single transport. A result can outlive its event. */
+    /** What the front of the programme plays instead of the Sunset Circuit, if anything. */
+    public request: Request | null = null;
+
+    public get song(): SongName | null {
+        return this._song;
+    }
+
     public playMusic(song: SongName | null): void {
+        if (song === "menu" && this.request) song = this.request;
         if (this._song === song) return;
         this._song = song;
         if (song) this._bandWant = null;
@@ -777,6 +1031,7 @@ export class AudioSystem {
 
     /** The crowd bed holds its breath (depth 0..1) without losing the level it returns to. */
     public lull(depth: number, at = this.t): void {
+        if (depth > 0) this.onCue?.("hush");
         this._audience?.lull(depth, at);
     }
 }

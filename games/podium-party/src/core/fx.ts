@@ -1,5 +1,25 @@
 import { PALETTE } from "../engine/look";
-import { Color3, Color4, CreateGround, DynamicTexture, Mesh, ParticleSystem, StandardMaterial, Vector3, type Scene, type Texture } from "../engine/babylon";
+import { Color3, Color4, CreateGround, DynamicTexture, Mesh, ParticleSystem, StandardMaterial, TrailMesh, Vector3, type AbstractMesh, type Scene, type Texture } from "../engine/babylon";
+import { toonMaterial } from "../engine/toon";
+
+/**
+ * The paper streamer a thrown thing draws behind it. Disposing a TrailMesh leaves its per-frame
+ * update subscribed to the scene for good, so it has to be stopped first.
+ */
+export class Streamer {
+    private readonly _mesh: TrailMesh;
+
+    constructor(scene: Scene, behind: AbstractMesh, opts: { width: number; length: number; alpha: number }) {
+        this._mesh = new TrailMesh("streamer", behind, scene, opts.width, opts.length, true);
+        this._mesh.material = toonMaterial(scene, "streamer", { color: Color3.FromHexString("#f6eedc"), alpha: opts.alpha, unlit: true, backFaceCulling: false });
+        this._mesh.metadata = { noInk: true };
+    }
+
+    public dispose(): void {
+        this._mesh.stop();
+        this._mesh.dispose();
+    }
+}
 
 type Kind = "dust" | "chalk" | "sand" | "splash" | "confetti" | "sparkle" | "smoke" | "grass" | "turf" | "spray" | "firework" | "flash";
 
@@ -214,6 +234,10 @@ export class FX {
     private readonly _rings: Ring[] = [];
     private _ringMat: StandardMaterial | null = null;
     private _timeScale = 1;
+    /** The most systems kept of any one kind of burst. */
+    public static readonly POOL = 6;
+    /** How many systems there can ever be. */
+    public readonly limit = FX.POOL * Object.keys(PRESETS).length;
     /** Rain: feet and landings throw water where they would have raised dust. */
     public wet = false;
 
@@ -222,9 +246,10 @@ export class FX {
     private _get(kind: Kind): ParticleSystem {
         const list = this._systems.get(kind) ?? [];
         this._systems.set(kind, list);
-        const free = list.find((p) => !p.isAlive() || p.getActiveCount() === 0);
+        // one still waiting to emit this frame's burst is spoken for: moving it would move that burst
+        const free = list.find((p) => p.manualEmitCount <= 0 && (!p.isAlive() || p.getActiveCount() === 0));
         if (free && list.length > 3) return free;
-        if (list.length >= 6) return list[(Math.random() * list.length) | 0];
+        if (list.length >= FX.POOL) return list[(Math.random() * list.length) | 0];
         const pr = PRESETS[kind];
         const ps = new ParticleSystem(`fx-${kind}-${list.length}`, pr.capacity, this._scene);
         let tex = this._textures.get(pr.texture);
@@ -268,6 +293,11 @@ export class FX {
         ps.start();
         list.push(ps);
         return ps;
+    }
+
+    /** One of every effect, so that nothing is made for the first time in the middle of an event. */
+    public rehearse(): void {
+        for (const kind of Object.keys(PRESETS) as Kind[]) if (!this._systems.has(kind)) this._get(kind);
     }
 
     public burst(kind: Kind, pos: Vector3, count: number, spread = 0.2, power = 1, aim?: BurstAim): void {
@@ -387,6 +417,12 @@ export class FX {
 
     /** Advances the ring-outs (game time). */
     public update(dt: number): void {
+        if (this._due.length) {
+            for (const d of this._due) d.in -= dt;
+            const now = this._due.filter((d) => d.in <= 0);
+            this._due = this._due.filter((d) => d.in > 0);
+            for (const d of now) d.fn();
+        }
         for (const r of this._rings) {
             if (!r.mesh.isEnabled()) continue;
             r.age += dt * this._timeScale;
@@ -405,14 +441,18 @@ export class FX {
     /** A volley of fireworks bursting above a point over the next couple of seconds. */
     public fireworks(center: Vector3, count = 6, spread = 60): void {
         for (let i = 0; i < count; i++) {
-            setTimeout(
-                () => {
-                    const p = center.add(new Vector3((Math.random() - 0.5) * spread, Math.random() * 15, (Math.random() - 0.5) * spread));
-                    this.burst("firework", p, 260, 0.3, 1);
-                },
-                i * 380 + Math.random() * 200
-            );
+            this.later(i * 0.38 + Math.random() * 0.2, () => {
+                const p = center.add(new Vector3((Math.random() - 0.5) * spread, Math.random() * 15, (Math.random() - 0.5) * spread));
+                this.burst("firework", p, 260, 0.3, 1);
+            });
         }
+    }
+
+    private _due: { in: number; fn: () => void }[] = [];
+
+    /** Something to happen in a moment, on the game's own clock: it waits while the game is paused. */
+    public later(seconds: number, fn: () => void): void {
+        this._due.push({ in: seconds, fn });
     }
 
     /** Slows/speeds every particle system with the game's time scale. */

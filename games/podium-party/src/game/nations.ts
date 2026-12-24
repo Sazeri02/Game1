@@ -1,3 +1,4 @@
+import { t, tr } from "../text/t";
 /** Nations with simplified, procedurally drawn flags and team kit colours. */
 export interface Nation {
     code: string;
@@ -93,18 +94,18 @@ function unionJack(c: Ctx, w: number, h: number): void {
 }
 
 export const NATIONS: Nation[] = [
-    { code: "JPN", name: "Japan", region: "jp", kit: { top: "#ffffff", accent: "#d7263d", shorts: "#d7263d" }, draw: (c, w, h) => (hstripes("#ffffff")(c, w, h), circle(c, w / 2, h / 2, h * 0.3, "#bc002d")) },
-    { code: "GBR", name: "Great Britain", region: "anglo", kit: { top: "#1d3a8a", accent: "#e63946", shorts: "#ffffff" }, draw: unionJack },
-    { code: "USA", name: "United States", region: "anglo", kit: { top: "#1d3a8a", accent: "#e63946", shorts: "#ffffff" }, draw: (c, w, h) => {
+    { code: "JPN", name: tr("Japan"), region: "jp", kit: { top: "#ffffff", accent: "#d7263d", shorts: "#d7263d" }, draw: (c, w, h) => (hstripes("#ffffff")(c, w, h), circle(c, w / 2, h / 2, h * 0.3, "#bc002d")) },
+    { code: "GBR", name: tr("Great Britain"), region: "anglo", kit: { top: "#1d3a8a", accent: "#e63946", shorts: "#ffffff" }, draw: unionJack },
+    { code: "USA", name: tr("United States"), region: "anglo", kit: { top: "#1d3a8a", accent: "#e63946", shorts: "#ffffff" }, draw: (c, w, h) => {
         hstripes(...Array.from({ length: 13 }, (_, i) => (i % 2 ? "#ffffff" : "#b22234")))(c, w, h);
         c.fillStyle = "#3c3b6e";
         c.fillRect(0, 0, w * 0.42, h * (7 / 13));
         for (let r = 0; r < 4; r++) for (let k = 0; k < 5; k++) circle(c, w * 0.05 + k * w * 0.08, h * 0.07 + r * h * 0.12, h * 0.025, "#fff");
     } },
-    { code: "FRA", name: "France", region: "fr", kit: { top: "#1f4fb4", accent: "#ffffff", shorts: "#1f4fb4" }, draw: vstripes("#0055a4", "#ffffff", "#ef4135") },
-    { code: "ITA", name: "Italy", region: "it", kit: { top: "#2f7de1", accent: "#ffffff", shorts: "#ffffff" }, draw: vstripes("#009246", "#ffffff", "#ce2b37") },
-    { code: "GER", name: "Germany", region: "de", kit: { top: "#ffffff", accent: "#111111", shorts: "#111111" }, draw: hstripes("#000000", "#dd0000", "#ffce00") },
-    { code: "JAM", name: "Jamaica", region: "carib", kit: { top: "#ffd100", accent: "#009b3a", shorts: "#009b3a" }, draw: (c, w, h) => {
+    { code: "FRA", name: tr("France"), region: "fr", kit: { top: "#1f4fb4", accent: "#ffffff", shorts: "#1f4fb4" }, draw: vstripes("#0055a4", "#ffffff", "#ef4135") },
+    { code: "ITA", name: tr("Italy"), region: "it", kit: { top: "#2f7de1", accent: "#ffffff", shorts: "#ffffff" }, draw: vstripes("#009246", "#ffffff", "#ce2b37") },
+    { code: "GER", name: tr("Germany"), region: "de", kit: { top: "#ffffff", accent: "#111111", shorts: "#111111" }, draw: hstripes("#000000", "#dd0000", "#ffce00") },
+    { code: "JAM", name: tr("Jamaica"), region: "carib", kit: { top: "#ffd100", accent: "#009b3a", shorts: "#009b3a" }, draw: (c, w, h) => {
         c.fillStyle = "#009b3a";
         c.fillRect(0, 0, w, h);
         c.fillStyle = "#000";
@@ -127,7 +128,7 @@ export const NATIONS: Nation[] = [
         c.lineTo(0, h);
         c.stroke();
     } },
-    { code: "KEN", name: "Kenya", region: "eafrica", kit: { top: "#c8102e", accent: "#ffffff", shorts: "#000000" }, draw: (c, w, h) => {
+    { code: "KEN", name: tr("Kenya"), region: "eafrica", kit: { top: "#c8102e", accent: "#ffffff", shorts: "#000000" }, draw: (c, w, h) => {
         hstripes("#000000", "#ffffff", "#bb0000", "#ffffff", "#006600")(c, w, h);
         c.fillStyle = "#bb0000";
         c.fillRect(0, h * 0.28, w, h * 0.44);
@@ -144,7 +145,7 @@ export const NATIONS: Nation[] = [
         c.ellipse(w / 2, h / 2, w * 0.045, h * 0.3, 0, 0, Math.PI * 2);
         c.fill();
     } },
-    { code: "BRA", name: "Brazil", region: "br", kit: { top: "#ffdf00", accent: "#009c3b", shorts: "#002776" }, draw: (c, w, h) => {
+    { code: "BRA", name: tr("Brazil"), region: "br", kit: { top: "#ffdf00", accent: "#009c3b", shorts: "#002776" }, draw: (c, w, h) => {
         c.fillStyle = "#009c3b";
         c.fillRect(0, 0, w, h);
         c.fillStyle = "#ffdf00";
@@ -156,7 +157,7 @@ export const NATIONS: Nation[] = [
         c.fill();
         circle(c, w / 2, h / 2, h * 0.23, "#002776");
     } },
-    { code: "CHN", name: "China", region: "cn", kit: { top: "#de2910", accent: "#ffde00", shorts: "#de2910" }, draw: (c, w, h) => {
+    { code: "CHN", name: tr("China"), region: "cn", kit: { top: "#de2910", accent: "#ffde00", shorts: "#de2910" }, draw: (c, w, h) => {
         c.fillStyle = "#de2910";
         c.fillRect(0, 0, w, h);
         star(c, w * 0.17, h * 0.27, h * 0.17, "#ffde00");
@@ -165,7 +166,7 @@ export const NATIONS: Nation[] = [
         star(c, w * 0.4, h * 0.35, h * 0.05, "#ffde00");
         star(c, w * 0.33, h * 0.45, h * 0.05, "#ffde00", 0.2);
     } },
-    { code: "KOR", name: "Korea", region: "kr", kit: { top: "#ffffff", accent: "#cd2e3a", shorts: "#0047a0" }, draw: (c, w, h) => {
+    { code: "KOR", name: tr("Korea"), region: "kr", kit: { top: "#ffffff", accent: "#cd2e3a", shorts: "#0047a0" }, draw: (c, w, h) => {
         c.fillStyle = "#fff";
         c.fillRect(0, 0, w, h);
         const r = h * 0.25;
@@ -188,18 +189,18 @@ export const NATIONS: Nation[] = [
         ])
             for (let k = 0; k < 3; k++) c.fillRect(w * x - w * 0.06, h * y - h * 0.09 + k * h * 0.065, w * 0.12, h * 0.04);
     } },
-    { code: "SWE", name: "Sweden", region: "nordic", kit: { top: "#fecc02", accent: "#006aa7", shorts: "#006aa7" }, draw: nordic("#006aa7", "#fecc02") },
-    { code: "NOR", name: "Norway", region: "nordic", kit: { top: "#ba0c2f", accent: "#ffffff", shorts: "#00205b" }, draw: nordic("#ba0c2f", "#ffffff", "#00205b") },
-    { code: "DEN", name: "Denmark", region: "nordic", kit: { top: "#c8102e", accent: "#ffffff", shorts: "#ffffff" }, draw: nordic("#c8102e", "#ffffff") },
-    { code: "FIN", name: "Finland", region: "nordic", kit: { top: "#ffffff", accent: "#002f6c", shorts: "#002f6c" }, draw: nordic("#ffffff", "#002f6c") },
-    { code: "SUI", name: "Switzerland", region: "de", kit: { top: "#d52b1e", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
+    { code: "SWE", name: tr("Sweden"), region: "nordic", kit: { top: "#fecc02", accent: "#006aa7", shorts: "#006aa7" }, draw: nordic("#006aa7", "#fecc02") },
+    { code: "NOR", name: tr("Norway"), region: "nordic", kit: { top: "#ba0c2f", accent: "#ffffff", shorts: "#00205b" }, draw: nordic("#ba0c2f", "#ffffff", "#00205b") },
+    { code: "DEN", name: tr("Denmark"), region: "nordic", kit: { top: "#c8102e", accent: "#ffffff", shorts: "#ffffff" }, draw: nordic("#c8102e", "#ffffff") },
+    { code: "FIN", name: tr("Finland"), region: "nordic", kit: { top: "#ffffff", accent: "#002f6c", shorts: "#002f6c" }, draw: nordic("#ffffff", "#002f6c") },
+    { code: "SUI", name: tr("Switzerland"), region: "de", kit: { top: "#d52b1e", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
         c.fillStyle = "#d52b1e";
         c.fillRect(0, 0, w, h);
         c.fillStyle = "#fff";
         c.fillRect(w / 2 - h * 0.08, h * 0.2, h * 0.16, h * 0.6);
         c.fillRect(w / 2 - h * 0.3, h / 2 - h * 0.08, h * 0.6, h * 0.16);
     } },
-    { code: "CAN", name: "Canada", region: "anglo", kit: { top: "#d80621", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
+    { code: "CAN", name: tr("Canada"), region: "anglo", kit: { top: "#d80621", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
         vstripes("#d80621", "#ffffff", "#ffffff", "#d80621")(c, w, h);
         c.fillStyle = "#d80621";
         c.beginPath();
@@ -232,7 +233,7 @@ export const NATIONS: Nation[] = [
         pts.forEach(([x, y], i) => (i ? c.lineTo(cx + x * s, cy + y * s) : c.moveTo(cx + x * s, cy + y * s)));
         c.fill();
     } },
-    { code: "AUS", name: "Australia", region: "anglo", kit: { top: "#ffcd00", accent: "#00843d", shorts: "#00843d" }, draw: (c, w, h) => {
+    { code: "AUS", name: tr("Australia"), region: "anglo", kit: { top: "#ffcd00", accent: "#00843d", shorts: "#00843d" }, draw: (c, w, h) => {
         c.fillStyle = "#012169";
         c.fillRect(0, 0, w, h);
         c.save();
@@ -250,16 +251,16 @@ export const NATIONS: Nation[] = [
         ])
             star(c, w * x, h * y, h * 0.06, "#fff");
     } },
-    { code: "ESP", name: "Spain", region: "es", kit: { top: "#c60b1e", accent: "#ffc400", shorts: "#002b7f" }, draw: (c, w, h) => {
+    { code: "ESP", name: tr("Spain"), region: "es", kit: { top: "#c60b1e", accent: "#ffc400", shorts: "#002b7f" }, draw: (c, w, h) => {
         c.fillStyle = "#c60b1e";
         c.fillRect(0, 0, w, h);
         c.fillStyle = "#ffc400";
         c.fillRect(0, h * 0.25, w, h * 0.5);
     } },
-    { code: "MEX", name: "Mexico", region: "latam", kit: { top: "#006847", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => (vstripes("#006847", "#ffffff", "#ce1126")(c, w, h), circle(c, w / 2, h / 2, h * 0.14, "#9c6a2b")) },
-    { code: "UKR", name: "Ukraine", region: "slav", kit: { top: "#ffd500", accent: "#005bbb", shorts: "#005bbb" }, draw: hstripes("#005bbb", "#ffd500") },
-    { code: "POL", name: "Poland", region: "slav", kit: { top: "#ffffff", accent: "#dc143c", shorts: "#dc143c" }, draw: hstripes("#ffffff", "#dc143c") },
-    { code: "GRE", name: "Greece", region: "gr", kit: { top: "#0d5eaf", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
+    { code: "MEX", name: tr("Mexico"), region: "latam", kit: { top: "#006847", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => (vstripes("#006847", "#ffffff", "#ce1126")(c, w, h), circle(c, w / 2, h / 2, h * 0.14, "#9c6a2b")) },
+    { code: "UKR", name: tr("Ukraine"), region: "slav", kit: { top: "#ffd500", accent: "#005bbb", shorts: "#005bbb" }, draw: hstripes("#005bbb", "#ffd500") },
+    { code: "POL", name: tr("Poland"), region: "slav", kit: { top: "#ffffff", accent: "#dc143c", shorts: "#dc143c" }, draw: hstripes("#ffffff", "#dc143c") },
+    { code: "GRE", name: tr("Greece"), region: "gr", kit: { top: "#0d5eaf", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
         hstripes(...Array.from({ length: 9 }, (_, i) => (i % 2 ? "#ffffff" : "#0d5eaf")))(c, w, h);
         c.fillStyle = "#0d5eaf";
         c.fillRect(0, 0, h * (5 / 9), h * (5 / 9));
@@ -267,7 +268,7 @@ export const NATIONS: Nation[] = [
         c.fillRect((h * (5 / 9)) / 2 - h / 18, 0, h / 9, h * (5 / 9));
         c.fillRect(0, (h * (5 / 9)) / 2 - h / 18, h * (5 / 9), h / 9);
     } },
-    { code: "IND", name: "India", region: "in", kit: { top: "#ff9933", accent: "#138808", shorts: "#000080" }, draw: (c, w, h) => {
+    { code: "IND", name: tr("India"), region: "in", kit: { top: "#ff9933", accent: "#138808", shorts: "#000080" }, draw: (c, w, h) => {
         hstripes("#ff9933", "#ffffff", "#138808")(c, w, h);
         c.strokeStyle = "#000080";
         c.lineWidth = h * 0.03;
@@ -276,19 +277,19 @@ export const NATIONS: Nation[] = [
         c.stroke();
         circle(c, w / 2, h / 2, h * 0.03, "#000080");
     } },
-    { code: "ARG", name: "Argentina", region: "latam", kit: { top: "#74acdf", accent: "#ffffff", shorts: "#1d1d2a" }, draw: (c, w, h) => (hstripes("#74acdf", "#ffffff", "#74acdf")(c, w, h), circle(c, w / 2, h / 2, h * 0.1, "#f6b40e")) },
-    { code: "ETH", name: "Ethiopia", region: "eafrica", kit: { top: "#078930", accent: "#fcdd09", shorts: "#da121a" }, draw: (c, w, h) => (hstripes("#078930", "#fcdd09", "#da121a")(c, w, h), circle(c, w / 2, h / 2, h * 0.22, "#0f47af"), star(c, w / 2, h / 2, h * 0.15, "#fcdd09")) },
-    { code: "NGR", name: "Nigeria", region: "wafrica", kit: { top: "#008751", accent: "#ffffff", shorts: "#ffffff" }, draw: vstripes("#008751", "#ffffff", "#008751") },
-    { code: "NED", name: "Netherlands", region: "de", kit: { top: "#ff7f00", accent: "#ffffff", shorts: "#21468b" }, draw: hstripes("#ae1c28", "#ffffff", "#21468b") },
-    { code: "TUR", name: "Türkiye", region: "mena", kit: { top: "#e30a17", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
+    { code: "ARG", name: tr("Argentina"), region: "latam", kit: { top: "#74acdf", accent: "#ffffff", shorts: "#1d1d2a" }, draw: (c, w, h) => (hstripes("#74acdf", "#ffffff", "#74acdf")(c, w, h), circle(c, w / 2, h / 2, h * 0.1, "#f6b40e")) },
+    { code: "ETH", name: tr("Ethiopia"), region: "eafrica", kit: { top: "#078930", accent: "#fcdd09", shorts: "#da121a" }, draw: (c, w, h) => (hstripes("#078930", "#fcdd09", "#da121a")(c, w, h), circle(c, w / 2, h / 2, h * 0.22, "#0f47af"), star(c, w / 2, h / 2, h * 0.15, "#fcdd09")) },
+    { code: "NGR", name: tr("Nigeria"), region: "wafrica", kit: { top: "#008751", accent: "#ffffff", shorts: "#ffffff" }, draw: vstripes("#008751", "#ffffff", "#008751") },
+    { code: "NED", name: tr("Netherlands"), region: "de", kit: { top: "#ff7f00", accent: "#ffffff", shorts: "#21468b" }, draw: hstripes("#ae1c28", "#ffffff", "#21468b") },
+    { code: "TUR", name: tr("Türkiye"), region: "mena", kit: { top: "#e30a17", accent: "#ffffff", shorts: "#ffffff" }, draw: (c, w, h) => {
         c.fillStyle = "#e30a17";
         c.fillRect(0, 0, w, h);
         circle(c, w * 0.38, h / 2, h * 0.25, "#fff");
         circle(c, w * 0.42, h / 2, h * 0.2, "#e30a17");
         star(c, w * 0.6, h / 2, h * 0.12, "#fff", 0);
     } },
-    { code: "IRL", name: "Ireland", region: "anglo", kit: { top: "#169b62", accent: "#ff883e", shorts: "#ffffff" }, draw: vstripes("#169b62", "#ffffff", "#ff883e") },
-    { code: "CUB", name: "Cuba", region: "carib", kit: { top: "#cf142b", accent: "#ffffff", shorts: "#002a8f" }, draw: (c, w, h) => {
+    { code: "IRL", name: tr("Ireland"), region: "anglo", kit: { top: "#169b62", accent: "#ff883e", shorts: "#ffffff" }, draw: vstripes("#169b62", "#ffffff", "#ff883e") },
+    { code: "CUB", name: tr("Cuba"), region: "carib", kit: { top: "#cf142b", accent: "#ffffff", shorts: "#002a8f" }, draw: (c, w, h) => {
         hstripes("#002a8f", "#ffffff", "#002a8f", "#ffffff", "#002a8f")(c, w, h);
         c.fillStyle = "#cf142b";
         c.beginPath();
@@ -298,7 +299,7 @@ export const NATIONS: Nation[] = [
         c.fill();
         star(c, w * 0.15, h / 2, h * 0.13, "#fff");
     } },
-    { code: "COL", name: "Colombia", region: "latam", kit: { top: "#fcd116", accent: "#003893", shorts: "#003893" }, draw: (c, w, h) => {
+    { code: "COL", name: tr("Colombia"), region: "latam", kit: { top: "#fcd116", accent: "#003893", shorts: "#003893" }, draw: (c, w, h) => {
         c.fillStyle = "#fcd116";
         c.fillRect(0, 0, w, h / 2);
         c.fillStyle = "#003893";
@@ -306,9 +307,10 @@ export const NATIONS: Nation[] = [
         c.fillStyle = "#ce1126";
         c.fillRect(0, (h * 3) / 4, w, h / 4);
     } },
-    { code: "BEL", name: "Belgium", region: "fr", kit: { top: "#ed2939", accent: "#fae042", shorts: "#000000" }, draw: vstripes("#000000", "#fae042", "#ed2939") },
+    { code: "BEL", name: tr("Belgium"), region: "fr", kit: { top: "#ed2939", accent: "#fae042", shorts: "#000000" }, draw: vstripes("#000000", "#fae042", "#ed2939") },
 ];
 
+// (people’s names: from here on, not to be translated)
 export const NAMES = {
     jp: { first: ["Haruto", "Yui", "Sota", "Hina", "Ren", "Aoi", "Kaito", "Sakura", "Yuto", "Mei"], last: ["Sato", "Tanaka", "Ito", "Kato", "Mori", "Ono", "Ueda", "Kimura"] },
     cn: { first: ["Wei", "Mei", "Jun", "Lin", "Hao", "Xiu", "Bo", "Ying"], last: ["Li", "Wang", "Zhang", "Chen", "Liu", "Zhao", "Huang", "Zhou"] },
@@ -329,6 +331,7 @@ export const NAMES = {
     in: { first: ["Arjun", "Priya", "Rohan", "Ananya", "Vikram", "Isha", "Kabir", "Diya"], last: ["Sharma", "Patel", "Singh", "Reddy", "Nair", "Gupta", "Iyer", "Das"] },
     mena: { first: ["Emre", "Elif", "Mert", "Zeynep", "Can", "Ayşe", "Omar", "Layla"], last: ["Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Aydın", "Haddad", "Nasser"] },
 };
+// to here
 
 export function nationByCode(code: string): Nation {
     return NATIONS.find((n) => n.code === code) ?? NATIONS[0];
@@ -369,7 +372,17 @@ export function randomName(nation: Nation, r: () => number): string {
 }
 
 export function shortName(full: string): string {
+    if (unnamed(full)) return full;
     const parts = full.split(" ");
     if (parts.length < 2) return full;
     return `${parts[0][0]}. ${parts.slice(1).join(" ")}`;
+}
+
+/** What people are called until they have said (src/game/save.ts), in any language. */
+export const UNNAMED: readonly string[] = [tr("Player One"), tr("Player Two"), tr("Player Three"), tr("Player Four")];
+export const unnamed = (full: string): boolean => /^Player \w+$/.test(full) || UNNAMED.some((n) => t(n) === full);
+
+/** The surname, for a caption. Somebody who has not given a name is "Player One", not "One". */
+export function lastName(full: string): string {
+    return unnamed(full) ? full : full.split(" ").slice(-1)[0];
 }

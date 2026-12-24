@@ -87,7 +87,7 @@ export class BroadcastMix {
 
     /** Each swimmer owns a bit so one player's breakout won't clear the other player's glide. */
     public submerge(under: boolean, seat?: number): boolean {
-        const mask = seat === 2 ? 2 : 1;
+        const mask = 1 << ((seat ?? 1) - 1);
         const next = under ? this._under | mask : seat === undefined ? 0 : this._under & ~mask;
         const changed = Boolean(next) !== Boolean(this._under);
         this._under = next;
