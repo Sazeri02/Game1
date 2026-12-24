@@ -4934,5 +4934,5 @@ input[type="range"]::-moz-range-thumb {
 :root:lang(ja) { word-break: auto-phrase; }
 :root:is(:lang(ja), :lang(zh)) :is(h1, h2, h3, button, [data-nav], label, th, dt, .bar, .chip, .label, .who, .name, .nm, b, strong) { word-break: keep-all; overflow-wrap: break-word; }
 /* (a card is a button with sentences in it) */
-:root:lang(ja) :is(button :is(p, small, em, .what, .say, .hint), .results .head .headline) { word-break: auto-phrase; }
+:root:lang(ja) :is(button :is(p, small, em, .what, .say, .hint), .results .head .headline, .honour-slip strong) { word-break: auto-phrase; }
 :root:lang(zh) button :is(p, small, em, .what, .say, .hint) { word-break: normal; }
