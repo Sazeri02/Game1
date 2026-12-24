@@ -2,10 +2,11 @@
 // the wet and the dry and on every difficulty, with replays, the Half-time Show and a walk round the
 // menus between them. Fails on any error, on an event that does not finish, and if anything the game
 // holds has grown by more than a tenth between the end of the first lap and the end of the evening.
-//   node tools/soak.mjs [--hours 3] [--lang ja]
+//   node tools/soak.mjs [--hours 3] [--lang ja] [--json file]
+// At the end it says what was played with whom, and how long each event takes.
 // The hours are the game's own: it is stepped as fast as this computer can work it out, and a frame is
 // drawn for every two seconds of play. How long that took on the wall is printed beside it.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { launch, open, scorer } from "./lib/harness.mjs";
 
@@ -81,13 +82,18 @@ const menus = async () => {
 };
 
 const rows = [];
+const log = [];
 const began = Date.now();
 let played = 0;
 let stuck = 0;
 for (let lap = 0; clock < hours * 3600 || lap < 2; lap++) {
     for (const [i, id] of [...ids, "halfTime"].entries()) {
         const players = id === "halfTime" ? 2 + (lap % 3) : 1 + ((i + lap) % 4);
-        const [said, t] = await play(id, players, { time: TIMES[(i + lap) % 3], rain: (i + lap) % 5 === 0 }, LEVELS[(i + lap * 2) % 4]);
+        // (four laps give every event every number of players and every difficulty; the next four, other pairs of them)
+        const how = { time: TIMES[(i + lap) % 3], rain: (i + lap) % 5 === 0 };
+        const level = LEVELS[(i + lap + Math.floor(lap / 4)) % 4];
+        const [said, t] = await play(id, players, how, level);
+        log.push({ id, players, level, ...how, seconds: Math.round(t), said });
         clock += t;
         played++;
         if (said !== "ok") (stuck++, check(false, `${id} with ${players}, lap ${lap + 1}: ${said}`));
@@ -101,6 +107,15 @@ for (let lap = 0; clock < hours * 3600 || lap < 2; lap++) {
 check(stuck === 0, `${played} events in one sitting, every one finished`);
 check(g.errors.length === 0, `no page errors${g.errors.length ? `: ${g.errors[0]}` : ""}`);
 check(clock >= hours * 3600, `${(clock / 3600).toFixed(2)} hours of the game's own clock, ${((Date.now() - began) / 3.6e6).toFixed(2)} hours on the wall`);
+const mid = (id, players) => { const all = log.filter((l) => l.id === id && l.players === players).map((l) => l.seconds).sort((a, b) => a - b); return all.length ? `${all[all.length >> 1]} s` : "-"; };
+console.log("event            1 player  2  3  4   settings   hours   wet");
+for (const id of [...ids, "halfTime"]) {
+    const mine = log.filter((l) => l.id === id);
+    const kinds = (k) => new Set(mine.map((l) => l[k])).size;
+    console.log(`${id.padEnd(16)} ${[1, 2, 3, 4].map((n) => mid(id, n).padStart(6)).join(" ")}   ${kinds("level")} of 4   ${kinds("time")} of 3   ${mine.filter((l) => l.rain).length}`);
+}
+if (opt("--json", "")) writeFileSync(opt("--json", ""), `${JSON.stringify({ log, rows }, null, 1)}\n`);
+for (const id of ids) for (const [n, most] of [[1, 120], [4, 300]]) { const long = log.filter((l) => l.id === id && l.players === n).map((l) => l.seconds); if (long.length) check(Math.max(...long) <= most, `${id}, ${n} player${n > 1 ? "s" : ""}: ${Math.max(...long)} s, under ${most / 60} minutes`); }
 // (the first laps meet everything for the first time: every line-up, hour and weather)
 const [first, last] = [rows[Math.min(1, rows.length - 2)], rows.at(-1)];
 for (const k of ["callbacks", "meshes", "materials", "textures", "nodes", "particles", "dom", "heap", "resident"]) check(last[k] <= first[k] * 1.1, `${k}: ${first[k]}, then ${last[k]} (${last[k] >= first[k] ? "+" : ""}${first[k] ? ((last[k] / first[k] - 1) * 100).toFixed(1) : 0}%)`);
